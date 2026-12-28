@@ -96,6 +96,13 @@ export class Play {
         }
         throw new Error(`cannot point at ${x},${y}: ${this.lines().slice(0, 23).join("\n")}`);
     }
+    // Farlook at a square
+    async look(x, y) {
+        await this.k(';', false);
+        await this.point(x, y);
+        this.log(`look ${x},${y}: ${this.top}`);
+        return this.settle(false);
+    }
     // Travel there, on foot
     async go(x, y) {
         for (let i = 0; i < 12 && (this.at[0] !== x || this.at[1] !== y); i++) {
@@ -158,7 +165,7 @@ export class Play {
     // The inventory letter of the first carried object of this type name
     letter(name) {
         for (let o = game.invent; o; o = o.nobj)
-            if ((game.objects_names ??= {}, o.oextra?.oname ?? '') .includes(name) || this.name(o).includes(name))
+            if ((o.oextra?.oname ?? '').includes(name) || this.name(o).includes(name))
                 return o.invlet;
         throw new Error(`no ${name} in the pack`);
     }
