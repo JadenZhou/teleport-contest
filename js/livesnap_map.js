@@ -65,7 +65,7 @@ const isWallLike = typ => typ <= DBWALL || typ === SDOOR || typ === SCORR || typ
 
 export function rm_flags(loc) {
     const own = loc[HOLDER.get(loc.typ)]; // C has one field: a door's state replaced what was there
-    if (loc.typ === DOOR && own !== undefined) return own;
+    if (loc.typ === DOOR) return own ?? (loc.flags | 0);
     return (loc.typ === SDOOR ? loc.flags & 24 : loc.flags | 0) | (loc.wall_info | 0) | (own | 0);
 }
 
