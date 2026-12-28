@@ -11,6 +11,8 @@
 // Cleaver's hitum_cleave() and some rarer sub-steps throw
 // 'not ported yet'.
 
+import { dismount_steed } from './steed.js';
+import { DISMOUNT_KNOCKED, W_SADDLE } from './const.js';
 import { DEADMONSTER } from './mon.js';
 import { helpless } from './monmove.js';
 import { is_art, artifact_light } from './artifact.js';
@@ -2895,7 +2897,7 @@ export async function mhitm_knockback(
     const knockdistance = rn2(3) ? 1 : 2; /* 67%: 1 step, 33%: 2 steps */
     let chance = 6; /* 1/6 chance of attack knocking back a monster */
     const u_agr = (magr === game.youmonst);
-    const u_def = (mdef === game.youmonst);
+    let u_def = (mdef === game.youmonst);
     const wep = weapon_used ? (u_agr ? game.uwep : (magr.mw || null)) : null;
 
     if (wep && is_art(wep, ART_OGRESMASHER))
@@ -2941,8 +2943,16 @@ export async function mhitm_knockback(
     }
 
     /* if hero is stuck to a cursed saddle, knock the steed back */
-    if (u_def && u.usteed)
-        throw new Error('mhitm_knockback(): knocking back a mounted hero not ported yet');
+    let dismount = false, was_u = false;
+    if (u_def && u.usteed) {
+        if (which_armor(u.usteed, W_SADDLE)?.cursed) {
+            mdef = u.usteed;
+            was_u = true;
+            u_def = false;
+        } else {
+            dismount = true; /* saddle is not cursed; knock hero out of it */
+        }
+    }
 
     /* monsters must be alive */
     if ((!u_agr && DEADMONSTER(magr))
@@ -2980,8 +2990,6 @@ export async function mhitm_knockback(
     }
 
     /* subtly vary the message text if monster won't actually move */
-    const dismount = false; /* (mounted hero is not ported above) */
-    const was_u = false;
     const knockedhow = dismount ? "out of your saddle"
                        : will_hurtle(mdef, defx + dx, defy + dy) ? "backward"
                          : "back";
@@ -2989,7 +2997,9 @@ export async function mhitm_knockback(
     /* give the message */
     if (u_def || canseemon(mdef)) {
         const magrbuf = u_agr ? "You" : Monnam(magr);
-        const mdefbuf = (u_def || was_u) ? "you" : y_monnam(mdef);
+        let mdefbuf = (u_def || was_u) ? "you" : y_monnam(mdef);
+        if (was_u)
+            mdefbuf += ` and ${y_monnam(u.usteed)}`;
         /*
          * uhitm: You knock the gnome back with a powerful blow!
          * mhitu: The red dragon knocks you back with a forceful blow!
@@ -3009,8 +3019,17 @@ export async function mhitm_knockback(
 
     /* do the actual knockback effect */
     if (u_def) {
-        await hurtle(dx, dy, knockdistance, false);
-        hf.hitflags |= M_ATTK_HIT;
+        if (dismount) {
+            /* normally u.dx,u.dy indicates the direction hero is throwing,
+               zapping, &c but here it is used to pass preferred direction
+               for dismount to dismount_steed (for DISMOUNT_KNOCKED only) */
+            u.dx = dx;
+            u.dy = dy;
+            await dismount_steed(DISMOUNT_KNOCKED);
+        } else {
+            await hurtle(dx, dy, knockdistance, false);
+            hf.hitflags |= M_ATTK_HIT;
+        }
         set_apparxy(magr); /* update magr's idea of where you are */
         if (!Stunned() && !rn2(4))
             await make_stunned(knockdistance + 1, true); /* 2 or 3 */

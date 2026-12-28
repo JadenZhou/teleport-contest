@@ -5,6 +5,7 @@
 // morgue_mon_sound(), zoo_mon_sound(), temple_priest_sound(), oracle_sound(),
 // dosounds(); domonnoise() except the cases its default: stop lists.
 
+import { HAIR, NECK, HEAD } from './const.js';
 import { carnivorous, herbivorous } from './mondata.js';
 import { DEADMONSTER } from './mon.js';
 import { g_at, vault_occupied, findgd } from './vault.js';
@@ -135,16 +136,16 @@ async function morgue_mon_sound(mtmp) {
     if ((is_undead(mtmp.data) || is_vampshifter(mtmp))
         && mon_in_room(mtmp, MORGUE)) {
         const hallu = Hallucination() ? 1 : 0;
-        /* body_part(HAIR) of a polymorphed hero isn't used: humanoid wording */
+        const hair = body_part_sn(HAIR); /* hair/fur/scales */
         switch (rn2(2) + hallu) {
         case 0:
             await pline("You suddenly realize it is unnaturally quiet.");
             break;
         case 1:
-            await pline("The hair on the back of your neck stands up.");
+            await pline(`The ${hair} on the back of your ${body_part_sn(NECK)} ${vtense(hair, "stand")} up.`);
             break;
         case 2:
-            await pline("The hair on your head seems to stand up.");
+            await pline(`The ${hair} on your ${body_part_sn(HEAD)} ${vtense(hair, "seem")} to stand up.`);
             break;
         }
         return true;

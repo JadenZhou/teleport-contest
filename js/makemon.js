@@ -10,6 +10,7 @@
 // Not ported yet: newcham (shapechangers),
 // set_mimic_sym, rndghostname, worm tail segments.
 
+import { ART_EXCALIBUR, ART_DEMONBANE } from './artilist.js';
 import { onscary } from './monmove.js';
 import { fully_identify_obj } from './invent.js';
 import { shkname } from './shknam.js';
@@ -1591,8 +1592,8 @@ export function makemon(ptr, x, y, mmflags) {
     if (is_dprince(ptr) && ptr.msound === M.MS_BRIBE) {
         mtmp.mpeaceful = mtmp.minvis = mtmp.perminvis = 1;
         mtmp.mavenge = 0;
-        /* u_wield_art(ART_EXCALIBUR/ART_DEMONBANE) should make it hostile:
-           not ported */
+        if (O.u_wield_art(ART_EXCALIBUR) || O.u_wield_art(ART_DEMONBANE))
+            mtmp.mpeaceful = mtmp.mtame = 0;
     }
     if (mndx === M.PM_RAVEN && game.uwep && game.uwep.otyp === O.BEC_DE_CORBIN)
         mtmp.mpeaceful = true;
@@ -1736,6 +1737,18 @@ function makemon_appears(mtmp, x, y, mmflags) {
 // for an occupied hero, run by the caller once makemon() returns (see the
 // Norep() comment in makemon()); kept in C's order, so the members of a
 // group (m_initgrp()'s nested makemon() calls) come before their leader
+/* makemon() from an async caller, with its message shown right away */
+export async function makemon_msg(ptr, x, y, mmflags) {
+    let mtmp;
+    game.makemon_want_msg = true;
+    try {
+        mtmp = makemon(ptr, x, y, mmflags);
+    } finally {
+        game.makemon_want_msg = false;
+    }
+    await makemon_flush_msg();
+    return mtmp;
+}
 export async function makemon_flush_msg() {
     const pending = game.makemon_pending || [];
     game.makemon_pending = [];
