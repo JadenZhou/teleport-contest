@@ -16,7 +16,7 @@ import { Levitation, Deaf } from './youprop.js';
 import { melt_ice } from './zap.js';
 import { were_beastie, you_unwere, set_ulycn } from './were.js';
 import { polyself } from './polyself.js';
-import { POLY_NOFLAGS, EXPL_FIERY } from './const.js';
+import { POLY_NOFLAGS, EXPL_FIERY, Is_astralevel, GETOBJ_DOWNPLAY } from './const.js';
 import { attrcurse } from './sit.js';
 import { yobjnam } from './objnam.js';
 import { explode } from './explode.js';
@@ -41,7 +41,7 @@ import {
 import { M1_CARNIVORE, M1_HERBIVORE, M1_METALLIVORE, PM_WIZARD, PM_VALKYRIE,
          PM_ELF } from './monsters.js';
 import { objects, RIN_SLOW_DIGESTION, MEAT_RING, RIN_PROTECTION,
-         FAKE_AMULET_OF_YENDOR, carried } from './objects.js';
+         FAKE_AMULET_OF_YENDOR, carried, AMULET_CLASS, AMULET_OF_YENDOR } from './objects.js';
 import { near_capacity, end_running } from './hack.js';
 import { ACURR } from './attrib.js';
 import * as M from './monsters.js';
@@ -2565,6 +2565,22 @@ function eat_ok(obj) {
     return GETOBJ_EXCLUDE_SELECTABLE;
 }
 
+// C ref: eat.c offer_ok()
+/* getobj callback for object to be offered (corpses and things that look like
+   the Amulet only) */
+function offer_ok(obj) {
+    if (!obj)
+        return getobj_else ? GETOBJ_EXCLUDE_NONINVENT : GETOBJ_EXCLUDE;
+    if (obj.oclass !== FOOD_CLASS && obj.oclass !== AMULET_CLASS)
+        return GETOBJ_EXCLUDE;
+    if (obj.otyp !== CORPSE && obj.otyp !== AMULET_OF_YENDOR
+        && obj.otyp !== FAKE_AMULET_OF_YENDOR)
+        return GETOBJ_EXCLUDE_SELECTABLE;
+    /* suppress corpses on astral, amulets elsewhere */
+    return Is_astralevel(game.u.uz) !== (obj.oclass === AMULET_CLASS)
+        ? GETOBJ_DOWNPLAY : GETOBJ_SUGGEST;
+}
+
 // C ref: eat.c tin_ok()
 function tin_ok(obj) {
     if (!obj)
@@ -2719,9 +2735,10 @@ export async function floorfood(verb, corpsecheck) {
     if (feeding) {
         otmp = await getobj("eat", eat_ok, GETOBJ_NOFLAGS);
     } else {
-        /* "tin"; #offer stops before it gets here */
-        otmp = await getobj(verb, tin_ok, GETOBJ_NOFLAGS);
-        if (otmp && (otmp.otyp !== CORPSE || !tinnable(otmp))) {
+        const offering = corpsecheck === 1;
+        otmp = await getobj(verb, offering ? offer_ok : tin_ok, GETOBJ_NOFLAGS);
+        if (otmp && !(offering && otmp.oclass === AMULET_CLASS)
+            && (otmp.otyp !== CORPSE || (!offering && !tinnable(otmp)))) {
             await You_cant(`${verb} that!`);
             otmp = null;
         }

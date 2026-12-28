@@ -9,7 +9,7 @@
 // donning()/doffing()/cancel_don()/cancel_doff().
 
 import { BATTLE_AXE } from './objects.js';
-import { ECMD_FAIL } from './const.js';
+import { ECMD_FAIL, A_NEUTRAL, A_CHAOTIC, A_LAWFUL, A_CG_HELM_ON, A_CURRENT, A_CG_HELM_OFF } from './const.js';
 import { cmdq_pop } from './cmdq.js';
 import { ggetobj as ggetobj_dw } from './invent.js';
 import { x_monnam, hcolor } from './do_name.js';
@@ -17,7 +17,7 @@ import { ARTICLE_YOUR, SUPPRESS_SADDLE, SUPPRESS_HALLUCINATION, NECK,
          Is_waterlevel, Is_airlevel } from './const.js';
 import { curse } from './mkobj.js';
 import { Hallucination, Underwater, Swimming, Breathless } from './youprop.js';
-import { ACURR, ABASE, ABON, ATEMP } from './attrib.js';
+import { ACURR, ABASE, ABON, ATEMP, uchangealign } from './attrib.js';
 import { begin_burn, end_burn } from './timeout.js';
 import { hliquid, incr_itimeout } from './potion.js';
 import { drown } from './trap.js';
@@ -507,7 +507,12 @@ async function Helmet_on() {
         makeknown(g.uarmh.otyp);
         break;
     case O.HELM_OF_OPPOSITE_ALIGNMENT:
-        throw new Error('Helmet_on(): uchangealign() not ported yet');
+        g.uarmh.known = 1; /* do this here because uarmh could get cleared */
+        /* changing alignment can toggle off active artifact properties,
+           including levitation; uarmh could get dropped or destroyed here */
+        await uchangealign(g.u.ualign.type !== A_NEUTRAL ? -g.u.ualign.type
+                           : (g.uarmh.o_id % 2) ? A_CHAOTIC : A_LAWFUL, A_CG_HELM_ON);
+        /* FALLTHRU */
     case O.DUNCE_CAP: {
         const uarmh = g.uarmh;
         if (uarmh && !uarmh.cursed) {
@@ -1866,7 +1871,8 @@ export async function Helmet_off() {
             adj_abon(g.uarmh, -g.uarmh.spe);
         break;
     case O.HELM_OF_OPPOSITE_ALIGNMENT:
-        throw new Error('Helmet_off(): uchangealign() not ported yet');
+        await uchangealign(g.u.ualignbase[A_CURRENT], A_CG_HELM_OFF);
+        break;
     default:
         impossible(`Helmet_off(): unknown type of helmet (${g.uarmh.otyp})`);
     }

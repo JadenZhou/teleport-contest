@@ -2957,3 +2957,10 @@ export function adj_lev(ptr) {
 // peace_minded(), set_malign(); muse.c rnd_defensive_item(),
 // rnd_offensive_item(), rnd_misc_item(); teleport.c goodpos().
 // ============================================================
+
+// C ref: makemon.c summon_furies()
+/* occasionally called when alignment abuse is high */
+export async function summon_furies(limit) /* number to create, or 0 to create until extinct */ {
+    for (let i = 0; mk_gen_ok(M.PM_ERINYS, G_GONE, 0) && (i < limit || !limit); i++)
+        await makemon(mons[M.PM_ERINYS], game.u.ux, game.u.uy, MM_ADJACENTOK | MM_NOWAIT);
+}

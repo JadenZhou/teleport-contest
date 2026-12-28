@@ -5,13 +5,14 @@
 // prayer_done(), angrygods(), gods_upset(), godvoice(), and pleased() up
 // to its trouble fixing and boons.
 
-import { attacktype_fordmg } from './mondata.js';
-import { AT_ENGL, AD_BLND } from './monsters.js';
+import { findpriest, temple_occupied, p_coaligned, angry_priest } from './priest.js';
+import { attacktype_fordmg, is_unicorn, your_race } from './mondata.js';
+import { AT_ENGL, AD_BLND, PM_ACID_BLOB, PM_WRAITH } from './monsters.js';
 import { Inhell } from './mklev.js';
 import { game } from './gstate.js';
 import { you_unwere } from './were.js';
-import { livelog_printf, verbalize } from './display.js';
-import { LL_CONDUCT, ParanoidPray, ParanoidConfirm } from './const.js';
+import { livelog_printf, verbalize, pline_The } from './display.js';
+import { LL_CONDUCT, ParanoidPray, ParanoidConfirm, ESCAPED, ASCENDED, A_CURRENT, A_ORIGINAL, A_CG_CONVERT, Align2amask, AM_CHAOTIC, ROOM, NON_PM, MM_NOMSG, STRAT_APPEARMSG, AM_SANCTUM, CXN_ARTICLE, AGGRAVATE_MONSTER, LUCKMAX } from './const.js';
 import { rn2, rn1, rnl, rnz, ROLL_FROM, rn2_on_display_rng } from './rng.js';
 import { roles, randrole } from './role.js';
 import { HALLUC_RES, LEVITATION, FLYING } from './const.js';
@@ -33,40 +34,40 @@ import { M1_NOHANDS, M2_ROCKTHROW, S_HUMAN, PM_CLERIC, PM_KNIGHT, S_LICH, S_GHOS
 import { known_spell, spelleffects, can_chant } from './spell.js';
 import { BOULDER, LOADSTONE, HELM_OF_OPPOSITE_ALIGNMENT, LEVITATION_BOOTS,
          RIN_LEVITATION, GAUNTLETS_OF_FUMBLING, FUMBLE_BOOTS, SADDLE,
-         POT_WATER, SPE_TURN_UNDEAD, bimanual } from './objects.js';
+         POT_WATER, SPE_TURN_UNDEAD, bimanual, carried, AMULET_OF_YENDOR, FAKE_AMULET_OF_YENDOR } from './objects.js';
 import { pline } from './display.js';
 import { In_hell } from './dungeon.js';
 import { is_demon, is_undead, is_vampshifter, nohands, throws_rocks,
          eyecount } from './mondata.js';
-import { ABASE, AMAX, adjattrib, adjalign, change_luck, exercise } from './attrib.js';
+import { ABASE, AMAX, adjattrib, adjalign, change_luck, exercise, uchangealign } from './attrib.js';
 import { losexp } from './exper.js';
 import { near_capacity, nomul } from './hack.js';
 import { paranoid_query } from './cmd.js';
 import { welded, freehand } from './wield.js';
-import { sobj_at, is_pool, is_lava, m_at, set_malign } from './makemon.js';
+import { sobj_at, is_pool, is_lava, m_at, set_malign, makemon } from './makemon.js';
 import { confers_luck } from './timeout.js';
 import { region_danger } from './region.js';
 import { xlev_to_rank } from './botl.js';
-import { tty_yn_function } from './wintty.js';
+import { tty_yn_function, tty_display_nhwindow } from './wintty.js';
 import { couldsee } from './vision.js';
-import { killed } from './mon.js';
+import { killed, ALIGNLIM } from './mon.js';
 import { monflee } from './monmove.js';
 import { resist, resist_async } from './zap.js';
 import { aggravate } from './potion.js';
 import { GLIB, PLNMSG_OBJ_GLOWS, TELEDS_NO_FLAGS, STOMACH, SICK_ALL, FIXED_ABIL, EYE } from "./const.js";
 import { AMULET_OF_STRANGULATION } from './objects.js';
 import { M1_NOEYES, PM_CYCLOPS, PM_FLOATING_EYE, mons } from './monsters.js';
-import { Yobjnam2, vtense, makeplural } from './objnam.js';
-import { hcolor } from './do_name.js';
-import { body_part } from './insight.js';
-import { uncurse } from './mkobj.js';
+import { Yobjnam2, vtense, makeplural, corpse_xname } from './objnam.js';
+import { hcolor, a_monnam } from './do_name.js';
+import { body_part, align_str } from './insight.js';
+import { uncurse, get_mtraits } from './mkobj.js';
 import { make_stoned, make_slimed, make_sick, make_blinded, make_deaf, make_stunned,
          make_confused, make_hallucinated, set_itimeout } from './potion.js';
 import { Your, You, You_feel } from './display.js';
-import { useup } from './invent.js';
+import { useup, useupf, feel_cockatrice } from './invent.js';
 import { safe_teleds } from './teleport.js';
 import { reset_utrap, heal_legs } from './trap.js';
-import { init_uhunger } from './eat.js';
+import { init_uhunger, peek_at_iced_corpse_age, eaten_stat, floorfood } from './eat.js';
 import { region_safety } from './region.js';
 import { rnd, d } from './rng.js';
 import { setuhpmax } from './attrib.js';
@@ -74,14 +75,14 @@ import { unpunish, punish } from './read.js';
 import { rndcurse, attrcurse } from './sit.js';
 import { An } from './objnam.js';
 import { ANTIMAGIC } from './const.js';
-import { encumber_msg } from './pickup.js';
-import { summon_minion } from './minion.js';
+import { encumber_msg, rider_corpse_revival } from './pickup.js';
+import { summon_minion, dlord } from './minion.js';
 import { mon_nam as mon_nam_pr, Monnam as Monnam_pr } from './do_name.js';
 import { resists_elec as resists_elec_pr, resists_disint as resists_disint_pr } from './mondata.js';
 import { xkilled as xkilled_pr } from './mon.js';
 import { ureflects as ureflects_pr } from './mcastu.js';
 import { monstseesu as monstseesu_pr, monstunseesu as monstunseesu_pr } from './uhitm.js';
-import { disintegrate_arm as disintegrate_arm_pr } from './do_wear.js';
+import { disintegrate_arm as disintegrate_arm_pr, Amulet_off } from './do_wear.js';
 import { unchanger, stuck_ring } from './do_wear.js';
 import { RIN_SUSTAIN_ABILITY, CORPSE, STATUE } from './objects.js';
 import { OMONST, ANIMATE_SPELL } from './const.js';
@@ -99,7 +100,7 @@ import { DISSOLVED } from './const.js';
 import { gloves_simple_name } from './objnam.js';
 import { rehumanize } from './polyself.js';
 import { make_glib } from './potion.js';
-import { mdistu } from './hacklib.js';
+import { mdistu, sgn } from './hacklib.js';
 import { wake_nearby } from './mon.js';
 import { losehp } from './trap.js';
 import { KILLED_BY_AN } from './const.js';
@@ -115,7 +116,7 @@ import { WEAPON_CLASS, SPBOOK_CLASS, STRANGE_OBJECT, LONG_SWORD, RUNESWORD,
 import { PM_WIZARD, PM_MONK } from './monsters.js';
 import { POTION_CLASS } from './objects.js';
 import { ART_EXCALIBUR, ART_STORMBRINGER, ART_VORPAL_BLADE } from './artilist.js';
-import { artiname, exist_artifact, is_art, discover_artifact } from './artifact.js';
+import { artiname, exist_artifact, is_art, discover_artifact, nartifact_exist, mk_artifact, artifact_origin } from './artifact.js';
 import { otense, yname, an, xname } from './objnam.js';
 import { is_human } from './mondata.js';
 import { You_hear, see_monsters, newsym } from './display.js';
@@ -126,7 +127,7 @@ import { force_learn_spell, spell_skilltype, spe_Unknown, spe_Fresh,
 import { P_RESTRICTED, unrestrict_weapon_skill, weapon_type,
          add_weapon_skill } from './weapon.js';
 import { observe_object, makeknown } from './o_init.js';
-import { ansimpleoname, simpleonames, actualoname } from './iactions.js';
+import { ansimpleoname, simpleonames, actualoname, bare_artifactname } from './iactions.js';
 import { upstart, s_suffix } from './hacklib.js';
 import { obfree, carrying } from './invent.js';
 import { mksobj, mkobj, bless, place_object, rnd_class, SPBOOK_no_NOVEL } from './mkobj.js';
@@ -1881,22 +1882,497 @@ async function prayer_done() {
 }
 
 
-// C ref: pray.c dosacrifice() -- the #offer command (M-o), sacrifice
-// something to the gods; offering an object (floorfood() and the rest)
-// stops the game
+// C ref: pray.c consume_offering()
+async function consume_offering(otmp) {
+    const { type } = game.u.ualign;
+    if (Hallucination())
+        await Your(["sacrifice sprouts wings and a propeller and roars away!",
+                    "sacrifice puffs up, swelling bigger and bigger, and pops!",
+                    "sacrifice collapses into a cloud of dancing particles and fades away!"][rn2(3)]);
+    else if (Blind() && type === A_LAWFUL)
+        await Your("sacrifice disappears!");
+    else
+        await Your(`sacrifice is consumed in a ${
+            type === A_LAWFUL ? "flash of light"
+                : type === A_NEUTRAL ? "plume of smoke" : "burst of flame"}!`);
+    await use_up_offering(otmp);
+    await exercise(A_WIS, true);
+}
+
+async function use_up_offering(otmp) {
+    if (carried(otmp))
+        useup(otmp);
+    else
+        await useupf(otmp, 1);
+}
+
+// C ref: pray.c offer_too_soon()
+/* feedback when attempting to offer the Amulet on a "low altar" (not one of
+   the high altars in the temples on the Astral Plane or Moloch's Sanctum) */
+async function offer_too_soon(altaralign) {
+    if (altaralign === A_NONE && Inhell()) {
+        /* hero has left Moloch's Sanctum, so is in the process of getting
+           away with the Amulet */
+        await gods_upset(A_NONE); /* Moloch becomes angry */
+        return;
+    }
+    await You_feel(`${Hallucination() ? "homesick"
+        /* if on track, give a big hint */
+        : altaralign === game.u.ualign.type ? "an urge to return to the surface"
+            /* else headed towards celestial disgrace */
+            : "ashamed"}.`);
+}
+
+// C ref: pray.c offer_real_amulet()
+/* offering the Amulet on a high altar ends the game; done() can return when
+   dying is declined */
+async function offer_real_amulet(otmp, altaralign) {
+    const u = game.u;
+    const cloud_of_smoke = color => pline(`A cloud of ${hcolor(color)} smoke surrounds you...`);
+
+    /* The final Test.  Did you win? */
+    if (game.uamul === otmp)
+        await Amulet_off();
+    await use_up_offering(otmp); /* well, it's gone now */
+
+    await You(`offer the Amulet of Yendor to ${a_gname()}...`);
+
+    if (altaralign === A_NONE) {
+        /* Moloch's high altar at the bottom of Gehennom. */
+        if (u.ualign.record > -99)
+            u.ualign.record = -99;
+        await pline("An invisible choir chants, and you are bathed in darkness...");
+        await pline(`${Moloch} shrugs and retains dominion over ${u_gname()},`);
+        await pline("then mercilessly snuffs out your life.");
+        const killer = killer_pr();
+        killer.name = `${s_suffix(Moloch)} indifference`;
+        killer.format = KILLED_BY_PR;
+        await done_pr(DIED_PR);
+        /* life-saved (or declined to die in wizard/explore mode) */
+        await pline(`${Moloch} snarls and tries again...`);
+        await fry_by_god(A_NONE, true); /* wrath of Moloch */
+        /* declined to die in wizard or explore mode */
+        await cloud_of_smoke(NH_BLACK);
+        await done_pr(ESCAPED);
+    } else if (u.ualign.type !== altaralign) {
+        /* And the opposing team picks you up and carries you off
+           on their shoulders. */
+        adjalign(-99);
+        await pline(`${a_gname()} accepts your gift, and gains dominion over ${u_gname()}...`);
+        await pline(`${u_gname()} is enraged...`);
+        await pline(`Fortunately, ${a_gname()} permits you to live...`);
+        await cloud_of_smoke("orange");
+        await done_pr(ESCAPED);
+    } else {
+        /* You've won the game!  Feedback-wise, it's a bit of a let down. */
+        u.uevent.ascended = 1;
+        adjalign(10);
+        await pline("An invisible choir sings, and you are bathed in radiance...");
+        await godvoice(altaralign, "Mortal, thou hast done well!");
+        await tty_display_nhwindow(game.WIN_MESSAGE, false);
+        await verbalize("In return for thy service, I grant thee the gift of Immortality!");
+        await You(`ascend to the status of Demigod${game.flags.female ? "dess" : ""}...`);
+        await done_pr(ASCENDED);
+    }
+}
+
+// C ref: pray.c offer_negative_valued()
+async function offer_negative_valued(highaltar, altaralign) {
+    if (altaralign !== game.u.ualign.type && highaltar)
+        await desecrate_altar(highaltar, altaralign);
+    else
+        await gods_upset(altaralign);
+}
+
+// C ref: pray.c offer_fake_amulet()
+async function offer_fake_amulet(otmp, highaltar, altaralign) {
+    if (!highaltar && !otmp.known) {
+        await offer_too_soon(altaralign);
+        return;
+    }
+    await You_hear("a nearby thunderclap.");
+    if (!otmp.known) {
+        await You(`realize you have made a ${Hallucination() ? "boo-boo" : "mistake"}.`);
+        otmp.known = 1;
+        change_luck(-1);
+    } else {
+        /* don't you dare try to fool the gods */
+        if (Deaf())
+            await pline("Oh, no."); /* didn't hear thunderclap */
+        change_luck(-3);
+        adjalign(-1);
+        game.u.ugangr += 3;
+        await offer_negative_valued(highaltar, altaralign);
+    }
+}
+
+// C ref: pray.c offer_different_alignment_altar()
+/* possibly convert an altar's alignment or the hero's alignment */
+async function offer_different_alignment_altar(otmp, altaralign) {
+    const u = game.u;
+    /* Is this a conversion ? */
+    /* An unaligned altar in Gehennom will always elicit rejection. */
+    if (ugod_is_angry() || (altaralign === A_NONE && Inhell())) {
+        if (u.ualignbase[A_CURRENT] === u.ualignbase[A_ORIGINAL] && altaralign !== A_NONE) {
+            await You(`have a strong feeling that ${u_gname()} is angry...`);
+            await consume_offering(otmp);
+            await pline(`${a_gname()} accepts your allegiance.`);
+            await uchangealign(altaralign, A_CG_CONVERT);
+            /* Beware, Conversion is costly */
+            change_luck(-3);
+            u.ublesscnt += 300;
+        } else {
+            u.ugangr += 3;
+            adjalign(-5);
+            await pline(`${a_gname()} rejects your sacrifice!`);
+            await godvoice(altaralign, "Suffer, infidel!");
+            change_luck(-5);
+            await adjattrib(A_WIS, -2, true);
+            if (!Inhell())
+                await angrygods(u.ualign.type);
+        }
+        return;
+    }
+    await consume_offering(otmp);
+    await You(`sense a conflict between ${u_gname()} and ${a_gname()}.`);
+    const converted = rn2(8 + u.ulevel) > 5;
+    if (converted) {
+        const loc = game.level.at(u.ux, u.uy);
+        await You_feel(`the power of ${u_gname()} increase.`);
+        await exercise(A_WIS, true);
+        change_luck(1);
+        loc.altarmask = Align2amask(u.ualign.type) | (on_shrine() ? AM_SHRINE : 0);
+        newsym(u.ux, u.uy); /* in case Invisible to self */
+        if (!Blind())
+            await pline_The(`altar glows ${hcolor(u.ualign.type === A_LAWFUL ? "white"
+                : u.ualign.type ? NH_BLACK : "gray")}.`);
+    } else {
+        await pline(`Unluckily, you feel the power of ${u_gname()} decrease.`);
+        change_luck(-1);
+        await exercise(A_WIS, false);
+    }
+    if (rnl(u.ulevel) > 6 && u.ualign.record > 0
+        && rnd(u.ualign.record) > Math.trunc((converted ? 3 : 7) * ALIGNLIM() / (converted ? 4 : 8)))
+        await summon_minion(altaralign, true);
+    if (converted) {
+        /* anger priest; test handles bones files */
+        const pri = findpriest(temple_occupied(u.urooms));
+        if (pri && !p_coaligned(pri))
+            await angry_priest();
+    }
+}
+
+// C ref: pray.c sacrifice_your_race()
+async function sacrifice_your_race(otmp, highaltar, altaralign) {
+    const u = game.u, loc = game.level.at(u.ux, u.uy);
+
+    if (is_demon(game.youmonst.data)) {
+        await You("find the idea very satisfying.");
+        await exercise(A_WIS, true);
+    } else if (u.ualign.type !== A_CHAOTIC) {
+        await pline("You'll regret this infamous offense!");
+        await exercise(A_WIS, false);
+    }
+
+    if (highaltar && (altaralign !== A_CHAOTIC || u.ualign.type !== A_CHAOTIC)) {
+        await desecrate_altar(highaltar, altaralign);
+        return;
+    } else if (altaralign !== A_CHAOTIC && altaralign !== A_NONE) {
+        /* curse the lawful/neutral altar */
+        await pline_The(`altar is stained with ${game.urace.adj} blood.`);
+        loc.altarmask = AM_CHAOTIC;
+        newsym(u.ux, u.uy); /* in case Invisible to self */
+        await angry_priest();
+    } else {
+        let demonless_msg;
+        /* Human sacrifice on a chaotic or unaligned altar */
+        /* is equivalent to demon summoning */
+        if (altaralign === A_CHAOTIC && u.ualign.type !== A_CHAOTIC) {
+            await pline(`The blood floods the altar, which vanishes in ${an(hcolor(NH_BLACK))} cloud!`);
+            loc.typ = ROOM;
+            loc.altarmask = 0;
+            newsym(u.ux, u.uy);
+            await angry_priest();
+            demonless_msg = "cloud dissipates";
+        } else {
+            /* either you're chaotic or altar is Moloch's or both */
+            await pline_The("blood covers the altar!");
+            change_luck(altaralign === A_NONE ? -2 : 2);
+            demonless_msg = "blood coagulates";
+        }
+        const pm = dlord(altaralign);
+        const dmon = pm !== NON_PM && makemon(mons[pm], u.ux, u.uy, MM_NOMSG);
+        if (dmon) {
+            let name = a_monnam(dmon);
+            if (name.toLowerCase() === "it")
+                name = "something dreadful";
+            else
+                dmon.mstrategy &= ~STRAT_APPEARMSG;
+            await You(`have summoned ${name}!`);
+            if (sgn(u.ualign.type) === sgn(dmon.data.maligntyp))
+                dmon.mpeaceful = 1;
+            await You("are terrified, and unable to move.");
+            nomul(-3);
+            game.multi_reason = "being terrified of a demon";
+            game.nomovemsg = null;
+        } else
+            await pline_The(`${demonless_msg}.`);
+    }
+
+    if (u.ualign.type !== A_CHAOTIC) {
+        adjalign(-5);
+        u.ugangr += 3;
+        await adjattrib(A_WIS, -1, true);
+        if (!Inhell())
+            await angrygods(u.ualign.type);
+        change_luck(-5);
+    } else
+        adjalign(5);
+    await use_up_offering(otmp);
+}
+
+// C ref: pray.c bestow_artifact()
+async function bestow_artifact(max_giftvalue) {
+    const u = game.u, nartifacts = nartifact_exist();
+    /* you were already in pretty good standing; the chance goes down as the
+       number of artifacts goes up */
+    if (!(u.ulevel > 2 && u.uluck >= 0)
+        || !(game.flags.debug ? await tty_yn_function("Gift an artifact?", "yn", 'n') === 'y'
+                              : !rn2(6 + 2 * u.ugifts * nartifacts)))
+        return false;
+    const otmp = mk_artifact(null, a_align(u.ux, u.uy), max_giftvalue, true);
+    if (!otmp)
+        return false;
+    artifact_origin(otmp, ONAME_GIFT | ONAME_KNOW_ARTI);
+    if (otmp.spe < 0)
+        otmp.spe = 0;
+    if (otmp.cursed)
+        uncurse(otmp);
+    otmp.oerodeproof = 1;
+    let what = Hallucination() ? "a doodad" : Blind() ? "an object" : ansimpleoname(otmp);
+    if (!Blind())
+        what += ` named ${bare_artifactname(otmp)}`;
+    await at_your_feet(upstart(what));
+    await dropy(otmp);
+    await godvoice(u.ualign.type, "Use my gift wisely!");
+    u.ugifts++;
+    u.ublesscnt = rnz(300 + 50 * nartifacts);
+    await exercise(A_WIS, true);
+    livelog_printf(LL_DIVINEGIFT | LL_ARTIFACT,
+                   `was bestowed with ${artiname(otmp.oartifact)} by ${align_gname(u.ualign.type)}`);
+    /* make sure we can use this weapon */
+    unrestrict_weapon_skill(weapon_type(otmp));
+    if (!Hallucination() && !Blind()) {
+        observe_object(otmp);
+        makeknown(otmp.otyp);
+        discover_artifact(otmp.oartifact);
+    }
+    return true;
+}
+
+// C ref: pray.c sacrifice_value()
+function sacrifice_value(otmp) {
+    if (otmp.corpsenm !== PM_ACID_BLOB && game.moves > peek_at_iced_corpse_age(otmp) + 50)
+        return 0;
+    const value = mons[otmp.corpsenm].difficulty + 1;
+    return otmp.oeaten ? eaten_stat(value, otmp) : value;
+}
+
+// C ref: pray.c dosacrifice()
+/* the #offer command - sacrifice something to the gods */
 export async function dosacrifice() {
     const u = game.u;
-    /* C ref: youprop.h Levitation, Flying ,
-       Confusion, Stunned */
 
     if (!on_altar() || u.uswallow) {
-        await pline(`You are not ${(Levitation() || Flying()) ? "over" : "on"} an altar.`); /* You() */
+        await You(`are not ${(Levitation() || Flying()) ? "over" : "on"} an altar.`);
         return ECMD_OK;
-    } else if (HProp(CONFUSION) || HProp(STUNNED)) {
-        await pline("You are too impaired to perform the rite."); /* You() */
+    } else if (Confusion() || HProp(STUNNED)) {
+        await You("are too impaired to perform the rite.");
         return ECMD_OK;
     }
-    throw new Error('dosacrifice(): floorfood("sacrifice") and the offering not ported yet');
+    const highaltar = !!(game.level.at(u.ux, u.uy).altarmask & AM_SANCTUM);
+    const altaralign = a_align(u.ux, u.uy);
+
+    const otmp = await floorfood("sacrifice", 1);
+    if (!otmp)
+        return ECMD_OK;
+
+    if (otmp.otyp === AMULET_OF_YENDOR)
+        await (highaltar ? offer_real_amulet(otmp, altaralign) : offer_too_soon(altaralign));
+    else if (otmp.otyp === FAKE_AMULET_OF_YENDOR)
+        await offer_fake_amulet(otmp, highaltar, altaralign);
+    else if (otmp.otyp === CORPSE)
+        await offer_corpse(otmp, highaltar, altaralign);
+    else
+        await pline("Nothing happens.");
+    return ECMD_TIME;
+}
+
+// C ref: pray.c eval_offering()
+async function eval_offering(otmp, altaralign) {
+    const u = game.u, ptr = mons[otmp.corpsenm];
+    let value = sacrifice_value(otmp);
+
+    if (!value)
+        return 0;
+
+    if (is_undead(ptr)) { /* Not demons--no demon corpses */
+        /* most undead that leave a corpse yield 'human' (or other race)
+           corpse so won't get here; the exception is wraith; give the
+           bonus for wraith to chaotics too because they are sacrificing
+           something valuable (unless hero refuses to eat such things) */
+        if (u.ualign.type !== A_CHAOTIC
+            /* reaching this side of the 'or' means hero is chaotic */
+            || (ptr === mons[PM_WRAITH] && u.uconduct.unvegetarian))
+            value += 1;
+    } else if (is_unicorn(ptr)) {
+        const unicalign = sgn(ptr.maligntyp);
+
+        if (unicalign === altaralign) {
+            /* When same as altar, always a very bad action. */
+            await pline(`Such an action is an insult to ${
+                unicalign === A_CHAOTIC ? "chaos" : unicalign ? "law" : "balance"}!`);
+            await adjattrib(A_WIS, -1, true);
+            return -1;
+        } else if (u.ualign.type === altaralign) {
+            /* When different from altar, and altar is same as yours,
+             * it's a very good action. */
+            await You_feel(u.ualign.record < ALIGNLIM() ? `appropriately ${align_str(u.ualign.type)}.`
+                                                        : "you are thoroughly on the right path.");
+            adjalign(5);
+            value += 3;
+        } else if (unicalign === u.ualign.type) {
+            /* When sacrificing unicorn of your alignment to altar not of
+             * your alignment, your god gets angry and it's a conversion. */
+            u.ualign.record = -1;
+            value = 1;
+        } else {
+            /* Otherwise, unicorn's alignment is different from yours
+             * and different from the altar's.  It's an ordinary (well,
+             * with a bonus) sacrifice on a cross-aligned altar. */
+            value += 3;
+        }
+    }
+    return value;
+}
+
+const MAXVALUE = 24; /* Highest corpse value (besides Wiz) */
+
+// C ref: pray.c offer_corpse()
+async function offer_corpse(otmp, highaltar, altaralign) {
+    const u = game.u;
+
+    /* KMH, conduct */
+    if (!u.uconduct.gnostic++)
+        livelog_printf(LL_CONDUCT, `rejected atheism by offering ${
+            corpse_xname(otmp, null, CXN_ARTICLE)} on an altar of ${a_gname()}`);
+
+    /* you're handling this corpse, even if it was killed upon the altar */
+    await feel_cockatrice(otmp, true);
+    if (await rider_corpse_revival(otmp, false))
+        return;
+
+    /* same race or former pet results apply even if the corpse is
+       too old (value==0) */
+    if (your_race(mons[otmp.corpsenm])) {
+        await sacrifice_your_race(otmp, highaltar, altaralign);
+        return;
+    }
+    if (get_mtraits(otmp, false)?.mtame) {
+        await pline("So this is how you repay loyalty?");
+        adjalign(-3);
+        uprop(AGGRAVATE_MONSTER).intrinsic |= FROMOUTSIDE;
+        await offer_negative_valued(highaltar, altaralign);
+        return;
+    }
+
+    let value = await eval_offering(otmp, altaralign);
+    if (value === 0) {
+        /* too old; don't give undead or unicorn bonus or penalty */
+        await pline("Nothing happens.");
+        return;
+    }
+    if (value < 0) {
+        await offer_negative_valued(highaltar, altaralign);
+        return;
+    }
+
+    if (altaralign !== u.ualign.type && highaltar) {
+        await desecrate_altar(highaltar, altaralign);
+        return;
+    }
+    if (u.ualign.type !== altaralign) {
+        /* Sacrificing at an altar of a different alignment */
+        await offer_different_alignment_altar(otmp, altaralign);
+        return;
+    }
+    await consume_offering(otmp);
+    /* OK, you get brownie points. */
+    if (u.ugangr) {
+        const saved_anger = u.ugangr;
+        u.ugangr = Math.max(0, u.ugangr - Math.trunc(value * (u.ualign.type === A_CHAOTIC ? 2 : 3) / MAXVALUE));
+        if (u.ugangr === saved_anger) { /* not satisfied yet */
+            if (Hallucination())
+                await pline_The("gods seem tall.");
+            else
+                await You("have a feeling of inadequacy.");
+        } else {
+            if (u.ugangr)
+                await pline(`${u_gname()} seems ${Hallucination() ? "groovy" : "slightly mollified"}.`);
+            else
+                await pline(`${u_gname()} seems ${
+                    Hallucination() ? "cosmic (not a new fact)" : "mollified"}.`);
+            ease_bad_luck(!u.ugangr);
+        }
+    } else if (ugod_is_angry()) {
+        value = Math.min(value, MAXVALUE, -u.ualign.record);
+        adjalign(value);
+        await You_feel("partially absolved.");
+    } else if (u.ublesscnt > 0) {
+        const saved_cnt = u.ublesscnt;
+        u.ublesscnt = Math.max(0, u.ublesscnt
+            - Math.trunc(value * (u.ualign.type === A_CHAOTIC ? 500 : 300) / MAXVALUE));
+        if (u.ublesscnt !== saved_cnt) {
+            if (u.ublesscnt)
+                await You(Hallucination() ? "realize that the gods are not like you and I."
+                                          : "have a hopeful feeling.");
+            else if (Hallucination())
+                await pline("Overall, there is a smell of fried onions.");
+            else
+                await You("have a feeling of reconciliation.");
+            ease_bad_luck(!u.ublesscnt);
+        }
+    } else {
+        if (await bestow_artifact(value))
+            return;
+
+        const orig_luck = u.uluck;
+        /* sacrificing can't increase non-bonus Luck to above the value of the
+           sacrifice; this prevents players immediately maxing their Luck as
+           soon as they find an altar and a few rations via sacrificing lots
+           of low-valued corpses, which can unbalance the early game */
+        change_luck(orig_luck > value ? 0
+            : Math.min(Math.trunc(value * LUCKMAX / (MAXVALUE * 2)), value - orig_luck));
+        if (u.uluck < 0)
+            u.uluck = 0;
+        if (u.uluck !== orig_luck) {
+            if (Blind())
+                await You(`think something brushed your ${body_part(FOOT)}.`);
+            else
+                await You(`${Hallucination() ? "see crabgrass" : "glimpse a four-leaf clover"} at your ${
+                    makeplural(body_part(FOOT))}.${Hallucination() ? "  A funny thing in a dungeon." : ""}`);
+        }
+    }
+}
+
+// A pleased god improves bad luck by one point, or ends it
+function ease_bad_luck(entirely) {
+    if (game.u.uluck < 0) {
+        if (entirely)
+            game.u.uluck = 0;
+        else
+            change_luck(1);
+    }
 }
 
 /* C ref: pray.c static int turn_undead_range, turn_undead_msg_cnt */

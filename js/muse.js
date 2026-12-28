@@ -33,7 +33,7 @@ import { resists_magm, is_animal, mindless, nohands, verysmall, throws_rocks,
          is_unicorn, touch_petrifies, resists_ston, resists_acid, slimeproof,
          attacktype, can_blow } from './mondata.js';
 import { hit, miss, exclam, buzz, dobuzz, bhito,
-         find_drawbridge, resist_async } from './zap.js';
+         find_drawbridge, resist_async, unturn_you, unturn_dead } from './zap.js';
 import { TELL } from './const.js';
 import { attacktype_fordmg } from './mondata.js';
 import { AT_BREA as AT_BREA_US, AD_FIRE as AD_FIRE_US } from './monsters.js';
@@ -2486,9 +2486,10 @@ async function mbhitm(mtmp, otmp) {
         break;
     case WAN_UNDEAD_TURNING:
         if (hits_you)
-            throw new Error('mbhitm(): unturn_you() not ported yet');
+            await unturn_you();
         else
-            throw new Error('mbhitm(): unturn_dead() not ported yet');
+            await unturn_dead(mtmp);
+        break;
     default:
         break;
     }

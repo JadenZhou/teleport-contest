@@ -7,11 +7,14 @@
 // adjabil(), newhp(), acurr(), adjattrib(), rnd_attr(),
 // init_attr_role_redist(), init_attr(), vary_init_attr().
 
+import { ALIGNLIM } from './mon.js';
+import { make_confused } from './potion.js';
+import { summon_furies } from './makemon.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1 } from './rng.js';
 import { near_capacity } from './hack.js';
 import { strstri } from './hacklib.js';
-import { pline, see_monsters, You_feel } from './display.js';
+import { pline, see_monsters, You_feel, livelog_printf, You, Your } from './display.js';
 import {
     A_STR, A_INT, A_WIS, A_DEX, A_CON, A_CHA, MAXULEV, STR19, FROMEXPER,
     FROMRACE, FROMOUTSIDE, INTRINSIC, SEARCHING, STEALTH, FAST,
@@ -21,17 +24,16 @@ import {
     HVY_ENCUMBER, EXT_ENCUMBER, CLAIRVOYANT, REGENERATION, SICK, VOMITING,
     CONFUSION, HALLUC, HALLUC_RES, WOUNDED_LEGS, FUMBLING, STUNNED, TIMEOUT,
     LUCKMIN, LUCKMAX, FROMFORM, DRAIN_RES, JUMPING, BLINDED,
-    BLND_RES, DEAF, STRANGLED, INVIS, W_ARMF, W_ARMC, W_ARMH, FACE, ismnum,
-} from './const.js';
+    BLND_RES, DEAF, STRANGLED, INVIS, W_ARMF, W_ARMC, W_ARMH, FACE, ismnum, A_CG_CONVERT, LL_ALIGNMENT, A_CURRENT, A_CG_HELM_ON, Is_astralevel } from './const.js';
 import {
     PM_ARCHEOLOGIST, PM_BARBARIAN, PM_CAVE_DWELLER, PM_HEALER, PM_KNIGHT,
     PM_MONK, PM_CLERIC, PM_RANGER, PM_ROGUE, PM_SAMURAI, PM_TOURIST,
     PM_VALKYRIE, PM_WIZARD, PM_ELF, PM_ORC, PM_HUMAN, PM_DWARF, PM_GNOME,
     PM_AMOROUS_DEMON, S_NYMPH, M2_STRONG, M1_NOEYES,
 } from './monsters.js';
-import { GAUNTLETS_OF_POWER, DUNCE_CAP, LUCKSTONE, objects } from './objects.js';
+import { GAUNTLETS_OF_POWER, DUNCE_CAP, LUCKSTONE, objects, HELM_OF_OPPOSITE_ALIGNMENT } from './objects.js';
 import { ART_OGRESMASHER, ART_EYES_OF_THE_OVERWORLD } from './artilist.js';
-import { what_gives } from './artifact.js';
+import { what_gives, retouch_equipment } from './artifact.js';
 import { ysimple_name, bare_artifactname } from './iactions.js';
 import { body_part } from './insight.js';
 import { LUCKADD } from './const.js';
@@ -52,7 +54,7 @@ import { mons, G_UNIQ, M2_PNAME, PM_ERINYS, M1_SEE_INVIS, M1_AMPHIBIOUS, M1_FLY,
 import { the } from './iactions.js';
 import { encumber_msg } from './pickup.js';
 import { TOWEL } from './objects.js';
-import { Fixed_abil, Unaware, Half_gas_damage } from './youprop.js';
+import { Fixed_abil, Unaware, Half_gas_damage, Hallucination } from './youprop.js';
 import { Role_if } from './const.js';
 import { shieldeff } from './display.js';
 
@@ -1273,9 +1275,8 @@ export function adjalign(n) {
         }
     } else if (newalign > u.ualign.record) {
         u.ualign.record = newalign;
-        const ALIGNLIM = 10 + Math.trunc(game.moves / 200); /* align.h */
-        if (u.ualign.record > ALIGNLIM)
-            u.ualign.record = ALIGNLIM;
+        if (u.ualign.record > ALIGNLIM())
+            u.ualign.record = ALIGNLIM();
     }
 }
 
@@ -1325,4 +1326,41 @@ export function adj_erinys(abuse) {
     /* mlevel >= 50 has a special meaning, so don't exceed 49 */
     pm.mlevel = Math.min(7 + game.u.ualign.abuse, 49);
     pm.difficulty = Math.min(10 + Math.trunc(game.u.ualign.abuse / 3), 25);
+}
+
+// C ref: attrib.c uchangealign()
+/* change hero's alignment type, possibly losing use of artifacts */
+export async function uchangealign(newalign, reason) /* A_CG_CONVERT, A_CG_HELM_ON, or A_CG_HELM_OFF */ {
+    const { u } = game, oldalign = u.ualign.type;
+
+    u.ublessed = 0; /* lose divine protection */
+    game.disp_botl = true; /* status line needs updating */
+    if (reason === A_CG_CONVERT) {
+        /* conversion via altar */
+        livelog_printf(LL_ALIGNMENT, `permanently converted to ${aligns[1 - newalign].adj}`);
+        u.ualignbase[A_CURRENT] = newalign;
+        /* worn helm of opposite alignment might block change */
+        if (game.uarmh?.otyp !== HELM_OF_OPPOSITE_ALIGNMENT)
+            u.ualign.type = newalign;
+        await You(`have a ${u.ualign.type !== oldalign ? "sudden " : ""}sense of a new direction.`);
+    } else {
+        /* putting on or taking off a helm of opposite alignment */
+        u.ualign.type = newalign;
+        if (reason === A_CG_HELM_ON) {
+            adjalign(-7); /* for abuse -- record will be cleared shortly */
+            await Your(`mind oscillates ${Hallucination() ? "wildly" : "briefly"}.`);
+            await make_confused(rn1(2, 3), false);
+            const astral = Is_astralevel(u.uz);
+            if (astral || rn2(50) < (u.ualign.abuse || 0))
+                await summon_furies(astral ? 0 : 1);
+            /* don't livelog taking it back off */
+            livelog_printf(LL_ALIGNMENT, `used a helm to turn ${aligns[1 - newalign].adj}`);
+        } else {
+            await Your(`mind is ${Hallucination() ? "much of a muchness" : "back in sync with your body"}.`);
+        }
+    }
+    if (u.ualign.type !== oldalign) {
+        u.ualign.record = 0; /* slate is wiped clean */
+        await retouch_equipment(0);
+    }
 }

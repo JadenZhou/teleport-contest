@@ -2099,7 +2099,7 @@ async function fatal_corpse_mistake(obj, remotely) {
 
 // C ref: pickup.c rider_corpse_revival()
 /* attempting to manipulate a Rider's corpse triggers its revival */
-async function rider_corpse_revival(obj, remotely) {
+export async function rider_corpse_revival(obj, remotely) {
     if (!obj || obj.otyp !== CORPSE || !is_rider(mons[obj.corpsenm]))
         return false;
 

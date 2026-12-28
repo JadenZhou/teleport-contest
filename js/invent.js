@@ -2,6 +2,7 @@
 // C ref: invent.c assigninvlet(), reorder_invent(), obj_to_let(), prinv(),
 //        xprname()
 
+import { hliquid } from './potion.js';
 import { is_drawbridge_wall } from './dbridge.js';
 import { is_ice } from './dig.js';
 import { readchar } from './cmd.js';
@@ -9,10 +10,10 @@ import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { fingers_or_gloves } from './do_wear.js';
 import { addtobill, stolen_value, get_obj_location,
          picked_container } from './shk.js';
-import { in_rooms, impossible } from './hack.js';
+import { in_rooms, impossible, is_pool_or_lava } from './hack.js';
 import { hideunder_async } from './makemon.js';
 import { get_count, GC_SAVEHIST } from './cmd.js';
-import { LARGEST_INT, PLNMSG_ONE_ITEM_HERE } from './const.js';
+import { LARGEST_INT, PLNMSG_ONE_ITEM_HERE, BY_NEXTHERE } from './const.js';
 import { game } from './gstate.js';
 import { pline, You, pline_The, newsym, There } from './display.js';
 import { obj_resists } from './dogmove.js';
@@ -23,7 +24,7 @@ import { ing_suffix, visctrl, letter } from './hacklib.js';
 import { def_oc_syms } from './drawing.js';
 import { body_part, hidden_gold, currency, empty_handed } from './insight.js';
 import { money_cnt } from './u_init.js';
-import { welded } from './wield.js';
+import { welded, is_plural, pair_of } from './wield.js';
 import { stairway_at, obj_to_glyph, menu_glyphinfo, db_under_typ as db_under_typ_iv } from './display.js';
 import { an, vtense, doname_with_cgender, doname_with_price_and_cgender } from './objnam.js';
 import { t_at, trapname } from './trap.js';
@@ -85,7 +86,7 @@ import {
     tty_select_menu, tty_message_menu, tty_yn_function, tty_display_nhwindow,
     tty_putstr, tty_destroy_nhwindow, add_menu_str,
 } from './wintty.js';
-import { Blind, Hallucination } from './youprop.js';
+import { Blind, Hallucination, Underwater } from './youprop.js';
 /* display_minventory() */
 import { MINV_ALL as MINV_ALL_IV, MINV_PICKMASK as MINV_PICKMASK_IV,
          INCLUDE_HERO as INCLUDE_HERO_IV, engulfing_u as engulfing_u_iv } from './const.js';
@@ -93,10 +94,10 @@ import { s_suffix as s_suffix_iv } from './hacklib.js';
 import { noit_Monnam as noit_Monnam_iv, mon_nam } from './do_name.js';
 import { mbodypart } from './insight.js';
 import { STOMACH } from './const.js';
-import { allow_all as allow_all_iv } from './pickup.js';
+import { allow_all as allow_all_iv, query_objlist } from './pickup.js';
 import { mons as mons_iv } from './monsters.js';
 import { discover_object as discover_object_iv,
-         observe_object as observe_object_iv } from './o_init.js';
+         observe_object as observe_object_iv, observe_object } from './o_init.js';
 import { discover_artifact } from './artifact.js';
 import { ice_descr as ice_descr_iv } from './pager.js';
 import { yname as yname_iv } from './objnam.js';
@@ -3739,6 +3740,37 @@ function worn_wield_only(obj) {
     /* check for things that *are* worn or wielded (only used for monsters,
        so we don't worry about excluding W_CHAIN, W_ARTI and the like) */
     return !!obj.owornmask;
+}
+
+// C ref: invent.c display_binventory()
+/* list the items buried at <x,y>, and those under water or lava there;
+   returns how many there are */
+export async function display_binventory(x, y, as_if_seen) {
+    let underwhat = "here", n2 = 0;
+    const pile = level_objects_at(x, y);
+    /* if hero is underwater, player should use the normal look_here command
+       instead of probing */
+    if (is_pool_or_lava(x, y) && !Underwater() && pile.length) {
+        const [obj] = pile, liquid = hliquid(is_pool(x, y) ? "water" : "lava");
+        n2 = pile.length;
+        if (n2 === 1) {
+            const plural = is_plural(obj);
+            await There(`${plural ? "are" : "is"} ${doname(obj)} under the ${liquid} here.`);
+            /* "pair of boots" is singular but "beneath it" sounds strange */
+            underwhat = plural || pair_of(obj) ? "under them" : "beneath it";
+        } else {
+            await query_objlist(`Things that are under the ${liquid} here:`, pile, BY_NEXTHERE,
+                                [], PICK_NONE, () => true);
+            underwhat = "beneath them";
+        }
+    }
+    const buried = (game.level.buriedobjlist || []).filter(o => o.ox === x && o.oy === y);
+    if (as_if_seen)
+        buried.forEach(o => observe_object(o));
+    if (buried.length)
+        await query_objlist(`Things that are buried ${underwhat}:`, buried, INVORDER_SORT,
+                            [], PICK_NONE, () => true);
+    return buried.length + n2;
 }
 
 // C ref: invent.c display_cinventory()

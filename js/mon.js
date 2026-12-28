@@ -1508,7 +1508,7 @@ export async function monkilled(mdef, fltxt, how) {
 }
 
 /* C ref: align.h ALIGNLIM */
-function ALIGNLIM() { return 10 + Math.trunc(game.moves / 200); }
+export function ALIGNLIM() { return 10 + Math.trunc(game.moves / 200); }
 
 // C ref: mon.c killed()
 export async function killed(mtmp) {
