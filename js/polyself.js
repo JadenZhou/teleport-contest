@@ -12,7 +12,7 @@ import { monst_to_any } from './timeout.js';
 import { LS_MONSTER } from './const.js';
 import { game } from './gstate.js';
 import { livelog_printf, urgent_pline } from './display.js';
-import { LL_CONDUCT } from './const.js';
+import { LL_CONDUCT, LL_MINORAC } from './const.js';
 import {
     NON_PM, FROMFORM, I_SPECIAL, TT_PIT, FIRE_RES, COLD_RES, SLEEP_RES,
     DISINT_RES, SHOCK_RES, POISON_RES, ACID_RES, STONE_RES, DRAIN_RES,
@@ -920,7 +920,10 @@ async function newman() {
     await polyman("You feel like a new %s!", newform);
 
     poly_gender(); /* newgend: only used by livelog_newform() */
-    /* livelog_printf()/livelog_newform(): no livelog in this port */
+    /* note: newman() bypasses achievements for new ranks attained; not ported
+       yet: livelog_newform(), for a change of gender without one of level */
+    if (newlvl !== oldlvl)
+        livelog_printf(LL_MINORAC, `became experience level ${newlvl} as a new ${newform}`);
 
     if (Slimed()) {
         await Your("body transforms, but there is still slime on you.");

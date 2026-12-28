@@ -285,7 +285,7 @@ function docorner(xmin, ymax, ystart_offset) {
 
     if (!have_map) {
         for (let y = ystart_offset; y < ymax; y++) {
-            tty_curs(game.BASE_WINDOW, xmin + 1, y);
+            tty_curs(game.BASE_WINDOW, xmin, y);
             cl_end();
         }
         return;

@@ -14,7 +14,7 @@ import { rn2, ROLL_FROM } from './rng.js';
 import { canseemon, verbalize, You_hear } from './display.js';
 import { vtense } from './objnam.js';
 import { wake_nearto } from './mon.js';
-import { tended_shop, noisy_shop } from './shk.js';
+import { tended_shop, noisy_shop, shop_object, price_quote } from './shk.js';
 import { nomul } from './hack.js';
 import { pline } from './display.js';
 import {
@@ -1225,9 +1225,13 @@ async function dochat() {
         await pline("Your speech is unintelligible underwater."); /* Your() */
         return ECMD_OK;
     }
-    /* shop_object()/price_quote(): shopkeepers aren't created yet */
-    if (!Deaf() && !Blind() && game.u.ushops && game.u.ushops.length)
-        throw new Error('dochat(): shop_object() price quote not ported yet');
+    const wares = (Deaf() || Blind()) ? [] : shop_object(u.ux, u.uy);
+    if (wares.length) {
+        /* standing on something in a shop and chatting causes the shopkeeper
+           to describe the price(s) */
+        await price_quote(wares);
+        return ECMD_TIME;
+    }
 
     if (!(await getdir("Talk to whom? (in what direction)"))) {
         /* decided not to chat */

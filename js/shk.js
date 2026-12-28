@@ -4,6 +4,7 @@
 //
 // Paths no session reaches yet throw a 'not ported yet' error.
 
+import { upstart } from './hacklib.js';
 import { helpless } from './monmove.js';
 import { online2, plur, distu, mdistu, onlineu, strncmpi } from './hacklib.js';
 import { game } from './gstate.js';
@@ -21,7 +22,7 @@ import { ROLL_FROM } from './rng.js';
 import { mnexto } from './teleport.js';
 import { mnearto } from './mon.js';
 import { yelp, growl } from './sounds.js';
-import { tty_yn_function } from './wintty.js';
+import { tty_yn_function, tty_putstr, tty_display_nhwindow } from './wintty.js';
 import { body_part, record_achievement } from './insight.js';
 import { poly_gender } from './polyself.js';
 import { is_demon, type_is_pname, resist_conflict,
@@ -68,7 +69,7 @@ import { the_unique_pm } from './objnam.js';
 import { S_KOP, PM_WATCHMAN, PM_WATCH_CAPTAIN, PM_TOURIST, PM_ELF,
          G_UNIQ } from './monsters.js';
 import {
-    objects, COIN_CLASS, GEM_CLASS, FOOD_CLASS, WAND_CLASS, POTION_CLASS,
+    objects, AMULET_CLASS, RING_CLASS, COIN_CLASS, GEM_CLASS, FOOD_CLASS, WAND_CLASS, POTION_CLASS,
     ARMOR_CLASS, WEAPON_CLASS, TOOL_CLASS, GLASS, GEMSTONE, DUNCE_CAP,
     FIRST_GLASS_GEM, FIRST_REAL_GEM, DIAMOND, OPAL, SAPPHIRE, AQUAMARINE,
     RUBY, JASPER, AMBER, TOPAZ, JACINTH, AGATE, CITRINE, CHRYSOBERYL,
@@ -4857,4 +4858,71 @@ export async function shopper_financial_report() {
             else if (shkp === this_shkp)
                 await You("don't owe any gold here.");
         }
+}
+
+// C ref: shk.c shop_object() -- the objects here (none: C's null) that a
+// shopkeeper present, willing and able to speak can quote prices for
+export function shop_object(x, y) {
+    const shkp = shop_keeper(inside_shop(x, y));
+
+    return (shkp && inhishop(shkp) && !ANGRY(shkp) && !muteshk(shkp)
+            && costly_spot(x, y))
+           ? level_objects_at(x, y).filter((o) => o.oclass !== COIN_CLASS) : [];
+}
+
+// C ref: shk.c price_quote() -- give price quotes for all objects on this spot
+export async function price_quote(pile) {
+    const shkp = shop_keeper(inside_shop(game.u.ux, game.u.uy));
+    const quotes = [];
+    let cost, contents, otmp;
+
+    for (otmp of pile) {
+        cost = (otmp.no_charge || otmp === game.uball || otmp === game.uchain) ? 0
+               : get_cost(otmp, shkp);
+        contents = cost ? "" : the_contents_of;
+        if (Has_contents(otmp))
+            cost += contained_cost(otmp, shkp, 0, false, false);
+        if (otmp.globby)
+            cost *= get_pricing_units(otmp); /* always quan 1, vary by wt */
+        quotes.push(cost ? `${contents}${doname_sk(otmp)}, ${cost} ${currency(cost)}${
+                               otmp.quan > 1 ? " each" : ""}`
+                         : `${doname_sk(otmp)}, no charge`);
+    }
+    if (quotes.length > 1) {
+        const tmpwin = tty_create_nhwindow(NHW_MENU);
+
+        for (const line of ["Fine goods for sale:", "", ...quotes])
+            await tty_putstr(tmpwin, 0, line);
+        await tty_display_nhwindow(tmpwin, true);
+        await tty_destroy_nhwindow(tmpwin);
+    } else if (!cost) {
+        await verbalize(`${upstart(quotes[0])}!`);
+    } else {
+        await verbalize(`${upstart(contents + doname_sk(otmp))}, price ${cost} ${
+            currency(cost)}${otmp.quan > 1 ? " each" : ""}${
+            contents ? "." : shk_embellish(otmp, cost)}`);
+    }
+}
+
+// C ref: shk.c shk_embellish()
+function shk_embellish(itm, cost) {
+    if (!rn2(3)) {
+        const choice = rn2(5) || (cost < 100 ? 1 : cost < 500 ? 2 : 3);
+        const o = itm.oclass;
+
+        if (choice < 4)
+            return ["", ", a real bargain.", ", an excellent choice.",
+                    ", finest quality."][choice];
+        if (cost >= 10)
+            return o === FOOD_CLASS ? ", gourmets' delight!"
+                   : (objects[itm.otyp].oc_name_known
+                      ? objects[itm.otyp].oc_magic
+                      : (o === AMULET_CLASS || o === RING_CLASS || o === WAND_CLASS
+                         || o === POTION_CLASS || o === SCROLL_CLASS
+                         || o === SPBOOK_CLASS)) ? ", painstakingly developed!"
+                     : ", superb craftsmanship!";
+    } else if (itm.oartifact) {
+        return ", one of a kind!";
+    }
+    return ".";
 }

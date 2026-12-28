@@ -59,9 +59,10 @@ const S_trwall = 11, S_ndoor = 12, S_vodoor = 13, S_hcdoor = 16,
    remembered (lev->glyph) or back_to_glyph() glyph: its defsym.h S_* index,
    or null when it isn't a cmap glyph (or is the unexplored glyph) */
 function glyph_cmapidx(glyph) {
-    if (!glyph || glyph_kind_gp(glyph) !== 'cmap' || glyph.cmapidx === undefined)
-        return null;
-    return glyph.cmapidx;
+    const kind = glyph && glyph_kind_gp(glyph);
+    if (kind === 'trap') /* any trap: only '^' has to match it */
+        return S_arrow_trap;
+    return kind === 'cmap' ? glyph.cmapidx ?? null : null;
 }
 function glyph_kind_gp(glyph) { return glyph.kind ?? glyph_kind(glyph); }
 

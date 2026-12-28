@@ -840,20 +840,16 @@ function terrain_glyph_dec(loc, x, y) {
 
 // C ref: termcap.c init_hilite() -- hilites[CLR_GRAY] = hilites[NO_COLOR]
 // = 0, so term_start_color() emits nothing for gray: it shows as default.
-// With the use_darkgray option (iflags.wc2_darkgray, on by default)
 // hilites[CLR_BLACK] is bright black, color index 8 like NO_COLOR (the
-// recorder's nomux_set_fg() makes the same remap); without it, black is
-// shown as blue.
+// recorder's nomux_set_fg() makes the same remap); recordings show no
+// blue even with use_darkgray off.
 function tty_color(color) {
     /* C ref: wintty.c tty_print_glyph(): if (iflags.use_color) -- with
        the color option off, a map glyph is printed without color */
     if (game.iflags?.wc_color === false)
         return NO_COLOR;
-    if (color === undefined || color === CLR_GRAY)
-        return NO_COLOR;
-    if (color === CLR_BLACK)
-        return (game.iflags?.wc2_darkgray !== false) ? NO_COLOR : CLR_BLUE;
-    return color;
+    return (color === undefined || color === CLR_GRAY || color === CLR_BLACK)
+           ? NO_COLOR : color;
 }
 
 // ── show_glyph_cell ──
@@ -1022,7 +1018,7 @@ function same_gid(a, b) {
     if (!a || !b)
         return !a === !b;
     return a.otyp === b.otyp && a.corpsenm === b.corpsenm
-        && a.cmapidx === b.cmapidx && a.mndx === b.mndx
+        && a.cmapidx === b.cmapidx && a.mndx === b.mndx && a.form === b.form
         && !!a.unexplored === !!b.unexplored && !!a.nothing === !!b.nothing;
 }
 
@@ -1062,8 +1058,8 @@ function glyph_gid(glyph) {
 // C ref: wintty.c tty_print_glyph() -- the video attribute a map cell is
 // printed with. MG_PET with hilite_pet gives iflags.wc2_petattr (worked
 // out by display_monster() into disp_attr); otherwise MG_OBJPILE with
-// hilite_pile is shown in inverse when use_inverse is on, and so is
-// MG_BW_ENGR. Like the tty, this is decided when the glyph is printed,
+// hilite_pile is shown in inverse when use_inverse is on, and so are
+// MG_DETECT and MG_BW_ENGR. Like the tty, this is decided when the glyph is printed,
 // from the current options.
 function tty_glyph_attr(loc) {
     /* the terminal grid has one number for dark gray and for no color; the
@@ -1077,6 +1073,7 @@ function tty_glyph_inverse(loc) {
     if (loc.disp_attr)
         return loc.disp_attr;
     if (((loc.disp_objpile && game.iflags?.hilite_pile)
+         || loc.disp_gid?.form === 'detected' /* MG_DETECT */
          || glyph_bw_engr(loc))
         && game.iflags?.wc_inverse !== false)
         return ATR_INVERSE;
@@ -1438,7 +1435,7 @@ function display_monster(
             mndx = worm_tail ? PM_LONG_WORM_TAIL : mon.data.pmidx;
         } else {
             /* (sightflags == DETECTED: detected_monnum_to_glyph() /
-               detected_mon_to_glyph(), shown like the plain glyph here)
+               detected_mon_to_glyph(): form 'detected' below)
                monnum_to_glyph(what_mon(PM_LONG_WORM_TAIL,
                                         rn2_on_display_rng)) /
                mon_to_glyph(mon, rn2_on_display_rng) */

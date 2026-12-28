@@ -24,7 +24,7 @@ import { cansee } from './vision.js';
 import { m_at, grow_up } from './makemon.js';
 import { monkilled, zombie_maker, monnear, seemimic } from './mon.js';
 import { thrwmm, spitmm, breamm } from './mthrowu.js';
-import { canspotmon, newsym, pline, map_invisible } from './display.js';
+import { canspotmon, newsym, pline, map_invisible, You_hear } from './display.js';
 import { Monnam, mon_nam, mon_nam_too } from './do_name.js';
 import { is_elf, is_orc, unsolid, touch_petrifies, mon_hates_silver,
          resist_conflict, is_rider } from './mondata.js';
@@ -208,7 +208,7 @@ async function noises(magr, mattk) {
                     || game.moves - (game.noisetime || 0) > 10)) {
         game.far_noise = farq;
         game.noisetime = game.moves;
-        await pline(`You hear ${(mattk.aatyp === AT_EXPL) ? 'an explosion'
+        await You_hear(`${(mattk.aatyp === AT_EXPL) ? 'an explosion'
                                                           : 'some noises'}${
             farq ? ' in the distance' : ''}.`);
     }

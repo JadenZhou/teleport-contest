@@ -42,7 +42,7 @@ import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE,
          ECMD_OK } from './const.js';
 import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { extcmdlist } from './func_tab.js';
-import { cmd_from_func, key2extcmddesc, key2txt, dokeylist } from './cmd.js';
+import { cmd_from_func, doextlist, key2extcmddesc, key2txt, dokeylist } from './cmd.js';
 import { visctrl, upstart, tabexpand } from './hacklib.js';
 import {
     canspotmon, vobj_at, pline, back_to_glyph, known_branch_stairs,
@@ -1757,10 +1757,6 @@ export async function show_menu_controls(win, dolist) {
     }
 }
 
-function hmenu_not_ported(fn) {
-    return () => { throw new Error(`dohelp(): ${fn}() not ported yet`); };
-}
-
 // C ref: pager.c help_menu_items[] -- data for dohelp(); the PORT_HELP
 // entry isn't compiled into the unix build
 const help_menu_items = [
@@ -1903,7 +1899,7 @@ export async function dohelp() {
         else if (f === 'domenucontrols')
             await domenucontrols();
         else
-            hmenu_not_ported(f)();
+            await doextlist();
     }
     return ECMD_OK;
 }

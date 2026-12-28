@@ -1084,7 +1084,7 @@ function doc_extcmd_flagstr(menuwin, efp) {
 
 // C ref: cmd.c doextlist() -- here after #? - now list all full-word
 // commands and provide some navigation capability through the long list
-async function doextlist() {
+export async function doextlist() {
     let buf, cmd_desc;
     let n, pass;
     let menumode = 0, onelist = 0;
