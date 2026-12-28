@@ -17,7 +17,8 @@ for (const file of args) {
     const { steps, moves: typed, ...config } = JSON.parse(readFileSync(file)).segments[0];
     const { session } = await createSession(config, { storage: new InMemoryStorage() });
     let last;
-    const feed = async s => { for (const k of s) last = await session.step(k); return JSON.stringify([last.screen, last.turn]); };
+    const feed = async s => { for (const k of s) last = await session.step(k); };
+    const seen = () => JSON.stringify([last.screen, last.turn]);
     const timed = async (list, s) => { const t = performance.now(); await feed(s); list.push(performance.now() - t); };
     for (const k of [...typed].slice(0, keep)) await feed(k);
     while (last.phase !== 'command' && last.phase !== 'terminal') await feed('\x1b');
@@ -25,13 +26,15 @@ for (const file of args) {
     await feed(REDRAW.repeat(warm));
     let wrong = 0;
     for (let r = 0; r < rounds; r++) {
-        const start = await feed(REDRAW);
+        // begin each round at another distance from the last checkpoint
+        await feed(REDRAW.repeat(1 + r * 7 % 25));
+        const start = seen();
         for (let i = 0; i < moves; i++) await timed(capture, REDRAW);
-        const end = JSON.stringify([last.screen, last.turn]);
+        const end = seen();
         await timed(restore, moves + UNDO);
-        if (JSON.stringify([last.screen, last.turn]) !== start) wrong++;
+        if (seen() !== start) wrong++;
         await timed(redo, `#redo ${moves}\n`);
-        if (JSON.stringify([last.screen, last.turn]) !== end) wrong++;
+        if (seen() !== end) wrong++;
     }
     console.log(`${file.split('/').pop().slice(0, 34).padEnd(34)} capture p50 ${at(capture, .5)} p95 ${at(capture, .95)} | restore p50 ${at(restore, .5)} p95 ${at(restore, .95)} | redo p95 ${at(redo, .95)} ms | +${(MB() - before).toFixed(0)} MB, ${wrong} wrong`);
     await session.close();

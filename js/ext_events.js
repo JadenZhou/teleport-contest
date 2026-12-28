@@ -267,5 +267,7 @@ export function ext_level_builder(file) {
 
 export const level_key = ({ dnum, dlevel } = game.u.uz) => `${dnum}:${dlevel}`;
 export function ext_description(x, y) {
-    return game.ext?.descriptions[level_key()]?.find(d => d.x === x && d.y === y) ?? null;
+    if (!game.ext?.enabled.length)
+        return null;                // asked of every square drawn
+    return game.ext.descriptions[level_key()]?.find(d => d.x === x && d.y === y) ?? null;
 }

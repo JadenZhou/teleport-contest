@@ -3310,7 +3310,7 @@ export function serialize_terminal_grid(display) {
 // The map window (rows 1-21) and the status window (rows 22-23) are
 // redrawn from the glyph buffer; row 0 and whatever rows a multi-line
 // message is using belong to the tty message window (wintty.js topl).
-function _buildScreenOutput(cursor_on_u, printed = null) {
+function _buildScreenOutput(cursor_on_u, printed) {
     const display = game?.nhDisplay;
     if (display?.grid) {
         const msgw = game.tty_wins?.[game.WIN_MESSAGE];
@@ -3319,7 +3319,7 @@ function _buildScreenOutput(cursor_on_u, printed = null) {
            (gnew); repainting every map row shows the same thing except
            while a menu or text window is up over the map (e.g. its
            getlin "Search for:" prompt), which tty leaves in place */
-        const overlay = !!printed && (game.tty_wins || []).some(w =>
+        const overlay = (game.tty_wins || []).some(w =>
             w && w.active && (w.type === NHW_MENU_D || w.type === NHW_TEXT_D));
         // Map — write characters to grid (DEC → Unicode for browser display)
         for (let y = 0; y < ROWNO; y++) {
@@ -3327,7 +3327,7 @@ function _buildScreenOutput(cursor_on_u, printed = null) {
             if (row < msgrows) continue;
             const shared = status_shares_row() && y === ROWNO - 1;
             for (let x = 1; x < COLNO; x++) {
-                if ((overlay || shared) && !printed?.has(y * COLNO + x))
+                if ((overlay || shared) && !printed[y * COLNO + x])
                     continue;
                 const loc = game.level?.at(x, y);
                 if (!loc?.disp_ch || (loc.disp_ch === ' ' && !tty_glyph_attr(loc))) {
@@ -3341,7 +3341,7 @@ function _buildScreenOutput(cursor_on_u, printed = null) {
                    keeps the color and attribute it was printed with (after
                    the color option is toggled, unchanged spots keep their
                    colors until the next redraw) */
-                if (printed && !printed.has(y * COLNO + x)
+                if (!printed[y * COLNO + x]
                     && display.grid[row]?.[x - 1]?.ch === ch)
                     continue;
                 display.setCell(x - 1, row, ch, tty_color(loc.disp_color), tty_glyph_attr(loc));
@@ -3384,7 +3384,7 @@ export async function flush_screen(cursor_on_u) {
     /* print_glyph() of each spot inside the changed-glyph bounding boxes
        that is gnew (or has a getpos frame color): the tty cursor is left
        just past the last one printed */
-    const printed = new Set();
+    const printed = new Uint8Array(ROWNO * COLNO); /* flags by y * COLNO + x */
     const last = await flush_gbuf(printed);
     if (last && !cursor_on_u) {
         const display = game?.nhDisplay;
@@ -3402,7 +3402,7 @@ export async function flush_screen(cursor_on_u) {
 // row's bounding box is printed if gnew, or if it gets a frame color
 // (getpos valid spots with bgcolors); gnew is cleared and the boxes reset
 // (reset_glyph_bbox()).  Returns the last spot printed, if any.
-async function flush_gbuf(printed = null) {
+async function flush_gbuf(printed) {
     const g = gbuf_bbox();
     let last = null;
     const st = game.getpos_state;
@@ -3417,7 +3417,7 @@ async function flush_gbuf(printed = null) {
                 loc.gnew = 0;
                 if (map_screen_row(y) >= 0)
                     last = { x, y };
-                printed?.add(y * COLNO + x);
+                printed[y * COLNO + x] = 1;
             }
         }
     }
@@ -3445,18 +3445,24 @@ export async function cls() {
 // C ref: display.c clear_glyph_buffer() -- the shown map glyphs (gbuf)
 // become the unexplored glyph (blank)
 function clear_glyph_buffer() {
-    if (!game.level?.at)
+    const first = game.level?.at?.(1, 0);
+    if (!first)
         return;
+    /* GLYPH_UNEXPLORED: glyph_at() reports it as 'unexplored' until
+       something else is shown there.  Every spot gets the same. */
+    show_glyph_cell(1, 0, ' ', NO_COLOR, false, 0, 'cmap', false, { unexplored: true });
     for (let x = 1; x < COLNO; x++)
-        for (let y = 0; y < ROWNO; y++)
-            if (game.level.at(x, y)) {
-                /* GLYPH_UNEXPLORED: glyph_at() reports it as 'unexplored'
-                   until something else is shown there */
-                show_glyph_cell(x, y, ' ', NO_COLOR, false, 0, 'cmap', false,
-                                { unexplored: true });
-                /* nul_gbuf.gnew: the unexplored glyph is a blank */
-                game.level.at(x, y).gnew = 0;
-            }
+        for (let y = 0; y < ROWNO; y++) {
+            const loc = game.level.at(x, y);
+            loc.disp_ch = first.disp_ch;
+            loc.disp_color = first.disp_color;
+            loc.disp_decgfx = first.disp_decgfx;
+            loc.disp_attr = first.disp_attr;
+            loc.disp_objpile = first.disp_objpile;
+            loc.disp_kind = first.disp_kind;
+            loc.disp_gid = first.disp_gid;
+            loc.gnew = 0; /* nul_gbuf.gnew: the unexplored glyph is a blank */
+        }
     const g = gbuf_bbox();
     for (let y = 0; y < ROWNO; y++) {
         g.gbuf_start[y] = 1;
