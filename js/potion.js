@@ -2866,11 +2866,78 @@ async function potion_dip(obj, potion) {
         }
     }
 
-    if (potion.otyp === POT_OIL_PD) {
-        const res = await dip_into_oil(obj, potion);
+    more_dips: if (potion.otyp === POT_OIL_PD) {
+        let wisx = false;
 
-        if (res !== null)
-            return res;
+        if (potion.lamplit) { /* burning */
+            await fire_damage(obj, true, game.u.ux, game.u.uy);
+        } else if (potion.cursed) {
+            await pline_The(`potion spills and covers your ${fingers_or_gloves(true)} with oil.`);
+            make_glib((Glib() & TIMEOUT) + d(2, 10));
+        } else if (obj.oclass !== WEAPON_CLASS && !is_weptool(obj)) {
+            /* the following cases apply only to weapons */
+            break more_dips;
+            /* Oil removes rust and corrosion, but doesn't unburn.
+             * Arrows, etc are classed as metallic due to arrowhead
+             * material, but dipping in oil shouldn't repair them.
+             */
+        } else if ((!is_rustprone(obj) && !is_corrodeable(obj))
+                   || is_ammo(obj) || (!obj.oeroded && !obj.oeroded2)) {
+            /* uses up potion, doesn't set obj->greased */
+            if (!Blind())
+                await pline(`${Yname2(obj)} ${otense(obj, "gleam")} with an oily sheen.`);
+            else /*if (!uarmg)*/
+                await pline(`${Yname2(obj)} ${otense(obj, "feel")} oily.`);
+        } else {
+            await pline(`${Yname2(obj)} ${otense(obj, !Blind() ? "are" : "feel")} less ${
+                (obj.oeroded && obj.oeroded2) ? "corroded and rusty"
+                : obj.oeroded ? "rusty" : "corroded"}.`);
+            if (obj.oeroded > 0)
+                obj.oeroded--;
+            if (obj.oeroded2 > 0)
+                obj.oeroded2--;
+            wisx = true;
+        }
+        await exercise(A_WIS, wisx);
+        if (potion.dknown)
+            makeknown(potion.otyp);
+        useup(potion);
+        return ECMD_TIME;
+    }
+    /* Allow filling of MAGIC_LAMPs to prevent identification by player */
+    if ((obj.otyp === OIL_LAMP || obj.otyp === MAGIC_LAMP) && potion.otyp === POT_OIL_PD) {
+        /* Turn off engine before fueling, turn off fuel too :-)  */
+        if (obj.lamplit || potion.lamplit) {
+            useup(potion);
+            await explode(game.u.ux, game.u.uy, 11, d(6, 6), 0, EXPL_FIERY);
+            await exercise(A_WIS, false);
+            return ECMD_TIME;
+        }
+        /* Adding oil to an empty magic lamp renders it into an oil lamp */
+        if (obj.otyp === MAGIC_LAMP && obj.spe === 0) {
+            obj.otyp = OIL_LAMP;
+            obj.age = 0;
+        }
+        if (obj.age > 1000) {
+            await pline(`${Yname2(obj)} ${otense(obj, "are")} full.`);
+            potion.in_use = false; /* didn't go poof */
+        } else {
+            await You(`fill ${yname(obj)} with oil.`);
+            await check_unpaid(potion);        /* Yendorian Fuel Tax */
+            /* burns more efficiently in a lamp than in a bottle;
+               diluted potion provides less benefit but we don't attempt
+               to track that the lamp now also has some non-oil in it */
+            obj.age += Math.trunc((!potion.odiluted ? 4 : 3) * potion.age / 2);
+            if (obj.age > 1500)
+                obj.age = 1500;
+            useup(potion);
+            await exercise(A_WIS, true);
+        }
+        if (potion.dknown)
+            makeknown(POT_OIL_PD);
+        obj.spe = 1;
+        update_inventory();
+        return ECMD_TIME;
     }
     /* more_dips: lamp filling needs POT_OIL, which stops above */
     potion.in_use = false; /* didn't go poof */
@@ -3039,86 +3106,4 @@ const COST_none = -1;
         res = true;
     }
     return res;
-}
-
-// C ref: potion.c potion_dip(), the potion of oil; null when the dip goes on
-async function dip_into_oil(obj, potion) {
-    const u = game.u;
-    let wisx = false;
-
-    if (potion.lamplit) { /* burning */
-        await fire_damage(obj, true, u.ux, u.uy);
-    } else if (potion.cursed) {
-        await pline_The(`potion spills and covers your ${fingers_or_gloves(true)} with oil.`);
-        make_glib((Glib() & TIMEOUT) + d(2, 10));
-    } else if (obj.oclass !== WEAPON_CLASS && !is_weptool(obj)) {
-        /* the following cases apply only to weapons */
-        return await fill_lamp(obj, potion);
-        /* Oil removes rust and corrosion, but doesn't unburn.
-         * Arrows, etc are classed as metallic due to arrowhead
-         * material, but dipping in oil shouldn't repair them.
-         */
-    } else if ((!is_rustprone(obj) && !is_corrodeable(obj))
-               || is_ammo(obj) || (!obj.oeroded && !obj.oeroded2)) {
-        /* uses up potion, doesn't set obj->greased */
-        if (!Blind())
-            await pline(`${Yname2(obj)} ${otense(obj, "gleam")} with an oily sheen.`);
-        else /*if (!uarmg)*/
-            await pline(`${Yname2(obj)} ${otense(obj, "feel")} oily.`);
-    } else {
-        await pline(`${Yname2(obj)} ${otense(obj, !Blind() ? "are" : "feel")} less ${
-            (obj.oeroded && obj.oeroded2) ? "corroded and rusty"
-            : obj.oeroded ? "rusty" : "corroded"}.`);
-        if (obj.oeroded > 0)
-            obj.oeroded--;
-        if (obj.oeroded2 > 0)
-            obj.oeroded2--;
-        wisx = true;
-    }
-    await exercise(A_WIS, wisx);
-    if (potion.dknown)
-        makeknown(potion.otyp);
-    useup(potion);
-    return ECMD_TIME;
-}
-
-// C ref: potion.c potion_dip() more_dips:, filling a lamp with oil
-async function fill_lamp(obj, potion) {
-    const u = game.u;
-
-    /* Allow filling of MAGIC_LAMPs to prevent identification by player */
-    if (obj.otyp !== OIL_LAMP && obj.otyp !== MAGIC_LAMP)
-        return null;
-    /* Turn off engine before fueling, turn off fuel too :-)  */
-    if (obj.lamplit || potion.lamplit) {
-        useup(potion);
-        await explode(u.ux, u.uy, 11, d(6, 6), 0, EXPL_FIERY);
-        await exercise(A_WIS, false);
-        return ECMD_TIME;
-    }
-    /* Adding oil to an empty magic lamp renders it into an oil lamp */
-    if (obj.otyp === MAGIC_LAMP && obj.spe === 0) {
-        obj.otyp = OIL_LAMP;
-        obj.age = 0;
-    }
-    if (obj.age > 1000) {
-        await pline(`${Yname2(obj)} ${otense(obj, "are")} full.`);
-        potion.in_use = false; /* didn't go poof */
-    } else {
-        await You(`fill ${yname(obj)} with oil.`);
-        await check_unpaid(potion);        /* Yendorian Fuel Tax */
-        /* burns more efficiently in a lamp than in a bottle;
-           diluted potion provides less benefit but we don't attempt
-           to track that the lamp now also has some non-oil in it */
-        obj.age += Math.trunc((!potion.odiluted ? 4 : 3) * potion.age / 2);
-        if (obj.age > 1500)
-            obj.age = 1500;
-        useup(potion);
-        await exercise(A_WIS, true);
-    }
-    if (potion.dknown)
-        makeknown(POT_OIL_PD);
-    obj.spe = 1;
-    update_inventory();
-    return ECMD_TIME;
 }

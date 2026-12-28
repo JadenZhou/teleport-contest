@@ -126,11 +126,25 @@ export async function dosit() {
         else
             await pline(`${Monnam(u.ustuck)} has no lap.`);
         return ECMD_OK;
-    } else if (is_pool(u.ux, u.uy) && !Underwater()) { /* water walking */
-        return await in_water();
-    } else if (Upolyd() && u.umonnum === PM_GREMLIN
-               && (typ === FOUNTAIN || is_pool(u.ux, u.uy))) {
-        return await in_water();
+    } else if ((is_pool(u.ux, u.uy) && !Underwater()) /* water walking */
+               || (Upolyd() && u.umonnum === PM_GREMLIN
+                   && (typ === FOUNTAIN || is_pool(u.ux, u.uy)))) {
+        /* in_water: (C has a third goto, for a pool when Underwater, which
+           its previous case always catches) */
+        await You(`sit in the ${hliquid("water")}.`);
+        if (Upolyd() && u.umonnum === PM_GREMLIN) {
+            if (await split_mon(game.youmonst, null)) {
+                if (game.level.at(u.ux, u.uy).typ === FOUNTAIN)
+                    await dryup(u.ux, u.uy, true);
+            }
+            /* splitting--or failing to do so--protects gear from the water */
+        } else {
+            if (!rn2(10) && game.uarm)
+                await water_damage(game.uarm, "armor", true);
+            if (!rn2(10) && game.uarmf && game.uarmf.otyp !== WATER_WALKING_BOOTS)
+                await water_damage(game.uarm, "armor", true);
+        }
+        return ECMD_TIME;
     }
 
     if (OBJ_AT(u.ux, u.uy)
@@ -203,8 +217,6 @@ export async function dosit() {
             await There("are no cushions floating nearby.");
         else
             await You("sit down on the muddy bottom.");
-    } else if (is_pool(u.ux, u.uy) && !eggs_in_water(youmonst.data)) {
-        return await in_water();
     } else if (IS_SINK(typ)) {
         await You(sit_message("sink")); /* defsyms[S_sink].explanation */
         await Your(`${humanoid(youmonst.data) ? "rump" : "underside"} gets wet.`);
@@ -240,26 +252,6 @@ export async function dosit() {
         return await lay_an_egg();
     } else {
         await pline(`Having fun sitting on the ${surface(u.ux, u.uy)}?`);
-    }
-    return ECMD_TIME;
-}
-
-// C ref: sit.c dosit() in_water: label
-async function in_water() {
-    const u = game.u;
-
-    await You(`sit in the ${hliquid("water")}.`);
-    if (Upolyd() && u.umonnum === PM_GREMLIN) {
-        if (await split_mon(game.youmonst, null)) {
-            if (game.level.at(u.ux, u.uy).typ === FOUNTAIN)
-                await dryup(u.ux, u.uy, true);
-        }
-        /* splitting--or failing to do so--protects gear from the water */
-    } else {
-        if (!rn2(10) && game.uarm)
-            await water_damage(game.uarm, "armor", true);
-        if (!rn2(10) && game.uarmf && game.uarmf.otyp !== WATER_WALKING_BOOTS)
-            await water_damage(game.uarm, "armor", true);
     }
     return ECMD_TIME;
 }
