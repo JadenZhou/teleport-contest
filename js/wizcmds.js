@@ -979,7 +979,7 @@ export async function wiz_map_levltyp() {
     if (f.nfountains)
         dsc += ` {:${f.nfountains}`;
     if (f.nsinks)
-        dsc += ` #:${f.nsinks}`;
+        dsc += ` {:${f.nsinks}`;
     for (const [on, name] of [
         [f.has_vault, 'vault'], [f.has_shop, 'shop'], [f.has_temple, 'temple'],
         [f.has_court, 'throne'], [f.has_zoo, 'zoo'], [f.has_morgue, 'morgue'],
@@ -1077,7 +1077,7 @@ export async function wiz_timeout_queue() {
     if (u.uinvault)
         rows.push("", `Vault counter is ${u.uinvault}.`);
     /* C ref: region.c visible_region_summary() */
-    const regions = (game.regions || []).filter(reg => reg.visible && reg.ttl !== -2);
+    const regions = (game.level.regions || []).filter(reg => reg.visible && reg.ttl !== -2);
     if (regions.length)
         rows.push("", "Visible regions");
     const sep = game.iflags.menu_tab_sep ? '\t' : '  ';

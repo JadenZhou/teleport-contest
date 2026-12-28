@@ -1361,7 +1361,7 @@ const VERSION_NUMBER = "5.0.1-0";
 const PILE_LIMIT_DFLT = 5;
 
 // C ref: version.c status_version() -- this build has no git branch name
-function status_version() {
+export function status_version() {
     const vflags = game.flags.versinfo;
     const showname = (vflags & VI_NAME) !== 0;
 

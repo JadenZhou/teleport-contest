@@ -10,7 +10,7 @@ import { the } from './iactions.js';
 import { is_quest_artifact } from './questpgr.js';
 import { consume_obj_charge } from './apply.js';
 import { poly_gender } from './polyself.js';
-import { same_glyph, There, Your, You, pline_The, You_see, under_water } from './display.js';
+import { same_glyph, There, Your, You, pline_The, You_see, under_water, room_cmap_glyph } from './display.js';
 import { Clairvoyant, HConfusion, BlindedTimeout, HHallucination } from './youprop.js';
 import { PM_LONG_WORM_TAIL, DEF_MIMIC_DEF, DEF_MIMIC, MAXMCLASSES } from './monsters.js';
 import { see_monsters } from './display.js';
@@ -474,8 +474,8 @@ function reveal_terrain_getglyph(x, y, swallowed, default_glyph, which_subset) {
         /* a glyph_at() glyph carries the S_* index, not the name */
         || (glyph.cmap === undefined && glyph.kind === 'cmap'
             && glyph.cmapidx === 20 /* S_darkroom */))
-        /* drawn like the S_room spot; cmap_to_glyph(S_room) */
-        glyph = { ...glyph, cmap: 'S_room', cmapidx: 19 /* S_room */ };
+        /* cmap_to_glyph(S_room) */
+        glyph = room_cmap_glyph(19);
     else if (glyph.cmap === 'S_litcorr'
              /* a glyph_at() glyph carries the S_* index, not the name */
              || (glyph.cmap === undefined && glyph.kind === 'cmap'

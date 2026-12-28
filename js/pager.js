@@ -1134,8 +1134,8 @@ export function lookat(x, y) {
             buf = cmap_lookat((glyph.kind === 'cmap' && glyph.cmapidx !== undefined)
                               ? glyph.cmapidx /* glyph_to_cmap(glyph) */
                               : back_to_cmap(x, y), x, y);
-    } else if (!lev.seenv && !lev.remembered_glyph) {
-        /* glyph_is_unexplored(glyph) */
+    } else if (!lev.seenv && !lev.remembered_glyph && glyph.cmapidx === undefined) {
+        /* glyph_is_unexplored(glyph); #terrain can show others here */
         if (u.uinwater && !Is_waterlevel(u.uz))
             /* "unknown" == previously mapped but not visible when
                submerged; better terminology appreciated... */

@@ -36,7 +36,7 @@ import { PICK_AXE, DWARVISH_MATTOCK, is_pick } from './objects.js';
 import { pline, You, Your, pline_The, canseemon, canspotmon, sensemon,
          verbalize, You_hear } from './display.js';
 import { dist2, s_suffix } from './hacklib.js';
-import { in_rooms, check_special_room } from './hack.js';
+import { in_rooms, check_special_room, in_town } from './hack.js';
 import { on_level, assign_level, ledger_no } from './dungeon.js';
 import { m_at, sobj_at } from './makemon.js';
 import { carrying, xprname } from './invent.js';
@@ -5192,7 +5192,10 @@ export async function globby_bill_fixup(obj_absorber, obj_absorbed) {
 function is_izchak(shkp, override_hallucination) {
     if (Hallucination() && !override_hallucination)
         return false;
-    if (!shkp.isshk || shkp.mextra.eshk.shoptype !== CANDLESHOP)
+    if (!shkp.isshk)
+        return false;
+    /* outside of town, Izchak becomes just an ordinary shopkeeper */
+    if (!in_town(shkp.mx, shkp.my))
         return false;
     return shkname(shkp) === "Izchak";
 }
