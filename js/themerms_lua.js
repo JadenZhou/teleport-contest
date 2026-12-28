@@ -456,6 +456,22 @@ export function themerms_lua(L) {
                 }
             },
         },
+        {
+            name: 'Meat',
+            contents: function(rm) {
+                const meats = ['meatball', 'meatball', 'meat ring',
+                               'meat stick', 'enormous meatball'];
+                let i = d(5, 5);
+                while (i > 0) {
+                    const meatidx = fill_random(288, meats.length);
+                    des.object({ id: meats[meatidx - 1] });
+                    i = i - meatidx;
+                }
+                if (nh.level_difficulty() > 8 && percent(75)) {
+                    des.monster({ id: 'flesh golem', waiting: true });
+                }
+            },
+        },
     ];
 
     const map_room = (map, fx, fy) => function() {
@@ -686,7 +702,7 @@ export function themerms_lua(L) {
                     if (itmcls.material === 'glass') {
                         // explicitly force chest to be unlocked
                         box = des.object({ id: 'chest', coord: chest_spots[0],
-                                           olocked: 'no' });
+                                           locked: false });
                     } else {
                         // accept random locked/unlocked state
                         box = des.object({ id: 'chest', coord: chest_spots[0] });
