@@ -179,9 +179,7 @@ export const HERO = [
     ...rows(speciesOrNull, 'graveAriseSpecies=ugrave_arise lycanthropeSpecies=ulycn'),
     ['sicknessKinds', 'usick_type', bits([[1, 'food poisoning'], [2, 'illness']])],
     ['handedness', 'uhandedness', labels('right-handed', 'left-handed')],
-    ['direction', '', codec(() => null, () => null)],
-    ['experience', '', null], ['energy', '', null],
-].filter(r => r[2] && r[0] !== 'direction');
+];
 
 // Parts of struct you that are records of their own on the wire
 export const HERO_PARTS = {
@@ -217,7 +215,7 @@ export const HERO_PARTS = {
         food=uconduct.food gnostic=uconduct.gnostic weaponHits=uconduct.weaphit kills=uconduct.killer
         literate=uconduct.literate objectPolymorphs=uconduct.polypiles
         selfPolymorphs=uconduct.polyselfs wishes=uconduct.wishes artifactWishes=uconduct.wisharti
-        historicElbereth=uconduct.elbereth sokobanCheats=uconduct.sokocheat
+        historicElbereth=uconduct.hf_reserved1 sokobanCheats=uconduct.sokocheat
         petsObtained=uconduct.pets reserved1=uconduct.reserved1 reserved2=uconduct.reserved2
         reserved3=uconduct.reserved3 reserved4=uconduct.reserved4`),
     roleplay: [
@@ -417,8 +415,7 @@ export const CONTEXT = [   // struct context_info, and statics kept in `game`
         randomizedEscapeIntroducer=rndencode warningLevel=warnlevel makeObjectTrapWarningCount=mkot_trap_warn_count`),
     ...rows(long, `nextAttributeCheckMove=next_attrib_check nextClairvoyanceMove=seer_turn
         lastSnickersneeMove=snickersnee_turn lastStethoscopeMove=stethoscope_seq
-        lastBoulderPushMessageMove=bldrpushtime tipsShown=tips`),
-    ['lastPushedBoulder', 'bldrpush_oid', objectId],
+        tipsShown=tips`),
     ['runMode', 'run', codec(v => runModes.put(v || 0), k => runModes.get(k ?? 'none'))],
     ['startingPet', 'startingpet_mid', history('monster')],
     ['startingPetSpecies', 'startingpet_typ', speciesOrNull],
@@ -443,15 +440,16 @@ export const CONTEXT = [   // struct context_info, and statics kept in `game`
     ['lifeLists', 'lifelist', record(rows(long, 'seenUpClose=total_seen_upclose photographed=total_photographed'))],
 ];
 export const STATICS = [
-    ...rows(long, `lastMonsterCombatNoiseMove=noisetime lastWarningWailMove=wailmsg
+    ['lastPushedBoulder', 'bldrpush_oid', objectId],
+    ...rows(long, `lastMonsterCombatNoiseMove=noisetime lastWarningWailMove=wailmsg lastBoulderPushMessageMove=bldrpushtime
         lastShopkeeperFollowMessageMove=followmsg lastShopkeeperPickComplaintMove=pickmsgmove`),
     ['lastMonsterCombatNoiseWasFar', 'far_noise', bool],
     ['lastHitPosition', 'bhitpos', point],
     ['lastMonsterCorpseDestroyed', 'disintegested', bool],
     ['deferredDecorPending', 'defer_decor', bool],
     ['lastReportedBurden', 'oldcap', fromRegistry('burden')],
-    ...rows(int, `inventoryLetterCursor=lastinvnr unsafeWaitWarningCount=did_nothing_wait
-        unsafeSearchWarningCount=did_nothing_search`),
+    ...rows(int, `inventoryLetterCursor=lastinvnr unsafeWaitWarningCount=did_nothing_flag
+        unsafeSearchWarningCount=already_found_flag`),
 ];
 export const HISTORY_STATICS = [
     ['lastHidingMonster', 'last_hider', history('monster')],
