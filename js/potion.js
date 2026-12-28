@@ -2784,22 +2784,22 @@ async function potion_dip(obj, potion) {
     /* (potion->otyp == POT_WATER && obj->otyp == TOWEL) follows a FALSE
        H2Opotion_dip(), which stops above */
     if (is_poisonable_pd(obj)) {
-        if (potion.otyp === POT_SICKNESS_PD && !obj.opoisoned) {
+        if (potion.otyp === POT_SICKNESS_PD && !obj.otrapped /* opoisoned */) {
             let buf;
             if (potion.quan > 1)
                 buf = `One of ${the_pd(xname(potion))}`;
             else
                 buf = The_pd(xname(potion));
             await pline(`${buf} forms a coating on ${the_pd(xname(obj))}.`);
-            obj.opoisoned = 1;
+            obj.otrapped /* opoisoned */ = 1;
             await poof(potion);
             return ECMD_TIME;
-        } else if (obj.opoisoned && !permapoisoned_pd(obj)
+        } else if (obj.otrapped /* opoisoned */ && !permapoisoned_pd(obj)
                    && (potion.otyp === POT_HEALING_PD
                        || potion.otyp === POT_EXTRA_HEALING_PD
                        || potion.otyp === POT_FULL_HEALING_PD)) {
             await pline(`A coating wears off ${the_pd(xname(obj))}.`);
-            obj.opoisoned = 0;
+            obj.otrapped /* opoisoned */ = 0;
             await poof(potion);
             return ECMD_TIME;
         }

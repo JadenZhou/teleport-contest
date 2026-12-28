@@ -89,7 +89,7 @@ const usesSpe = kind => !['none', 'potion origin', 'spellbook study', 'novel', '
 
 // JS keeps C's aliases of one bit-field under their own names.
 const COUNTED = ['recharged', 'on_ice'], DAMAGE1 = ['oeroded', 'odiluted', 'orotten'],
-    DAMAGE2 = ['oeroded2', 'norevive'], TRAPPED = ['otrapped', 'opoisoned'], BROKEN = ['obroken', 'degraded_horn'];
+    DAMAGE2 = ['oeroded2', 'norevive'], TRAPPED = ['otrapped'], BROKEN = ['obroken', 'degraded_horn'];
 const either = (o, names) => names.reduce((v, k) => v || Number(o[k]) || 0, 0);
 
 export function state_to_wire(o, w) {
@@ -121,7 +121,7 @@ export function state_from_wire(w, o) {
     o[{ dilution: 'odiluted', rot: 'orotten' }[sem.primaryDamage] ?? 'oeroded'] = c.primaryDamage;
     o[sem.secondaryDamage === 'revival prevented' ? 'norevive' : 'oeroded2'] = c.secondaryDamage;
     o[sem.recharge === 'on ice' ? 'on_ice' : 'recharged'] = c.rechargeCount;
-    o[sem.hazard === 'poison coating' ? 'opoisoned' : 'otrapped'] = bit(c.hazardActive);
+    o.otrapped = bit(c.hazardActive);
     o[sem.broken === 'degraded horn' ? 'degraded_horn' : 'obroken'] = bit(c.broken);
     o.oerodeproof = bit(c.damageProof);
     o.olocked = bit(c.locked);
