@@ -42,13 +42,13 @@ export const ENUMS = registry.enums;
 // the undefined of a field left out.  Only references use `refs`: it is the
 // Entities of an export or the Things of an import.
 const codec = (put, get) => ({ put, get });
-export const raw = codec(v => v ?? null, v => v ?? null);
+const raw = codec(v => v ?? null, v => v ?? null);
 export const int = codec(v => Number(v) || 0, v => v ?? 0);
 export const long = codec(v => String(v || 0), v => Number(v ?? 0));  // int64
-export const str = codec(v => v || '', v => v ?? '');
+const str = codec(v => v || '', v => v ?? '');
 export const text = codec(v => v || null, v => v ?? null);          // nullable
 export const flag = codec(v => !!v, v => (v ? 1 : 0));    // C bit-field
-export const bool = codec(v => !!v, v => !!v);            // C boolean
+const bool = codec(v => !!v, v => !!v);            // C boolean
 export const not = codec(v => !v, v => !v);
 export const xy = codec(([x, y]) => [x || 0, y || 0], v => v ?? [0, 0]);
 export const point = codec(p => [p?.x || 0, p?.y || 0], v => ({ x: v?.[0] ?? 0, y: v?.[1] ?? 0 }));
@@ -105,18 +105,18 @@ export const objectType = typeName('object');
 export const objectClass = fromRegistry('objectClass');
 export const terrain = fromRegistry('terrain');
 export const trapType = fromRegistry('trap');
-export const roomType = fromRegistry('roomType');
-export const material = fromRegistry('material');
+const roomType = fromRegistry('roomType');
+const material = fromRegistry('material');
 export const color = fromRegistry('color');
 export const artifact = typeName('artifact');
-export const artifactOrNull = typeName('artifact', 0);
+const artifactOrNull = typeName('artifact', 0);
 export const align = fromRegistry('alignment', 'cValue');
 export const mapSymbol = fromRegistry('mapSymbol');
-export const skill = fromRegistry('skill');
+const skill = fromRegistry('skill');
 export const gender = fromRegistry('gender');
 export const arrival = fromRegistry('migrationArrival');
 export const timerAction = fromRegistry('timerAction');
-export const achievement = fromRegistry('achievement');
+const achievement = fromRegistry('achievement');
 export const role = fromRegistry('role');
 export const race = fromRegistry('race');
 export const pantheon = fromRegistry('pantheon');
@@ -136,10 +136,10 @@ export const bits = pairs => codec(
     v => pairs.filter(([b]) => (v & b) !== 0).map(([, k]) => k),
     ks => pairs.reduce((v, [b, k]) => ((ks ?? []).includes(k) ? v | b : v), 0));
 export const migrationTraits = bits(ENUMS.migrationTrait.map(e => [e.cValue, e.key]));
-export const logAttributes = bits(ENUMS.gameLogAttribute.map(e => [e.cValue, e.key]));
+const logAttributes = bits(ENUMS.gameLogAttribute.map(e => [e.cValue, e.key]));
 
 // A mask as a record of booleans: [[bit, key], ...]
-export const switches = pairs => codec(
+const switches = pairs => codec(
     v => Object.fromEntries(pairs.map(([b, k]) => [k, (v & b) !== 0])),
     w => pairs.reduce((v, [b, k]) => (w[k] ? v | b : v), 0));
 
@@ -148,7 +148,7 @@ export const alignMask = keyed([[0, 'unaligned'], [1, 'chaotic'], [2, 'neutral']
 // ... and the alignment values -128, -1, 0, 1
 export const maskToAlign = m => ((m & 7) === 0 ? -128 : (m & 7) === 4 ? 1 : (m & 7) - 2);
 export const alignToMask = a => (a < -1 ? 0 : a === 1 ? 4 : a + 2);
-export const MSA = keyed([[0, null], [3, 'chaotic'], [2, 'neutral'], [1, 'lawful']]);
+const MSA = keyed([[0, null], [3, 'chaotic'], [2, 'neutral'], [1, 'lawful']]);
 
 // ---- identities and references ----
 
@@ -180,11 +180,11 @@ export function levelAt(ledger) {
 }
 const hasLevel = l => !!l && l.dnum >= 0 && l.dlevel > 0;
 export const level = codec(l => `level:${ledgerOf(l)}`, id => levelAt(idNumber(id)));
-export const levelOrNull = none => codec(l => (hasLevel(l) ? level.put(l) : null),
+const levelOrNull = none => codec(l => (hasLevel(l) ? level.put(l) : null),
     id => (id ? level.get(id) : { ...none }));
 
 // u.urooms and friends: characters biased by ROOMOFFSET
-export const roomList = codec(
+const roomList = codec(
     s => [...(s || '')].map(c => `room:${c.charCodeAt(0) - ROOMOFFSET}`),
     ids => (ids ?? []).map(id => String.fromCharCode(idNumber(id) + ROOMOFFSET)).join(''));
 export const biasedRoom = codec(n => `room:${n - ROOMOFFSET}`, id => idNumber(id) + ROOMOFFSET);
@@ -272,7 +272,7 @@ export const GENERATOR = [
 ];
 
 export const ATTRIBUTES = ['strength', 'intelligence', 'wisdom', 'dexterity', 'constitution', 'charisma'];
-export const attributeSet = codec(
+const attributeSet = codec(
     s => Object.fromEntries(ATTRIBUTES.map((k, i) => [k, s?.a?.[i] || 0])),
     w => ({ a: ATTRIBUTES.map(k => w[k]) }));
 
@@ -422,19 +422,19 @@ export const MONSTER_STATUS = [
         currentlySpotted=mspotted wandExperienced=mwandexp`),
     ...rows(bool, 'canSee=mcansee canMove=mcanmove generatedWithLevel=mgenmklev'),
 ];
-export const PET = [
+const PET = [
     ...rows(int, `abuse apport lastDropDistance=dropdist revivals maximumHpPenalty=mhpmax_penalty`),
     ...rows(long, 'hungryAtMove=hungrytime lastDropMove=droptime lastWhistleMove=whistletime'),
     ['previousGoal', 'ogoal', point], ['heroTriedToKill', 'killed_by_u', flag],
 ];
-export const PRIEST = [
+const PRIEST = [
     ['shrineAlignment', 'shralign', align], ['shrineRoom', 'shroom', biasedRoom],
     ['shrinePosition', 'shrpos', point], ['shrineLevel', 'shrlevel', level],
     ['cheapskateCount', 'cheapskate_count', int],
     ...rows(long, `lastIntoneMove=intone_time lastEnterMove=enter_time lastHostileMove=hostile_time
         lastPeacefulMove=peaceful_time`),
 ];
-export const GUARD = [
+const GUARD = [
     ...rows(int, `restoreCursor=fcbeg constructedLength=fcend warningCount=warncnt
         dropGoldDemandCount=dropgoldcnt`), ['witnessFlags', 'witness', long],
     ['vaultRoom', 'vroom', idOf('room')], ['released', 'gddone', flag],
@@ -443,7 +443,7 @@ export const GUARD = [
 ];
 const BILL = [['objectId', 'bo_id', idOf('object')],
     ['usedUp', 'useup', flag], ...rows(long, 'unitPrice=price usedQuantity=bquan')];
-export const SHOPKEEPER = [
+const SHOPKEEPER = [
     ...rows(long, 'robbed credit debit loan'),
     ['shopType', 'shoptype', roomType], ['shopRoom', 'shoproom', biasedRoom],
     ...rows(bool, 'following surcharge dismissKops=dismiss_kops sequenceWasPeaceful=seq_peaceful'),
@@ -453,8 +453,8 @@ export const SHOPKEEPER = [
     ...rows(str, 'customerName=customer shopkeeperName=shknam'),
     ['bill', 'bill', list(record(BILL))],
 ];
-export const MINION = [['alignment', 'min_align', align], ['renegade', 'renegade', bool]];
-export const BONES = [
+const MINION = [['alignment', 'min_align', align], ['renegade', 'renegade', bool]];
+const BONES = [
     ['role', 'role', role], ['race', 'race', race],
     ['oldAlignment', 'oldalign', record([['type', 'type', align], ...rows(int, 'record abuse')])],
     ...rows(int, 'experienceLevelAtDeath=deathlevel luck'),
@@ -490,7 +490,7 @@ export const TRAP = [
     ['seen', 'tseen', bool], ...rows(flag, 'triggeredOnce=once madeByHero=madeby_u'),
 ];
 export const trappedIn = labels('none', 'bear trap', 'pit', 'web', 'lava', 'embedded in floor', 'buried ball');
-export const engravingType = labels('none', 'dust', 'engraving', 'burn', 'mark', 'blood', 'headstone');
+const engravingType = labels('none', 'dust', 'engraving', 'burn', 'mark', 'blood', 'headstone');
 export const ENGRAVING = [
     ['position', 'engr_x,engr_y', xy],
     ['type', 'engr_type', engravingType],
@@ -722,7 +722,7 @@ const optLetter = (letters, ...keys) => keyed(keys.map((k, i) => [letters[i], k]
 const classList = none => codec(
     s => (s ? [...s].map(c => c.charCodeAt(0)) : none).map(objectClass.put),
     ks => String.fromCharCode(...(ks ?? []).map(objectClass.get)));
-export const DISCLOSURES = ['inventory', 'attributes', 'vanquished', 'genocided', 'conduct', 'overview'];
+const DISCLOSURES = ['inventory', 'attributes', 'vanquished', 'genocided', 'conduct', 'overview'];
 const disclosure = optLetter('-+yn#?', 'never', 'always', 'prompt yes', 'prompt no',
     'always choose order', 'prompt choose order');
 const dottedVersion = codec(

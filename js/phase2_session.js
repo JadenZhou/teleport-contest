@@ -264,7 +264,8 @@ class Session {
             return this._travel(-undoCount);
 
         // The first key of a move played after an undo marks the branch: the
-        // hero's undo conduct goes up before the key is played.
+        // hero's undo conduct goes up before the key is played.  (If the keys
+        // turn out to spell #undo or #redo, _restore() takes the mark back.)
         if (!this.typed && this.history.canRedo) {
             this.branching = true;
             markBranch();

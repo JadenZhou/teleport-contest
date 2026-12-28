@@ -1,5 +1,9 @@
 // phase2-adapter.mjs -- the Phase II judge's entry point (phase2/README.md).
-// The interactive session itself is js/phase2_session.js.
+// The interactive session itself is js/phase2_session.js, whose header is an
+// overview of sessions, undo and Livesnap.
+//
+// The published tables are read first: the modules imported below build their
+// own tables from them as they load.
 import { readFileSync } from 'node:fs';
 import { format } from './js/livesnap_format.js';
 
