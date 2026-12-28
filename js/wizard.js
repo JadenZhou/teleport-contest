@@ -3,6 +3,7 @@
 // clonewiz(), nasty(), the Wizard's AI, amulet(), resurrect() (a new Wizard
 // only), intervene() and cuss(). aggravate() is in potion.js.
 
+import { sting_done } from './artifact.js';
 import { makemon_msg } from './makemon.js';
 import { DEADMONSTER } from './mon.js';
 import { helpless } from './monmove.js';
@@ -308,6 +309,7 @@ async function nasty_makemon(ptr, x, y, mmflags) {
     } finally {
         g.makemon_want_msg = false;
     }
+    await sting_done(); /* newcham_sync() may have deferred monflee() */
     await makemon_flush_msg_wz();
     return mtmp;
 }

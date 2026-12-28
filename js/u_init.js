@@ -1286,6 +1286,8 @@ export async function u_init_inventory_attrs() {
 
 // C ref: invent.c money_cnt()
 export function money_cnt(otmp) {
+    if (Array.isArray(otmp)) /* a monster's minvent */
+        return otmp.find(o => o.oclass === O.COIN_CLASS)?.quan ?? 0;
     for (; otmp; otmp = otmp.nobj)
         if (otmp.oclass === O.COIN_CLASS)
             return otmp.quan;

@@ -1832,8 +1832,9 @@ FOOD("sprig of wolfsbane",    7,  1,  1, 0, VEGGY,  40, CLR_GREEN,
 FOOD("clove of garlic",       7,  1,  1, 0, VEGGY,  40, CLR_WHITE,
                                                           CLOVE_OF_GARLIC);
 /* name of slime mold is changed based on player's OPTION=fruit:something
-   and bones data might have differently named ones from prior games */
-FOOD("slime mold",           75,  1,  5, 0, VEGGY, 250, HI_ORGANIC,
+   and bones data might have differently named ones from prior games;
+   initoptions_finish() renames C's "slime mold" to this generic "fruit" */
+FOOD("fruit",           75,  1,  5, 0, VEGGY, 250, HI_ORGANIC,
                                                           SLIME_MOLD);
 
 /* people food */

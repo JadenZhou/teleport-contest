@@ -72,7 +72,7 @@ import { money_cnt as money_cnt_sn } from './u_init.js';
 import { aggravate as aggravate_sn } from './potion.js';
 import { You as You_sn } from './display.js';
 import { midnight as midnight_sn } from './calendar.js';
-import { body_part as body_part_sn } from './insight.js';
+import { body_part as body_part_sn, currency } from './insight.js';
 import { an as an_sn } from './objnam.js';
 import { pmname as pmname_sn } from './do_name.js';
 import { Upolyd as Upolyd_sn, BLOOD as BLOOD_SN, FEMALE as FEMALE_SN, MALE as MALE_SN } from './const.js';
@@ -733,6 +733,15 @@ export function cry_sound(mtmp) {
     return ret;
 }
 
+// C ref: sounds.c mon_is_gecko()
+function mon_is_gecko(mon) {
+    /* result depends upon whether map spot shows a gecko, which will
+       be due to hallucination or to mimickery when mon isn't one */
+    return mon.data === mons[MM.PM_GECKO]
+           || (mon.data !== mons[MM.PM_LONG_WORM]
+               && glyph_at(mon.mx, mon.my).mndx === MM.PM_GECKO);
+}
+
 // C ref: sounds.c domonnoise()
 async function domonnoise(mtmp) {
     let pline_msg = null, /* Monnam(mtmp) will be prepended */
@@ -766,8 +775,8 @@ async function domonnoise(mtmp) {
         msound = MM.MS_HUMANOID;
     else if (msound === MS_MOO && !mtmp.mtame)
         msound = MS_BELLOW;
-    /* silliness: Hallucination && mon_is_gecko() */
-    else if (Hallucination() && ptr === mons[PM_GECKO])
+    /* silliness; formerly had a slight chance to interfere with shopping */
+    else if (Hallucination() && mon_is_gecko(mtmp))
         msound = MS_SELL;
 
     /* be sure to do this before talking; the monster might teleport away, in
@@ -1192,7 +1201,12 @@ async function domonnoise(mtmp) {
         await priest_talk(mtmp);
         break;
     case MM.MS_SELL: /* pitch, pay, total */
-        await shk_chat(mtmp);
+        if (!Hallucination() || is_silent(ptr) || (mtmp.isshk && !rn2(2)))
+            await shk_chat(mtmp);
+        else
+            /* approximation of GEICO's advertising slogan (it actually
+               concludes with "save you 15% or more on car insurance.") */
+            verbl_msg = `15 minutes could save you 15 ${currency(15)}.`;
         break;
     default:
         break;

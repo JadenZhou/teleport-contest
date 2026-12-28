@@ -407,8 +407,8 @@ function shared_with_room(x, y, droom) {
 // C ref: mkroom.c inside_room()
 export function inside_room(croom, x, y) {
     if (croom.irregular) {
-        const i = croom.roomnoidx + ROOMOFFSET;
-        return (!game.level.at(x, y).edge && game.level.at(x, y).roomno === i);
+        const lev = game.level.at(x, y); /* null when off the map */
+        return !!lev && !lev.edge && lev.roomno === croom.roomnoidx + ROOMOFFSET;
     }
 
     return (x >= croom.lx - 1 && x <= croom.hx + 1

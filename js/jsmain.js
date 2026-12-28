@@ -28,7 +28,7 @@ import { dorecover } from './restore.js';
 import { GameDisplay } from './game_display.js';
 import { InMemoryStorage } from './storage.js';
 import { init_extensions, list_modules, load_extensions } from './ext_host.js';
-import { objects, OBJ_NAME, SLIME_MOLD } from './objects.js';
+import { objects } from './objects.js';
 import { LAST_PROP, PRIMARYSET } from './const.js';
 import { init_ov_primary_symbols, parsesymbols } from './symbols.js';
 
@@ -254,9 +254,7 @@ export class NethackGame {
         g.program_state = {};
         /* C ref: options.c initoptions_init() -- default fruit name;
            initoptions_finish() -- fruitadd(pl_fruit) */
-        /* since this is done before init_objects(), do partial init here */
-        objects[SLIME_MOLD].oc_name_idx = SLIME_MOLD;
-        g.pl_fruit = OBJ_NAME(objects[SLIME_MOLD]);
+        g.pl_fruit = "slime mold";
         g.ffruit = null;
         /* the config file's fruit option (optfn_fruit() with opt_initial) */
         if (opts.fruit)

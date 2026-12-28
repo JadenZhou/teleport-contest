@@ -196,7 +196,7 @@ import { possibly_unwield } from './weapon.js';
 import { split_mon } from './potion.js';
 import { hot_pursuit, replshk } from './shk.js';
 import { safe_oname } from './do_name.js';
-import { artifact_exists } from './artifact.js';
+import { artifact_exists, defer_async } from './artifact.js';
 import { DISMOUNT_GENERIC, EXPL_FIERY } from './const.js';
 import { dismount_steed, poly_steed } from './steed.js';
 import { bury_an_obj } from './dig.js';
@@ -2764,7 +2764,7 @@ export function newcham_sync(mtmp, mdat, ncflags) {
             if (!mtmp.mpeaceful
                 && onscary(mtmp.mux, mtmp.muy, mtmp)
                 && monnear(mtmp, mtmp.mux, mtmp.muy))
-                throw new Error('newcham(): monflee() from a synchronous caller not ported yet');
+                defer_async(() => monflee(mtmp, rn1(9, 2), true, true)); /* 2..10 turns */
             continue;
         }
         throw new Error(`newcham(): message from a synchronous caller not ported yet: ${r.value}`);
