@@ -77,7 +77,7 @@ import {
     EGG, CORPSE, POT_WATER, LARGE_BOX,
 } from './objects.js';
 import { splitobj, obj_extract_self, add_to_minv, weight,
-         Is_candle } from './mkobj.js';
+         Is_candle, bill_dummy_object } from './mkobj.js';
 import { freeinv, addinv, merge_choice, count_unpaid } from './invent.js';
 import { inv_cnt } from './hack.js';
 import { dropy } from './do.js';
@@ -4243,7 +4243,7 @@ export function billable(shkpp, obj, roomno, reset_nocharge) {
 }
 
 /* C ref: shk.c the_your[] */
-const the_your = ["the", "your"];
+export const the_your = ["the", "your"];
 
 // C ref: shk.c shk_your()
 /* "your " or "Foobar's " (note the trailing space) */
@@ -4925,4 +4925,18 @@ function shk_embellish(itm, cost) {
         return ", one of a kind!";
     }
     return ".";
+}
+
+// C ref: shk.c use_unpaid_trapobj()
+/* hero is setting an unpaid beartrap or land mine */
+export async function use_unpaid_trapobj(otmp, x, y) {
+    if (otmp.unpaid) {
+        if (!Deaf()) {
+            const shkp = find_objowner(otmp, x, y);
+
+            if (shkp && !muteshk(shkp))
+                await verbalize("You set it, you buy it!");
+        }
+        await bill_dummy_object(otmp);
+    }
 }

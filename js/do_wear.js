@@ -8,6 +8,7 @@
 // common amulets, Blindf_on(), #takeoff with the X_off() routines, and
 // donning()/doffing()/cancel_don()/cancel_doff().
 
+import { shk_your } from './shk.js';
 import { BATTLE_AXE } from './objects.js';
 import { ECMD_FAIL } from './const.js';
 import { cmdq_pop } from './cmdq.js';
@@ -48,7 +49,7 @@ import { M1_NOHANDS, MZ_SMALL, MZ_LARGE, M1_NOLIMBS, M1_HUMANOID,
          PM_HORNED_DEVIL, PM_MINOTAUR, PM_ASMODEUS,
          PM_BALROG, PM_WHITE_UNICORN, PM_GRAY_UNICORN, PM_BLACK_UNICORN,
          PM_KI_RIN, PM_WIZARD } from './monsters.js';
-import { xname, an, makeplural, Tobjnam, obj_is_pname } from './objnam.js';
+import { xname, an, makeplural, Tobjnam, obj_is_pname, yname } from './objnam.js';
 import { vision_recalc } from './vision.js';
 import { HEAD, BLINDED, TELEPAT, INFRAVISION } from './const.js';
 import * as O from './objects.js';
@@ -205,7 +206,7 @@ function equip_ok(obj, removing, accessory) {
 
     /* removing inaccessible equipment */
     if (removing && !game.item_action_in_progress) {
-        if (inaccessible_equipment(obj, null,
+        if (inaccessible_equipment(obj,
                                    (obj.oclass === RING_CLASS)))
             return GETOBJ_EXCLUDE_INACCESS;
     }
@@ -2698,37 +2699,43 @@ export function reset_remarm() {
 /* used by #dip, #grease, and getobj() callbacks for 'T' and 'R';
    some criteria are different than select_off()'s */
 export function inaccessible_equipment(obj,
-                                      verb, /* "dip" or "grease", or null to avoid messages */
-                                      only_if_known_cursed) /* ignore covering unless it is known to
-                                                             * be cursed */ {
+                                       only_if_known_cursed) /* ignore covering unless it is known to
+                                                              * be cursed */ {
     const g = game;
-    const anycovering = !only_if_known_cursed; /* more comprehensible... */
-    const BLOCKSACCESS = x => (anycovering || (x.cursed && x.bknown));
+    const blocks = x => !!x && (!only_if_known_cursed
+                                || (x.cursed && x.bknown));
 
     if (!obj || !obj.owornmask)
         return false; /* not inaccessible */
 
-    /* check for suit covered by cloak */
-    if (obj === g.uarm && g.uarmc && BLOCKSACCESS(g.uarmc)) {
-        if (verb)
-            throw new Error('inaccessible_equipment(): need-to-take-off message not ported yet');
-        return true;
-    }
-    /* check for shirt covered by suit and/or cloak */
-    if (obj === g.uarmu
-        && ((g.uarm && BLOCKSACCESS(g.uarm)) || (g.uarmc && BLOCKSACCESS(g.uarmc)))) {
-        if (verb)
-            throw new Error('inaccessible_equipment(): need-to-take-off message not ported yet');
-        return true;
-    }
-    /* check for ring covered by gloves */
-    if ((obj === g.uleft || obj === g.uright) && g.uarmg && BLOCKSACCESS(g.uarmg)) {
-        if (verb)
-            throw new Error('inaccessible_equipment(): need-to-take-off message not ported yet');
-        return true;
-    }
-    /* item is not inaccessible */
-    return false;
+    return (obj === g.uarm && blocks(g.uarmc)) /* suit under cloak */
+        /* shirt covered by suit and/or cloak */
+        || (obj === g.uarmu && (blocks(g.uarm) || blocks(g.uarmc)))
+        /* ring covered by gloves */
+        || ((obj === g.uleft || obj === g.uright) && blocks(g.uarmg));
+}
+
+/* the form of inaccessible_equipment() with a verb ("dip" or "grease"):
+   also tells the hero what is in the way */
+export async function inaccessible_equipment_msg(obj, verb,
+                                                 only_if_known_cursed) {
+    const g = game, { uarm, uarmc } = g;
+    let covering;
+
+    if (!inaccessible_equipment(obj, only_if_known_cursed))
+        return false;
+    if (obj === uarm)
+        covering = yname(uarmc);
+    else if (obj !== g.uarmu)
+        covering = yname(g.uarmg);
+    else if (uarm && uarmc)
+        /* if same prefix, use yname and xname to get "your cloak and suit" */
+        covering = `${yname(uarmc)} and ${
+            shk_your(uarmc) === shk_your(uarm) ? xname(uarm) : yname(uarm)}`;
+    else
+        covering = yname(uarm || uarmc);
+    await You(`need to take off ${covering} to ${verb} ${yname(obj)}.`);
+    return true;
 }
 
 // C ref: do_wear.c remove_ok()

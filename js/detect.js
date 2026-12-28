@@ -4,14 +4,20 @@
 // Ported so far: dosearch0() (not its feel_location()/unmap_invisible()
 // parts), mfind0(), warnreveal() and lock.c cvt_sdoor_to_door().
 
-import { same_glyph } from './display.js';
-import { Clairvoyant } from './youprop.js';
-import { PM_LONG_WORM_TAIL } from './monsters.js';
+import { is_cmap_furniture, def_char_is_furniture } from './pager.js';
+import { useup } from './invent.js';
+import { the } from './iactions.js';
+import { is_quest_artifact } from './questpgr.js';
+import { consume_obj_charge } from './apply.js';
+import { poly_gender } from './polyself.js';
+import { same_glyph, There, Your, You, pline_The, You_see } from './display.js';
+import { Clairvoyant, HConfusion, BlindedTimeout, HHallucination } from './youprop.js';
+import { PM_LONG_WORM_TAIL, DEF_MIMIC_DEF, DEF_MIMIC, MAXMCLASSES } from './monsters.js';
 import { see_monsters } from './display.js';
 import { spec_ability, SPFX_SEARCH } from './artifact.js';
 import { expels } from './mhitu.js';
-import { dmgtype_fromattack, hides_under, is_hider } from './mondata.js';
-import { Monnam } from './do_name.js';
+import { dmgtype_fromattack, hides_under, is_hider, resists_blnd } from './mondata.js';
+import { Monnam, hcolor } from './do_name.js';
 import { AD_DGST, AT_ENGL } from './monsters.js';
 import { feel_newsym, set_msg_xy, Norep } from './display.js';
 import { game } from './gstate.js';
@@ -23,14 +29,14 @@ import { cansee } from './vision.js';
 import { visible_region_at } from './region.js';
 import { getpos } from './getpos.js';
 import { COLNO, ROWNO, SVALL, TER_MAP, TER_TRP, TER_OBJ, TER_MON, TER_FULL,
-         HALLUC, STUNNED, CONFUSION, Is_waterlevel, M_AP_FURNITURE, IS_WALL } from './const.js';
+         HALLUC, STUNNED, CONFUSION, Is_waterlevel, M_AP_FURNITURE, IS_WALL, M_AP_TYPE, TER_DETECT, A_INT, TIMEOUT, KILLED_BY_AN, Never_mind } from './const.js';
 import { NO_COLOR, CLR_GRAY, ATR_INVERSE } from './terminal.js';
 import { recalc_block_point } from './vision.js';
-import { exercise } from './attrib.js';
+import { exercise, ACURR } from './attrib.js';
 import { map_background, map_object, map_trap } from './display.js';
 import { sobj_at } from './makemon.js';
 import { STONE, W_NONDIGGABLE, W_NONPASSWALL, Has_contents } from './const.js';
-import { BOULDER, SchroedingersBox, Is_box } from './objects.js';
+import { BOULDER, SchroedingersBox, Is_box, CRYSTAL_BALL, MAXOCLASSES } from './objects.js';
 import { m_at } from './makemon.js';
 import {
     canspotmon, sensemon, warning_of, map_invisible, glyph_is_invisible,
@@ -41,13 +47,13 @@ import {
     Hallucination as Hallucination_dt
 } from './youprop.js';
 
-import { tty_display_nhwindow, tty_display_map_nhwindow as tty_display_map_nhwindow_dt } from './wintty.js';
+import { tty_display_nhwindow, tty_display_map_nhwindow as tty_display_map_nhwindow_dt, tty_yn_function } from './wintty.js';
 import { seemimic } from './mon.js';
 import { y_monnam, a_monnam } from './do_name.js';
 import { cmd_safety_prevention } from './hack.js';
 import { S_EEL, M1_HIDE, M1_CONCEAL } from './monsters.js';
-import { t_at, STATUE_TRAP, trapname as trapname_ft } from './trap.js';
-import { an as an_ft } from './objnam.js';
+import { t_at, STATUE_TRAP, trapname as trapname_ft, losehp, Maybe_Half_Phys } from './trap.js';
+import { an as an_ft, Tobjnam, xname } from './objnam.js';
 import {
     A_WIS, SDOOR, SCORR, DOOR, CORR, WM_MASK, D_NODOOR, D_CLOSED, D_LOCKED,
     BLINDED, isok, Is_rogue_level, PARKEDMONSTER } from './const.js';
@@ -61,7 +67,7 @@ import {
 import { rn2_on_display_rng as rn2_on_display_rng_dt } from './rng.js';
 import { mons as mons_dt, NUMMONS as NUMMONS_DT, PM_LONG_WORM as PM_LONG_WORM_DT,
          S_WORM_TAIL as S_WORM_TAIL_DT } from './monsters.js';
-import { def_monsyms as def_monsyms_dt } from './drawing.js';
+import { def_monsyms as def_monsyms_dt, def_char_to_objclass, def_char_to_monclass } from './drawing.js';
 import { CLR_WHITE as CLR_WHITE_DT } from './terminal.js';
 import { DETECT_MONSTERS as DETECT_MONSTERS_DT,
          I_SPECIAL as I_SPECIAL_DT } from './const.js';
@@ -70,12 +76,12 @@ import { magic_map_background, flash_glyph_at, mon_to_glyph, GLYPH_INVISIBLE,
 import { rn2, rnd, rn2_fnptr } from './rng.js';
 import { unblock_point, do_clear_area_async } from './vision.js';
 import { engr_at } from './engrave.js';
-import { room_discovered } from './dungeon.js';
+import { room_discovered, depth } from './dungeon.js';
 import { closed_door as closed_door_dt } from './makemon.js';
 import { find_drawbridge as find_drawbridge_dt } from './zap.js';
 import { open_drawbridge } from './dbridge.js';
 import { get_obj_location as get_obj_location_dt } from './shk.js';
-import { observe_object as observe_object_dt } from './o_init.js';
+import { observe_object as observe_object_dt, makeknown } from './o_init.js';
 import { money_cnt as money_cnt_dt } from './u_init.js';
 import { hidden_gold as hidden_gold_dt, currency as currency_dt } from './insight.js';
 import { x_monnam as x_monnam_dt } from './do_name.js';
@@ -102,7 +108,7 @@ import { objects as objects_dt, POTION_CLASS as POTION_CLASS_DT,
 import { CONFUSION as CONFUSION_DT,
          NOSE as NOSE_DT, A_WIS as A_WIS_DT, TER_DETECT as TER_DETECT_DT } from './const.js';
 import { body_part as body_part_dt } from './insight.js';
-import { strange_feeling as strange_feeling_dt } from './potion.js';
+import { strange_feeling as strange_feeling_dt, make_confused, make_blinded, make_hallucinated } from './potion.js';
 import { openholdingtrap, openfallingtrap, activate_statue_trap } from './trap.js';
 import { impossible } from './hack.js';
 import { nomul } from './hack.js';
@@ -1002,6 +1008,230 @@ export async function food_detect(sobj) {
         await map_redisplay();
     }
     return 0;
+}
+
+// C ref: detect.c furniture_detect()
+async function furniture_detect() {
+    const g = game;
+    let found = 0, revealed = 0;
+
+    unconstrain_map();
+
+    for (let y = 0; y < ROWNO; ++y)
+        for (let x = 1; x < COLNO; ++x) {
+            const glyph = glyph_at(x, y), sym = glyph.cmapidx;
+            if (IS_FURNITURE(g.level.at(x, y).typ)) {
+                ++found;
+                magic_map_background(x, y, 1);
+            } else if (is_cmap_furniture(sym)) {
+                const mon = m_at(x, y);
+                ++found;
+                if (mon && M_AP_TYPE(mon) === M_AP_FURNITURE)
+                    seemimic(mon);
+                if (!mon || !canspotmon(mon))
+                    map_invisible(x, y);
+            }
+            if (!same_glyph(glyph_at(x, y), glyph))
+                ++revealed;
+        }
+
+    if (!found)
+        await There("seems to be nothing of interest on this level.");
+    else if (!revealed)
+        await Your("map already shows all relevant locations.");
+
+    if (!revealed)
+        await tty_display_map_nhwindow_dt(true);
+    else /* we need to browse all types because we haven't redrawn the map
+          * with only points of interest */
+        await browse_map(TER_DETECT | TER_MAP | TER_TRP | TER_OBJ | TER_MON,
+                         "location");
+
+    await map_redisplay();
+    return 0;
+}
+
+// C ref: detect.c level_distance()
+function level_distance(where) {
+    const uz = game.u.uz, ll = depth(uz) - depth(where);
+    const indun = (uz.dnum === where.dnum);
+
+    if (ll < 0) {
+        if (ll < (-8 - rn2(3)))
+            return indun ? "far below" : "far away";
+        else if (ll < -1)
+            return indun ? "below you" : "away below you";
+        return indun ? "just below" : "in the distance";
+    } else if (ll > 0) {
+        if (ll > (8 + rn2(3)))
+            return indun ? "far above" : "far away";
+        else if (ll > 1)
+            return indun ? "above you" : "away above you";
+        return indun ? "just above" : "in the distance";
+    }
+    return indun ? "near you" : "in the distance";
+}
+
+/* C ref: detect.c level_detects[] */
+const level_detects = [
+    ["Delphi", 'd_oracle_level'],
+    ["Medusa's lair", 'd_medusa_level'],
+    ["a castle", 'd_stronghold_level'],
+    ["the Wizard of Yendor's tower", 'd_wiz1_level'],
+];
+
+// C ref: detect.c use_crystal_ball()
+export async function use_crystal_ball(optr) {
+    const g = game, obj = optr.obj;
+    const charged = (obj.spe > 0);
+    const implode = async () => {
+        /* no damage to hero but 'multi' has a small negative value */
+        await pline(`${Tobjnam(obj, "implode")}!`);
+        useup(obj);
+        optr.obj = null; /* it's gone */
+    };
+
+    if (Blind()) {
+        await pline(`Too bad you can't see ${the(xname(obj))}.`);
+        return;
+    }
+    const oops = is_quest_artifact(obj) ? 8 : obj.blessed ? 16 : 20;
+    if (charged && (obj.cursed || rnd(oops) > ACURR(A_INT))) {
+        const impair = rnd(100 - 3 * ACURR(A_INT));
+
+        switch (rnd((obj.oartifact || obj.blessed) ? 4 : 5)) {
+        case 1:
+            await pline(`${Tobjnam(obj, "are")} too much to comprehend!`);
+            break;
+        case 2:
+            await pline(`${Tobjnam(obj, "confuse")} you!`);
+            await make_confused((HConfusion() & TIMEOUT) + impair, false);
+            break;
+        case 3:
+            if (!resists_blnd(g.youmonst)) {
+                await pline(`${Tobjnam(obj, "damage")} your vision!`);
+                await make_blinded(BlindedTimeout() + impair, false);
+                if (!Blind())
+                    await Your("vision quickly clears.");
+            } else {
+                await pline(`${Tobjnam(obj, "assault")} your vision.`);
+                await You("are unaffected!");
+            }
+            break;
+        case 4:
+            await pline(`${Tobjnam(obj, "zap")} your mind!`);
+            await make_hallucinated((HHallucination() & TIMEOUT) + impair,
+                                    false, 0);
+            break;
+        case 5:
+            await pline(`${Tobjnam(obj, "explode")}!`);
+            useup(obj);
+            optr.obj = null; /* it's gone */
+            /* physical damage cause by the shards and force */
+            await losehp(Maybe_Half_Phys(rnd(30)), "exploding crystal ball",
+                         KILLED_BY_AN);
+            break;
+        }
+        if (optr.obj)
+            consume_obj_charge(obj, true);
+        return;
+    }
+
+    if (Hallucination()) {
+        nomul(-rnd(charged ? 4 : 2));
+        g.multi_reason = "gazing into a Magic 8-Ball (tm)";
+        g.nomovemsg = "";
+
+        if (!charged) {
+            await pline(`All you see is funky ${hcolor(null)} haze.`);
+            if (obj.spe < 0)
+                await implode(); /* destroy it when it has been cancelled */
+            return;
+        }
+        switch (rnd(6)) {
+        case 1:
+            await You("grok some groovy globs of incandescent lava.");
+            break;
+        case 2:
+            await pline(`Whoa!  Psychedelic colors, ${
+                poly_gender() === 1 ? "babe" : "dude"}!`);
+            break;
+        case 3:
+            await pline_The(`crystal pulses with sinister ${
+                hcolor(null)} light!`);
+            break;
+        case 4:
+            await You_see("goldfish swimming above fluorescent rocks.");
+            break;
+        case 5:
+            await You_see(
+                "tiny snowflakes spinning around a miniature farmhouse.");
+            break;
+        default:
+            await pline("Oh wow... like a kaleidoscope!");
+            break;
+        }
+        consume_obj_charge(obj, true);
+        return;
+    }
+
+    /* read a single character */
+    if (g.flags.verbose)
+        await You("may look for an object, monster, or special map symbol.");
+    let ch = await tty_yn_function("What do you look for?", null, '\0', true);
+    if (typeof ch === 'number')
+        ch = String.fromCharCode(ch);
+    /* Don't filter out ' ' here; it has a use (S_GHOST) */
+    if ("\r\n\x1b".includes(ch)) {
+        if (g.flags.verbose)
+            await pline(Never_mind);
+        return;
+    }
+
+    await You(`peer into ${the(xname(obj))}...`);
+    nomul(-rnd(charged ? 10 : 2));
+    g.multi_reason = "gazing into a crystal ball";
+    g.nomovemsg = "";
+
+    if (!charged) {
+        await pline_The("vision is unclear.");
+        if (obj.spe < 0) /* destroy ball if used after being cancelled */
+            await implode();
+        return;
+    }
+
+    let class_, ret = 0;
+    makeknown(CRYSTAL_BALL);
+    consume_obj_charge(obj, true);
+
+    /* special case: accept ']' as synonym for mimic
+     * we have to do this before the def_char_to_objclass check
+     */
+    if (ch === DEF_MIMIC_DEF)
+        ch = DEF_MIMIC;
+
+    /* checking furniture before objects allows '_' to find altars
+       (along with other furniture) instead of finding iron chains */
+    if (def_char_is_furniture(ch) >= 0) {
+        ret = await furniture_detect();
+    } else if ((class_ = def_char_to_objclass(ch)) !== MAXOCLASSES) {
+        ret = await object_detect(null, class_);
+    } else if ((class_ = def_char_to_monclass(ch)) !== MAXMCLASSES) {
+        ret = await monster_detect(null, class_);
+    } else if (ch === '^') {
+        /* [no boulder symbol override, so ROCK_CLASS was checked above] */
+        ret = await trap_detect(null);
+    } else {
+        const [what, where] = level_detects[rn2(level_detects.length)];
+        await You_see(`${what}, ${level_distance(g.dungeon_topology[where])}.`);
+    }
+
+    if (ret) {
+        if (!rn2(100)) /* make them nervous */
+            await You_see("the Wizard of Yendor gazing out at you.");
+        else
+            await pline_The("vision is unclear.");
+    }
 }
 
 // C ref: detect.c object_detect()

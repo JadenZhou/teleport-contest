@@ -16,6 +16,7 @@
 // display.c set_mimic_blocking(), see_objects(), see_traps(); eat.c
 // eatmupdate()).  Dipping into water (H2Opotion_dip()) is not ported yet.
 
+import { rider_cant_reach } from './steed.js';
 import { is_plural } from './wield.js';
 import { thesimpleoname } from './iactions.js';
 import { impossible } from './hack.js';
@@ -55,7 +56,7 @@ import { GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_EXCLUDE_NONINVENT,
          GETOBJ_NOFLAGS, ECMD_OK, ECMD_CANCEL, ECMD_TIME, STRANGLED,
          IS_FOUNTAIN, IS_SINK, GETOBJ_DOWNPLAY, GETOBJ_EXCLUDE_INACCESS,
          GETOBJ_PROMPT, GLIB } from './const.js';
-import { inaccessible_equipment } from './do_wear.js';
+import { inaccessible_equipment, inaccessible_equipment_msg } from './do_wear.js';
 import { is_pool } from './makemon.js';
 import * as O from './objects.js';
 import { objects, POTION_CLASS, COIN_CLASS, SPBOOK_CLASS } from './objects.js';
@@ -2367,7 +2368,7 @@ function dip_ok(obj) {
     if (obj.oclass === COIN_CLASS)
         return GETOBJ_EXCLUDE;
 
-    if (inaccessible_equipment(obj, null, false))
+    if (inaccessible_equipment(obj, false))
         return GETOBJ_EXCLUDE_INACCESS;
 
     return GETOBJ_SUGGEST;
@@ -2397,7 +2398,7 @@ export async function dodip() {
     const obj = await getobj("dip", at_here ? dip_hands_ok : dip_ok, GETOBJ_PROMPT);
     if (!obj)
         return ECMD_CANCEL;
-    if (inaccessible_equipment(obj, "dip", false))
+    if (await inaccessible_equipment_msg(obj, "dip", false))
         return ECMD_OK;
     const used = objects[obj.otyp]?.mod_id && await ext_object_used(obj, 'dip');
     if (used) {
@@ -2462,7 +2463,7 @@ export async function dodip() {
                     await floating_above(pooltype);
                 } else if (u.usteed && !is_swimmer(u.usteed.data)
                            && P_SKILL(P_RIDING) < P_BASIC) {
-                    throw new Error('dodip(): rider_cant_reach() not ported yet');
+                    await rider_cant_reach();
                 } else if (is_hands || obj === game.uarmg) {
                     if (!is_hands)
                         obj.pickup_prev = 0;
@@ -2652,7 +2653,7 @@ export async function dip_into() {
                              dip_ok, GETOBJ_PROMPT);
     if (!obj)
         return ECMD_CANCEL;
-    if (inaccessible_equipment(obj, "dip", false))
+    if (await inaccessible_equipment_msg(obj, "dip", false))
         return ECMD_OK;
     return await potion_dip(obj, potion);
 }
