@@ -292,7 +292,9 @@ export function paint_reflections(x, y) {
 export async function reflect(sx, sy, tx, ty) {
     need_square(sx, sy);
     need_square(tx, ty);
-    const overlay = { from: [sx, sy], to: [tx, ty], painted: false };
+    /* an image already painted there is this one's to clear */
+    const painted = game.ext.reflections.some(({ to, painted: p }) => p && to[0] === tx && to[1] === ty);
+    const overlay = { from: [sx, sy], to: [tx, ty], painted };
     game.ext.reflections = [...without_target(tx, ty), overlay];
     return paint(overlay);
 }

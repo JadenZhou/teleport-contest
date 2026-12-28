@@ -3886,7 +3886,7 @@ async function domove_core() {
 
         if (!await test_move(u.ux, u.uy, x - u.ux, y - u.uy, DO_MOVE)) {
             await ext_notify('hero_bump', step_payload(x, y));
-            if (!ctx.door_opened) {
+            if (!ctx.door_opened && !u.utotype /* a listener sends her away */) {
                 ctx.move = 0;
                 nomul(0);
             }

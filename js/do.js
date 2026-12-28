@@ -199,7 +199,7 @@ import { is_plural } from './wield.js';
 import { obj_resists } from './dogmove.js';
 import { breakobj } from './dothrow.js';
 import { gulp_blnd_check } from './mhitu.js';
-import { ext_admits, ext_notify, ext_level_id } from './ext_events.js';
+import { ext_admits, ext_notify, ext_level_id, take_stashes } from './ext_events.js';
 import { land_transfer } from './ext_api.js';
 
 /* C ref: cmd.c DIR_DOWN, DIR_UP (after the 8 compass directions) */
@@ -801,6 +801,8 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
     } else {
         free_luathemes(leaving_tutorial ? 'tut_themes' : 'most_themes');
     }
+    /* an extension's end-of-game stashes outlive their levels */
+    const keep_stashes = cant_go_back && !leaving_tutorial && take_stashes();
     const save_mode = nhfp.mode;
     nhfp.mode = cant_go_back ? FREEING : (WRITING | FREEING);
     savelev(nhfp, ledger_no(u.uz));
@@ -819,6 +821,8 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
                 remdun_mapseen(l_idx);
         /* get rid of mons & objs scheduled to migrate to discarded levels */
         discard_migrations();
+        if (keep_stashes)
+            keep_stashes();
     }
 
     if (Is_rogue_level(newlevel) || Is_rogue_level(u.uz))

@@ -487,7 +487,6 @@ function monster_api(owner) {
             }
             for (const item of inventory)
                 mpickobj(mon, make_object(item));
-            newsym(x, y);
             return monster_view(mon);
         },
         remove: async (mid, drop) => with_own(mid, async mon => {
