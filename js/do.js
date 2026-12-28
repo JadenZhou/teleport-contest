@@ -199,6 +199,8 @@ import { is_plural } from './wield.js';
 import { obj_resists } from './dogmove.js';
 import { breakobj } from './dothrow.js';
 import { gulp_blnd_check } from './mhitu.js';
+import { ext_admits, ext_notify, ext_level_id } from './ext_events.js';
+import { land_transfer } from './ext_api.js';
 
 /* C ref: cmd.c DIR_DOWN, DIR_UP (after the 8 compass directions) */
 const DIR_DOWN = 8, DIR_UP = 9;
@@ -358,6 +360,9 @@ export async function doup() {
     }
 
     if (!stway || (stway && !stway.up)) {
+        if (!await ext_admits('hero_climb', { at: { x: u.ux, y: u.uy },
+                                              level: ext_level_id() }))
+            return ECMD_TIME;
         await You_cant("go up here.");
         return ECMD_OK;
     }
@@ -514,6 +519,7 @@ export async function deferred_goto() {
                          !!(typmask & UTOTYPE_PORTAL));
         if (typmask & UTOTYPE_RMPORTAL) /* remove portal */
             throw new Error('deferred_goto(): removing a portal not ported yet');
+        await land_transfer();
         if (game.dfr_post_msg && !on_level(u.uz, oldlev))
             await pline(game.dfr_post_msg);
     }
@@ -734,6 +740,10 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
 
     /* nh_callback_run(NHCB_LVL_LEAVE): no level-leave callbacks are
        registered by the ported nhcore.lua */
+    const left = { dnum: u.uz.dnum, dlevel: u.uz.dlevel };
+    await ext_notify('level_leave');
+    if (g.ext)
+        g.ext.reflections = []; /* they last only while the hero is there */
 
     /* tethered movement makes level change while trapped feasible */
     /* u.utrap && u.utraptype == TT_BURIEDBALL: punishment not ported */
@@ -1148,6 +1158,12 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
     }
 
     await pickup(1);
+    if (!g.program_state.gameover) {
+        await ext_notify('level_travel', {
+            from: left, new_level: !!new_,
+            to: { dnum: u.uz.dnum, dlevel: u.uz.dlevel, x: u.ux, y: u.uy },
+        });
+    }
 }
 
 // C ref: do.c maybe_lvltport_feedback()

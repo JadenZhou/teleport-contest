@@ -55,7 +55,14 @@ function find_in(objs, oid) {
     }
     return null;
 }
-const on_hero = oid => find_in(game.invent, oid);
+// The hero's inventory is a chain, unlike the arrays everything else is in
+function carried() {
+    const objs = [];
+    for (let obj = game.invent; obj; obj = obj.nobj)
+        objs.push(obj);
+    return objs;
+}
+const on_hero = oid => find_in(carried(), oid);
 const on_floor = oid => find_in(game.level.objects, oid);
 
 const live = mon => mon && mon.mhp > 0 && mon.mx > 0;
@@ -150,7 +157,7 @@ function hero(oid) {
         x: u.ux, y: u.uy, blind: !!Blind(), hallucinating: !!Hallucination(),
         dex: ACURR(A_DEX), cha: ACURR(A_CHA), female: !!game.flags.female,
         role: game.urole.name.m,
-        inventory: (game.invent ?? []).map(o => ({ ...object_view(o), lit: !!o.lamplit })),
+        inventory: carried().map(o => ({ ...object_view(o), lit: !!o.lamplit })),
         amulet: !!u.uhave?.amulet, dungeon: game.dungeons[dnum].dname, level,
         place: `dungeon:${dnum}:${dlevel}`, zone,
     };
@@ -217,8 +224,9 @@ async function transfer(name, message, at) {
 
 // deferred_goto() has arrived: put the hero where api.transfer asked.
 export async function land_transfer() {
-    const { u } = game, pending = game.ext.transfer;
-    game.ext.transfer = null;
+    const { u } = game, pending = game.ext?.transfer;
+    if (pending)
+        game.ext.transfer = null;
     if (!pending?.at || !on_level(u.uz, pending))
         return;
     const cc = { x: pending.at[0], y: pending.at[1] };

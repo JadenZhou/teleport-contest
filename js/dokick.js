@@ -181,6 +181,7 @@ import { snuff_candle } from './apply.js';
 import { bhit, thitmonst } from './dothrow.js';
 import { KICKED_WEAPON } from './const.js';
 import { costly_gold, subfrombill, contained_gold, donate_gold } from './shk.js';
+import { ext_admits, step_payload } from './ext_events.js';
 
 /* C ref: dokick.c is_bigfoot(), martial() */
 function is_bigfoot(x) { return x === mons[PM_SASQUATCH]; }
@@ -1198,6 +1199,8 @@ export async function dokick() {
         return ECMD_TIME;
     }
     g.maploc = g.level.at(x, y);
+    if (!await ext_admits('hero_kick', step_payload(x, y)))
+        return ECMD_TIME;
 
     /*
      * The next five tests should stay in their present order:

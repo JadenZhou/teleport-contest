@@ -69,6 +69,7 @@ import { an as an_sn } from './objnam.js';
 import { pmname as pmname_sn } from './do_name.js';
 import { Upolyd as Upolyd_sn, BLOOD as BLOOD_SN, FEMALE as FEMALE_SN, MALE as MALE_SN } from './const.js';
 import { poly_gender } from './polyself.js';
+import { ext_takes, monster_view } from './ext_events.js';
 
 /* C ref: mondata.h predicates */
 
@@ -1310,6 +1311,8 @@ async function dochat() {
             canspotmon(mtmp) ? mon_nam(mtmp) : ""} ${xresponse}.`);
         return ECMD_OK;
     }
+    if (await ext_takes('chat', monster_view(mtmp)))
+        return ECMD_TIME;
     return await domonnoise(mtmp);
 }
 

@@ -247,6 +247,7 @@ import { INVIS_BEAM, FLASHED_LIGHT } from './const.js';
 import { DISP_BEAM, cmap_to_glyph, nh_delay_output } from './display.js';
 import { flash_hits_mon } from './uhitm.js';
 import { perceives } from './mondata.js';
+import { water_support_at } from './ext_events.js';
 
 /* C ref: weight.h WT_SPLASH_THRESHOLD -- weight needed to make splash in
    water */
@@ -2726,7 +2727,7 @@ export async function hurtle_step(arg, x, y) {
        has a first-time entry message, or leaving shop with unpaid goods */
     await check_special_room(false);
 
-    if (is_pool(x, y) && !u.uinwater) {
+    if (is_pool(x, y) && !u.uinwater && !water_support_at(x, y)) {
         const Flying_ht = !!((u.uprops?.[FLYING]?.intrinsic || u.uprops?.[FLYING]?.extrinsic)
                              && !u.uprops?.[FLYING]?.blocked);
         /* Wwalking: hurtle_jump()'s EWwalking |= I_SPECIAL is

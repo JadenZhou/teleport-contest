@@ -116,7 +116,7 @@ export function init_extensions(listed, mods) {
                  artifacts: [], branch: null, notices: [] },
     });
     game.ext = { enabled: [], modules: [], state: {}, descriptions: {},
-                 reflections: [], transfer: null, kept_artifacts: [] };
+                 reflections: [], transfer: null };
     if (!listed.length)
         return;
     const names = (mods ?? '').toLowerCase().split(/[ +]+/).filter(Boolean);

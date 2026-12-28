@@ -218,6 +218,10 @@ import { You_cant as You_cant_fw } from './display.js';
 import { deltrap as deltrap_fw } from './trap.js';
 import { check_leash } from './apply.js';
 import { Shknam } from './shknam.js';
+import {
+    ext_admits, ext_notify, has_listeners, step_payload,
+    water_support_at,
+} from './ext_events.js';
 
 // C's impossible() (pline.c) is not ported yet.
 export function impossible(msg) { console.error(`impossible: ${msg}`); }
@@ -1514,6 +1518,15 @@ export async function switch_terrain() {
    returns true to skip rest of spoteffects */
 export async function pooleffects(newspot) /* true if called by spoteffects */ {
     const u = game.u;
+
+    if (is_pool(u.ux, u.uy) && water_support_at(u.ux, u.uy)) {
+        /* standing on something afloat */
+        if (u.uinwater) {
+            await set_uinwater(0);
+            game.vision_full_recalc = 1;
+        }
+        return false;
+    }
 
     /* check for leaving water */
     if (u.uinwater) {
@@ -3859,6 +3872,7 @@ async function domove_core() {
         }
 
         if (!await test_move(u.ux, u.uy, x - u.ux, y - u.uy, DO_MOVE)) {
+            await ext_notify('hero_bump', step_payload(x, y));
             if (!ctx.door_opened) {
                 ctx.move = 0;
                 nomul(0);
@@ -3866,8 +3880,19 @@ async function domove_core() {
             return;
         }
 
+        if (has_listeners('hero_step')) {
+            const { ux, uy } = u;
+            if (!await ext_admits('hero_step', step_payload(x, y))) {
+                ctx.move = 0;
+                nomul(0);
+                return;
+            }
+            if (u.ux !== ux || u.uy !== uy)
+                return; /* a listener moved her: that was her turn */
+        }
+
         /* Is it dangerous to swim in water or lava? */
-        if (await swim_move_danger(x, y)) {
+        if (!water_support_at(x, y) && await swim_move_danger(x, y)) {
             ctx.move = 0;
             nomul(0);
             return;
