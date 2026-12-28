@@ -5,6 +5,11 @@
 // stucksteed(); poly_steed() and the less common dismount cases stop
 // with "not ported yet".
 
+import { humanoid, verysmall, bigmonst, slithy } from './mondata.js';
+import { a_monnam } from './do_name.js';
+import { Lev_at_will } from './youprop.js';
+import { is_metallic, greatest_erosion } from './objects.js';
+import { Your } from './display.js';
 import { sokoban_guilt } from './trap.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1 } from './rng.js';
@@ -113,7 +118,7 @@ export async function doride() {
         await dismount_steed(DISMOUNT_BYCHOICE);
     } else if (await getdir(null) && isok(u.ux + u.dx, u.uy + u.dy)) {
         if (game.flags.debug)
-            throw new Error('doride(): wizard-mode forced mount query not ported yet');
+            forcemount = (await tty_yn_function("Force the mount to succeed?", "yn", 'n')) === 'y';
         return (await mount_steed(m_at(u.ux + u.dx, u.uy + u.dy), forcemount))
                ? ECMD_TIME : ECMD_OK;
     } else {
@@ -152,8 +157,11 @@ async function mount_steed(mtmp, force) {
             return false;
     }
 
-    if (Upolyd())
-        throw new Error('mount_steed(): polymorphed hero not ported yet');
+    const you = game.youmonst.data;
+    if (Upolyd() && (!humanoid(you) || verysmall(you) || bigmonst(you) || slithy(you))) {
+        await You("won't fit on a saddle.");
+        return false;
+    }
     if (!force && (near_capacity() > SLT_ENCUMBER)) {
         await You_cant("do that while carrying so much stuff.");
         return false;
@@ -167,8 +175,10 @@ async function mount_steed(mtmp, force) {
         return false;
     }
     if (mtmp.data === mons[PM_LONG_WORM]
-        && (u.ux + u.dx !== mtmp.mx || u.uy + u.dy !== mtmp.my))
-        throw new Error('mount_steed(): long worm tails not ported yet');
+        && (u.ux + u.dx !== mtmp.mx || u.uy + u.dy !== mtmp.my)) {
+        await You(`couldn't ride ${a_monnam(mtmp)}, let alone its tail.`);
+        return false;
+    }
     if (u.uswallow || u.ustuck || u.utrap || game.uball
         || !await test_move(u.ux, u.uy, mtmp.mx - u.ux, mtmp.my - u.uy,
                             TEST_MOVE)) {
@@ -226,11 +236,14 @@ async function mount_steed(mtmp, force) {
     }
 
     /* Is the player impaired? */
-    if (!force && !is_floater(ptr) && !is_flyer(ptr) && Levitation())
-        throw new Error('mount_steed(): levitating hero (Lev_at_will) not ported yet');
-    /* uarm && is_metallic(uarm) && greatest_erosion(uarm) */
-    if (!force && game.uarm && (game.uarm.oeroded || game.uarm.oeroded2))
-        throw new Error('mount_steed(): eroded metallic armor check not ported yet');
+    if (!force && !is_floater(ptr) && !is_flyer(ptr) && Levitation() && !Lev_at_will()) {
+        await You(`cannot reach ${mon_nam(mtmp)}.`);
+        return false;
+    }
+    if (!force && game.uarm && is_metallic(game.uarm) && greatest_erosion(game.uarm)) {
+        await Your(`${game.uarm.oeroded ? "rusty" : "corroded"} armor is too stiff to be able to mount ${mon_nam(mtmp)}.`);
+        return false;
+    }
     if (!force
         && (Confusion() || Fumbling() || Glib()
             || Wounded_legs() || otmp.cursed || otmp.greased

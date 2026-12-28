@@ -4,6 +4,7 @@
 // Not ported yet: make_familiar, pick_familiar_pm, dog movement/food
 // (dogmove.c), keepdogs/losedogs, tamedog and the rest of dog.c.
 
+import { mdrop_special_objs } from './steal.js';
 import { picked_container } from './shk.js';
 import { expels, unstuck } from './mhitu.js';
 import { sticks } from './engrave.js';
@@ -395,7 +396,9 @@ export async function keepdogs(pets_only) /* true for ascension or final escape 
                 await mintrap(mtmp, NO_TRAP_FLAGS); /* try to escape */
             if (mtmp === u.usteed) {
                 /* make sure steed is eligible to accompany hero */
-                throw new Error('keepdogs(): steed accompanying hero not ported yet');
+                mtmp.mtrapped = 0;              /* escape trap */
+                mtmp.meating = 0;               /* terminate eating */
+                await mdrop_special_objs(mtmp); /* drop Amulet */
             } else if (mtmp.meating || mtmp.mtrapped) {
                 if (canseemon(mtmp))
                     await pline_mon(mtmp, `${Monnam(mtmp)} is still ${
@@ -414,7 +417,7 @@ export async function keepdogs(pets_only) /* true for ascension or final escape 
                     m_unleash(mtmp, false);
                 }
                 /* (mtmp == u.usteed: impossible("steed left behind?");
-                   can't happen, the steed case stops above) */
+                   can't happen, the steed never stays) */
                 continue;
             }
 
