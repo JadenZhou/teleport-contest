@@ -142,7 +142,12 @@ export function vision_reset() {
     const level = game.level;
     if (!level) return;
 
+    /* Start out with cs0 as our current array */
+    game.viz_array = cs_buf0;
+    game.active_buf = 0;
     for (let y = 0; y < ROWNO; y++) {
+        cs_buf0[y].fill(0);
+        cs_buf1[y].fill(0);
         viz_clear[y].fill(0);
         let dig_left = 0;
         let block = true;
@@ -180,6 +185,7 @@ export function vision_reset() {
     game._viz_rmax = null;
     if (game.iflags)
         game.iflags.vision_inited = true; /* vision is ready */
+    game.vision_full_recalc = 1; /* we want to run vision_recalc() */
 }
 
 /*
