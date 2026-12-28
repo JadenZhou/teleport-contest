@@ -28,7 +28,7 @@ const view = o => JSON.stringify([o.phase, o.turn, o.screen, o.rng]);
 // recording is played through first, noting what follows each boundary.
 async function check(file) {
     const doc = JSON.parse(readFileSync(file)), seg = doc.segments[0];
-    const config = Object.fromEntries(['seed', 'datetime', 'tzOffset', 'nethackrc', 'unix_username', 'configfile_path']
+    const config = Object.fromEntries(['seed', 'datetime', 'tzOffset', 'nethackrc', 'unix_username', 'configfile_path', 'jsModules']
         .flatMap(k => { const v = (seg.config ?? seg)[k] ?? doc[k]; return v === undefined ? [] : [[k, v]]; }));
     const keys = [...(seg.moves ?? seg.keys)];
     const { session } = await play(keys, config);

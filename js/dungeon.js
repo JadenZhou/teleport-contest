@@ -904,7 +904,8 @@ function fixup_level_locations() {
      */
     for (const lev_map of level_map) {
         if (!lev_map.lev_name) break;
-        x = find_level(lev_map.lev_name);
+        x = find_level(lev_map.lev_name === 'soko1'
+            ? game.extension_host?.branch?.definition.levels.at(-1).id ?? 'soko1' : lev_map.lev_name);
         if (x) {
             assign_level(topo[lev_map.lev_spec], x.dlevel);
             if (lev_map.lev_name.startsWith('x-')) { /* !strncmp(.., "x-", 2) */

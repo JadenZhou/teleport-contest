@@ -303,6 +303,11 @@ export async function restore_extensions(saved) {
     for (const { id, version } of saved.modules)
         if (!game.extension_host.listed.some(m => m.id === id && m.version === version))
             refuse(id, `the saved game needs version ${version} of it`);
+    for (const { id, version } of saved.modules) {
+        const { schema_version: made = version } = saved.state[id];
+        if (made !== version)
+            refuse(id, `its saved state is of version ${made}, not ${version}`);
+    }
     await load_extensions();
     game.ext = saved; /* over what install() has just set */
     game.artilist = null; /* made again with the modules' artifacts */

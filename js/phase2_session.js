@@ -342,8 +342,6 @@ function readRecord(record) {
         refuse('the record lacks config, settings or game');
     if (JSON.stringify(record).length > SIZE_LIMIT)
         refuse('the record is over 32 MiB');
-    if (record.game.parts?.global?.extensions?.['ai.mazesofmenace.phase2.modules.v1'])
-        refuse('a game with extension modules is not ported yet');
     const [problems, game] = check_bundle(record.game);
     if (problems.length)
         refuse(`malformed game: ${problems.slice(0, 3).join('; ')}`);

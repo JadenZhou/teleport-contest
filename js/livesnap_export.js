@@ -14,6 +14,9 @@ import { REST_LEVELS, NHCORE_ENTER_TUTORIAL, COLNO, ROWNO, MIGR_NOBREAK, MIGR_NO
 import { objects, obj_descr, STATUE, CORPSE, TIN, EGG, FIGURINE, SLIME_MOLD, SADDLE, LEASH } from './objects.js';
 import { level_objects_at } from './mkobj.js';
 import { extcmdlist } from './func_tab.js';
+import { MODULES, check_bundle } from './livesnap_schema.js';
+import { level_key } from './ext_events.js';
+import { mons } from './monsters.js';
 import * as F from './livesnap_fields.js';
 import { state_to_wire } from './livesnap_objects.js';
 import { cell_to_wire, shop_damage_to_wire, corridor_to_wire } from './livesnap_map.js';
@@ -128,7 +131,7 @@ class Entities {
                     priest: m.ispriest || mextra(m, 'epri') ? part('epri', F.PRIEST) : null,
                     minion: part('emin', F.MINION), pet: part('edog', F.PET), bones: part('ebones', F.BONES) };
         w.extensions = {};
-        w.inventory = remnant ? [] : chain(m.minvent).map(o =>
+        w.inventory = remnant ? [] : [...chain(m.minvent)].reverse().map(o =>
             this.addObject(o, { kind: 'monster-inventory', monster: this.ref(id) }));
         w.wielded = remnant ? null : this.object(m.mw);
         return w;
@@ -257,7 +260,7 @@ function levelPart(entities, uz, at, isCurrent) {
         exclusions: chain(game.exclusion_zones, 'next').map(z => ({ type: F.EXCLUSION.put(z.zonetype), rectangle: F.rect.put(z) })),
         heroTrack: { capacity: 100, count: game._track?.utcnt || 0, nextIndex: game._track?.utpnt || 0,
             slots: Array.from({ length: 100 }, (_, i) => F.point.put(game._track?.utrack?.[i])) },
-        waterLevel: waterLevel(uz, isCurrent), specialState: { kind: 'none', data: {} }, extensions: {},
+        waterLevel: waterLevel(uz, isCurrent), specialState: { kind: 'none', data: {} }, extensions: descriptions(uz),
     } };
 }
 
@@ -420,10 +423,10 @@ const cemetery = head => chain(head, 'next').map(b => F.toWire(F.CEMETERY, b));
 function knowledge() {
     const g = game, types = {};
     const cost = n => (n ? String(n) : null);
-    for (const [i, e] of F.objectInfo) {
+    for (const { cIndex: i, key } of F.all_types('object')) {
         const o = objects[i], sold = (o.oc_sell_minseen || 0) <= (o.oc_sell_maxseen || 0) && o.oc_sell_maxseen,
             bought = (o.oc_buy_minseen || 0) <= (o.oc_buy_maxseen || 0) && o.oc_buy_maxseen;
-        types[e.key] = { nameKnown: !!o.oc_name_known, encountered: !!o.oc_encountered, userName: o.oc_uname || null,
+        types[key] = { nameKnown: !!o.oc_name_known, encountered: !!o.oc_encountered, userName: o.oc_uname || null,
             sellPriceMinimumSeen: sold ? cost(o.oc_sell_minseen) : null, sellPriceMaximumSeen: sold ? cost(o.oc_sell_maxseen) : null,
             buyPriceMinimumSeen: bought ? cost(o.oc_buy_minseen) : null, buyPriceMaximumSeen: bought ? cost(o.oc_buy_maxseen) : null };
     }
@@ -438,14 +441,14 @@ function knowledge() {
              eggKnowledge: eggs(g.mvitals), extensions: {} };
 }
 const discoveries = disco => (disco ?? []).filter(o => o).map(F.objectType.put);
-const eggs = mv => Object.fromEntries(F.ENUMS.monster.filter(e => mv[e.cIndex]?.mvflags & 8).map(e => [e.key, true]));
-const vitality = mv => Object.fromEntries(F.ENUMS.monster.map(e => [e.key, F.vitality.put(mv[e.cIndex])]));
+const eggs = mv => Object.fromEntries(F.all_types('monster').filter(e => mv[e.cIndex]?.mvflags & 8).map(e => [e.key, true]));
+const vitality = mv => Object.fromEntries(F.all_types('monster').map(e => [e.key, F.vitality.put(mv[e.cIndex])]));
 
 function progress() {
     const g = game, killers = chain(g.killer?.next, 'next');
     return {
         quest: F.toWire(F.QUEST, g.quest_status),
-        artifacts: Object.fromEntries(F.ENUMS.artifact.filter(e => g.artiexist[e.cIndex]).map(e => [e.key, F.toWire(F.ARTIFACT, g.artiexist[e.cIndex])])),
+        artifacts: Object.fromEntries(F.all_types('artifact').filter(e => g.artiexist[e.cIndex]).map(e => [e.key, F.toWire(F.ARTIFACT, g.artiexist[e.cIndex])])),
         artifactDiscoveryOrder: (g.artidisco ?? []).filter(a => a).map(F.artifact.put),
         monsterVitality: vitality(g.mvitals),
         remainingOracles: (g.oracle_loc ?? []).slice(0, g.oracle_cnt || 0).map(String),
@@ -463,7 +466,7 @@ function overlays() {
     };
     return {
         fruits: chain(game.ffruit, 'nextf').map(f => ({ id: `fruit:${f.fid}`, name: f.fname })),
-        objectDefinitions: Object.fromEntries([...F.objectInfo].map(([i, e]) => [e.key,
+        objectDefinitions: Object.fromEntries(F.all_types('object').map(({ cIndex: i, key }) => [key,
             { ...definition(i), generationProbability: objects[i].oc_prob || 0, directionBehavior: F.direction(objects[i]) }])),
         appearanceDefinitions: Object.fromEntries(F.ENUMS.objectAppearance.map(e => [e.key, definition(e.cIndex)])),
         extensions: {},
@@ -589,7 +592,7 @@ function globalPart(entities, config) {
         commandContext: commandContext(entities), history: historyState(), staticOverlays: overlays(),
         scriptState: { kind: 'upstream-5.0.0', data: { callbacks: callbacks(),
             tutorialTransitionAvailable: !!g.nhcore_call_available?.[NHCORE_ENTER_TUTORIAL], questTextLoaded: !!g.questlua } },
-        extensions: {},
+        extensions: modules(),
     } };
 }
 const autopickupExceptions = () => chain(game.apelist, 'next').map(a => ({ pattern: a.pattern, action: a.grab ? 'always pick up' : 'never pick up' }));
@@ -641,7 +644,7 @@ async function load_level(n) {
     u.uz = F.levelAt(n);
     u.ustuck = u.usteed = null;
     g.timer_base = g.light_base = null;
-    g.bbubbles = g.ebubbles = null;
+    g.bbubbles = g.ebubbles = g.exclusion_zones = null;
     g.wheads = g.wtails = g.wgrowtime = null;
     g.program_state.restoring = REST_LEVELS;
     g.moves = nhfp.recs.find(([tag]) => tag === 'lev-timestmp')[1];
@@ -664,10 +667,26 @@ async function load_level(n) {
     return g.moves;
 }
 
+// The enabled modules, what they stored and the types they add.
+function modules() {
+    const { modules: enabled, state } = game.ext;
+    if (!enabled.length) return {};
+    const types = (kind, table) => F.added_types(kind).map(({ key, cIndex }) => ({ key,
+        ...(table && { like: F.ENUMS[kind].find(e => e.cIndex === table[cIndex].mod_like).key }) }));
+    return { [MODULES]: { modules: enabled.map(({ id, version, namespace }) => ({ id, version, namespace })),
+        moduleState: structuredClone(state), objectTypes: types('object', objects), monsterTypes: types('monster', mons),
+        artifactTypes: types('artifact') } };
+}
+// What a module says of the squares of level uz.
+function descriptions(uz) {
+    const list = game.ext.descriptions[level_key(uz)] ?? [];
+    return list.length ? { [DESCRIPTIONS]: { descriptions: [...list].sort((a, b) => a.y - b.y || a.x - b.x)
+        .map(({ x, y, ...what }) => ({ position: [x, y], ...what })) } } : {};
+}
+export const DESCRIPTIONS = 'ai.mazesofmenace.phase2.map-descriptions.v1';
+
 export async function export_livesnap(config, historyEnabled) {
-    if (game.ext.modules.length)
-        throw new Error('exportLivesnap: a game with extension modules is not ported yet');
-    config = { ...config, jsModules: undefined }; // none of them is enabled
+    config = { ...config, jsModules: config.jsModules?.filter(m => game.ext.enabled.includes(m.id)) };
     const here = F.ledgerOf(game.u.uz), entities = new Entities();
     const current = levelPart(entities, game.u.uz, game.moves, true);
     const levels = [[here, current.wire]], global = globalPart(entities, config);
@@ -701,7 +720,7 @@ export async function export_livesnap(config, historyEnabled) {
     const moves = String(game.moves);
     return {
         format: 'mazes-phase2-session-3', config: recordConfig(config), settings: { historyEnabled },
-        game: {
+        game: check_bundle({
             format: 'nethack-livesnap-bundle-1', schemaVersion: 1,
             manifest: {
                 format: 'nethack-livesnap-manifest-1', schemaVersion: 1, profile: 'continuous', ruleset: RULESET,
@@ -709,10 +728,10 @@ export async function export_livesnap(config, historyEnabled) {
                 checkpoint: { kind: 'top-level-command-boundary', moves, inputSequence: moves, turnSequence: moves },
                 currentLevel: `level:${here}`, global: part('global', 'global'),
                 levels: levels.map(([n, l]) => ({ levelId: l.levelId, part: part(l.partId, 'level'), roomOrder: l.roomOrder })),
-                presentation: part('presentation', 'presentation'), requirements: [], extensions: {},
+                presentation: part('presentation', 'presentation'), requirements: [...new Set([wire, ...levels.map(([, l]) => l)].flatMap(p => Object.keys(p.extensions)))].sort(), extensions: {},
             },
             parts: { global: wire, ...Object.fromEntries(levels.map(([, l]) => [l.partId, l])), presentation: presentation() },
-        },
+        }, true)[1],
     };
 }
 

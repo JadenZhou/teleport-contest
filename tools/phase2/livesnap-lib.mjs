@@ -1,5 +1,6 @@
 // livesnap-lib.mjs -- checks a Livesnap record against the schema and
 // compares two records by FIELDS.md's rules.
+import { readFileSync, readdirSync } from 'node:fs';
 import '../../phase2-adapter.mjs'; // reads the schema
 const { check_bundle } = await import( '../../js/livesnap_schema.js');
 export const validate = bundle => check_bundle(bundle)[0];
@@ -47,3 +48,14 @@ export function memoryStorage() {
     return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); },
              key: i => [...m.keys()][i] ?? null, get length() { return m.size; } };
 }
+
+function moduleFiles(dir, prefix = '') {
+    return Object.fromEntries(readdirSync(new URL(dir), { withFileTypes: true }).flatMap(e => {
+        const name = prefix + e.name, url = new URL(e.name, dir);
+        if (e.isDirectory()) return Object.entries(moduleFiles(new URL(`${url}/`), `${name}/`));
+        return e.name.endsWith('.mjs') || name === 'module.json' ? [[name, readFileSync(url, 'utf8')]] : [];
+    }));
+}
+// A configured module whose files may be given as a directory of phase2/.
+export const withFiles = ({ id, entry, files, source = `extensions/${id}/` }) =>
+    ({ id, entry, files: files ?? moduleFiles(new URL(`../../phase2/${source}`, import.meta.url)) });
