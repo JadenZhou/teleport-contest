@@ -23,9 +23,9 @@ const MAP_Tou_strt = [
     '.............}}.........|.|----S-|--S---|S----------S-|---S--|------|...|...',
     '..............}}}.......|...............................................|...',
     '................}}}.....----S------++--S----------S----------S-----------...',
-    '..................}}...........    ..    ...................................',
+    '..................}}...........   ....   ...................................',
     '......-------......}}}}........}}}}..}}}}..}}}}..}}}}.......................',
-    '......|.....|.......}}}}}}..}}}}   ..   }}}}..}}}}..}}}.....................',
+    '......|.....|.......}}}}}}..}}}}  ....  }}}}..}}}}..}}}.....................',
     '......|.....+...........}}}}}}........................}}}..}}}}..}}}..}}}...',
     '......|.....|...........................................}}}}..}}}..}}}}.}}}}',
     '......-------...............................................................',
@@ -130,14 +130,24 @@ function Tou_strt_lua(L) {
     des.monster('guide', 62, 4);
     des.monster('guide', 66, 4);
     // path guards
-    des.monster('watchman', 35, 8);
-    des.monster('watchman', 36, 8);
+    des.monster({ id: 'watchman', x: 35, y: 8, name: 'Sergeant Colon', female: 0 });
+    des.monster({ id: 'watchman', x: 36, y: 8, name: 'Corporal Nobbs', female: 0 });
     // river monsters
     des.monster('giant eel', 62, 12);
     des.monster('piranha', 47, 10);
     des.monster('piranha', 29, 11);
     des.monster('kraken', 34, 9);
     des.monster('kraken', 37, 9);
+    // a few more Discworld NPCs for flavour
+    des.monster({ id: 'barbarian', peaceful: 1, name: 'Bravd', female: 0, keep_default_invent: false });
+    des.monster({ id: 'rogue', peaceful: 1, name: 'the Weasel', female: 0, keep_default_invent: false });
+    des.monster({ id: 'werewolf', peaceful: 1, name: 'Angua', female: 1 });
+    des.monster({ id: 'rock troll', peaceful: 1, name: 'Detritus', female: 0 });
+    // the Brass Bridge is lined with statues of 'hippos'
+    des.object({ id: 'statue', montype: 'wumpus', x: 34, y: 8, historic: 1, contents: 0 });
+    des.object({ id: 'statue', montype: 'wumpus', x: 37, y: 8, historic: 1, contents: 0 });
+    des.object({ id: 'statue', montype: 'wumpus', x: 34, y: 10, historic: 1, contents: 0 });
+    des.object({ id: 'statue', montype: 'wumpus', x: 37, y: 10, historic: 1, contents: 0 });
     // Random traps
     des.trap();
     des.trap();
@@ -175,7 +185,7 @@ const MAP_Tou_loca = [
 
 // C ref: dat/Tou-loca.lua
 function Tou_loca_lua(L) {
-    const G = L.globals, des = G.des, selection = G.selection;
+    const G = L.globals, des = G.des, selection = G.selection, percent = G.percent;
 
     des.level_init({ style: 'solidfill', fg: ' ' });
 
@@ -304,11 +314,42 @@ function Tou_loca_lua(L) {
     des.monster('giant spider');
     des.monster('s');
     des.monster('s');
+    // Selection of Discworld NPCs
+    if (percent(10)) {
+        des.monster({ id: 'wizard', name: 'Rincewind', female: 0, peaceful: 1, keep_default_invent: false });
+    }
+    if (percent(10)) {
+        des.monster({ id: 'barbarian', name: 'Cohen', female: 0, peaceful: 1, keep_default_invent: false });
+    }
+    if (percent(10)) {
+        des.monster({ id: 'barbarian', name: 'Hrun', female: 0, peaceful: 1, keep_default_invent: false });
+    }
+    if (percent(10)) {
+        des.monster({ id: 'wizard', name: 'Ridcully', female: 0, peaceful: 1, keep_default_invent: false });
+    }
+    if (percent(10)) {
+        des.monster({ id: 'wizard', name: 'the Bursar', female: 0, peaceful: 1, keep_default_invent: false });
+    }
+    if (percent(10)) {
+        des.monster({ id: 'cleric', name: 'Mightily Oats', female: 0, peaceful: 1, keep_default_invent: false });
+    }
+    if (percent(10)) {
+        des.monster({ id: 'watch captain', name: 'Vimes', female: 0, peaceful: 1 });
+    }
+    if (percent(10)) {
+        des.monster({ id: 'dwarf', name: 'Cheery', female: 1, peaceful: 1, keep_default_invent: false }); // no pick-axe
+    }
+    if (percent(10)) {
+        des.monster({ id: 'clay golem', name: 'Dorfl', female: 0, peaceful: 1, keep_default_invent: false });
+    }
+    if (percent(10)) {
+        des.monster({ id: 'clay golem', name: 'Gladys', female: 1, peaceful: 1, keep_default_invent: false });
+    }
 }
 
 // C ref: dat/Tou-fila.lua
 function Tou_fila_lua(L) {
-    const G = L.globals, des = G.des;
+    const G = L.globals, des = G.des, percent = G.percent;
 
     des.level_init({ style: 'solidfill', fg: ' ' });
 
@@ -340,6 +381,16 @@ function Tou_fila_lua(L) {
     des.monster({ id: 'soldier', peaceful: 0 });
     des.monster({ class: 'H', peaceful: 0 });
     des.monster({ class: 'C', peaceful: 0 });
+    // Ankh-Morpork citizens
+    des.monster({ id: 'dwarf', peaceful: 1 });
+    if (percent(50)) {
+        des.monster({ id: 'dwarf', peaceful: 1 });
+        des.monster({ id: 'dwarf', peaceful: 1 });
+    }
+    if (percent(50)) {
+        des.monster({ id: 'rock troll', peaceful: 1 });
+        des.monster({ id: 'rock troll', peaceful: 1 });
+    }
 }
 
 // C ref: dat/Tou-filb.lua

@@ -95,6 +95,14 @@ function knox_lua(L) {
     des.region(selection.area(46, 6, 48, 6), 'lit');
     des.region(selection.area(19, 13, 21, 13), 'lit');
     des.region(selection.area(46, 13, 48, 13), 'lit');
+
+    // Monsters are not allowed to spawn in the vault and treasuries
+    des.exclusion({ type: 'monster-generation', region: [21, 8, 35, 11] });
+    des.exclusion({ type: 'monster-generation', region: [19, 6, 21, 6] });
+    des.exclusion({ type: 'monster-generation', region: [19, 13, 21, 13] });
+    des.exclusion({ type: 'monster-generation', region: [46, 6, 48, 6] });
+    des.exclusion({ type: 'monster-generation', region: [46, 13, 48, 13] });
+
     //   A welcoming committee
     des.region({ region: [3, 10, 7, 13], lit: 1, type: 'zoo', filled: 1, irregular: 1 });
     //   arrival chamber; needs to be a real room to control migrating monsters,
