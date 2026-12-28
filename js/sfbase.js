@@ -21,7 +21,7 @@
 import { game } from './gstate.js';
 import { mons } from './monsters.js';
 import { objects } from './objects.js';
-import { makeLocation, GameMap, rm_aliases } from './game.js';
+import { makeLocation, GameMap, Location } from './game.js';
 import { READING } from './const.js';
 
 // C ref: files.c new_nhfile()
@@ -90,7 +90,7 @@ export function is_monst_struct(v) {
 /* struct rm (makeLocation()) has accessor fields (doormask); its data
    fields are copied and the accessors come back from makeLocation() */
 function is_rm_struct(v) {
-    return Object.getPrototypeOf(v) === rm_aliases;
+    return Object.getPrototypeOf(v) === Location.prototype;
 }
 
 const CLASSES = { GameMap };
@@ -139,7 +139,7 @@ function enc(v, ctx, top) {
         return { $set: id, v: [...v].map(x => enc(x, ctx, false)) };
     const proto = Object.getPrototypeOf(v);
     let cls = null;
-    if (proto !== Object.prototype && proto !== null && proto !== rm_aliases) {
+    if (proto !== Object.prototype && proto !== null && proto !== Location.prototype) {
         cls = proto.constructor?.name;
         if (!CLASSES[cls])
             throw new Error(`Sfo(): ${cls} value in ${ctx.tag} not ported yet`);

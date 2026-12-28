@@ -4,43 +4,40 @@
 import { COLNO, ROWNO, STONE } from './const.js';
 import { NO_COLOR } from './terminal.js';
 
-// Other names of a cell's flags field, shared by all cells so that copying a
-// cell (undo checkpoints) copies plain data only.
-export const rm_aliases = {
-    // C ref: rm.h #define doormask flags -- door state is the flags field
-    get doormask() { return this.flags; },
-    set doormask(v) { this.flags = v; },
-    // C ref: rm.h #define drawbridgemask flags
-    get drawbridgemask() { return this.flags; },
-    set drawbridgemask(v) { this.flags = v; },
-    // C ref: rm.h #define emptygrave flags -- no corpse in grave
-    get emptygrave() { return this.flags; },
-    set emptygrave(v) { this.flags = v; },
-};
+// A single map cell. Mirrors C's struct rm.  A class, so
+// that all cells share one hidden class: they are read on every redraw.
+export class Location {
+    typ = STONE;      // terrain type (STONE, ROOM, CORR, DOOR, etc.)
+    roomno = 0;        // room number (0 = not in a room)
+    lit = false;        // is this cell lit?
+    waslit = false;     // was this cell lit last time we checked?
+    flags = 0;          // door flags, wall flags, etc.
+    seenv = 0;          // which angles the hero has seen this wall from
+    horizontal = false; // is this a horizontal wall?
+    edge = false;       // is this at the edge of the map?
+    wall_info = 0;      // wall flags (W_NONDIGGABLE, etc.)
+    disp_ch = ' ';      // current display character
+    disp_color = NO_COLOR;
+    disp_decgfx = false;
+    disp_attr = 0;
+    disp_objpile = false; // the shown glyph is a pile-top one (MG_OBJPILE)
+    gnew = 0;           // dirty flag for flush_glyph_buf
+    glyph_symidx = -1;  // S_* symbol index
+    remembered_glyph = undefined;  // { ch, color, decgfx, symidx }
 
-// A single map cell. Mirrors C's struct rm.
-export function makeLocation() {
-    return {
-        __proto__: rm_aliases,
-        typ: STONE,      // terrain type (STONE, ROOM, CORR, DOOR, etc.)
-        roomno: 0,        // room number (0 = not in a room)
-        lit: false,        // is this cell lit?
-        waslit: false,     // was this cell lit last time we checked?
-        flags: 0,          // door flags, wall flags, etc.
-        seenv: 0,          // which angles the hero has seen this wall from
-        horizontal: false, // is this a horizontal wall?
-        edge: false,       // is this at the edge of the map?
-        wall_info: 0,      // wall flags (W_NONDIGGABLE, etc.)
-        disp_ch: ' ',      // current display character
-        disp_color: NO_COLOR,
-        disp_decgfx: false,
-        disp_attr: 0,
-        disp_objpile: false, // the shown glyph is a pile-top one (MG_OBJPILE)
-        gnew: 0,           // dirty flag for flush_glyph_buf
-        glyph_symidx: -1,  // S_* symbol index
-        remembered_glyph: undefined,  // { ch, color, decgfx, symidx }
-    };
+    // Other names of the flags field; not fields of their own, so copying a
+    // cell (undo checkpoints) copies plain data only.
+    // C ref: rm.h #define doormask flags -- door state is the flags field
+    get doormask() { return this.flags; }
+    set doormask(v) { this.flags = v; }
+    // C ref: rm.h #define drawbridgemask flags
+    get drawbridgemask() { return this.flags; }
+    set drawbridgemask(v) { this.flags = v; }
+    // C ref: rm.h #define emptygrave flags -- no corpse in grave
+    get emptygrave() { return this.flags; }
+    set emptygrave(v) { this.flags = v; }
 }
+export const makeLocation = () => new Location();
 
 // The dungeon level map. C ref: struct level.
 export class GameMap {
