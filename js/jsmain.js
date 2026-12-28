@@ -399,10 +399,10 @@ export class NethackGame {
 // this segment. The harness concatenates them itself. Cross-segment
 // C-side state (bones, record file, save) lives in `input.storage`.
 export async function runSegment(input) {
-    const { seed, nethackrc, storage, datetime } = input;
+    const { seed, nethackrc, storage, datetime, tzOffset, configfile_path } = input;
     const moves = input.moves || '';
 
-    const nhGame = new NethackGame({ seed, datetime, nethackrc, storage });
+    const nhGame = new NethackGame({ seed, datetime, nethackrc, storage, tzOffset, configfile_path });
 
     const display = new GameDisplay(null);
     display.onEmptyQueue = () => { throw new Error('Input queue empty - test may be missing keystrokes'); };

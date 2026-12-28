@@ -125,6 +125,9 @@ class Session {
         return this.current;
     }
 
+    // Why the game is stuck, for development tools; null while it runs.
+    get stopError() { return this.engine?.stopError ?? null; }
+
     async exportLivesnap() {
         throw new Error('exportLivesnap() not ported yet');
     }

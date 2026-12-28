@@ -13,6 +13,7 @@ function preDecode(s) {
 }
 
 export function screensVisuallyEqual(a, b) {
+    if (a === b) return true;
     const ga = decodeScreen(preDecode(a));
     const gb = decodeScreen(preDecode(b));
     for (let r = 0; r < ROWS_24; r++)

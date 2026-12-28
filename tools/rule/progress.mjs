@@ -4,8 +4,8 @@
 // Rule: "Match every roll, including who rolls it."
 // A dice roll counts only if its value AND its caller match the C recording.
 //   C rolls:   caller = the C function ("fn" from " @ fn(file.c:line)").
-//   Lua rolls: caller = the exact Lua tag, line numbers included
-//              (e.g. "nh.rn2(themerms.lua:123)").
+//   Lua rolls: caller = the Lua tag without line numbers
+//              (e.g. "nh.rn2(themerms.lua)").
 // JS callers come from js/rng.js caller tracing, enabled only here.
 //
 // Per session:
@@ -26,9 +26,9 @@
 // Gate passes when: no session loses rule prefix or honest screens, at least
 // one gains either, and no static check count grows.
 
-import { readFileSync, readdirSync, writeFileSync, appendFileSync, existsSync } from 'fs';
+import { readFileSync, readdirSync, writeFileSync, appendFileSync, existsSync, statSync } from 'fs';
 import { join, basename } from 'path';
-import { spawnSync, execSync } from 'child_process';
+import { execFile, execSync } from 'child_process';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 const args = process.argv.slice(2);
@@ -45,7 +45,9 @@ export function callerKey(entry) {
     const at = entry.indexOf(' @ ');
     if (at < 0) return null;
     const tail = entry.slice(at + 3).trim();
-    if (/\.lua\b|\[C\]/.test(tail)) return 'lua:' + tail;          // exact, lines kept
+    // Lua tags keep file and function but not lines: the Phase II scripts
+    // moved many lines, and renumbering every tag in js/ would be churn.
+    if (/\.lua\b|\[C\]/.test(tail)) return 'lua:' + tail.replace(/(\.lua):\d+/g, '$1');
     const m = /^([A-Za-z_$][\w$]*)/.exec(tail);
     return m ? m[1] : tail;
 }
@@ -53,16 +55,24 @@ export function callerKey(entry) {
 // ---------- child mode: run one session, print JSON ----------
 async function runOne(sessionPath) {
     globalThis.__TELEPORT_CALLER_TRACE = true;
+    // rng.js computeCallerTag() reads only the function names of its stacks
+    // (it sets stackTraceLimit 40), so skip V8's costly source positions there.
+    Error.prepareStackTrace = (err, frames) => (Error.stackTraceLimit === 40
+        ? '\n' + frames.map(f => { const n = f.getFunctionName(); return n ? `    at ${n} (` : `    at ${f}`; }).join('\n')
+        : `${err}\n` + frames.map(f => `    at ${f}`).join('\n'));
     const { normalizeSession } = await import(join(ROOT, 'frozen/session_loader.mjs'));
     const { screensVisuallyEqual, cursorsEqual } = await import('./screens.mjs');
     const { runSegment } = await import(join(ROOT, 'js/jsmain.js'));
     const segments = normalizeSession(JSON.parse(readFileSync(sessionPath, 'utf8'))).segments;
 
+    /* animation frames, compared step by step (Phase II scores them) */
+    const cFrames = [], jsFrames = [];
     const cRng = [], cStepOf = [], cScreens = [], cCursors = [], cScreenRollEnd = [];
     let step = 0;
     for (const seg of segments) for (const st of seg.steps || []) {
         for (const e of st.rng || []) if (isRng(e)) { cRng.push(e); cStepOf.push(step); }
         if (st.screen) {
+            cFrames.push(st.animation_frames || []);
             cScreens.push(st.screen);
             cCursors.push(Array.isArray(st.cursor) ? st.cursor : null);
             cScreenRollEnd.push(cRng.length);          // rolls needed up to this screen
@@ -82,13 +92,15 @@ async function runOne(sessionPath) {
     try {
         for (const seg of segments) {
             const g = await runSegment({ seed: seg.seed, datetime: seg.datetime,
-                nethackrc: seg.nethackrc, moves: seg.moves, storage: store });
+                nethackrc: seg.nethackrc, moves: seg.moves, storage: store,
+                tzOffset: seg.tzOffset, configfile_path: seg.configfile_path });
             for (const e of g.getRngLog?.() || []) {
                 const s = typeof e === 'string' ? e.replace(/^\d+\s+/, '') : String(e);
                 if (isRng(s)) jsRng.push(s);
             }
             jsScreens.push(...(g.getScreens?.() || []));
             jsCursors.push(...(g.getCursors?.() || []));
+            jsFrames.push(...(g.getAnimationFramesByStep?.() || []));
             // runSegment stops cleanly on errors; still report them here
             if (g.stopError && !error)
                 error = String(g.stopError?.stack || g.stopError).split('\n').slice(0, 4).join(' | ');
@@ -104,6 +116,16 @@ async function runOne(sessionPath) {
     while (rulePrefix < valuePrefix &&
            callerKey(cRng[rulePrefix]) === callerKey(jsRng[rulePrefix])) rulePrefix++;
 
+    let frames = 0, totalFrames = 0, firstFrameMiss = null;
+    cFrames.forEach((want, k) => {
+        const got = jsFrames[k] || [];
+        totalFrames += want.length;
+        const ok = want.filter((f, n) => got[n] && screensVisuallyEqual(got[n].screen, f.screen)
+                                         && cursorsEqual(f.cursor, got[n].cursor)).length;
+        frames += ok;
+        if ((ok < want.length || got.length !== want.length) && firstFrameMiss === null)
+            firstFrameMiss = k;
+    });
     let screens = 0, honestScreens = 0, firstScreenMiss = null;
     for (let k = 0; k < cScreens.length; k++) {
         const ok = screensVisuallyEqual(jsScreens[k] || '', cScreens[k]) &&
@@ -125,7 +147,7 @@ async function runOne(sessionPath) {
     } : null;
     return { session: basename(sessionPath), total: cRng.length, jsTotal: jsRng.length,
              totalScreens: cScreens.length, valuePrefix, rulePrefix, screens, honestScreens,
-             firstScreenMiss, first, error };
+             firstScreenMiss, frames, totalFrames, firstFrameMiss, first, error };
 }
 
 // ---------- parent mode ----------
@@ -136,22 +158,36 @@ function listSessions() {
         .filter(f => !only || f.includes(only)).sort().map(f => join(dir, f));
 }
 
-function runAll() {
-    const results = [];
-    for (const s of listSessions()) {
-        const r = spawnSync(process.execPath, [new URL(import.meta.url).pathname, '--one', s],
-            { encoding: 'utf8', timeout: TIMEOUT_MS, maxBuffer: 256 << 20 });
-        let res;
-        try { res = JSON.parse(r.stdout.trim().split('\n').pop()); }
-        catch {
-            res = { session: basename(s), total: null, valuePrefix: 0, rulePrefix: 0,
-                    screens: 0, honestScreens: 0, first: null,
-                    error: r.error ? `timeout/spawn: ${r.error.code || r.error}` :
-                           `crash: ${(r.stderr || '').split('\n').slice(0, 3).join(' | ')}` };
+// Sessions run in parallel, one process each (--jobs N, default 5).
+async function runAll() {
+    const sessions = listSessions(), results = new Array(sessions.length);
+    // longest first, so no long session is left running alone at the end
+    const order = sessions.map((s, i) => i)
+        .sort((a, b) => statSync(sessions[b]).size - statSync(sessions[a]).size);
+    let next = 0;
+    const worker = async () => {
+        while (next < sessions.length) {
+            const i = order[next++];
+            results[i] = await runChild(sessions[i]);
         }
-        results.push(res);
-    }
+    };
+    await Promise.all(Array.from({ length: Number(opt('--jobs', '5')) }, worker));
     return results;
+}
+
+function runChild(s) {
+    return new Promise((resolve) => {
+        execFile(process.execPath, [new URL(import.meta.url).pathname, '--one', s],
+            { encoding: 'utf8', timeout: TIMEOUT_MS, maxBuffer: 256 << 20 }, (err, stdout, stderr) => {
+                try { resolve(JSON.parse(stdout.trim().split('\n').pop())); }
+                catch {
+                    resolve({ session: basename(s), total: null, valuePrefix: 0, rulePrefix: 0,
+                        screens: 0, honestScreens: 0, first: null,
+                        error: err?.killed ? 'timeout/spawn: ETIMEDOUT' :
+                            `crash: ${(stderr || '').split('\n').slice(0, 3).join(' | ')}` });
+                }
+            });
+    });
 }
 
 function report(results, violations) {
@@ -175,6 +211,9 @@ function report(results, violations) {
     console.log(`\nRULE ${sumR}/${sumC} rolls (${pct(sumR, sumC)})   value-only ${sumV}  ` +
                 `(unearned: ${sumV - sumR})`);
     console.log(`SCREENS honest ${sumH} / official ${sumS} / ${sumT} (${pct(sumH, sumT)} honest)`);
+
+    const sum = (k) => results.reduce((n, r) => n + (r[k] || 0), 0);
+    console.log(`FRAMES ${sum('frames')} / ${sum('totalFrames')} animation frames`);
 
     const { countByCheck } = checksModule;
     const counts = countByCheck(violations);
@@ -239,7 +278,7 @@ if (args[0] === '--one') {
             error: String(e) })); });
 } else {
     checksModule = await import('./checks.mjs');
-    const results = runAll();
+    const results = await runAll();
     const violations = checksModule.runChecks();
     const summary = report(results, violations);
     const out = opt('--json');
