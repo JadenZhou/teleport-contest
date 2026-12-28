@@ -5,6 +5,8 @@
 // when there's nothing at the hero's spot.  autopick(), query_objlist(),
 // check_here() and the rest of pickup.c are not ported yet.
 
+import { ansimpleoname, simpleonames } from './iactions.js';
+import { short_oname } from './objnam.js';
 import { impossible } from './hack.js';
 import { FUMBLING, TIMEOUT, DRAWBRIDGE_UP, ICE, STONE, IS_POOL, IS_LAVA,
          IS_FURNITURE, PLNMSG_BACK_ON_GROUND, is_pit } from './const.js';
@@ -1780,25 +1782,29 @@ async function carry_count(obj, /* object to pick up... */
     return 0;
 }
 
-// C ref: objnam.c safe_qbuf() -- the case where the formatted object name
-// fits (short_oname()'s first step); shortening a long name isn't ported
-export function safe_qbuf(qprefix, qsuffix, obj, func, lastR) {
-    const lenlimit = QBUFSZ - 1;
-    let qbuf = (qprefix || '').slice(0, lenlimit);
-    let len = qbuf.length;
+// the shorter form that C's safe_qbuf() callers pair with each formatter
+function usual_altfunc(func) {
+    switch (func) {
+    case doname: return ansimpleoname;
+    case yname: return ysimple_name;
+    case Yname2: return (obj) => upstart(ysimple_name(obj)); /* Ysimple_name2 */
+    default: return simpleonames;
+    }
+}
 
-    if (len + lastR.length + (qsuffix || '').length > lenlimit)
-        throw new Error('safe_qbuf(): truncated last-resort output not ported yet');
-    /* suffix and last resort are guaranteed to fit */
-    len += (qsuffix || '').length; /* include the pending suffix */
-    /* format the object */
-    const bufp = func(obj);
-    if (bufp.length > lenlimit - len)
-        throw new Error('safe_qbuf(): short_oname() not ported yet');
-    qbuf += bufp; /* formatted object name fits */
-    if (qsuffix)
-        qbuf += qsuffix;
-    return qbuf;
+// C ref: objnam.c safe_qbuf()
+/* prefix + formatted object + suffix, kept within QBUFSZ: a long name is
+   shortened, or replaced by the last resort 'lastR' */
+export function safe_qbuf(qprefix, qsuffix, obj, func, lastR,
+                          altfunc = usual_altfunc(func)) {
+    const lenlimit = QBUFSZ - 1;
+    const prefix = (qprefix || '').slice(0, lenlimit), suffix = qsuffix || '';
+    const room = lenlimit - prefix.length - suffix.length;
+
+    if (lastR.length > room)
+        return (prefix + lastR + suffix).slice(0, lenlimit);
+    const name = short_oname(obj, func, altfunc, room);
+    return prefix + (name.length <= room ? name : lastR) + suffix;
 }
 
 // C ref: pickup.c lift_object()

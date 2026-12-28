@@ -9,6 +9,7 @@
 // start_tin(), opentin(), consume_tin().  Non-food and edibility prompts
 // are not ported yet.
 
+import { thesimpleoname } from './iactions.js';
 import { altar_wrath as altar_wrath_et } from './pray.js';
 import { selftouch } from './trap.js';
 import { Levitation, Deaf } from './youprop.js';
@@ -2441,7 +2442,8 @@ export async function use_tin_opener(obj) {
         if (obj.cursed && obj.bknown) {
             /* ynq() */
             if (await tty_yn_function(safe_qbuf("Really wield ", "?",
-                                                obj, doname, "that"),
+                                                obj, doname, "that",
+                                                thesimpleoname),
                                       "ynq", 'q') !== 'y')
                 return ECMD_OK;
         }
