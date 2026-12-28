@@ -2027,7 +2027,7 @@ export async function genl_player_setup(screenheight) {
                             } else
                                 choice = (n === 0) ? ROLE_RANDOM : ROLE_NONE;
                             selected = null;
-                            tty_destroy_nhwindow(win), win = WIN_ERR;
+                            await tty_destroy_nhwindow(win), win = WIN_ERR;
 
                             if (choice === ROLE_NONE) {
                                 break setup_done; /* selected quit */
@@ -2113,7 +2113,7 @@ export async function genl_player_setup(screenheight) {
                                 } else
                                     choice = (n === 0) ? ROLE_RANDOM : ROLE_NONE;
                                 selected = null;
-                                tty_destroy_nhwindow(win), win = WIN_ERR;
+                                await tty_destroy_nhwindow(win), win = WIN_ERR;
 
                                 if (choice === ROLE_NONE) {
                                     break setup_done; /* selected quit */
@@ -2205,7 +2205,7 @@ export async function genl_player_setup(screenheight) {
                                 } else
                                     choice = (n === 0) ? ROLE_RANDOM : ROLE_NONE;
                                 selected = null;
-                                tty_destroy_nhwindow(win), win = WIN_ERR;
+                                await tty_destroy_nhwindow(win), win = WIN_ERR;
 
                                 if (choice === ROLE_NONE) {
                                     break setup_done; /* selected quit */
@@ -2294,7 +2294,7 @@ export async function genl_player_setup(screenheight) {
                                 } else
                                     choice = (n === 0) ? ROLE_RANDOM : ROLE_NONE;
                                 selected = null;
-                                tty_destroy_nhwindow(win), win = WIN_ERR;
+                                await tty_destroy_nhwindow(win), win = WIN_ERR;
 
                                 if (choice === ROLE_NONE) {
                                     break setup_done; /* selected quit */
@@ -2368,7 +2368,7 @@ export async function genl_player_setup(screenheight) {
                 /* [pick-one menus with a preselected entry behave oddly...] */
                 choice = (n > 0) ? selected[n - 1].item : (n === 0) ? 1 : -1;
                 selected = null;
-                tty_destroy_nhwindow(win);
+                await tty_destroy_nhwindow(win);
 
                 switch (choice) {
                 default: /* 'q' or ESC */
@@ -2453,7 +2453,7 @@ async function reset_role_filtering() {
 
         flags.initrole = flags.initrace = flags.initgend = flags.initalign = ROLE_NONE;
     }
-    tty_destroy_nhwindow(win);
+    await tty_destroy_nhwindow(win);
     return (n > 0) ? true : false;
 }
 

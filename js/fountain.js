@@ -220,7 +220,7 @@ async function gush(x, y, poolcnt) {
         || (sobj_at(BOULDER, x, y)) || nexttodoor(x, y))
         return;
 
-    if ((ttmp = t_at(x, y)) != null && !delfloortrap(ttmp))
+    if ((ttmp = t_at(x, y)) != null && !(await delfloortrap(ttmp)))
         return;
 
     if (!(poolcnt.v++))

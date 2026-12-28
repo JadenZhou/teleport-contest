@@ -128,7 +128,7 @@ export async function u_init_misc() {
     u.uhp = u.uhpmax = u.uhppeak = newhp();
     u.uen = u.uenmax = u.uenpeak = newpw();
     u.uspellprot = 0;
-    adjabil(0, 1);
+    await adjabil(0, 1);
     u.ulevel = u.ulevelmax = 1;
 
     await init_uhunger();

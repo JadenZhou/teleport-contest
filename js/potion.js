@@ -2822,7 +2822,7 @@ async function fill_lamp(obj, potion) {
         potion.in_use = false; /* didn't go poof */
     } else {
         await You(`fill ${yname(obj)} with oil.`);
-        check_unpaid(potion); /* Yendorian Fuel Tax */
+        await check_unpaid(potion); /* Yendorian Fuel Tax */
         /* burns more efficiently in a lamp than in a bottle;
            diluted potion provides less benefit but we don't attempt
            to track that the lamp now also has some non-oil in it */

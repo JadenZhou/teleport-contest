@@ -1374,7 +1374,7 @@ export async function query_category(qstr, /* query string */
         pi++;
         if (invlet >= 'u'.charCodeAt(0)) {
             impossible("query_category: too many categories");
-            tty_destroy_nhwindow(win); /* goto query_done */
+            await tty_destroy_nhwindow(win); /* goto query_done */
             return 0;
         }
     } while (pi < pack.length);
@@ -1460,7 +1460,7 @@ export async function query_category(qstr, /* query string */
         await pline("No relevant items selected.");
     }
     /* query_done: */
-    tty_destroy_nhwindow(win);
+    await tty_destroy_nhwindow(win);
     if (n < 0) /* closed menu with ESC */
         n = 0; /* callers don't expect -1 */
     return n;
@@ -1579,7 +1579,7 @@ export async function query_objlist(qstr, /* query string */
                 continue;
             if ((qflags & FEEL_COCKATRICE) && curr.otyp === CORPSE
                 && will_feel_cockatrice(curr, false)) {
-                tty_destroy_nhwindow(win); /* stop the menu and revert */
+                await tty_destroy_nhwindow(win); /* stop the menu and revert */
                 await look_here(0, 0);
                 return 0;
             }
@@ -1626,7 +1626,7 @@ export async function query_objlist(qstr, /* query string */
     tty_end_menu(win, qstr);
     const res = await tty_select_menu(win, how);
     n = res.n;
-    tty_destroy_nhwindow(win);
+    await tty_destroy_nhwindow(win);
 
     if (n > 0) {
         let k = 0;
@@ -2298,7 +2298,7 @@ async function choose_tip_container_menu() {
     tty_end_menu(win, "Tip which container?");
     const res = await tty_select_menu(win, PICK_ONE);
     n = res.n;
-    tty_destroy_nhwindow(win);
+    await tty_destroy_nhwindow(win);
     /*
      * Deal with quirk of preselected item in pick-one menu:
      * n ==  0 => picked preselected entry, toggling it off;
@@ -2656,7 +2656,7 @@ async function tipcontainer_gettarget(box, cancelled, only_count_targets) {
         tty_end_menu(win, `Where to tip the contents of ${doname(box)}`);
         res = await tty_select_menu(win, PICK_ONE);
         n = res.n;
-        tty_destroy_nhwindow(win);
+        await tty_destroy_nhwindow(win);
     }
 
     otmp = null;
@@ -3047,7 +3047,7 @@ async function doloot_core() {
                     tty_end_menu(win, "Loot which containers?");
                     const res = await tty_select_menu(win, PICK_ANY);
                     n = res.n;
-                    tty_destroy_nhwindow(win);
+                    await tty_destroy_nhwindow(win);
 
                     if (n > 0) {
                         for (let i = 1; i <= n; i++) {
@@ -3630,7 +3630,7 @@ async function explain_container_prompt(more_containers) {
         await tty_putstr(win, 0, txt);
     }
     await tty_display_nhwindow(win, false);
-    tty_destroy_nhwindow(win);
+    await tty_destroy_nhwindow(win);
 }
 
 // C ref: pickup.c u_handsy()
@@ -4267,7 +4267,7 @@ async function in_or_out_menu(prompt, obj,
     tty_end_menu(win, prompt);
     const res = await tty_select_menu(win, PICK_ONE);
     n = res.n;
-    tty_destroy_nhwindow(win);
+    await tty_destroy_nhwindow(win);
     if (n > 0) {
         let k = res.selected[0].item;
 

@@ -164,7 +164,7 @@ async function do_improvisation(instr) {
 
     switch (itmp_otyp) { /* note: itmp.otyp might differ from instr->otyp */
     case O.MAGIC_FLUTE: /* Make monster fall asleep */
-        consume_obj_charge_mu(instr, true);
+        await consume_obj_charge_mu(instr, true);
 
         await You(`${!Deaf() ? "" : "seem to "}produce ${
             Hallucination() ? "piped" : "soft"}${
@@ -186,7 +186,7 @@ async function do_improvisation(instr) {
         break;
     case O.FIRE_HORN:  /* Idem wand of fire */
     case O.FROST_HORN: /* Idem wand of cold */
-        consume_obj_charge_mu(instr, true);
+        await consume_obj_charge_mu(instr, true);
 
         if (!await getdir(null)) {
             await pline(`${Tobjnam(instr, "vibrate")}.`);
@@ -228,7 +228,7 @@ async function do_improvisation(instr) {
         exercise(A_WIS, false);
         break;
     case O.MAGIC_HARP: /* Charm monsters */
-        consume_obj_charge_mu(instr, true);
+        await consume_obj_charge_mu(instr, true);
 
         if (!Deaf())
             await pline(`${Tobjnam(instr, "produce")} very attractive${
@@ -259,7 +259,7 @@ async function do_improvisation(instr) {
            while still magically functional, nor afterwards
            when it invokes the LEATHER_DRUM case instead and
            mundane is flagged */
-        consume_obj_charge_mu(instr, true);
+        await consume_obj_charge_mu(instr, true);
 
         await You("produce a heavy, thunderous rolling!");
         await pline_The(`entire ${

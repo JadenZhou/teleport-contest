@@ -5256,7 +5256,7 @@ export async function burn_floor_objects(
                 }
                 /* useupf(), which charges, only if hero caused damage */
                 if (u_caused)
-                    useupf_zp(obj, delquan);
+                    await useupf_zp(obj, delquan);
                 else if (delquan < scrquan) {
                     obj.quan -= delquan;
                     obj.owt = weight(obj);

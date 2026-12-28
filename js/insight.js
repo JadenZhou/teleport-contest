@@ -3457,7 +3457,7 @@ export async function list_genocided(defquery, ask) {
         const buf = `Do you want a list of ${(nextinct && !ngenocided) ? "extinct " : ""
                      }species${ngenocided ? " genocided" : ""}${
                      (nextinct && ngenocided) ? " and extinct" : ""}?`;
-        const c = ask ? await tty_yn_function(buf, (ngone > 1) ? "ynaq" : "ynq\x1ba",
+        const c = ask ? await tty_yn_function(buf, (ngone > 1) ? "ynaq\x1b" /* not ynaqchars: no menu */ : "ynq\x1ba",
                                               defquery)
                       : defquery;
         if (c === 'q')

@@ -3966,7 +3966,7 @@ async function invdisp_nothing(hdr, txt) {
     add_menu_str(win, txt);
     tty_end_menu(win, null);
     await tty_select_menu(win, PICK_NONE); /* free(selected): nothing kept */
-    tty_destroy_nhwindow(win);
+    await tty_destroy_nhwindow(win);
     return;
 }
 

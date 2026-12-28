@@ -2868,7 +2868,7 @@ async function help_dir(sym, spkey, msg) {
                    "(Suppress this message with !cmdassist in config file.)");
     }
     await tty_display_nhwindow(win, false);
-    tty_destroy_nhwindow(win);
+    await tty_destroy_nhwindow(win);
     return true;
 }
 

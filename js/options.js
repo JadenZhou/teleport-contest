@@ -1299,7 +1299,7 @@ export async function ask_do_tutorial() {
             tty_end_menu(win, "Do you want a tutorial?");
 
             ({ n, selected } = await tty_select_menu(win, PICK_ONE));
-            tty_destroy_nhwindow(win);
+            await tty_destroy_nhwindow(win);
         } while (!n);
         if (n > 0) {
             dotut = (selected[0].item === 'y');

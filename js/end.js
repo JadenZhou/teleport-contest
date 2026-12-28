@@ -1346,7 +1346,7 @@ export async function container_contents(list, identified, all_containers,
                 if (dumping)
                     await tty_putstr(0, 0, "");
                 await tty_display_nhwindow(tmpwin, true);
-                tty_destroy_nhwindow(tmpwin);
+                await tty_destroy_nhwindow(tmpwin);
                 if (all_containers)
                     await container_contents(box.cobj, identified, true,
                                              reportempty);

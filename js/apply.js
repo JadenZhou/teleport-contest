@@ -1031,7 +1031,7 @@ async function do_break_wand(obj) {
      * the freeinv() below also hides it from setpaid() which causes problems.
      */
     if (obj.unpaid) {
-        check_unpaid_lp(obj); /* Extra charge for use */
+        await check_unpaid_lp(obj); /* Extra charge for use */
         costly_alteration_ap(obj, COST_DSTROY_BW);
     }
 
