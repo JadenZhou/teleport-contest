@@ -571,7 +571,7 @@ const level_map = [
     { lev_name: 'wizard2', lev_spec: 'd_wiz2_level' },
     { lev_name: 'wizard3', lev_spec: 'd_wiz3_level' },
     { lev_name: 'minend', lev_spec: 'd_mineend_level' },
-    { lev_name: 'soko1', lev_spec: 'd_sokoend_level' },
+    { lev_name: 'soko1', lev_spec: 'd_sokoend_level' }, /* or the replacement's top */
     { lev_name: X_START, lev_spec: 'd_qstart_level' },
     { lev_name: X_LOCATE, lev_spec: 'd_qlocate_level' },
     { lev_name: X_GOAL, lev_spec: 'd_nemesis_level' },
@@ -958,6 +958,18 @@ function fixup_level_locations() {
 function free_proto_dungeon(pd) {
 }
 
+// The dungeon list with an extension module's branch in Sokoban's place:
+// exactly its levels, entered at the bottom one (API.md, "Replacing Sokoban
+// during dungeon setup").
+function replace_sokoban(dungeons) {
+    const levels = game.extension_host?.branch?.definition.levels;
+    return !levels ? dungeons : dungeons.map(d => d.name !== 'Sokoban' ? d : {
+        name: 'Sokoban', base: levels.length, alignment: 'neutral',
+        flags: ['mazelike'], entry: -1,
+        levels: levels.map((l, i) => ({ name: l.id, base: levels.length - i })),
+    });
+}
+
 // C ref: dungeon.c init_dungeons()
 /* initialize the "dungeon" structs */
 export function init_dungeons() {
@@ -993,7 +1005,7 @@ export function init_dungeons() {
     game.sp_levchn = null;
 
     /* lua_settop(L, 0); lua_getglobal(L, "dungeon"); */
-    const dungeon = L.globals.dungeon;
+    const dungeon = replace_sokoban(L.globals.dungeon);
     if (!lua_istable(dungeon))
         panic('dungeon is not a lua table');
 

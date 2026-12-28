@@ -1125,7 +1125,7 @@ export function name_to_monplus(in_str, remainder_p, gender_name_var) {
         }
     }
 
-    for (len = 0, i = LOW_PM; i < M.NUMMONS; i++) {
+    for (len = 0, i = LOW_PM; i < mons.length; i++) { /* and extension types */
         for (mgend = MALE; mgend < NUM_MGENDERS; mgend++) {
             const pmname = mons[i].pmnames[mgend];
 
@@ -1488,4 +1488,52 @@ export function msummon_environ(mptr) {
         break;
     }
     return { what, cloud };
+}
+
+// C ref: mondata.c mstrength_ranged_attk()
+/* returns True if monster can attack at range */
+function mstrength_ranged_attk(ptr) {
+    return ptr.mattk.some(({ aatyp }) => aatyp >= M.AT_WEAP
+        || [M.AT_BREA, M.AT_SPIT, M.AT_GAZE].includes(aatyp));
+}
+
+// C ref: mondata.c mstrength()
+/* used to calculate a monster's difficulty (extension types only: mons[]
+   has the values makedefs worked out) */
+export function mstrength(ptr) {
+    let tmp = ptr.mlevel;
+
+    if (tmp > 49) /* special fixed hp monster */
+        tmp = Math.trunc(2 * (tmp - 6) / 4);
+
+    /* for creation in groups */
+    let n = (ptr.geno & M.G_SGROUP ? 1 : 0) + (ptr.geno & M.G_LGROUP ? 2 : 0);
+    /* for ranged attacks */
+    if (mstrength_ranged_attk(ptr))
+        n++;
+    /* for higher ac values, and very fast monsters */
+    n += (ptr.ac < 4) + (ptr.ac < 0) + (ptr.mmove >= 18);
+
+    /* for each attack and "special" attack */
+    for (const { aatyp, adtyp } of ptr.mattk) {
+        n += (aatyp > 0) + (aatyp === M.AT_MAGC)
+             + (aatyp === M.AT_WEAP && (ptr.mflags2 & M.M2_STRONG) !== 0);
+        if (aatyp === M.AT_EXPL)
+            n += (adtyp === M.AD_COLD || adtyp === M.AD_FIRE) ? 3
+                 : (adtyp === M.AD_ELEC) ? 5 : 0;
+    }
+    /* for each "special" damage type (the by-name exceptions are native
+       types, which never come here) */
+    for (const { adtyp, damn, damd } of ptr.mattk) {
+        n += [M.AD_DRLI, M.AD_STON, M.AD_DRST, M.AD_DRDX, M.AD_DRCO, M.AD_WERE]
+            .includes(adtyp) ? 2 : (adtyp !== M.AD_PHYS);
+        n += (damd * damn > 23);
+    }
+
+    /* finally, adjust the monster level  0 <= n <= 24 (approx.) */
+    if (n === 0)
+        tmp -= 1;
+    else
+        tmp += (n < 6) ? Math.trunc(n / 3) + 1 : Math.trunc(n / 2);
+    return Math.max(tmp, 0);
 }

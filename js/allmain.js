@@ -113,7 +113,7 @@ export async function newgame() {
     g.context.tribute = { enabled: true, bookstock: false }; /* turn on 3.6 tributes */
 
     g.mvitals = [];
-    for (i = LOW_PM; i < NUMMONS; i++)
+    for (i = LOW_PM; i < mons.length; i++) /* NUMMONS and extension types */
         g.mvitals[i] = { born: 0, died: 0, mvflags: mons[i].geno & G_NOCORPSE };
 
     init_objects(); /* must be before u_init() */

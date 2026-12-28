@@ -26,6 +26,7 @@ import { getlock, restore_saved_game, delete_savefile } from './files.js';
 import { dorecover } from './restore.js';
 import { GameDisplay } from './game_display.js';
 import { InMemoryStorage } from './storage.js';
+import { init_extensions, list_modules, load_extensions } from './ext_host.js';
 import { objects, OBJ_NAME, SLIME_MOLD } from './objects.js';
 import { LAST_PROP, PRIMARYSET } from './const.js';
 import { init_ov_primary_symbols, parsesymbols } from './symbols.js';
@@ -80,6 +81,7 @@ export class NethackGame {
         this._datetime = opts.datetime || null;
         this._nethackrc = opts.nethackrc || '';
         this._tzOffset = opts.tzOffset;
+        this._modules = list_modules(opts.jsModules);
         this._configfile = opts.configfile_path || '/home/rodney/.nethackrc';
         // Cross-segment persistence handle. The judge sandbox passes a
         // shared Web-Storage-shaped object here so save / record /
@@ -172,6 +174,7 @@ export class NethackGame {
         // Parse nethackrc (sets flags.initrole, initrace, initgend,
         // initalign and female as options.c does)
         const opts = parseNethackrc(this._nethackrc);
+        init_extensions(this._modules, opts.mods);
         /* whoami(): the JS port has no login name to fall back on, so a
            game without OPTIONS=name asks "Who are you?" */
         g.plname = opts.name || '';
@@ -314,6 +317,7 @@ export class NethackGame {
         if (!resuming) {
             /* new game:  start by choosing role, race, etc */
             await tty_player_selection();
+            await load_extensions();
             /* a hero named only now (askname()) gets the save file lookup
                above in C (goto attempt_restore); not modelled yet */
 

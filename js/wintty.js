@@ -11,6 +11,7 @@
 // the contest Terminal (game.nhDisplay) cell by cell; termcap
 // (term_start_attr() &c) is reduced to the inverse-video attribute.
 
+import { select_extensions } from './ext_host.js';
 import { game } from './gstate.js';
 import { nhgetch } from './input.js';
 import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD } from './terminal.js';
@@ -1090,6 +1091,9 @@ export async function tty_askname() {
                 ct = 0;
                 break;
             } /* continue outer loop */
+            /* the extension selector, if any module is installed */
+            if (c === '?' && ct === 0 && await select_extensions())
+                continue;
             /* some people get confused when their erase char is not ^H */
             if (c === '\b' || c === '\x7f') {
                 if (ct) {

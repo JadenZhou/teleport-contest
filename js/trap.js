@@ -6,6 +6,7 @@
 // Not ported yet: shop damage,
 // set_levltyp()'s object/timer side effects, Sokoban bookkeeping.
 
+import { Is_box } from './objects.js';
 import { adjattrib } from './attrib.js';
 import { A_CHA, CONFUSION } from './const.js';
 import { tamedog } from './dog.js';
@@ -2110,7 +2111,7 @@ function obj_location(obj) {
 /* C ref: obj.h Waterproof_container(), Is_box() */
 function Waterproof_container(o) {
     return o.otyp === OILSKIN_SACK || o.otyp === ICE_BOX
-           || o.otyp === LARGE_BOX || o.otyp === CHEST;
+           || Is_box(o);
 }
 
 

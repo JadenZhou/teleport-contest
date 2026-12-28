@@ -790,6 +790,7 @@ export function parseNethackrc(rc) {
                     else if (val === 'cat' || val === 'c') result.preferred_pet = 'c';
                 }
                 else if (key === 'symset') result.symset = val;
+                else if (key === 'mods') result.mods = negated ? '' : val; /* ext_host.js */
                 /* optfn_boulder(): applied in file order with the SYMBOLS=
                    lines (both set go.ov_primary_syms[]) */
                 else if (key === 'boulder') (result.symbols ||= []).push({ boulder: val });
@@ -819,7 +820,8 @@ export function parseNethackrc(rc) {
                 const lname = stripped.toLowerCase();
                 const value = !negated;
 
-                if (lname === 'autopickup') result.flags.pickup = value;
+                if (lname === 'mods') result.mods = '';
+                else if (lname === 'autopickup') result.flags.pickup = value;
                 else if (lname === 'legacy') result.flags.legacy = value;
                 else if (lname === 'tutorial') { result.flags.tutorial = value; result.tutorial_set = true; }
                 else if (lname === 'splash_screen') result.iflags.wc_splash_screen = value;

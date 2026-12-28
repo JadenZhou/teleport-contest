@@ -59,6 +59,9 @@ import { NO_COLOR, CLR_GRAY, CLR_BROWN, CLR_WHITE, CLR_YELLOW, CLR_GREEN, CLR_CY
          CLR_BLUE, CLR_BRIGHT_BLUE, CLR_RED, CLR_ORANGE, CLR_BLACK, CLR_MAGENTA,
          CLR_BRIGHT_MAGENTA, CLR_BRIGHT_GREEN, DEC_TO_UNICODE, ATR_INVERSE } from './terminal.js';
 import { NHW_MENU as NHW_MENU_D, NHW_TEXT as NHW_TEXT_D } from './const.js';
+import { paint_reflections, color_by_name } from './ext_map.js';
+import { ext_description } from './ext_events.js';
+import { cmap_index } from './symbols.js';
 
 // C ref: display.h altar_to_glyph(), enum altar_colors (without
 // USE_GENERAL_ALTAR_COLORS); display.c altarcolors[]
@@ -899,6 +902,17 @@ export function show_glyph_cell(x, y, ch, color = NO_COLOR, decgfx = false, attr
             decgfx = sym_decgfx(sym);
         }
     }
+    /* an extension's map description may give the bare terrain here
+       another symbol and color (map_glyphinfo() of its own background) */
+    const described = kind === 'cmap' && gid?.cmapidx !== undefined
+        && !gid.unexplored && ext_description(x, y);
+    if (described && is_own_background(x, y, gid.cmapidx)) {
+        if (described.glyph)
+            ({ ch, decgfx } = described.glyph.length > 1 ? cmap_symbol(cmap_index(described.glyph))
+                                                         : { ch: described.glyph, decgfx: false });
+        if (described.color)
+            color = color_by_name(described.color);
+    }
     /* C ref: display.c show_glyph() -- the spot needs flushing (gnew,
        inside the row's changed-glyph bounding box) only if the glyph or
        its glyphinfo differs from what the 3rd screen (gbuf) has */
@@ -916,6 +930,44 @@ export function show_glyph_cell(x, y, ch, color = NO_COLOR, decgfx = false, attr
     loc.disp_kind = kind;
     loc.disp_objpile = !!objpile;
     loc.disp_gid = gid;
+}
+
+// Is this the glyph of the square's own terrain, or its unlit floor?
+function is_own_background(x, y, cmapidx) {
+    const own = terrain_glyph(game.level.at(x, y), x, y).cmapidx;
+    return cmapidx === own || (own === 19 /* S_room */ && cmapidx === 20 /* S_darkroom */);
+}
+
+// C ref: defsym.h PCHAR() default symbols of S_stone .. S_expl_br, and
+// dat/symbols DECgraphics where that symset has its own
+const CMAP_DEFAULT = ' |--------||.-|++##..`###<><><><>_|\\{{}.}}..## #}'
+    + '^^^^^^^^^^^^^^^^^"^^^^~^^' + '|-\\/*!)(0#@*#?/-\\||\\-//-\\| |\\-/';
+const CMAP_DEC = { 1: 'x', 2: 'q', 3: 'l', 4: 'k', 5: 'm', 6: 'j', 7: 'n', 8: 'v', 9: 'w',
+    10: 'u', 11: 't', 12: '~', 13: 'a', 14: 'a', 17: '|', 18: 'g', 19: '~', 27: 'y', 28: 'z',
+    31: 'y', 32: 'z', 33: '{', 38: '`', 39: '~', 40: '`', 41: '`', 42: '~', 43: '~', 48: '`',
+    74: 'x', 75: 'q', 89: 'o', 91: 'x', 92: 'x', 94: 's', 97: 'o', 99: 'x', 101: 'x', 103: 's' };
+// The player's symbol for a cmap index
+function cmap_symbol(i) {
+    const sym = game.ov_primary_syms?.[i + SYM_OFF_P];
+    if (sym)
+        return { ch: sym_char(sym), decgfx: sym_decgfx(sym) };
+    return dec_symset() && CMAP_DEC[i] ? { ch: CMAP_DEC[i], decgfx: true }
+                                       : { ch: CMAP_DEFAULT[i], decgfx: false };
+}
+
+// The shown cell at a map square, and putting one on another square: the
+// moving pictures of permuteRectangles (ext_map.js)
+export function shown_cell(x, y) {
+    const loc = game.level.at(x, y);
+    return Object.fromEntries(GBUF_FIELDS.map(f => [f, loc[f]]));
+}
+export function show_cell(x, y, cell) {
+    const loc = game.level.at(x, y);
+    Object.assign(loc, cell);
+    gbuf_mark_new(loc, x, y);
+}
+export function clear_cell(x, y) {
+    show_glyph_cell(x, y, ' ', NO_COLOR, false);
 }
 
 // C ref: display.c reset_glyphmap() -- glyphmap[glyph].sym.symidx, the
@@ -1765,6 +1817,18 @@ export function mon_to_glyph(mon, rng) {
              decgfx: false, kind: 'mon', mndx };
 }
 
+// C ref: display.h hero_glyph -- how the hero looks in a mirror; a random
+// monster while hallucinating
+export function hero_glyph(rng) {
+    const u = game.u, Upolyd = u.umonnum !== u.umonster;
+    const mndx = Hallucination() ? rng(NUMMONS) : Upolyd || !game.flags.showrace
+        ? u.umonnum : game.urace.mnum;
+    const plain = !Hallucination() && !Upolyd;
+    return { ch: plain && !game.flags.showrace ? '@' : def_monsyms[mons[mndx].mlet] ?? '?',
+             color: plain ? CLR_WHITE : mons[mndx].mcolor ?? NO_COLOR, decgfx: false,
+             kind: 'mon', mndx };
+}
+
 // C ref: decl.c shield_static[SHIELD_COUNT] -- S_ss1 .. S_ss4 (defsym.h
 // cmap 82 .. 85)
 const S_ss1 = 82, S_ss2 = 83, S_ss3 = 84, S_ss4 = 85;
@@ -2174,6 +2238,10 @@ export async function tmp_at(x, y) {
 
 // ── newsym ──
 export function newsym(x, y) {
+    newsym_native(x, y);
+    paint_reflections(x, y); /* extension mirrors float above everything */
+}
+export function newsym_native(x, y) {
     /* don't try to produce map output when level is in a state of flux
        (C ref: display.c _suppress_map_output(); saving and restoring
        aren't flagged in this port) */
@@ -3372,6 +3440,7 @@ export async function flush_screen(cursor_on_u) {
         game.delay_flushing = !game.delay_flushing;
     if (game.delay_flushing)
         return;
+    paint_reflections();
     /* get this done now, before we place the cursor on the hero */
     if (game.disp_botl || game.disp_botlx)
         bot();

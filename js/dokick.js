@@ -7,6 +7,7 @@
 // ghitm(), kick_object()/really_kick_object(), the watchman helpers and the
 // object-delivery code.  Remaining stops are in callees elsewhere.
 
+import { Is_box } from './objects.js';
 import { find_drawbridge } from './zap.js';
 import { scatter } from './explode.js';
 import { VIS_EFFECTS, MAY_HIT, M_AP_TYPE } from './const.js';
@@ -1504,7 +1505,7 @@ async function really_kick_object(x, y) {
     }
 
     /* a box gets a chance of breaking open here */
-    if (kobj.otyp === LARGE_BOX || kobj.otyp === CHEST) { /* Is_box */
+    if (Is_box(kobj)) {
         const otrp = kobj.otrapped;
 
         if (range < 2)
@@ -1541,7 +1542,7 @@ async function really_kick_object(x, y) {
      * from its current position
      */
     if (range < 2) {
-        if (!(kobj.otyp === LARGE_BOX || kobj.otyp === CHEST))
+        if (!Is_box(kobj))
             await pline("Thump!");
         return (!rn2(3) || martial()) ? 1 : 0;
     }

@@ -376,6 +376,9 @@ export async function doextversion() {
     } else {
         await tty_putstr(win, 0, buf);
     }
+    if (game.ext.modules.length)
+        await tty_putstr(win, 0, `Extensions: ${
+            game.ext.modules.map(m => `${m.name} ${m.version}`).join(', ')}`);
 
     prolog = true; /* to skip indented program name */
     for (;;) {

@@ -30,7 +30,7 @@ import { get_table_objtype, get_table_objclass } from './sp_lev.js';
 const FIRST_OBJECT = 1; /* objects.h */
 
 // C ref: decl.c materialnm[]
-const materialnm = [ "mysterious", "liquid",  "wax",        "organic",
+export const materialnm = [ "mysterious", "liquid",  "wax",        "organic",
                      "flesh",      "paper",   "cloth",      "leather",
                      "wooden",     "bone",    "dragonhide", "iron",
                      "metal",      "copper",  "silver",     "gold",

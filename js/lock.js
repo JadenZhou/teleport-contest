@@ -793,7 +793,7 @@ export async function doopen_indir(x, y) {
 }
 
 // C ref: lock.c obstructed()
-async function obstructed(x, y, quietly) {
+export async function obstructed(x, y, quietly) {
     const mtmp = m_at(x, y);
 
     if (mtmp && (mtmp.m_ap_type || 0) !== M_AP_FURNITURE) {

@@ -28,7 +28,7 @@ import {
     ONAME_LEVEL_DEF, ONAME_BONES, ONAME_RANDOM, ONAME_KNOW_ARTI,
 } from './const.js';
 import { aligns } from './role.js';
-import { NROFARTIFACTS, ART_EXCALIBUR, ART_NONARTIFACT,
+import { ART_EXCALIBUR, ART_NONARTIFACT,
          AFTER_LAST_ARTIFACT } from './artilist.js';
 import { rn2 } from './rng.js';
 import { P_MAX_SKILL } from './weapon.js';
@@ -329,6 +329,9 @@ export function artilist() {
     return game.artilist;
 }
 
+// NROFARTIFACTS, plus the artifacts of the game's extension modules
+function nrofartifacts() { return artilist().length - 2; }
+
 // C ref: artifact.h struct arti_info; artifact.c zero_artiexist
 function zero_artiexist() {
     return { exists: 0, found: 0, gift: 0, wish: 0, named: 0, viadip: 0,
@@ -338,7 +341,7 @@ function zero_artiexist() {
 // C ref: artifact.c artiexist[] (indexed by ART_xx; [0] isn't used)
 function artiexist() {
     if (!game.artiexist)
-        game.artiexist = Array.from({ length: 1 + NROFARTIFACTS },
+        game.artiexist = Array.from({ length: 1 + nrofartifacts() },
                                     zero_artiexist);
     return game.artiexist;
 }
@@ -373,8 +376,10 @@ function hack_artifacts() {
 /* zero out the artifact existence list */
 export function init_artifacts() {
     game.artilist = artilist_init();
-    game.artiexist = Array.from({ length: 1 + NROFARTIFACTS }, zero_artiexist);
-    game.artidisco = new Array(NROFARTIFACTS).fill(0);
+    /* the extension modules' artifacts go before the terminator */
+    game.artilist.splice(-1, 0, ...(game.extension_host?.artifacts ?? []).map(a => ({ ...a })));
+    game.artiexist = Array.from({ length: 1 + nrofartifacts() }, zero_artiexist);
+    game.artidisco = new Array(nrofartifacts()).fill(0);
     hack_artifacts();
 }
 
@@ -416,7 +421,7 @@ export function mk_artifact(
     const by_align = (alignment !== A_NONE);
     const o_typ = (by_align || !otmp) ? 0 : otmp.otyp;
     const unique = !by_align && otmp && O.objects[o_typ].oc_unique;
-    const eligible = new Array(NROFARTIFACTS).fill(0);
+    const eligible = new Array(nrofartifacts()).fill(0);
     let skill_compatibility;
 
     n = altn = 0;    /* no candidates found yet */
@@ -543,7 +548,7 @@ export function mk_artifact(
 
 // C ref: artifact.c artiname()
 export function artiname(artinum) {
-    if (artinum <= 0 || artinum > NROFARTIFACTS)
+    if (artinum <= 0 || artinum > nrofartifacts())
         return "";
     return artilist()[artinum].name;
 }
@@ -589,7 +594,7 @@ export function discover_artifact(m) {
 
     /* look for this artifact in the discoveries list;
        if we hit an empty slot then it's not present, so add it */
-    for (i = 0; i < NROFARTIFACTS; i++)
+    for (i = 0; i < nrofartifacts(); i++)
         if (artidisco[i] === 0 || artidisco[i] === m) {
             artidisco[i] = m;
             return;
@@ -704,7 +709,7 @@ export function artifact_exists(
 export function found_artifact(a) {
     const arex = artiexist();
 
-    if (a < 1 || a > NROFARTIFACTS)
+    if (a < 1 || a > nrofartifacts())
         console.error(`impossible: found_artifact: invalid artifact index! (${a})`);
     else if (!arex[a].exists)
         console.error(`impossible: found_artifact: artifact doesn't exist yet? (${a})`);
@@ -745,10 +750,10 @@ export function find_artifact(otmp) {
 /* used to decide whether an artifact has been fully identified */
 export function undiscovered_artifact(m) {
     if (!game.artidisco)
-        game.artidisco = new Array(NROFARTIFACTS).fill(0);
+        game.artidisco = new Array(nrofartifacts()).fill(0);
     /* look for this artifact in the discoveries list;
        if we hit an empty slot then it's undiscovered */
-    for (let i = 0; i < NROFARTIFACTS; i++)
+    for (let i = 0; i < nrofartifacts(); i++)
         if (game.artidisco[i] === m)
             return false;
         else if (game.artidisco[i] === 0)
@@ -761,7 +766,7 @@ export function nartifact_exist() {
     const arex = artiexist();
     let a = 0;
 
-    for (let i = 1; i <= NROFARTIFACTS; ++i)
+    for (let i = 1; i <= nrofartifacts(); ++i)
         if (arex[i].exists)
             ++a;
 

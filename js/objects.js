@@ -2591,9 +2591,13 @@ export function is_suit(otmp) {
 // C ref: obj.h carried(o)
 export function carried(o) { return o.where === 'OBJ_INVENT'; }
 // C ref: obj.h Is_container(o)
-export function Is_container(o) { return o.otyp >= LARGE_BOX && o.otyp <= BAG_OF_TRICKS; }
+export function Is_container(o) {
+    return (o.otyp >= LARGE_BOX && o.otyp <= BAG_OF_TRICKS) || !!objects[o.otyp]?.mod_box;
+}
 // C ref: obj.h Is_box(o)
-export function Is_box(o) { return o.otyp === LARGE_BOX || o.otyp === CHEST; }
+export function Is_box(o) {
+    return o.otyp === LARGE_BOX || o.otyp === CHEST || !!objects[o.otyp]?.mod_box;
+}
 // C ref: obj.h Is_mbag(o)
 export function Is_mbag(o) { return o.otyp === BAG_OF_HOLDING || o.otyp === BAG_OF_TRICKS; }
 // C ref: obj.h SchroedingersBox(o)
