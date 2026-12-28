@@ -4,7 +4,7 @@
 //   node tools/phase2/livesnap-diff.mjs [--max N] [--segment N]
 import { readFileSync } from 'node:fs';
 import { createSession, importLivesnap } from '../../phase2-adapter.mjs';
-import { validate, semantic, differences, memoryStorage } from './livesnap-lib.mjs';
+import { validate, semantic, differences, memoryStorage, withFiles } from './livesnap-lib.mjs';
 const arg = (name, d) => { const i = process.argv.indexOf(name); return i < 0 ? d : Number(process.argv[i + 1]); };
 const max = arg('--max', 40), only = arg('--segment', 0);
 const dir = new URL('../../phase2/example/', import.meta.url);
@@ -15,9 +15,8 @@ for (const [i, seg] of ex.segments.entries()) {
     const marks = ex.checkpoints ?? [];
     const rec = seg.load && load(seg.load.record);
     if (only && only !== i + 1) { boundary += seg.keys.length + (i ? 1 : 0); continue; }
-    if (rec?.config.jsModules || seg.config?.jsModules) { console.log(`segment ${i + 1}: uses modules, skipped`); continue; }
     const { session } = rec ? await importLivesnap(rec, rec.config, { storage: memoryStorage() })
-        : await createSession(seg.config, { storage: memoryStorage() });
+        : await createSession({ ...seg.config, ...(seg.config.jsModules && { jsModules: seg.config.jsModules.map(withFiles) }) }, { storage: memoryStorage() });
     for (const k of ['', ...seg.keys]) {
         if (k) { await session.step(k); boundary++; }
         const mark = marks.find(m => m.boundary === boundary);

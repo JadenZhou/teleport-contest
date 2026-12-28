@@ -2,28 +2,14 @@
 // example-diff.mjs -- the worked example, reported in full instead of
 // stopping at the first failure like phase2/run-example.mjs.
 //   node tools/phase2/example-diff.mjs [--show N]   (N screens side by side)
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { memoryStorage, withFiles } from './livesnap-lib.mjs';
 import { join } from 'node:path';
 const P2 = new URL('../../phase2/', import.meta.url).pathname;
 const { createSession, importLivesnap } = await import('../../phase2-adapter.mjs');
 const show = Number(process.argv[process.argv.indexOf('--show') + 1]) || 0;
 const ex = JSON.parse(readFileSync(join(P2, 'example/session.json')));
 
-function moduleFiles(dir, prefix = '') {
-    const files = {};
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-        if (e.isDirectory()) Object.assign(files, moduleFiles(join(dir, e.name), `${prefix}${e.name}/`));
-        else if (e.name.endsWith('.mjs') || prefix + e.name === 'module.json')
-            files[prefix + e.name] = readFileSync(join(dir, e.name), 'utf8');
-    }
-    return files;
-}
-export function memoryStorage() {
-    const m = new Map();
-    return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); },
-             removeItem: k => { m.delete(k); }, key: i => [...m.keys()][i] ?? null,
-             get length() { return m.size; } };
-}
 const text = s => s.cells.map(r => r.map(c => c.ch).join('').trimEnd());
 const same = (a, b) => JSON.stringify(a.cursor) === JSON.stringify(b.cursor)
     && a.cells.every((r, y) => {
@@ -37,8 +23,7 @@ for (const [i, seg] of ex.segments.entries()) {
     const rec = seg.load && JSON.parse(readFileSync(join(P2, 'example', seg.load.record)));
     let config = seg.config ?? rec.config;
     if (Array.isArray(config?.jsModules))
-        config = { ...config, jsModules: config.jsModules.map(m => m.files ? m
-            : { id: m.id, entry: m.entry, files: moduleFiles(join(P2, m.source)) }) };
+        config = { ...config, jsModules: config.jsModules.map(withFiles) };
     let opened;
     try {
         opened = rec ? await importLivesnap(rec, config, { storage: memoryStorage() })

@@ -6,6 +6,20 @@ const { schema } = format;
 const typeOf = v => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+// The types a game's modules add ("mod:...") fit wherever the native type each
+// is `like` does, and an added artifact wherever any artifact does.
+export const MODULES = 'ai.mazesofmenace.phase2.modules.v1';
+function stand_ins(bundle) {
+    const added = bundle?.parts?.global?.extensions?.[MODULES] ?? {}, artifact = schema.$defs.enum_artifact.enum[0];
+    const list = k => (Array.isArray(added[k]) ? added[k] : []);
+    return new Map([...['objectTypes', 'monsterTypes'].flatMap(k => list(k).map(t => [t?.key, t?.like])),
+        ...list('artifactTypes').map(t => [t?.key, artifact])]);
+}
+
+// [what is wrong with a record's game, the game with every default written out]
+export function check_bundle(bundle) {
+const natives = stand_ins(bundle), native = k => natives.get(k) ?? k;
+
 // Checks v against schema node s.  Returns [errors, v with defaults filled in].
 function visit(s, v, path) {
     if (s === true || !s) return [[], v];
@@ -17,7 +31,7 @@ function visit(s, v, path) {
     if (arms) {
         // try only the arms whose fixed fields (format, kind) agree with v
         const deref = a => (a.$ref ? schema.$defs[a.$ref.split('/').pop()] : a);
-        const fits = arms.filter(a => Object.entries(deref(a).properties ?? {}).every(([k, p]) => p.const === undefined || !v || !(k in v) || equal(p.const, v[k])));
+        const fits = arms.filter(a => Object.entries(deref(a).properties ?? {}).every(([k, p]) => p.const === undefined || !v || !(k in v) || equal(p.const, native(v[k]))));
         let best = null;
         for (const arm of fits.length ? fits : arms) {
             const r = visit(arm, v, path);
@@ -29,8 +43,8 @@ function visit(s, v, path) {
         v = best[1];
     }
     const errs = [], bad = m => errs.push(`${path}: ${m}`);
-    if (s.const !== undefined && !equal(s.const, v)) bad(`const ${JSON.stringify(s.const)}, not ${JSON.stringify(v)}`);
-    if (s.enum && !s.enum.some(e => equal(e, v))) bad(`${JSON.stringify(v)} is not in the enum`);
+    if (s.const !== undefined && !equal(s.const, native(v))) bad(`const ${JSON.stringify(s.const)}, not ${JSON.stringify(v)}`);
+    if (s.enum && !s.enum.some(e => equal(e, native(v)))) bad(`${JSON.stringify(v)} is not in the enum`);
     const t = typeOf(v), want = s.type && [].concat(s.type);
     if (want && !want.includes(t) && !(want.includes('number') && t === 'integer')) return [[...errs, `${path}: ${t}, not ${want}`], v];
     if (s.minimum !== undefined && v < s.minimum) bad(`${v} < ${s.minimum}`);
@@ -45,9 +59,9 @@ function visit(s, v, path) {
         for (const k of s.required ?? []) if (!(k in v)) bad(`lacks ${k}`);
         const out = {};
         for (const k in v) {
-            const [e, y] = visit(s.properties?.[k] ?? s.additionalProperties, v[k], `${path}/${k}`);
-            if (!s.properties?.[k] && s.additionalProperties === false) bad(`has unknown ${k}`);
-            if (s.propertyNames) errs.push(...visit(s.propertyNames, k, `${path}/${k}(name)`)[0]);
+            const [e, y] = visit(s.properties?.[native(k)] ?? s.additionalProperties, v[k], `${path}/${k}`);
+            if (!s.properties?.[native(k)] && s.additionalProperties === false) bad(`has unknown ${k}`);
+            if (s.propertyNames) errs.push(...visit(s.propertyNames, native(k), `${path}/${k}(name)`)[0]);
             errs.push(...e); out[k] = y;
         }
         for (const [k, p] of Object.entries(s.properties ?? {})) {
@@ -58,5 +72,5 @@ function visit(s, v, path) {
     }
     return [errs, v];
 }
-// [what is wrong, the game with every default written out]
-export const check_bundle = bundle => visit({ $ref: '#/$defs/bundle' }, bundle, '');
+return visit({ $ref: '#/$defs/bundle' }, bundle, '');
+}

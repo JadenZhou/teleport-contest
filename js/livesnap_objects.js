@@ -93,7 +93,7 @@ const COUNTED = ['recharged', 'on_ice'], DAMAGE1 = ['oeroded', 'odiluted', 'orot
 const either = (o, names) => names.reduce((v, k) => v || Number(o[k]) || 0, 0);
 
 export function state_to_wire(o, w) {
-    const { stateKind, conditionSemantics: sem } = objectInfo.get(o.otyp);
+    const { stateKind, conditionSemantics: sem } = objectInfo(o.otyp);
     const spare = {};
     for (const part of KINDS[stateKind]) part.put(o, w, spare);
     if (!usesSpe(stateKind) && o.spe) spare.spe = o.spe;
@@ -114,7 +114,7 @@ export function state_to_wire(o, w) {
 }
 
 export function state_from_wire(w, o) {
-    const { stateKind, conditionSemantics: sem } = objectInfo.get(o.otyp);
+    const { stateKind, conditionSemantics: sem } = objectInfo(o.otyp);
     const c = w.condition, bit = v => (v ? 1 : 0);
     o.spe = 0;
     for (const part of KINDS[stateKind]) part.get(w, o);

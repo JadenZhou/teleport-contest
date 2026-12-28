@@ -29,6 +29,10 @@ import { vision_reset } from './vision.js';
 import { docrt, bot, flush_screen, show_glyph, show_glyph_cell, glyph_at } from './display.js';
 import { extcmdlist } from './func_tab.js';
 import { resume_message_window } from './wintty.js';
+import { MODULES } from './livesnap_schema.js';
+import { DESCRIPTIONS } from './livesnap_export.js';
+import { restore_extensions, rebuild_reflections } from './ext_host.js';
+import { level_key } from './ext_events.js';
 import * as F from './livesnap_fields.js';
 import { state_from_wire } from './livesnap_objects.js';
 import { cell_from_wire, remembered_terrain } from './livesnap_map.js';
@@ -194,6 +198,8 @@ function build_level(part, things) {
     L.doors = (part.doors ?? []).map(F.point.get);
     L.doorindex = L.doors.length;
     build_rooms(L, part);
+    const said = part.extensions[DESCRIPTIONS]?.descriptions;
+    if (said) g.ext.descriptions[level_key()] = said.map(({ position: [x, y], ...what }) => ({ x, y, ...what }));
 
     const E = part.entities, order = part.ordering;
     const items = (kind, ids) => (ids ?? []).map(id => E[kind][id]);
@@ -431,7 +437,7 @@ function dungeon_from_wire(D) {
 }
 
 function knowledge_from_wire(K, overlays) {
-    const slots = new Map([...F.objectInfo].map(([i, e]) => [i, overlays.objectDefinitions[e.key]]));
+    const slots = new Map(F.all_types('object').map(e => [e.cIndex, overlays.objectDefinitions[e.key]]));
     for (const e of F.ENUMS.objectAppearance) slots.set(e.cIndex, overlays.appearanceDefinitions[e.key]);
     for (const [i, w] of slots) {
         Object.assign(objects[i], { oc_color: F.color.get(w.color), oc_material: F.material.get(w.material), oc_tough: w.tough ? 1 : 0,
@@ -440,8 +446,8 @@ function knowledge_from_wire(K, overlays) {
         const aim = F.AIMS.indexOf(w.directionBehavior); // the wand of nothing's is random
         if (aim > 0) objects[i].oc_dir = aim;
     }
-    for (const [i, e] of F.objectInfo) {
-        const o = objects[i], w = K.objectTypeKnowledge[e.key];
+    for (const e of F.all_types('object')) {
+        const o = objects[e.cIndex], w = K.objectTypeKnowledge[e.key];
         o.oc_name_known = w.nameKnown ? 1 : 0;
         o.oc_encountered = w.encountered ? 1 : 0;
         o.oc_uname = w.userName ?? null;
@@ -475,7 +481,7 @@ function discoveries_from_wire(keys) {
 }
 function vitality_from_wire(vitality, eggs) {
     const G_NOCORPSE = 0x10, KNOWS_EGG = 8, all = [];
-    for (const e of F.ENUMS.monster) {
+    for (const e of F.all_types('monster')) {
         const v = all[e.cIndex] = F.vitality.get(vitality[e.key]);
         v.mvflags |= (mons[e.cIndex].geno & G_NOCORPSE) | (eggs?.[e.key] ? KNOWS_EGG : 0);
     }
@@ -485,7 +491,7 @@ function vitality_from_wire(vitality, eggs) {
 function progress_from_wire(P) {
     const g = game, killer = k => F.fromWire(F.KILLER, k, {});
     g.quest_status = F.fromWire(F.QUEST, P.quest, g.quest_status ?? {});
-    for (const e of F.ENUMS.artifact)
+    for (const e of F.all_types('artifact'))
         if (P.artifacts[e.key]) F.fromWire(F.ARTIFACT, P.artifacts[e.key], g.artiexist[e.cIndex]);
     (P.artifactDiscoveryOrder ?? []).forEach((k, i) => { g.artidisco[i] = F.artifact.get(k); });
     if (P.remainingOracles?.length)
@@ -568,12 +574,19 @@ function player_from_wire(P) {
         initalign: F.ENUMS.alignment.find(e => e.key === P.alignment).cIndex, female: F.gender.get(P.gender) });
 }
 
+// game.ext as recorded; modules the record leaves out stay disabled
+function ext_from_wire({ modules = [], moduleState = {} } = {}) {
+    const { listed } = game.extension_host;
+    return { ...game.ext, enabled: modules.map(m => m.id), state: structuredClone(moduleState),
+        modules: modules.map(({ id, version, namespace }) => ({ id, version, name: listed.find(m => m.id === id)?.name, namespace })) };
+}
+
 // Fills in a game that jsmain.js has started as far as its options and
 // windows (NethackGame._start).
 export async function restore_from_record(record) {
     const g = game, { parts, manifest } = record.game, G = parts.global, H = G.hero;
     getlock();
-    g.ext.enabled = []; // modules the record leaves out stay disabled
+    await restore_extensions(ext_from_wire(G.extensions[MODULES]));
     g.program_state.restoring = REST_LEVELS;
     // what newgame() sets up before it makes the first level
     g.mvitals = vitality_from_wire(G.progress.monsterVitality, G.knowledge.eggKnowledge);
@@ -670,6 +683,7 @@ export async function restore_from_record(record) {
     g.vision_full_recalc = 1;
     g.program_state.something_worth_saving = 1;
     g.program_state.beyond_savefile_load = 1;
+    rebuild_reflections();
     await redraw(parts.presentation);
     // nothing above may leave a mark on the generators
     g.coreCtx = isaac64(G.rng.core);

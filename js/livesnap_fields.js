@@ -10,6 +10,9 @@
 import { format } from './livesnap_format.js';
 import { game } from './gstate.js';
 import { def_inv_order } from './invent.js';
+import { objects } from './objects.js';
+import { mons } from './monsters.js';
+import { artilist } from './artifact.js';
 
 // The ruleset registry names every object, monster, trap, ... by a key.
 const { registry } = format;
@@ -53,17 +56,31 @@ export const labels = (...keys) => keyed(keys.map((k, i) => [i, k]));
 const fromRegistry = (name, by = 'cIndex', none = undefined) =>
     keyed(ENUMS[name].filter(e => e[by] !== undefined).map(e => [e[by], e.key]), none);
 
-export const species = fromRegistry('monster');
-export const speciesOrNull = fromRegistry('monster', 'cIndex', -1);
-export const objectType = fromRegistry('object');
+// The types a game's extension modules add stand after the ruleset's in the
+// engine's tables.  A record names them "mod:<id>" and gives them the shape of
+// the native type they are like.
+const TABLES = { object: () => objects, monster: () => mons, artifact: artilist };
+const mod_key = type => `mod:${type.mod_id}`;
+export const added_types = kind => TABLES[kind]().flatMap((t, i) => (t?.mod_id
+    ? [{ ...ENUMS[kind].find(e => e.cIndex === t.mod_like), key: mod_key(t), cIndex: i }] : []));
+export const all_types = kind => [...ENUMS[kind], ...added_types(kind)];
+function typeName(kind, none) {
+    const native = fromRegistry(kind, 'cIndex', none), added = v => TABLES[kind]()[v]?.mod_id;
+    return codec(v => (added(v) ? mod_key(TABLES[kind]()[v]) : native.put(v)),
+        k => added_types(kind).find(e => e.key === k)?.cIndex ?? native.get(k));
+}
+
+export const species = typeName('monster');
+export const speciesOrNull = typeName('monster', -1);
+export const objectType = typeName('object');
 export const objectClass = fromRegistry('objectClass');
 export const terrain = fromRegistry('terrain');
 export const trapType = fromRegistry('trap');
 export const roomType = fromRegistry('roomType');
 export const material = fromRegistry('material');
 export const color = fromRegistry('color');
-export const artifact = fromRegistry('artifact');
-export const artifactOrNull = fromRegistry('artifact', 'cIndex', 0);
+export const artifact = typeName('artifact');
+export const artifactOrNull = typeName('artifact', 0);
 export const align = fromRegistry('alignment', 'cValue');
 export const mapSymbol = fromRegistry('mapSymbol');
 export const skill = fromRegistry('skill');
@@ -79,7 +96,8 @@ const appearanceIndex = new Set(ENUMS.objectAppearance.map(e => e.cIndex));
 // Every row of objects[]: a named type, or an appearance no type owns.
 export const objectRow = codec(i => (appearanceIndex.has(i) ? appearance : objectType).put(i),
     k => (k.includes(' appearance: ') ? appearance : objectType).get(k));
-export const objectInfo = new Map(ENUMS.object.map(e => [e.cIndex, e]));
+const nativeObjects = new Map(ENUMS.object.map(e => [e.cIndex, e]));
+export const objectInfo = otyp => nativeObjects.get(objects[otyp].mod_like ?? otyp);
 
 // A mask as a list of keys: [[bit, key], ...]
 export const bits = pairs => codec(
