@@ -5599,3 +5599,12 @@ export async function cancel_monst(mdef, obj, youattack, allow_cancel_kill, self
     }
     return true;
 }
+
+// C ref: zap.c ubreatheu()
+export async function ubreatheu(mattk) {
+    const u = game.u;
+
+    let dtyp = 20 + mattk.adtyp - 1;      /* breath by hero */
+
+    await zhitu(dtyp, mattk.damn, flash_str(dtyp, true), u.ux, u.uy);
+}

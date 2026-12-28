@@ -137,6 +137,7 @@ import { SYM_OFF_X } from './symbols.js';
 import { depth } from './dungeon.js';
 import { glyph_cmapidx, is_cmap_furniture } from './getpos.js';
 import { same_glyph } from './lock.js';
+import { tty_display_map_nhwindow } from './wintty.js';
 
 // C ref: lock.c cvt_sdoor_to_door()
 export function cvt_sdoor_to_door(lev) {
@@ -1308,7 +1309,7 @@ export async function monster_detect(otmp, /* detecting object (if any) */
 
         if ((otmp && otmp.blessed) && !unconstrained) {
             /* persistent detection--just show updated map */
-            throw new Error('monster_detect(): display_nhwindow(WIN_MAP, TRUE) not ported yet');
+            await tty_display_map_nhwindow(true);
         } else {
             /* one-shot detection--allow player to move cursor around and
                get autodescribe feedback */
@@ -2120,7 +2121,7 @@ async function furniture_detect() {
         await Your("map already shows all relevant locations.");
 
     if (!revealed)
-        await tty_display_nhwindow(game.WIN_MAP, true);
+        await tty_display_map_nhwindow(true);
     else /* we need to browse all types because we haven't redrawn the map
           * with only points of interest */
         await browse_map(TER_DETECT | TER_MAP | TER_TRP | TER_OBJ | TER_MON,

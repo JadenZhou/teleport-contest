@@ -759,7 +759,7 @@ export function poly_gender() {
 }
 
 // C ref: polyself.c change_sex()
-function change_sex() {
+export function change_sex() {
     const u = game.u;
     /* Some monsters are always of one sex and their sex can't be changed;
      * Succubi/incubi can change, but are handled below.

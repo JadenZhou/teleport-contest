@@ -110,6 +110,8 @@ import { ONAME_NO_FLAGS } from './const.js';
 import { obfree, hands_obj } from './invent.js';
 import { something } from './dokick.js';
 import { obj_nutrition, consume_oeaten } from './eat.js';
+import { tin_variety_txt } from './eat.js';
+import { set_tin_variety } from './mkobj.js';
 
 // C ref: decl.c vowels[]
 const vowels = "aeiouAEIOU";
@@ -2146,7 +2148,11 @@ function readobjnam_postparse1(d) {
                     d.contents = TIN_SPINACH;
                     d.mntmp = NON_PM;
                 } else {
-                    not_ported('tin_variety_txt()');
+                    const [skip, variety] = tin_variety_txt(d.bp.slice(p + 7));
+                    d.tvariety = variety;
+                    const g = { v: d.mgend };
+                    d.mntmp = name_to_mon(d.bp.slice(p + 7 + skip), g);
+                    d.mgend = g.v;
                 }
                 d.typ = O.TIN;
                 return 2; /*goto typfnd;*/
@@ -3022,7 +3028,7 @@ function* readobjnam(bp, no_wish) {
 
     /* set tin variety */
     if (d.otmp.otyp === O.TIN && d.tvariety >= 0 && (rn2(4) || wizard()))
-        not_ported('set_tin_variety() for a wished-for tin');
+        set_tin_variety(d.otmp, d.tvariety);
 
     let aname = null;
     if (d.name) {

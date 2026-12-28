@@ -3587,6 +3587,14 @@ export function display_self() {
     /* U_AP_TYPE == M_AP_MONSTER: monnum_to_glyph(youmonst.mappearance,
        Ugender), e.g. slime_dialogue()'s final green slime;
        [M_AP_FURNITURE and M_AP_OBJECT for the hero are not ported yet] */
+    if (game.youmonst?.m_ap_type === M_AP_OBJECT) {
+        /* objnum_to_glyph(youmonst.mappearance): shown, not remembered */
+        const loc = game.level.at(u.ux, u.uy), memory = loc.remembered_glyph;
+        map_object({ otyp: game.youmonst.mappearance, oclass: 0, dknown: 0, quan: 0,
+                     where: 'OBJ_FREE', ox: u.ux, oy: u.uy, corpsenm: PM_TENGU }, true);
+        loc.remembered_glyph = memory;
+        return;
+    }
     if (game.youmonst?.m_ap_type === 3 /* M_AP_MONSTER */) {
         const ptr = mons[game.youmonst.mappearance];
         show_glyph_cell(u.ux, u.uy, def_monsyms[ptr.mlet] ?? '?',

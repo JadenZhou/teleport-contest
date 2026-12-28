@@ -174,6 +174,7 @@ import { fingers_or_gloves } from './do_wear.js';
 import { explode } from './explode.js';
 import { update_inventory } from './dig.js';
 import { rider_cant_reach } from './steed.js';
+import { eatmupdate, fix_petrification } from './eat.js';
 
 /* C ref: mondata.c defended() for &youmonst -- worn Grayswandir and the
    like aren't modeled here: only the polymorphed form's own defenses */
@@ -483,14 +484,6 @@ export async function make_blinded(xtime, talk) {
     if (u_could_see !== can_see_now) { /* one or the other but not both */
         await toggle_blindness();
     }
-}
-
-// C ref: eat.c eatmupdate() -- update the "mimicking's over" message
-// when hallucination changes while mimicking after eating a mimic
-function eatmupdate() {
-    if (!game.eatmbuf || game.nomovemsg !== game.eatmbuf)
-        return;
-    throw new Error('eatmupdate(): mimicking an orange/gold not ported yet');
 }
 
 // C ref: potion.c make_hallucinated()
@@ -1390,7 +1383,7 @@ async function peffect_acid(otmp) {
         await exercise(A_CON, false);
     }
     if (Stoned())
-        throw new Error('peffect_acid(): fix_petrification() not ported yet');
+        await fix_petrification();
     game.potion_unkn++; /* holy/unholy water can burn like acid too */
 }
 
