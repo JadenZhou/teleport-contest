@@ -1563,6 +1563,9 @@ export function do_screen_description(cc, looked, sym) {
             if (st.firstmatch) {
                 let temp_buf = ` (${st.firstmatch}`;
                 temp_buf = add_quoted_engraving(cc.x, cc.y, temp_buf, false);
+                /* a long engraving can fill temp_buf; leave room for
+                   ')' within what out_str can still take */
+                temp_buf = temp_buf.slice(0, Math.max(0, BUFSZ - 2 - st.out_str.length));
                 temp_buf += ")";
                 st.out_str = (st.out_str + temp_buf).slice(0, BUFSZ - 1);
                 found = 1; /* we have something to look up */
@@ -2437,7 +2440,7 @@ async function look_engrs(nearby) {
     const win = tty_create_nhwindow(NHW_TEXT);
     for (let y = lo_y; y <= hi_y; y++) {
         for (let x = lo_x; x <= hi_x; x++) {
-            let lookbuf;
+            let lookbuf, obscbuf = '';
             if (!game.level.at(x, y).seenv)
                 continue;
             /* this won't find remembered engravings which aren't there
@@ -2467,8 +2470,10 @@ async function look_engrs(nearby) {
                 /* engraving or grave+headstone shown on the map */
                 ++count;
             } else {
-                /* engraving or grave covered by object(s) */
-                lookbuf += `, obscured by ${encglyph(glyph)}`;
+                /* engraving or grave covered by object(s); kept separate
+                   from lookbuf so that truncating the engraving text can't
+                   cut the encoded glyph in half */
+                obscbuf = `, obscured by ${encglyph(glyph)}`;
                 glyph = is_headstone ? cmap_to_glyph(S_grave)
                                      : engraving_to_glyph_pg(e);
                 ++count;
@@ -2489,8 +2494,8 @@ async function look_engrs(nearby) {
                 outbuf = coord_prefix(cmode, coord_desc(x, y, cmode));
                 outbuf += `${encglyph(glyph)} `;
                 /* guard against potential overflow */
-                lookbuf = lookbuf.slice(0, Math.max(0, BUFSZ - 1 - outbuf.length));
-                outbuf += lookbuf;
+                lookbuf = lookbuf.slice(0, BUFSZ - 1 - outbuf.length - obscbuf.length);
+                outbuf += lookbuf + obscbuf;
                 await putmixed(win, 0, outbuf);
             }
         }
