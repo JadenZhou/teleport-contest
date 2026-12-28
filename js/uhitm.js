@@ -302,6 +302,7 @@ import { pline_mon } from './display.js';
 import { shieldeff } from './display.js';
 import { ghod_hitsu } from './priest.js';
 import { cloneu } from './mhitu.js';
+import { ext_attack } from './ext_events.js';
 
 const invlet_basic = 52; /* C ref: invent.c */
 
@@ -3123,6 +3124,9 @@ export async function do_attack(mtmp) {
         }
     }
 
+    if (!await ext_attack(mtmp, 'melee'))
+        return true; /* an extension module stopped the blow */
+
     /* possibly set in attack_checks;
        examined in known_hitum, called via hitum or hmonas below */
     game.override_confirmation = false;
@@ -3702,6 +3706,9 @@ async function hitum(mon, uattk) {
 export async function hmon(mon, obj,
                            thrown, /* HMON_xxx (0 => hand-to-hand, other => ranged) */
                            dieroll) {
+    if ((thrown === HMON_THROWN || thrown === HMON_KICKED)
+        && !await ext_attack(mon, 'projectile'))
+        return true; /* no damage; mon still lives */
     const anger_guards = (mon.mpeaceful
                           && (mon.ispriest || mon.isshk || is_watch(mon.data)));
     const result = await hmon_hitmon(mon, obj, thrown, dieroll);

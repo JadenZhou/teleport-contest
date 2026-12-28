@@ -60,7 +60,7 @@ import { NO_COLOR, CLR_GRAY, CLR_BROWN, CLR_WHITE, CLR_YELLOW, CLR_GREEN, CLR_CY
          CLR_BRIGHT_MAGENTA, CLR_BRIGHT_GREEN, DEC_TO_UNICODE, ATR_INVERSE } from './terminal.js';
 import { NHW_MENU as NHW_MENU_D, NHW_TEXT as NHW_TEXT_D } from './const.js';
 import { paint_reflections, color_by_name } from './ext_map.js';
-import { ext_description } from './ext_events.js';
+import { door_words, ext_description } from './ext_events.js';
 import { cmap_index } from './symbols.js';
 
 // C ref: display.h altar_to_glyph(), enum altar_colors (without
@@ -3831,6 +3831,8 @@ export async function flush_deferred_plines() {
 // date (vision, flush_screen(1)) and put the line in the message window
 // (tty update_topl(), which handles concatenation and --More--)
 export async function pline(msg) {
+    if (game.extension_host?.door)
+        msg = await door_words(msg);
     if (game.deferred_plines) /* earlier messages from synchronous code */
         await flush_deferred_plines();
     msg = a11y_msg_prefix(msg);

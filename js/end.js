@@ -235,6 +235,10 @@ export async function done_in_by(mtmp, how) {
         }
     }
 
+    if (mptr.mod_killer) { /* an extension's own words for its monster */
+        buf = mptr.mod_killer;
+        killer().format = KILLED_BY_AN;
+    }
     killer().name = buf;
 
     /* might need to fix up multi_reason if 'mtmp' caused the reason */

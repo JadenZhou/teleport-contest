@@ -166,6 +166,7 @@ import { b_trapped } from './trap.js';
 import { NO_PART } from './const.js';
 import { cnv_trap_obj } from './trap.js';
 import { LAND_MINE, BEARTRAP } from './objects.js';
+import { door_says } from './ext_events.js';
 
 /* C ref: invent.c update_inventory() -- no perm_invent window */
 function update_inventory() { }
@@ -802,7 +803,7 @@ export async function zap_dig() {
             if (room.typ === SDOOR)
                 room.typ = DOOR; /* doormask set below */
             else if (cansee(zx, zy))
-                await pline_The("door is razed!");
+                await door_says(zx, zy, 'razed', 'magic', pline_The, "door is razed!");
             await watch_dig(null, zx, zy, true);
             room.doormask = D_NODOOR;
             recalc_block_point(zx, zy); /* vision */
@@ -1439,7 +1440,8 @@ async function dig() {
                 unblock_point(dpx, dpy); /* vision:  can see through */
             feel_newsym(dpx, dpy);
             if (digtxt && !digging.quiet)
-                await pline(digtxt); /* after newsym */
+                await (IS_DOOR(lev.typ) ? door_says(dpx, dpy, 'broken', 'dig', pline, digtxt)
+                                        : pline(digtxt)); /* after newsym */
             if (dmgtxt)
                 await pay_for_damage(dmgtxt, false);
 
@@ -1451,7 +1453,7 @@ async function dig() {
             }
             if (IS_DOOR(lev.typ) && (lev.doormask & D_TRAPPED)) {
                 lev.doormask = D_NODOOR;
-                await b_trapped("door", NO_PART);
+                await door_says(dpx, dpy, 'trapped', 'dig', b_trapped, "door", NO_PART);
                 recalc_block_point(dpx, dpy);
                 newsym(dpx, dpy);
             }

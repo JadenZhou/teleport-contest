@@ -34,7 +34,7 @@ import { rn2 } from './rng.js';
 import { P_MAX_SKILL } from './weapon.js';
 import { P_SKILLED, P_BASIC, ONAME_NO_FLAGS, GETOBJ_EXCLUDE, GETOBJ_SUGGEST,
          GETOBJ_PROMPT, ECMD_CANCEL } from './const.js';
-import { getobj, nxtobj } from './invent.js';
+import { getobj, nxtobj, useup } from './invent.js';
 import { mksobj, permapoisoned } from './mkobj.js';
 import { oname } from './do_name.js';
 import { obj_shuffle_range } from './o_init.js';
@@ -97,6 +97,7 @@ import { I_SPECIAL, TIMEOUT } from './const.js';
 import { IS_ALTAR } from './const.js';
 import { Antimagic, Hate_silver, Blind as Blind_art } from './youprop.js';
 import { objects as objects_ac, Is_container } from './objects.js';
+import { ext_object_used } from './ext_events.js';
 
 // C ref: artifact.h SPFX_*
 export const SPFX_NONE = 0x00000000;
@@ -1925,7 +1926,7 @@ function invoke_ok(obj) {
      * depending if it's a regular crystal ball, an artifact one that has an
      * invoke power, and a (theoretical) artifact one that doesn't have an
      * invoke power */
-    if (obj.otyp === O.CRYSTAL_BALL)
+    if (obj.otyp === O.CRYSTAL_BALL || O.objects[obj.otyp].mod_invokable)
         return GETOBJ_SUGGEST;
 
     return GETOBJ_EXCLUDE;
@@ -1946,6 +1947,14 @@ export async function doinvoke() {
 async function arti_invoke(obj) {
     if (!obj)
         throw new Error('arti_invoke without obj'); /* impossible() */
+    if (O.objects[obj.otyp].mod_invokable) {
+        const used = await ext_object_used(obj, 'invoke');
+        if (used === 'used_up')
+            useup(obj);
+        else if (!used)
+            await pline(nothing_happens);
+        return ECMD_TIME;
+    }
     const oart = get_artifact(obj);
     if (oart === artilist()[ART_NONARTIFACT] || !oart.inv_prop) {
         if (obj.otyp === O.CRYSTAL_BALL)

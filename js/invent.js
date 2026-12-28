@@ -1021,7 +1021,7 @@ export function obfree(obj, merge) {
     }
     if (obj.cobj && obj.cobj.length) /* Has_contents(obj) */
         delete_contents(obj);
-    if (obj.otyp >= O.LARGE_BOX && obj.otyp <= O.BAG_OF_TRICKS) /* Is_container */
+    if (O.Is_container(obj))
         maybe_reset_pick(obj);
     if (obj.otyp === O.BOULDER)
         obj.next_boulder = 0;

@@ -179,6 +179,10 @@ import { aggravate as aggravate_mm } from './potion.js';
 import { pline_mon, set_msg_xy } from './display.js';
 import { impossible_async } from './display.js';
 import { money_cnt } from './u_init.js';
+import {
+    door_says, ext_admits, ext_notify, monster_view,
+    has_listeners,
+} from './ext_events.js';
 
 // ── small helpers (C ref: youprop.h / mondata.h / display.h macros) ──
 
@@ -229,9 +233,10 @@ export function m_canseeu(m) {
 export async function mb_trapped(mtmp, canseeit) {
     if (game.flags.verbose) {
         if (canseeit && !Unaware())
-            await pline_mon(mtmp, "KABOOM!!  You see a door explode.");
+            await door_says(mtmp.mx, mtmp.my, 'exploded', 'monster', pline_mon, mtmp, "KABOOM!!  You see a door explode.");
         else if (!Deaf())
-            await You_hear(`a ${(mdistu(mtmp) > 7 * 7) ? "distant" : "nearby"} explosion.`);
+            await door_says(mtmp.mx, mtmp.my, 'exploded', 'monster', You_hear,
+                            `a ${(mdistu(mtmp) > 7 * 7) ? "distant" : "nearby"} explosion.`);
     }
     await wake_nearto(mtmp.mx, mtmp.my, 7 * 7);
     mtmp.mstun = 1;
@@ -329,7 +334,7 @@ export async function dochugw(mtmp, chug) {
     const x = mtmp.mx, y = mtmp.my; /* 'mtmp's location before dochug() */
     /* skip canspotmon() if occupation is Null */
     const already_saw_mon = (chug && g.occupation) ? canspotmon(mtmp) : false;
-    const rd = chug ? await dochug(mtmp) : 0;
+    const rd = chug ? await ext_dochug(mtmp) : 0;
     const halluc = !!(g.u.uprops?.[HALLUC]?.intrinsic || g.u.uprops?.[HALLUC]?.extrinsic);
 
     /*
@@ -968,6 +973,21 @@ async function gelcube_digests(mtmp) {
     return 0; /* used a move */
 }
 
+// dochug() for a monster whose type an extension module declared: the module
+// may act for it before, and hears of it after
+async function ext_dochug(mtmp) {
+    if (!mtmp.data.mod_id || !has_listeners('monster_action'))
+        return dochug(mtmp);
+    if (!await ext_admits('monster_action', { ...monster_view(mtmp), phase: 'before' }))
+        return 0;
+    if (mtmp.mhp < 1) /* DEADMONSTER(mtmp) */
+        return 1;
+    const rd = await dochug(mtmp);
+    if (mtmp.mhp > 0 && !mon_offmap(mtmp))
+        await ext_notify('monster_action', { ...monster_view(mtmp), phase: 'after' });
+    return rd;
+}
+
 // ── C ref: monmove.c dochug() ──
 export async function dochug(mtmp) {
     const u = game.u;
@@ -1423,7 +1443,7 @@ async function meatobj(mtmp) /* for gelatinous cubes */ {
         /* avoid special items; once hero picks them up, they'll cease
            being special, becoming eligible for engulf and devore if
            dropped again */
-        if (is_mines_prize(otmp) || is_soko_prize(otmp))
+        if (is_mines_prize(otmp) || is_soko_prize(otmp) || O.objects[otmp.otyp].mod_fixed)
             continue;
 
         /* touch sensitive items */
@@ -1910,7 +1930,7 @@ function searches_for_item(mon, obj) {
                     && mon.data !== mons[M.PM_KI_RIN]);
         if (typ === O.FROST_HORN || typ === O.FIRE_HORN)
             return (obj.spe > 0 && can_blow(mon));
-        if (typ >= O.LARGE_BOX && typ <= O.BAG_OF_TRICKS /* Is_container */
+        if (O.Is_container(obj)
             && !((typ === O.BAG_OF_HOLDING || typ === O.BAG_OF_TRICKS) /* Is_mbag */
                  && obj.cursed)
             && !obj.olocked)
@@ -2641,6 +2661,8 @@ async function postmov(mtmp, ptr, omx, omy, mmoved, seenflgs,
             /* used after monster 'who' has been moved to closed door spot
                'where' which will now be changed to door state 'what' with
                map update */
+            const tell = (action, ...say) =>
+                door_says(mtmp.mx, mtmp.my, action, 'monster', ...say);
             const UnblockDoor = (where, who, what) => {
                 where.doormask = what;
                 newsym(who.mx, who.my);
@@ -2663,7 +2685,7 @@ async function postmov(mtmp, ptr, omx, omy, mmoved, seenflgs,
             if ((here.doormask & (D_LOCKED | D_CLOSED)) !== 0
                 && amorphous(ptr)) {
                 if (game.flags.verbose && canseemon(mtmp))
-                    await pline_mon(mtmp, `${YMonnam(mtmp)} ${
+                    await tell('oozed', pline_mon, mtmp, `${YMonnam(mtmp)} ${
                         (ptr === mons[M.PM_FOG_CLOUD]
                          || ptr.mlet === M.S_LIGHT) ? "flows" : "oozes"} under the door.`);
             } else if ((here.doormask & D_LOCKED) !== 0 && can_unlock) {
@@ -2679,11 +2701,11 @@ async function postmov(mtmp, ptr, omx, omy, mmoved, seenflgs,
                     /* Soundeffect(se_door_unlock_and_open, 50) */
                     if (game.flags.verbose) {
                         if (canseeit && canspotmon(mtmp)) {
-                            await pline_mon(mtmp, `${Monnam(mtmp)} unlocks and opens a door.`);
+                            await tell('unlocked', pline_mon, mtmp, `${Monnam(mtmp)} unlocks and opens a door.`);
                         } else if (canseeit) {
-                            await You_see("a door unlock and open.");
+                            await tell('unlocked', You_see, "a door unlock and open.");
                         } else if (!Deaf()) {
-                            await You_hear("a door unlock and open.");
+                            await tell('unlocked', You_hear, "a door unlock and open.");
                         }
                     }
                 }
@@ -2696,11 +2718,11 @@ async function postmov(mtmp, ptr, omx, omy, mmoved, seenflgs,
                     /* Soundeffect(se_door_open, 100) */
                     if (game.flags.verbose) {
                         if (canseeit && canspotmon(mtmp)) {
-                            await pline_mon(mtmp, `${Monnam(mtmp)} opens a door.`);
+                            await tell('opened', pline_mon, mtmp, `${Monnam(mtmp)} opens a door.`);
                         } else if (canseeit) {
-                            await You_see("a door open.");
+                            await tell('opened', You_see, "a door open.");
                         } else if (!Deaf()) {
-                            await You_hear("a door open.");
+                            await tell('opened', You_hear, "a door open.");
                         }
                     }
                 }
@@ -2718,11 +2740,11 @@ async function postmov(mtmp, ptr, omx, omy, mmoved, seenflgs,
                     /* Soundeffect(se_door_crash_open, 50) */
                     if (game.flags.verbose) {
                         if (canseeit && canspotmon(mtmp)) {
-                            await pline_mon(mtmp, `${Monnam(mtmp)} smashes down a door.`);
+                            await tell('crashed_open', pline_mon, mtmp, `${Monnam(mtmp)} smashes down a door.`);
                         } else if (canseeit) {
-                            await You_see("a door crash open.");
+                            await tell('crashed_open', You_see, "a door crash open.");
                         } else if (!Deaf()) {
-                            await You_hear("a door crash open.");
+                            await tell('crashed_open', You_hear, "a door crash open.");
                         }
                     }
                 }

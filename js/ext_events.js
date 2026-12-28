@@ -42,6 +42,25 @@ export function monster_view(mon) {
     };
 }
 
+// An object's type, or the native type a module's is like
+export const type_like = obj => objects[obj.otyp].mod_like ?? obj.otyp;
+
+// Is anything of a module's own type here, in anyone's pack or any box?
+export function level_has_module_types() {
+    const mine = obj => !!objects[obj.otyp].mod_id
+        || !!(obj.oartifact && artilist()[obj.oartifact].mod_id)
+        || (obj.cobj ?? []).some(mine);
+    if (!extensions_enabled())
+        return false;
+    for (let obj = game.invent; obj; obj = obj.nobj)
+        if (mine(obj))
+            return true;
+    for (let mon = game.fmon; mon; mon = mon.nmon)
+        if (mon.data.mod_id || (mon.minvent ?? []).some(mine))
+            return true;
+    return [...game.level.objects, ...(game.level.buriedobjlist ?? [])].some(mine);
+}
+
 // --- Hooks: listeners run in module order, then registration order ---
 
 export function has_listeners(event) {
@@ -94,12 +113,20 @@ export async function ext_attack(mon, kind, by_hero = true) {
         || ext_admits('hero_attack_monster', { ...monster_view(mon), kind });
 }
 
-// The line to print for what happened to a door; a module may reword it.
-export async function ext_door_line(x, y, action, command, message) {
+// Tell what happened to the door at (x, y) with say(...args), whose first
+// line of text a module may reword on its way through pline().
+export async function door_says(x, y, action, command, say, ...args) {
     if (!has_listeners('door_message'))
-        return message;
-    return await ask('door_message',
-                     { x, y, level: ext_level_id(), action, command, message },
+        return say(...args);
+    const host = game.extension_host;
+    host.door = { x, y, level: ext_level_id(), action, command };
+    await say(...args);
+    host.door = null; /* nothing was printed */
+}
+export async function door_words(message) {
+    const host = game.extension_host, door = host.door;
+    host.door = null; /* the listeners' own lines are not about it */
+    return await ask('door_message', { ...door, message },
                      a => typeof a === 'string' && a !== '') ?? message;
 }
 

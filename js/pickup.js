@@ -179,6 +179,7 @@ import { PM_STONE_GOLEM } from './monsters.js';
 import { corpse_xname, CXN_SINGULAR, CXN_ARTICLE } from './objnam.js';
 import { killer_xname } from './mthrowu.js';
 import { obj_is_burning } from './light.js';
+import { ext_notify, ext_object_used, object_view } from './ext_events.js';
 
 /* C ref: invent.c invlet_basic */
 const invlet_basic = 52;
@@ -580,7 +581,7 @@ export function autopick_testobj(otmp, calc_costly) {
     if (autopick_costly && !otmp.no_charge)
         return false;
     /* or if it's in use, such as a bag of holding blowing up */
-    if (otmp.in_use)
+    if (otmp.in_use || objects[otmp.otyp].mod_fixed)
         return false;
 
     /* pickup_thrown/pickup_stolen/nopick_dropped override pickup_types and
@@ -1820,6 +1821,11 @@ async function lift_object(obj, /* object to pick up... */
         await You(`cannot get your ${body_part(HAND)} around this ${xname(obj)}.`);
         return -1;
     }
+    const { mod_fixed } = objects[obj.otyp];
+    if (mod_fixed) { /* an extension's fixture says why it stays */
+        await pline(mod_fixed);
+        return -1;
+    }
     /* override weight consideration for loadstone picked up by anybody
        and for boulder picked up by hero poly'd into a giant; override
        availability of open inventory slot iff not already carrying one */
@@ -1971,6 +1977,7 @@ export async function pickup_object(obj,
     if (game.uwep && game.uwep === obj)
         game.mrg_to_wielded = true;
     await pickup_prinv(obj, count, "lifting");
+    await ext_notify('pickup', { ...object_view(obj), quantity: count });
     if (obj.ghostly)
         await fix_ghostly_obj(obj);
     game.mrg_to_wielded = false;
@@ -2503,6 +2510,8 @@ async function tipcontainer(box) { /* or bag */
     }
 
     /* if (srcheld || dstheld) update_inventory(); */
+    if (objects[box.otyp].mod_id)
+        await ext_object_used(box, 'loot');
 }
 
 // C ref: pickup.c tipcontainer_gettarget()
@@ -2545,7 +2554,7 @@ async function tipcontainer_gettarget(box, cancelled, only_count_targets) {
                 continue;
             /* skip non-containers; bag of tricks passes Is_container() test,
                only include it if it isn't known to be a bag of tricks */
-            if (!Is_container(otmp)
+            if (!Is_container(otmp) || objects[otmp.otyp].mod_holds === false
                 || (otmp.otyp === BAG_OF_TRICKS && otmp.dknown
                     && objects[otmp.otyp].oc_name_known))
                 continue;
@@ -2692,6 +2701,8 @@ async function tipcontainer_checks(
     } else if (!allowempty && !Has_contents(box)) {
         box.cknown = 1;
         await pline(`${upstart(thesimpleoname(box))} is empty.`);
+        if (objects[box.otyp].mod_id)
+            await ext_object_used(box, 'loot');
         return TIPCHECK_EMPTY;
 
     }
@@ -3252,7 +3263,9 @@ async function in_container(obj) {
         return -1;
 
     /* boxes, boulders, and big statues can't fit into any container */
-    if (obj.otyp === ICE_BOX || Is_box(obj) || obj.otyp === BOULDER
+    if (obj.otyp === ICE_BOX || obj.otyp === BOULDER
+        || (Is_box(obj) && objects[obj.otyp].mod_holds !== false)
+        || objects[cont.otyp].mod_holds === false
         || (obj.otyp === STATUE && mons[obj.corpsenm].msize >= MZ_LARGE)) {
         /* consumes multiple obufs but not enough to overwrite the result */
         buf = the(xname(obj));
@@ -3539,7 +3552,7 @@ export async function use_container(obj,
     let quantum_cat, cursed_mbag, loot_out, loot_in, loot_in_first,
         stash_one, inokay, outokay, outmaybe;
     let c, emptymsg = '', qbuf;
-    let used = ECMD_OK;
+    let used = ECMD_OK, inspected = false;
     let loss;
 
     game.abort_looting = false;
@@ -3657,6 +3670,7 @@ export async function use_container(obj,
         if (c === '?') {
             await explain_container_prompt(more_containers);
         } else if (c === ':') { /* note: will set obj->cknown */
+            inspected = true;
             if (!game.current_container.cknown)
                 used = ECMD_TIME; /* gaining info */
             await container_contents(game.current_container, false, false, true);
@@ -3761,6 +3775,8 @@ export async function use_container(obj,
         game.current_container = null; /* avoid hanging on to stale pointer */
     else
         game.abort_looting = true;
+    if ((used || inspected) && objects[obj.otyp].mod_id)
+        await ext_object_used(obj, 'loot');
     return used;
 }
 

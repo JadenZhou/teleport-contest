@@ -155,6 +155,7 @@ import { In_W_tower } from './dungeon.js';
 import { hard_helmet as hard_helmet_po } from './do_wear.js';
 import { spoteffects as spoteffects_po } from './hack.js';
 import { cloneu } from './mhitu.js';
+import { ext_object_used } from './ext_events.js';
 
 /* C ref: mondata.c defended() for &youmonst -- worn Grayswandir and the
    like aren't modeled here: only the polymorphed form's own defenses */
@@ -2400,6 +2401,12 @@ export async function dodip() {
         return ECMD_CANCEL;
     if (inaccessible_equipment(obj, "dip", false))
         return ECMD_OK;
+    const used = objects[obj.otyp]?.mod_id && await ext_object_used(obj, 'dip');
+    if (used) {
+        if (used === 'used_up')
+            useup(obj);
+        return ECMD_TIME;
+    }
 
     const is_hands = (obj === hands_obj);
     const shortestname = (is_hands || dip_is_plural(obj) || dip_pair_of(obj))

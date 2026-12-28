@@ -84,6 +84,7 @@ import { BOULDER, STATUE, GLASS, EGG, GOLD_PIECE } from './objects.js';
 import { end_burn } from './timeout.js';
 import { LOST_EXPLODING } from './const.js';
 import { impossible } from './hack.js';
+import { ext_attack } from './ext_events.js';
 
 /* C ref: mondata.h sticks() */
 /* C ref: monst.h monstseesu_ad(), monstunseesu_ad() */
@@ -521,6 +522,9 @@ export async function explode(
                     continue;
                 }
 
+                const evader = m_at(xx, yy);
+                const evades = evader && !await ext_attack(evader, 'magic:blast', false);
+
                 /* Affect the floor unless the player caused the explosion
                  * from inside their engulfer. */
                 if (!(u.uswallow && !g.context.mon_moving))
@@ -530,7 +534,7 @@ export async function explode(
                 mtmp = m_at(xx, yy);
                 if (!mtmp && u_at(xx, yy))
                     mtmp = u.usteed;
-                if (!mtmp)
+                if (!mtmp || (evades && mtmp === evader))
                     continue;
                 if (do_hallu) {
                     let tryct = 0;

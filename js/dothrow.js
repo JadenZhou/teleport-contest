@@ -247,7 +247,7 @@ import { INVIS_BEAM, FLASHED_LIGHT } from './const.js';
 import { DISP_BEAM, cmap_to_glyph, nh_delay_output } from './display.js';
 import { flash_hits_mon } from './uhitm.js';
 import { perceives } from './mondata.js';
-import { water_support_at } from './ext_events.js';
+import { water_support_at, ext_attack } from './ext_events.js';
 
 /* C ref: weight.h WT_SPLASH_THRESHOLD -- weight needed to make splash in
    water */
@@ -883,7 +883,8 @@ export async function thitmonst(mon,
                    gamelog message when applicable */
                 u.uconduct.weaphit++;
             }
-            if (await hmon_dt(mon, obj, hmode, dieroll)) { /* mon still alive */
+            if ((hmode === HMON_APPLIED_DT && !await ext_attack(mon, 'projectile', false))
+                || await hmon_dt(mon, obj, hmode, dieroll)) { /* mon still alive */
                 if (mon.wormno)
                     await cutworm_dt(mon, g.bhitpos.x, g.bhitpos.y, chopper);
             }
@@ -942,6 +943,8 @@ export async function thitmonst(mon,
 
     } else if (obj.oclass === POTION_CLASS_DT
                && (guaranteed_hit || ACURR(A_DEX_DT) > rnd(25))) {
+        if (!await ext_attack(mon, 'projectile', false))
+            return 0; /* it lands on the floor there */
         await potionhit_dt(mon, obj, POTHIT_HERO_THROW_DT);
         return 1;
 

@@ -65,6 +65,7 @@ import { m_carrying } from './mthrowu.js';
 import { unleash_all } from './apply.js';
 import { is_mines_prize, is_soko_prize } from './monmove.js';
 import { unhideable_trap } from './trap.js';
+import { level_has_module_types } from './ext_events.js';
 
 /* mondata.h */
 /* mondata.h is_Vlad() */
@@ -446,6 +447,9 @@ export function can_make_bones() {
             if (ttmp.ttyp === MAGIC_PORTAL)
                 return false;
     }
+
+    if (level_has_module_types())
+        return false; /* another game may not have the extension */
 
     if (depth(u.uz) <= 0                 /* bulletproofing for endgame */
         || (!rn2(1 + (depth(u.uz) >> 2)) /* fewer ghosts on low levels */

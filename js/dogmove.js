@@ -299,6 +299,8 @@ export function can_carry(mtmp, otmp) {
 
     if ((mdat.mflags1 & M.M1_NOTAKE) !== 0)
         return 0; /* can't carry anything */
+    if (objects[otyp].mod_fixed)
+        return 0; /* an extension's fixture */
 
     if (!can_touch_safely(mtmp, otmp))
         return 0;
