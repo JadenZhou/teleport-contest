@@ -21,7 +21,7 @@ import { rn2, rnd, rn2_fnptr } from './rng.js';
 import { DUST, BURN, ENGR_BLOOD, HEADSTONE, N_ENGRAVE, ICE, ROOM, GRAVE } from './const.js';
 import { getrumor, get_rnd_text, ENGRAVEFILE, EPITAPHFILE, MD_PAD_RUMORS } from './rumors.js';
 import { t_at } from './trap.js';
-import { LEVITATION, FLYING, TT_PIT, Is_airlevel, Is_waterlevel } from './const.js';
+import { TT_PIT, Is_airlevel, Is_waterlevel } from './const.js';
 import { ENGRAVE, MARK, BLINDED, IS_AIR, DRAWBRIDGE_DOWN,
          IS_ALTAR, IS_GRAVE, IS_FOUNTAIN } from './const.js';
 import { pline } from './display.js';
@@ -76,7 +76,7 @@ import { splitobj, obj_extract_self } from './mkobj.js';
 import { hold_another_object } from './wizcmds.js';
 import { rn1 } from './rng.js';
 import { ART_FIRE_BRAND } from './artilist.js';
-import { Stunned, Confusion, Blind, Hallucination, Deaf } from './youprop.js';
+import { Stunned, Confusion, Blind, Hallucination, Deaf, Levitation, Flying } from './youprop.js';
 
 /* C ref: potion.c vision_clears[] */
 const vision_clears = "vision quickly clears.";
@@ -431,17 +431,13 @@ export function can_reach_floor(check_pit) {
     const g = game;
     const u = g.u;
     let t;
-    /* C ref: youprop.h Levitation, Flying (BFlying: not ported yet) */
-    const lev = u.uprops[LEVITATION];
-    const Levitation = (lev.intrinsic || lev.extrinsic) && !lev.blocked;
-    const Flying = u.uprops[FLYING].intrinsic || u.uprops[FLYING].extrinsic;
 
     if (u.uswallow
         || (u.ustuck && !sticks(g.youmonst.data)
             /* assume that arms are pinned rather than that the hero
                has been lifted up above the floor */
             && attacktype(u.ustuck.data, AT_HUGS))
-        || (Levitation && !(Is_airlevel(u.uz) || Is_waterlevel(u.uz))))
+        || (Levitation() && !(Is_airlevel(u.uz) || Is_waterlevel(u.uz))))
         return false;
     /* Restricted/unskilled riders can't reach the floor */
     if (u.usteed && P_SKILL(P_RIDING) < P_BASIC)
@@ -449,7 +445,7 @@ export function can_reach_floor(check_pit) {
     if (u.uundetected && ceiling_hider(g.youmonst.data))
         return false;
 
-    if (Flying || g.youmonst.data.msize >= MZ_HUGE)
+    if (Flying() || g.youmonst.data.msize >= MZ_HUGE)
         return true;
 
     if (check_pit && (t = t_at(u.ux, u.uy)) != null

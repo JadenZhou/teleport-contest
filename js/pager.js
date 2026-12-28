@@ -17,6 +17,7 @@
 // (glyph_at()): hero, seen monster, seen object, seen trap, or the
 // background (back_to_glyph()).
 
+import { is_drawbridge_wall } from './dbridge.js';
 import { is_hole, ROCKTRAP, HOLE, PIT, ECMD_CANCEL } from './const.js';
 import { getdir } from './cmd.js';
 import { cmdq_pop } from './cmdq.js';
@@ -968,7 +969,8 @@ function cmap_lookat(symidx, x, y) {
                   ? "aligned" : align_str(algn)} ${(amsk & AM_SANCTUM) ? "high " : ""}altar`;
     }
     case S_ndoor:
-        /* is_drawbridge_wall(x, y) >= 0: drawbridges aren't ported */
+        if (is_drawbridge_wall(x, y) >= 0)
+            return "open drawbridge portcullis";
         if ((lev.doormask & ~D_TRAPPED) === D_BROKEN)
             return "broken door";
         return "doorway";

@@ -6,6 +6,7 @@
 // Branches that need code no session reaches yet throw a
 // 'not ported yet' error instead of skipping their rolls.
 
+import { In_endgame } from './const.js';
 import { fracture_rock } from './zap.js';
 import { pline_The, verbalize, You_see, You_hear, You } from './display.js';
 import { rn1 } from './rng.js';
@@ -254,8 +255,7 @@ export async function mb_trapped(mtmp, canseeit) {
 export function m_in_air(mtmp) {
     return is_flyer(mtmp.data) || is_floater(mtmp.data)
         || ((mtmp.data.mflags1 & M.M1_CLING) !== 0
-            && false /* has_ceiling() && mundetected: not ported yet */
-            && mtmp.mundetected);
+            && has_ceiling(game.u.uz) && mtmp.mundetected);
 }
 /* C ref: obj.h OBJ_AT() -- floor objects live in game.level.objects */
 function OBJ_AT(x, y) {
@@ -443,8 +443,7 @@ export function onscary(x, y, mtmp) {
     if (mtmp.isshk || mtmp.isgd || !mtmp.mcansee || mtmp.mpeaceful
         || mtmp.data === mons[M.PM_MINOTAUR])
         return false;
-    /* Inhell || In_endgame(&u.uz): the endgame isn't ported yet */
-    if (In_hell(u.uz))
+    if (In_hell(u.uz) || In_endgame(u.uz)) /* Inhell || In_endgame() */
         return false;
     return true;
 }

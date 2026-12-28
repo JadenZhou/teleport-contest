@@ -760,13 +760,12 @@ export async function nh_timeout() {
 
     if (u.ugallop) {
         if (--u.ugallop === 0 && u.usteed)
-            await pline("Your steed stops galloping."); /* Monnam() isn't ported yet */
+            await pline(`${Monnam_to(u.usteed)} stops galloping.`);
     }
 
     for (let idx = 0; idx <= LAST_PROP; idx++) {
         const upp = P[idx];
         if ((upp.intrinsic & TIMEOUT) && !(--upp.intrinsic & TIMEOUT)) {
-            /* find_delayed_killer(): not ported yet */
             switch (idx) {
             case FAST: {
                 const HFast = P[FAST].intrinsic, EFast = P[FAST].extrinsic;

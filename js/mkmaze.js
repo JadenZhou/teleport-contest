@@ -7,6 +7,7 @@
 // Not ported yet: the water/air levels (setup_waterlevel, movebubbles),
 // baalz_fixup, stolen_booty (orc-town loot), fumaroles. (mklev.js has place_lregion and put_lregion_here.)
 
+import { is_ice } from './dig.js';
 import { pm_resistance } from './makemon.js';
 import { game } from './gstate.js';
 import { spot_stop_timers } from './timeout.js';
@@ -907,8 +908,7 @@ export function set_levltyp(x, y, newtyp) {
         }
 
         if (CAN_OVERWRITE_TERRAIN(oldtyp)) {
-            /* is_ice(x, y): the drawbridge case is not ported */
-            const was_ice = (oldtyp === ICE);
+            const was_ice = is_ice(x, y);
 
             loc.typ = newtyp;
 

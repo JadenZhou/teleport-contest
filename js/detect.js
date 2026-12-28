@@ -4,6 +4,7 @@
 // Ported so far: dosearch0() (not its feel_location()/unmap_invisible()
 // parts), mfind0(), warnreveal() and lock.c cvt_sdoor_to_door().
 
+import { spec_ability, SPFX_SEARCH } from './artifact.js';
 import { expels } from './mhitu.js';
 import { dmgtype_fromattack, hides_under, is_hider } from './mondata.js';
 import { Monnam } from './do_name.js';
@@ -192,9 +193,8 @@ export async function dosearch0(aflag) /* intrinsic autosearch vs explicit searc
         if (!aflag)
             await Norep("What are you looking for?  The exit?");
     } else {
-        /* uwep->oartifact && spec_ability(uwep, SPFX_SEARCH): artifacts
-           aren't ported yet */
-        let fund = 0;
+        let fund = (g.uwep?.oartifact && spec_ability(g.uwep, SPFX_SEARCH))
+                   ? g.uwep.spe : 0;
         if (g.ublindf && g.ublindf.otyp === LENSES && !Blind())
             fund += 2; /* JDS: lenses help searching */
         if (fund > 5)

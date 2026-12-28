@@ -28,7 +28,7 @@ import { ROCK, BOULDER, CORPSE, LEASH, POT_OIL, POTION_CLASS, is_organic,
 import { obj_resists } from './dogmove.js';
 import { DIGTYP_UNDIGGABLE, DIGTYP_ROCK, DIGTYP_STATUE, DIGTYP_BOULDER,
          DIGTYP_DOOR, DIGTYP_TREE, IS_OBSTRUCTED, IS_WALL, TREE, TT_PIT,
-         FLYING, P_AXE, is_pit } from './const.js';
+         P_AXE, is_pit } from './const.js';
 import { objects, STATUE, PICK_AXE, DWARVISH_MATTOCK, WEAPON_CLASS,
          TOOL_CLASS } from './objects.js';
 import { closed_door, sobj_at } from './makemon.js';
@@ -189,8 +189,7 @@ function pick_can_reach(pick, x, y) {
 
     /* when hero isn't in a pit, a mattock or flying hero w/ pick can reach
        whether or not the statue is in a pit */
-    const Flying = !!(u.uprops?.[FLYING]?.intrinsic || u.uprops?.[FLYING]?.extrinsic);
-    if (bimanual(pick) || Flying)
+    if (bimanual(pick) || Flying())
         return true;
     /* one-handed pick-axe can reach if statue isn't in a pit */
     if (!target_in_pit)

@@ -716,8 +716,7 @@ export async function doopen_indir(x, y) {
         res = ECMD_TIME;
 
     const door = game.level.at(cc.x, cc.y);
-    /* is_drawbridge_wall(cc.x, cc.y) >= 0: drawbridges aren't ported */
-    const portcullis = false;
+    const portcullis = (is_drawbridge_wall(cc.x, cc.y) >= 0);
     /* this used to be 'if (Blind)' but using a key skips that so we do too */
     {
         /* oldglyph: newsym() redraws what the hero already sees next to

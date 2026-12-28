@@ -7,6 +7,11 @@
 // messages.  Portal/falling arrival and returning to a saved level are not
 // ported yet.
 
+import { buried_ball_to_punishment } from './dig.js';
+import { fill_pit } from './muse.js';
+import { switch_terrain } from './hack.js';
+import { TT_BURIEDBALL } from './const.js';
+import { On_W_tower_level } from './dungeon.js';
 import { sellobj_state } from './pickup.js';
 import { u_safe_from_fatal_corpse, st_all } from './pickup.js';
 import { paranoid_ynq } from './cmd.js';
@@ -748,7 +753,8 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
         g.ext.reflections = []; /* they last only while the hero is there */
 
     /* tethered movement makes level change while trapped feasible */
-    /* u.utrap && u.utraptype == TT_BURIEDBALL: punishment not ported */
+    if (u.utrap && u.utraptype === TT_BURIEDBALL)
+        await buried_ball_to_punishment(); /* (before we save/leave old level) */
 
     const nhfp = await currentlevel_rewrite();
     if (!nhfp)
@@ -766,7 +772,7 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
         unplacebc();
     /* reset_utrap(FALSE); needed in level_tele */
     set_utrap(0, 0);
-    /* fill_pit(u.ux, u.uy): pits aren't ported yet */
+    await fill_pit(u.ux, u.uy);
     /* set_ustuck((struct monst *) 0) */
     u.ustuck = null;
     u.uswallow = 0;
@@ -2147,7 +2153,7 @@ export async function u_on_rndspot(upflag) {
      * place_lregion(xTELE) -> put_lregion_here(xTELE) -> await u_on_newpos()
      * Unspecified region (.lx == 0) defaults to entire level.
      */
-    if (was_in_W_tower /* && On_W_tower_level(&u.uz) */)
+    if (was_in_W_tower && On_W_tower_level(g.u.uz))
         throw new Error('u_on_rndspot(): the Wizard Tower not ported yet');
     else if (up)
         await place_lregion(g.updest.lx, g.updest.ly,
@@ -2163,8 +2169,7 @@ export async function u_on_rndspot(upflag) {
                       LR_DOWNTELE, null);
 
     /* might have just left solid rock and unblocked levitation */
-    /* switch_terrain(): no rolls; Levitation/Flying blocking by terrain
-       isn't ported yet */
+    await switch_terrain();
 }
 
 // C ref: do.c wipeoff() -- occupation callback for #wipe

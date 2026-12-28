@@ -10,6 +10,9 @@
 // Not ported yet: newcham (shapechangers),
 // set_mimic_sym, rndghostname, worm tail segments.
 
+import { ART_EXCALIBUR, ART_DEMONBANE } from './artilist.js';
+import { onscary } from './monmove.js';
+import { fully_identify_obj } from './invent.js';
 import { shkname } from './shknam.js';
 import { sensemon, set_msg_xy, pline_mon } from './display.js';
 import { mhidden_description } from './pager.js';
@@ -207,8 +210,8 @@ export function place_monster(mon, x, y) {
     if (!game.level.monsters) game.level.monsters = [];
     if (!game.level.monsters.includes(mon)) game.level.monsters.push(mon);
 }
-// C ref: invent.c sobj_at() -- floor object chains aren't ported; uses
-// game.level.objects when something has put objects there
+// C ref: invent.c sobj_at() -- C walks the pile at <x,y>;
+// here the floor chain is game.level.objects, newest first
 export function sobj_at(otyp, x, y) {
     for (const o of game.level.objects || [])
         if (o.otyp === otyp && o.ox === x && o.oy === y) return o;
@@ -356,10 +359,9 @@ export function goodpos(x, y, mtmp, gpflags) {
             return true;
         if (amorphous(mdat) && closed_door(x, y))
             return true;
-        /* avoid onscary() if caller has specified that restriction;
-           onscary() for existing monsters (m_id set) is not ported yet,
-           goodpos_onscary() stands in for both */
-        if (checkscary && goodpos_onscary(x, y, mdat))
+        /* avoid onscary() if caller has specified that restriction */
+        if (checkscary && (mtmp.m_id ? onscary(x, y, mtmp)
+                                     : goodpos_onscary(x, y, mdat)))
             return false;
     }
     if (!accessible(x, y)) {
@@ -1590,7 +1592,8 @@ export function makemon(ptr, x, y, mmflags) {
     if (is_dprince(ptr) && ptr.msound === M.MS_BRIBE) {
         mtmp.mpeaceful = mtmp.minvis = mtmp.perminvis = 1;
         mtmp.mavenge = 0;
-        /* u_wield_art(ART_EXCALIBUR/ART_DEMONBANE): artifacts not ported */
+        if (O.u_wield_art(ART_EXCALIBUR) || O.u_wield_art(ART_DEMONBANE))
+            mtmp.mpeaceful = mtmp.mtame = 0;
     }
     if (mndx === M.PM_RAVEN && game.uwep && game.uwep.otyp === O.BEC_DE_CORBIN)
         mtmp.mpeaceful = true;
@@ -2119,7 +2122,8 @@ export function put_saddle_on_mon(saddle, mtmp) {
     }
     if (!saddle) {
         if ((saddle = mksobj(O.SADDLE, true, false)) != null) {
-            /* fully_identify_obj(saddle): identification not ported */
+            fully_identify_obj(saddle);
+            /* mpickobj can later override identification if out-of-view */
         } else {
             return;
         }
@@ -2483,8 +2487,6 @@ export function rnd_offensive_item(mtmp) {
     /*NOTREACHED*/
     return 0;
 }
-
-// C ref: youprop.h See_invisible -- intrinsics aren't tracked yet
 
 // C ref: muse.c rnd_misc_item()
 export function rnd_misc_item(mtmp) {

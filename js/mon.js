@@ -117,7 +117,7 @@ import { tele_restrict, rloc } from './teleport.js';
 import { can_teleport, resists_fire } from './mondata.js';
 import { on_fire } from './uhitm.js';
 import { m_in_air, can_fog } from './monmove.js';
-import { FOUNTAIN, FLYING, LEVITATION, RLOC_MSG, RLOC_NOMSG } from './const.js';
+import { FOUNTAIN, RLOC_MSG, RLOC_NOMSG } from './const.js';
 import { canseemon, sensemon } from './display.js';
 import { UNICORN_HORN, WORM_TOOTH, IRON_CHAIN, FIRST_GLASS_GEM, NUM_GLASS_GEMS,
          QUARTERSTAFF, SMALL_SHIELD, CLUB, ELVEN_SPEAR, BOOMERANG, LEASH,
@@ -2038,7 +2038,7 @@ async function minliquid_core(mtmp) {
        water location on the Plane of Water, flight and levitating
        are blocked so this (Flying || Levitation) test fails there
        and steed will be subject to water effects, as intended) */
-    if (mtmp === u.usteed && (uhas(FLYING) || uhas(LEVITATION)) && !waterwall)
+    if (mtmp === u.usteed && (Flying() || Levitation()) && !waterwall)
         return 0;
 
     /* Gremlin multiplying won't go on forever since the hit points
@@ -3524,9 +3524,8 @@ export function mfndpos(mon, data, flag) {
 
     const nodiag = NODIAG(monsndx(mdat));
     let wantpool = (mdat.mlet === S_EEL);
-    /* m_in_air(): clinging hiders aren't ported yet */
-    const in_air = is_flyer(mdat) || is_floater(mdat);
-    const poolok = ((/* !Is_waterlevel(&u.uz) && */ in_air)
+    const in_air = m_in_air(mon);
+    const poolok = ((!Is_waterlevel(u.uz) && in_air)
                     || (is_swimmer(mdat) && !wantpool));
     let lavaok = (in_air || mdat === mons[PM_FIRE_ELEMENTAL]
                   || mdat === mons[PM_SALAMANDER]); /* likes_lava() */

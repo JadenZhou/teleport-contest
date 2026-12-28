@@ -5,6 +5,8 @@
 // Not ported yet: teleds, safe_teleds, tele, rloc and the rest of
 // teleport.c.
 
+import { makeknown } from './o_init.js';
+import { WAN_TELEPORTATION } from './objects.js';
 import { is_demon, is_covetous, is_rider, is_dlord,
          is_dprince } from './mondata.js';
 import { game } from './gstate.js';
@@ -1109,7 +1111,8 @@ export async function level_tele() {
         }
     }
 
-    /* u.utrap && u.utraptype == TT_BURIEDBALL: punishment not ported */
+    if (u.utrap && u.utraptype === TT_BURIEDBALL)
+        await buried_ball_to_punishment();
 
     if (!(await next_to_u()) && !force_dest) {
         await You(shudder_for_moment); /* You1(shudder_for_moment) */
@@ -1450,7 +1453,11 @@ export async function rloc_to_core(mtmp, x, y, rlocflags) {
                 !Blind ? "appears" : "arrives"}${
                 next ? next : nearu ? nearu : ""}!`);
         }
-        /* wand discovery (gc.current_wand): zapping isn't ported yet */
+        /* wand discovery only happens if a messaage is delivered (bug?);
+           if spell or q.mechanic attack or artifact #invoke for banish
+           then current_wand will be Null */
+        if (game.current_wand?.otyp === WAN_TELEPORTATION)
+            makeknown(WAN_TELEPORTATION);
     }
 
     /* shopkeepers will only teleport if you zap them with a wand of

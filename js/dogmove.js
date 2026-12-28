@@ -5,6 +5,9 @@
 // Branches that need code no session reaches yet throw a
 // 'not ported yet' error instead of skipping their rolls.
 
+import { beg } from './sounds.js';
+import { y_monnam } from './do_name.js';
+import { stop_occupation } from './allmain.js';
 import { polyfood } from './mon.js';
 import { is_organic, is_metallic, is_rustprone } from './objects.js';
 import { helpless } from './monmove.js';
@@ -654,10 +657,10 @@ async function dog_hunger(mtmp, edog) {
             if (cansee(mtmp.mx, mtmp.my))
                 await pline_mon(mtmp, `${Monnam(mtmp)} is confused from hunger.`);
             else if (couldsee(mtmp.mx, mtmp.my))
-                throw new Error('dog_hunger(): beg() not ported yet');
+                await beg(mtmp);
             else
-                throw new Error('dog_hunger(): You_feel() not ported yet');
-            /* stop_occupation(): occupations aren't ported yet */
+                await You_feel_dm(`worried about ${y_monnam(mtmp)}.`);
+            await stop_occupation();
         } else if (game.moves > edog.hungrytime + DOG_STARVE
                    || mtmp.mhp < 1) {
             await dog_starve(mtmp);

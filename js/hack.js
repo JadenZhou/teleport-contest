@@ -7,6 +7,8 @@
 // check_special_room() (its shop and special room messages aren't ported
 // yet).
 
+import { W_ARMF } from './const.js';
+import { Boots_on } from './do_wear.js';
 import { feeltrap } from './trap.js';
 import { just_an } from './objnam.js';
 import { mintrap, Trap_Effect_Finished, Trap_Caught_Mon, Trap_Killed_Mon,
@@ -50,7 +52,7 @@ import {
     WT_WOUNDEDLEG_REDUCT, UNENCUMBERED, OVERLOADED, LEVITATION,
     FLYING, WOUNDED_LEGS, LEFT_SIDE, RIGHT_SIDE, I_SPECIAL, Is_airlevel,
     isok, HALLUC, STONED, SLIMED, STRANGLED, SICK, M_AP_FURNITURE, M_AP_OBJECT, M_AP_NOTHING,
-    CONFUSION, STUNNED, BLINDED, WWALKING, STONE, ROOM, CORR, ICE, LAVAWALL,
+    CONFUSION, STUNNED, BLINDED, STONE, ROOM, CORR, ICE, LAVAWALL,
     IS_OBSTRUCTED, IS_AIR, IS_WATERWALL,
     FUMBLING, PASSES_WALLS, DBWALL, IRONBARS, SHOPBASE, SLT_ENCUMBER, A_DEX,
     Is_waterlevel, HEADSTONE, GP_ALLOW_U, PROT_FROM_SHAPE_CHANGERS,
@@ -152,7 +154,7 @@ import { drag_ball, move_bc } from './ball.js';
 import { worm_cross } from './worm.js';
 import {
     Fire_resistance, Cold_resistance, Punished, Stunned, Confusion, Blind, Hallucination,
-    Fumbling, Warning, Stealth, Conflict, Levitation, Flying, HWwalking, EWwalking, Wwalking,
+    Fumbling, Warning, Stealth, Conflict, Levitation, Flying, Wwalking,
     Swimming, Amphibious, Breathless, Underwater, Passes_walls, Protection_from_shape_changers,
     Invis } from './youprop.js';
 import { l_nhcore_call } from './nhlua.js';
@@ -267,11 +269,17 @@ export function weight_cap() {
     const g = game;
     const u = g.u;
     const lev = u.uprops[LEVITATION];
-    const save_BLev = lev.blocked;
+    const save_ELev = lev.extrinsic, save_BLev = lev.blocked;
     let carrcap;
 
-    /* boots of levitation being put on (afternmv == Boots_on): donning
-       armor over several turns isn't ported yet */
+    /* boots take multiple turns to wear but any properties they
+       confer are enabled at the start rather than the end; that
+       causes message sequencing issues for boots of levitation
+       so defer their encumbrance benefit until they're fully worn */
+    if (g.afternmv === Boots_on && (lev.extrinsic & W_ARMF)) {
+        lev.extrinsic &= ~W_ARMF;
+        float_vs_flight(); /* in case Levitation is blocking Flying */
+    }
     /* levitation is blocked by being trapped in the floor, but it still
        functions enough in that situation to enhance carrying capacity */
     lev.blocked &= ~I_SPECIAL;
@@ -290,16 +298,13 @@ export function weight_cap() {
             carrcap = Math.trunc(carrcap * ptr.cwt / WT_HUMAN);
     }
 
-    /* C ref: youprop.h Levitation, Flying (BFlying: not ported yet) */
-    const Levitation = (lev.intrinsic || lev.extrinsic) && !lev.blocked;
-    const Flying = !!(u.uprops[FLYING].intrinsic || u.uprops[FLYING].extrinsic);
-    if (Levitation || Is_airlevel(u.uz) /* pugh@cornell */
+    if (Levitation() || Is_airlevel(u.uz) /* pugh@cornell */
         || (u.usteed && strongmonst(u.usteed.data))) {
         carrcap = MAX_CARR_CAP;
     } else {
         if (carrcap > MAX_CARR_CAP)
             carrcap = MAX_CARR_CAP;
-        if (!Flying) {
+        if (!Flying()) {
             const EWounded_legs = u.uprops[WOUNDED_LEGS].extrinsic;
             if (EWounded_legs & LEFT_SIDE)
                 carrcap -= WT_WOUNDEDLEG_REDUCT;
@@ -308,9 +313,10 @@ export function weight_cap() {
         }
     }
 
-    if (lev.blocked !== save_BLev) {
+    if (lev.extrinsic !== save_ELev || lev.blocked !== save_BLev) {
+        lev.extrinsic = save_ELev;
         lev.blocked = save_BLev;
-        /* float_vs_flight(): not ported yet */
+        float_vs_flight();
     }
 
     return Math.max(carrcap, 1); /* never return 0 */
@@ -758,14 +764,8 @@ async function avoid_moving_on_trap(x, y, msg) {
 // C ref: hack.c avoid_moving_on_liquid()
 async function avoid_moving_on_liquid(x, y, msg) {
     const u = game.u;
-    const P = u.uprops;
-    const has = (p) => !!(P[p]?.intrinsic || P[p]?.extrinsic);
-    const in_air = has(LEVITATION) || has(FLYING);
+    const in_air = Levitation() || Flying();
     const loc = game.level.at(x, y);
-    /* Known_wwalking/Known_lwalking: whether worn water/lava walking boots
-       are identified isn't tracked yet; only intrinsic water walking */
-    const Known_wwalking = has(WWALKING);
-    const Known_lwalking = false;
 
     /* don't stop if you're not on a transition between terrain types... */
     if ((loc.typ === game.level.at(u.ux, u.uy).typ
@@ -774,7 +774,7 @@ async function avoid_moving_on_liquid(x, y, msg) {
          || (game.context.run < 2 && (!is_lava(x, y) || in_air))
          || game.context.travel)
         /* and you know you won't fall in */
-        && (in_air || Known_lwalking || (is_pool(x, y) && Known_wwalking))
+        && (in_air || Known_lwalking() || (is_pool(x, y) && Known_wwalking()))
         && !(IS_WATERWALL(loc.typ) || loc.typ === LAVAWALL)) {
         return false; /* liquid is safe to traverse */
     } else if (is_pool_or_lava(x, y) && loc.seenv) {
@@ -2449,11 +2449,6 @@ async function test_move_rest(ux, uy, dx, dy, mode, x, y) {
         /* FIXME: should be using lastseentyp[x][y] rather than seen vector
          */
         const lev = game.level.at(x, y);
-        /* Known_wwalking/Known_lwalking: whether worn water/lava walking
-           boots are identified isn't tracked yet; only intrinsic water
-           walking (as in avoid_moving_on_liquid()) */
-        const Known_wwalking = (HWwalking() || EWwalking());
-        const Known_lwalking = false;
         if ((lev.seenv && is_pool_or_lava(x, y)) /* known pool/lava */
             && ((IS_WATERWALL(lev.typ) /* never enter wall of liquid */
                  || lev.typ === LAVAWALL)
@@ -2462,8 +2457,8 @@ async function test_move_rest(ux, uy, dx, dy, mode, x, y) {
                    water-walking for pool or known lava-walking and
                    already be on/over lava for lava */
                 || !(Levitation() || Flying()
-                     || (is_pool(x, y) ? Known_wwalking
-                         : (Known_lwalking && is_lava(u.ux, u.uy))))))
+                     || (is_pool(x, y) ? Known_wwalking()
+                         : (Known_lwalking() && is_lava(u.ux, u.uy))))))
             return (mode === TEST_TRAP);
     }
 

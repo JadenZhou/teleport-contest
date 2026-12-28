@@ -5,6 +5,8 @@
 // morgue_mon_sound(), zoo_mon_sound(), temple_priest_sound(), oracle_sound(),
 // dosounds(); domonnoise() except the cases its default: stop lists.
 
+import { HAIR, NECK, HEAD } from './const.js';
+import { carnivorous, herbivorous } from './mondata.js';
 import { DEADMONSTER } from './mon.js';
 import { g_at, vault_occupied, findgd } from './vault.js';
 import { helpless } from './monmove.js';
@@ -134,21 +136,43 @@ async function morgue_mon_sound(mtmp) {
     if ((is_undead(mtmp.data) || is_vampshifter(mtmp))
         && mon_in_room(mtmp, MORGUE)) {
         const hallu = Hallucination() ? 1 : 0;
-        /* body_part(HAIR) etc. aren't ported yet; humanoid wording */
+        const hair = body_part_sn(HAIR); /* hair/fur/scales */
         switch (rn2(2) + hallu) {
         case 0:
             await pline("You suddenly realize it is unnaturally quiet.");
             break;
         case 1:
-            await pline("The hair on the back of your neck stands up.");
+            await pline(`The ${hair} on the back of your ${body_part_sn(NECK)} ${vtense(hair, "stand")} up.`);
             break;
         case 2:
-            await pline("The hair on your head seems to stand up.");
+            await pline(`The ${hair} on your ${body_part_sn(HEAD)} ${vtense(hair, "seem")} to stand up.`);
             break;
         }
         return true;
     }
     return false;
+}
+
+// C ref: sounds.c beg()
+/* the hungry pet mtmp asks for food */
+export async function beg(mtmp) {
+    const { msound } = mtmp.data;
+
+    if (helpless(mtmp) || !(carnivorous(mtmp.data) || herbivorous(mtmp.data)))
+        return;
+
+    /* presumably nearness and soundok checks have already been made */
+    if (msound !== MM.MS_SILENT && msound <= MS_ANIMAL) {
+        await domonnoise(mtmp);
+    } else if (msound >= MM.MS_HUMANOID) {
+        if (!canspotmon(mtmp))
+            map_invisible(mtmp.mx, mtmp.my);
+        await verbalize("I'm hungry.");
+    } else if (canspotmon(mtmp)) {
+        /* this is pretty lame but is better than leaving out the block
+           of speech types between animal and humanoid */
+        await pline(`${Monnam(mtmp)} seems famished.`);
+    }
 }
 
 // C ref: sounds.c zoo_mon_sound()

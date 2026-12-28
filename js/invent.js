@@ -2,6 +2,8 @@
 // C ref: invent.c assigninvlet(), reorder_invent(), obj_to_let(), prinv(),
 //        xprname()
 
+import { is_drawbridge_wall } from './dbridge.js';
+import { is_ice } from './dig.js';
 import { readchar } from './cmd.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { fingers_or_gloves } from './do_wear.js';
@@ -1749,14 +1751,16 @@ export function dfeature_at(x, y) {
             cmap = 'S_vcdoor';
             break; /* "closed door" */
         }
-        /* is_drawbridge_wall(): drawbridges aren't ported */
+        /* override door description for open drawbridge */
+        if (is_drawbridge_wall(x, y) >= 0)
+            dfeature = "open drawbridge portcullis", cmap = null;
     } else if (IS_FOUNTAIN(ltyp))
         cmap = 'S_fountain'; /* "fountain" */
     else if (IS_THRONE(ltyp))
         cmap = 'S_throne'; /* "opulent throne" */
     else if (is_lava(x, y))
         cmap = 'S_lava'; /* "molten lava" */
-    else if (ltyp === ICE)
+    else if (is_ice(x, y))
         dfeature = ice_descr_iv(x, y), cmap = null; /* "ice" */
     else if (is_pool(x, y))
         dfeature = "pool of water";

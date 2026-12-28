@@ -368,7 +368,7 @@ export async function toggle_displacement(obj,
  */
 
 // C ref: do_wear.c Boots_on()
-async function Boots_on() {
+export async function Boots_on() {
     const g = game;
     const u = g.u;
     const oldprop = uprop(objects[g.uarmf.otyp].oc_oprop).extrinsic & ~W_ARMF;

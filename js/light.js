@@ -352,7 +352,11 @@ export function save_light_sources(nhfp, range) {
     let count, actual, is_global;
     let curr, prev;
 
-    /* discard_flashes(): camera flashes aren't ported */
+    /* camera flash light sources have Null object and would trigger
+       impossible("no id!") below; they can only happen here if we're
+       in the midst of a panic save and they wouldn't be useful after
+       restore so just throw any that are present away */
+    discard_flashes();
     game.vision_full_recalc = 0;
 
     if (nhfp.mode & (COUNTING | WRITING)) { /* update_file(nhfp) */

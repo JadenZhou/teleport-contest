@@ -11,6 +11,7 @@
 // synchronous ones (run_msgs_sync()) run the same body, where no message
 // can come up.
 
+import { see_wsegs } from './worm.js';
 import { has_horns } from './polyself.js';
 import { impossible } from './hack.js';
 import { is_art, artifact_light } from './artifact.js';
@@ -306,7 +307,8 @@ export function mon_set_minvis(mon, cursed_potion) {
     if (!mon.invis_blkd) {
         mon.minvis = mon.perminvis;
         newsym(mon.mx, mon.my); /* make it disappear */
-        /* if (mon->wormno) see_wsegs(mon): worm tails aren't ported */
+        if (mon.wormno)
+            see_wsegs(mon); /* and any tail too */
     }
 }
 

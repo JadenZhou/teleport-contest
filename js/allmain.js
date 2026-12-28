@@ -5,6 +5,7 @@
 // movemon() (mon.c/monmove.c), the once-per-turn and the
 // once-per-hero-took-time blocks are real.
 
+import { ugenocided, udeadinside } from './polyself.js';
 import { cmdq_clear_both } from './cmdq.js';
 import { game } from './gstate.js';
 import { you_were } from './were.js';
@@ -154,8 +155,7 @@ export async function newgame() {
     /* while (u.uroleplay.reroll && reroll_menu()): reroll is not ported */
     u_init_skills_discoveries();
 
-    /* if (wizard) { read_wizkit(); obj_delivery(FALSE); }: wizard mode
-       isn't ported yet */
+    /* if (wizard) { read_wizkit(); obj_delivery(FALSE); }: no WIZKIT file */
 
     if (g.flags.legacy) {
         await com_pager(g.u.uroleplay.pauper ? "pauper_legacy" : "legacy");
@@ -181,14 +181,18 @@ export async function welcome(new_game) /* false => restoring an old game */ {
     const adrift = (u.ualign.type !== u.ualignbase[A_CURRENT]);
     let buf = '';
 
-    // l_nhcore_call(new_game ? NHCORE_START_NEW_GAME : NHCORE_RESTORE_OLD_GAME);
-    // -- not ported yet (nhcore.lua)
+    // l_nhcore_call(new_game ? NHCORE_START_NEW_GAME : NHCORE_RESTORE_OLD_GAME):
+    // nhcore.lua sets no function for either
 
-    /* skip "welcome back" if restoring a doomed character: not ported yet
-       (ugenocided()/udeadinside()); restore isn't ported either */
+    /* skip "welcome back" if restoring a doomed character */
+    if (!new_game && Upolyd && ugenocided()) {
+        /* death via self-genocide is pending */
+        await pline(`You're back, but you still feel ${udeadinside()} inside.`);
+        return;
+    }
 
-    /* if (Hallucination) pline("NetHack is filmed in front of an undead
-       studio audience."); -- Hallucination is never set at this point yet */
+    if (Hallucination())
+        await pline("NetHack is filmed in front of an undead studio audience.");
 
     /*
      * The "welcome back" message always describes your innate form
@@ -553,13 +557,14 @@ async function moveloop_core() {
     const P = u.uprops;
     let monscanmove = false;
 
-    /* get_nh_event(), maybe_shuffle_customizations(), dobjsfree():
-       not ported yet */
+    /* get_nh_event(), maybe_shuffle_customizations(): nothing to do here;
+       dobjsfree(): deleted objects are garbage collected */
 
     if (g.context.bypasses)
         clear_bypasses();
 
-    /* sanity_check(), makewish(): not ported yet */
+    /* sanity_check(): iflags.sanity_check is off; makewish() here is for the
+       debug fuzzer only */
 
     if (g.context.move) {
         /* actual time passed */
@@ -703,7 +708,8 @@ async function moveloop_core() {
                     set_uasmon();
                 }
                 /* mkot_trap_warn(): only acts while wielding the Master
-                   Key of Thievery; artifacts aren't ported yet */
+                   Key of Thievery without gloves ("The Key feels warm.");
+                   not ported */
                 await dosounds();
                 await do_storms();
                 await gethungry();
@@ -921,7 +927,6 @@ export async function moveloop_preamble(resuming) {
            pending movement points were included in the save file */
         u.umovement = NORMAL_SPEED;
         initrack();
-        /* initrack(): not ported yet */
     }
     g.disp_botlx = true; /* for STATUS_HILITES */
     if (resuming) { /* restoring old game */
