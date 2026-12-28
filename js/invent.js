@@ -2125,6 +2125,16 @@ function this_type_only(obj) {
     return res;
 }
 
+// C ref: invent.c doperminv() -- the #perminv command.  The tty draws no
+// persistent window, so there is nothing to scroll when it is enabled
+export async function doperminv() {
+    if (!game.iflags.perm_invent)
+        await pline("Persistent inventory ('perm_invent' option) is not presently enabled.");
+    else if (!game.invent)
+        await pline("Persistent inventory display is empty.");
+    return ECMD_OK;
+}
+
 // C ref: invent.c dotypeinv() -- the #inventtype command
 export async function dotypeinv() {
     const prompt = "What type of object do you want an inventory of?";

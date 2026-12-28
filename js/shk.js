@@ -83,7 +83,7 @@ import { dropy } from './do.js';
 import { hidden_gold, currency, mbodypart } from './insight.js';
 import { getpos } from './getpos.js';
 import { cansee } from './vision.js';
-import { There, You_cant } from './display.js';
+import { There, You_cant, map_invisible, nh_delay_output } from './display.js';
 import { newsym } from './display.js';
 import { Monnam, x_monnam, ARTICLE_THE } from './do_name.js';
 import { money_cnt } from './u_init.js';
@@ -4630,6 +4630,39 @@ export function subfrombill(obj, shkp) {
             else
                 sub_one_frombill(otmp, shkp);
         }
+}
+
+// C ref: shk.c shkcatch()
+/* called in dokick.c when we kick an object that might be in a store */
+export async function shkcatch(obj, x, y) {
+    const u = game.u;
+    const shkp = shop_keeper(inside_shop(x, y));
+
+    if (!shkp || !inhishop(shkp))
+        return null;
+
+    if (!helpless(shkp)
+        && ((u.ushops || '')[0] !== String.fromCharCode(shkp.mextra.eshk.shoproom)
+            || !inside_shop(u.ux, u.uy))
+        && dist2(shkp.mx, shkp.my, x, y) < 3
+        /* if it is the shk's pos, you hit and anger him */
+        && (shkp.mx !== x || shkp.my !== y)) {
+        if (await mnearto(shkp, x, y, true, RLOC_NOMSG) === 2
+            && !Deaf() && !muteshk(shkp))
+            await verbalize("Out of my way, scum!");
+        if (cansee(x, y)) {
+            await pline(`${Shknam(shkp)} nimbly${
+                (x === shkp.mx && y === shkp.my) ? "" : " reaches over and"} catches ${
+                the(xname(obj))}.`);
+            if (!canspotmon(shkp))
+                map_invisible(x, y);
+            await nh_delay_output();
+        }
+        subfrombill(obj, shkp);
+        mpickobj(shkp, obj);
+        return shkp;
+    }
+    return null;
 }
 
 // C ref: shk.c corpsenm_price_adj()

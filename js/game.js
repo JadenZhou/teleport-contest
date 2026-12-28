@@ -4,23 +4,29 @@
 import { COLNO, ROWNO, STONE } from './const.js';
 import { NO_COLOR } from './terminal.js';
 
+// Other names of a cell's flags field, shared by all cells so that copying a
+// cell (undo checkpoints) copies plain data only.
+export const rm_aliases = {
+    // C ref: rm.h #define doormask flags -- door state is the flags field
+    get doormask() { return this.flags; },
+    set doormask(v) { this.flags = v; },
+    // C ref: rm.h #define drawbridgemask flags
+    get drawbridgemask() { return this.flags; },
+    set drawbridgemask(v) { this.flags = v; },
+    // C ref: rm.h #define emptygrave flags -- no corpse in grave
+    get emptygrave() { return this.flags; },
+    set emptygrave(v) { this.flags = v; },
+};
+
 // A single map cell. Mirrors C's struct rm.
 export function makeLocation() {
     return {
+        __proto__: rm_aliases,
         typ: STONE,      // terrain type (STONE, ROOM, CORR, DOOR, etc.)
         roomno: 0,        // room number (0 = not in a room)
         lit: false,        // is this cell lit?
         waslit: false,     // was this cell lit last time we checked?
         flags: 0,          // door flags, wall flags, etc.
-        // C ref: rm.h #define doormask flags -- door state is the flags field
-        get doormask() { return this.flags; },
-        set doormask(v) { this.flags = v; },
-        // C ref: rm.h #define drawbridgemask flags
-        get drawbridgemask() { return this.flags; },
-        set drawbridgemask(v) { this.flags = v; },
-        // C ref: rm.h #define emptygrave flags -- no corpse in grave
-        get emptygrave() { return this.flags; },
-        set emptygrave(v) { this.flags = v; },
         seenv: 0,          // which angles the hero has seen this wall from
         horizontal: false, // is this a horizontal wall?
         edge: false,       // is this at the edge of the map?

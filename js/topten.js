@@ -33,7 +33,7 @@ import { HACK_UID } from './files.js';
 const RECORD = 'record';
 
 /* C ref: patchlevel.h */
-const VERSION_MAJOR = 5, VERSION_MINOR = 0, PATCHLEVEL = 0;
+const VERSION_MAJOR = 5, VERSION_MINOR = 0, PATCHLEVEL = 1;
 
 // C ref: topten.c NAMSZ, DTHSZ, ROLESZ, SCANBUFSZ
 const NAMSZ = 10;

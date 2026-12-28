@@ -97,7 +97,7 @@ import { s_suffix } from './hacklib.js';
 import { pline_The } from './display.js';
 import { Is_waterlevel as Is_waterlevel_tg } from './const.js';
 import { AT_ENGL, AD_DGST } from './monsters.js';
-import { sellobj } from './shk.js';
+import { sellobj, shkcatch } from './shk.js';
 import { ghitm } from './dokick.js';
 import { weapon_descr, skill_name, body_part } from './insight.js';
 import { xname, an, singular, The, Tobjnam } from './objnam.js';
@@ -244,7 +244,7 @@ import { corpse_xname } from './objnam.js';
 import { pmname, ARTICLE_YOUR, EXACT_NAME, SUPPRESS_NAME } from './do_name.js';
 import { CXN_PFX_THE, NEUTRAL } from './const.js';
 import { INVIS_BEAM, FLASHED_LIGHT } from './const.js';
-import { DISP_BEAM } from './display.js';
+import { DISP_BEAM, cmap_to_glyph, nh_delay_output } from './display.js';
 import { flash_hits_mon } from './uhitm.js';
 import { perceives } from './mondata.js';
 
@@ -638,7 +638,7 @@ async function sho_obj_return_to_u(obj) {
         await tmp_at(DISP_FLASH, obj_to_glyph(obj, rn2_on_display_rng));
         while (isok(x, y) && (x !== u.ux || y !== u.uy)) {
             await tmp_at(x, y);
-            /* nh_delay_output() */
+            await nh_delay_output();
             x -= u.dx;
             y -= u.dy;
         }
@@ -1300,7 +1300,7 @@ export async function throwit(obj,
             || obj.oclass === VENOM_CLASS) {
             await tmp_at(DISP_FLASH, obj_to_glyph(obj, rn2_on_display_rng));
             await tmp_at(bx, by);
-            /* nh_delay_output() */
+            await nh_delay_output();
             await tmp_at(DISP_END, 0);
             await breakmsg(obj, cansee_br(bx, by));
             if (await breakobj(obj, bx, by, true, true)) {
@@ -1321,8 +1321,15 @@ export async function throwit(obj,
             return;
         }
         obj_no_longer_held(obj);
-        if (mon && mon.isshk && is_pick(obj))
-            throw new Error('throwit(): shopkeeper snatching a pick not ported yet');
+        if (mon && mon.isshk && is_pick(obj)) {
+            if (cansee(bx, by))
+                await pline(`${Monnam_dt(mon)} snatches up ${the(xname(obj))}.`);
+            if (u.ushops || obj.unpaid)
+                await check_shop_obj(obj, bx, by, false);
+            await mpickobj(mon, obj); /* may merge and free obj */
+            throwit_return(true);
+            return;
+        }
         /* (void) */ await snuff_candle(obj);
         if (!mon && await ship_object(obj, bx, by, false)) {
             throwit_return(true);
@@ -2004,7 +2011,7 @@ export async function bhit(ddx, ddy, range,   /* direction and range */
     }
 
     if (weapon === FLASHED_LIGHT) {
-        await tmp_at(DISP_BEAM, 0); /* cmap_to_glyph(S_flashbeam) */
+        await tmp_at(DISP_BEAM, cmap_to_glyph(79 /* S_flashbeam */));
     } else if (weapon === THROWN_TETHERED_WEAPON && obj) {
         tethered_weapon = true;
         weapon = THROWN_WEAPON; /* simplify 'if's that follow below */
@@ -2023,8 +2030,13 @@ export async function bhit(ddx, ddy, range,   /* direction and range */
             break;
         }
 
-        if (is_pick(obj) && inside_shop(x, y))
-            throw new Error('bhit(): shkcatch() not ported yet');
+        if (is_pick(obj) && inside_shop(x, y)
+            && (mtmp = await shkcatch(obj, x, y)) !== null) {
+            await tmp_at(DISP_END, 0);
+            result = mtmp;
+            bhit_done = true;
+            break; /* goto bhit_done */
+        }
 
         typ = g.level.at(x, y).typ;
 
@@ -2203,7 +2215,7 @@ export async function bhit(ddx, ddy, range,   /* direction and range */
                 newsym(x, y);
             }
             await tmp_at(x, y);
-            /* nh_delay_output() */
+            await nh_delay_output();
             /* kicked objects fall in pools */
             if ((weapon === KICKED_WEAPON) && is_pool_or_lava(x, y))
                 break;
@@ -2762,7 +2774,8 @@ export async function hurtle_step(arg, x, y) {
     }
     if (--arg.range < 0) /* make sure our range never goes negative */
         arg.range = 0;
-    /* if (*range != 0) nh_delay_output(): display timing only */
+    if (arg.range !== 0)
+        await nh_delay_output();
     return true;
 }
 
@@ -2800,7 +2813,8 @@ async function mhurtle_step(mon, x, y) {
         } else {
             throw new Error('mhurtle_step(): hurtling steed not ported yet');
         }
-        /* flush_screen(1); nh_delay_output(): display timing only */
+        await flush_screen(1);
+        await nh_delay_output();
         set_apparxy_hu(mon);
         if (is_waterwall(x, y))
             return false;

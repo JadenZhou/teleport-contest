@@ -18,7 +18,7 @@ const MAXPCHARS = 105; // from symbols.js
 // from this DAG. Do NOT add imports from objects.js, monsters.js, or
 // symbols.js into const.js — that would create a cycle.
 
-import { COMMIT_NUMBER, TELEPORT_BUILD_DATE } from './version.js';
+import { COMMIT_NUMBER } from './version.js';
 import { CLR_BLACK, CLR_BLUE, CLR_BRIGHT_BLUE, CLR_BRIGHT_CYAN, CLR_BRIGHT_GREEN, CLR_BRIGHT_MAGENTA, CLR_BROWN, CLR_CYAN, CLR_GRAY, CLR_GREEN, CLR_MAGENTA, CLR_ORANGE, CLR_RED, CLR_WHITE, CLR_YELLOW, NO_COLOR } from './terminal.js';
 // No imports from non-constant files — const.js is a leaf in the DAG
 import { game } from './gstate.js';
@@ -31,7 +31,6 @@ export const VERSION_MAJOR = 3;
 export const VERSION_MINOR = 7;
 export const PATCHLEVEL = 0;
 export const VERSION_STRING = `NetHack ${VERSION_MAJOR}.${VERSION_MINOR}.${PATCHLEVEL} Teleport #${COMMIT_NUMBER}`;
-export const TELEPORT_BANNER_C = `         Version ${VERSION_MAJOR}.${VERSION_MINOR}.${PATCHLEVEL}-134 Teleport JS (experiment ${COMMIT_NUMBER}) ${TELEPORT_BUILD_DATE}.`;
 
 // AUTO-IMPORT-BEGIN: CONST_GLOBAL_RM
 // Auto-imported global/rm constants from C headers
@@ -468,7 +467,7 @@ export const DUNGEON_ALIGN_BY_DNUM = {
 export const BUILD_DATE = "Sun May  3 01:27:17 2026";
 export const BUILD_TIME = (1777786037);
 // nomakedefs.copyright_banner_c — build-specific version string
-export const COPYRIGHT_BANNER_C = "         Version 5.0.0 MacOS, built Sun May  3 01:27:17 2026.";
+export const COPYRIGHT_BANNER_C = "         Version 5.0.1-0 Teleport Work-in-progress, built May  2 2026 12:00:00.";
 
 // AUTO-IMPORT-BEGIN: CONST_ALL_HEADERS
 // Auto-imported header constants (pre-symbol pass)

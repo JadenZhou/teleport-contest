@@ -97,7 +97,7 @@ import { WT_IRON_BALL_INCR } from './const.js';
 import { BACKTRACK } from './const.js';
 import { snuff_candle } from './apply.js';
 import { obj_sheds_light } from './light.js';
-import { set_msg_xy, pline_mon } from './display.js';
+import { set_msg_xy, pline_mon, nh_delay_output } from './display.js';
 
 /* C ref: youprop.h -- (H* || E*) && !B* */
 function verbose() { return game.flags.verbose ?? true; }
@@ -920,10 +920,10 @@ export async function m_throw(
             break;
         }
         await tmp_at(game.bhitpos.x, game.bhitpos.y);
-        /* nh_delay_output(): display timing only */
+        await nh_delay_output();
     }
     await tmp_at(game.bhitpos.x, game.bhitpos.y);
-    /* nh_delay_output(): display timing only */
+    await nh_delay_output();
     if (arw && return_flightpath)
         await return_from_mtoss(mon, singleobj, tethered_weapon);
         /* mon could be DEADMONSTER now */
@@ -961,7 +961,7 @@ async function return_from_mtoss(magr, otmp, tethered_weapon) {
                 await tmp_at(DISP_FLASH, obj_to_glyph(otmp, rn2_on_display_rng));
                 while (isok(x, y) && (x !== magr.mx || y !== magr.my)) {
                     await tmp_at(x, y);
-                    /* nh_delay_output() */
+                    await nh_delay_output();
                     x -= dx;
                     y -= dy;
                 }

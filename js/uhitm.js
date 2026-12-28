@@ -26,7 +26,7 @@ import { LL_CONDUCT, ONAME } from './const.js';
 import { obj_is_pname } from './objnam.js';
 import { cutworm } from './worm.js';
 import { rn2, rnd, rn1 } from './rng.js';
-import { pline, canspotmon, You } from './display.js';
+import { pline, canspotmon, You, nh_delay_output } from './display.js';
 import { Monnam, y_monnam } from './do_name.js';
 import { hitmsg, magic_negation, mpoisons_subj, enfolds } from './mhitu.js';
 import { poisoned } from './attrib.js';
@@ -4989,7 +4989,8 @@ async function start_engulf(mdef) {
     }
     await You(`${u_digest ? "swallow" : u_enfold ? "enclose" : "engulf"} ${
         mon_nam(mdef)}${u_digest ? " whole" : ""}!`);
-    /* nh_delay_output(); nh_delay_output(): display timing only */
+    await nh_delay_output();
+    await nh_delay_output();
 }
 
 // C ref: uhitm.c end_engulf()

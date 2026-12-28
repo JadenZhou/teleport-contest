@@ -13,13 +13,13 @@ import { tty_create_nhwindow, tty_putstr, tty_display_nhwindow,
          tty_destroy_nhwindow } from './wintty.js';
 import { NHW_TEXT, ECMD_OK } from './const.js';
 import { tabexpand } from './hacklib.js';
+import { pline } from './display.js';
 
 /* C ref: patchlevel.h */
-const VERSION_MAJOR = 5, VERSION_MINOR = 0, PATCHLEVEL = 0;
-/* NH_DEVEL_STATUS is NH_STATUS_RELEASED: no status text, no EDITLEVEL */
+const VERSION_MAJOR = 5, VERSION_MINOR = 0, PATCHLEVEL = 1, EDITLEVEL = 0;
 
-/* C ref: global.h PORT_ID for the macOS build */
-const PORT_ID = "MacOS";
+/* C ref: global.h PORT_ID, pinned by the Phase II build */
+const PORT_ID = "Teleport";
 
 /* C ref: date.c populate_nomakedefs() -- the recorder pins the build date
    string ("Mon DD YYYY HH:MM:SS", the __DATE__ " " __TIME__ shape) */
@@ -28,7 +28,7 @@ const PINNED_BUILD_DATE = "May  2 2026 12:00:00";
 /* C ref: sys/share/posixregex.c regex_id[] */
 const regex_id = "posixregex";
 
-/* C ref: lua-5.5.1 src/lua.h LUA_RELEASE, LUA_COPYRIGHT */
+/* C ref: lib/lua-5.5.1/src/lua.h LUA_RELEASE, LUA_COPYRIGHT */
 const LUA_VERSION_MAJOR = "5", LUA_VERSION_MINOR = "5", LUA_VERSION_RELEASE = "1";
 const LUA_VERSION = `Lua ${LUA_VERSION_MAJOR}.${LUA_VERSION_MINOR}`;
 const LUA_RELEASE = `${LUA_VERSION}.${LUA_VERSION_RELEASE}`;
@@ -61,12 +61,12 @@ export function datamodel(retidx) {
 
 // C ref: mdlib.c mdlib_version_string()
 function mdlib_version_string(delim) {
-    return `${VERSION_MAJOR}${delim}${VERSION_MINOR}${delim}${PATCHLEVEL}`;
+    return `${VERSION_MAJOR}${delim}${VERSION_MINOR}${delim}${PATCHLEVEL}-${EDITLEVEL}`;
 }
 
 // C ref: mdlib.c version_id_string() -- date_via_env is FALSE at run time
 function version_id_string(build_date) {
-    const statusbuf = "", subbuf = ""; /* no PORT_SUB_ID */
+    const statusbuf = " Work-in-progress", subbuf = ""; /* no PORT_SUB_ID */
     return `${PORT_ID} NetHack${subbuf} Version ${mdlib_version_string(".")}${statusbuf}`
         + ` - last build ${build_date}.`;
 }
@@ -80,18 +80,17 @@ let optbuf = "";
 let save_bones_compat_buf = "";
 const opt_indent = "    ";
 
-// C ref: mdlib.c build_savebones_compat_string() -- VERSION_COMPATIBILITY
-// isn't defined (patchlevel.h)
+// C ref: mdlib.c build_savebones_compat_string() --
+// VERSION_COMPATIBILITY is 5.0.0 (patchlevel.h)
 function build_savebones_compat_string() {
-    save_bones_compat_buf = "save and bones files accepted from version";
-    save_bones_compat_buf += ` ${VERSION_MAJOR}.${VERSION_MINOR}.${PATCHLEVEL} only`;
+    save_bones_compat_buf = "save and bones files accepted from versions";
+    save_bones_compat_buf += ` 5.0.0 through ${VERSION_MAJOR}.${VERSION_MINOR}.${PATCHLEVEL}`;
 }
 
 // C ref: mdlib.c build_opts[] -- the entries the recorder build compiles in
 function build_opts() {
     return [
         "color",
-        "data file compression",                         /* COMPRESS */
         "deferred handling of hangup signal",            /* HANGUPHANDLING, SAFERHANGUP */
         "insurance files for recovering from crashes",   /* INSURANCE */
         "live logging support",                          /* LIVELOG */
@@ -341,6 +340,15 @@ function insert_rtoption(buf) {
            other matches on the same line */
     }
     return buf;
+}
+
+// C ref: version.c doversion() -- the 'V' command
+export async function doversion() {
+    if (game.iflags.menu_requested)
+        return await doextversion();
+
+    await pline(getversionstring());
+    return ECMD_OK;
 }
 
 // C ref: version.c doextversion() -- the #version command
