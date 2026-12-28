@@ -104,7 +104,7 @@ import { noteleport_level } from './teleport.js';
 import { newcham_sync } from './mon.js';
 import { mpickobj, findgold } from './steal.js';
 import { add_to_minv, weight, add_to_container } from './mkobj.js';
-import { m_dowear, which_armor, mon_adjust_speed_sync } from './worn.js';
+import { m_dowear, which_armor, mon_adjust_speed_sync, mon_set_minvis } from './worn.js';
 import { def_monsyms } from './drawing.js';
 import { get_wormno, initworm, count_wsegs, place_worm_tail_randomly,
          wseg_mon_at } from './worm.js';
@@ -1495,7 +1495,8 @@ export function makemon(ptr, x, y, mmflags) {
     mtmp.mgenmklev = game.in_mklev;
     mtmp.seen_resistance = 0; /* M_SEEN_NOTHING */
     mtmp.mpeaceful = (mmflags & MM_ANGRY) ? false : peace_minded(ptr);
-    /* MM_MINVIS -> mon_set_minvis(): ^G only */
+    if (mmflags & MM_MINVIS) /* for ^G */
+        mon_set_minvis(mtmp, false); /* call after place_monster() */
 
     switch (ptr.mlet) {
     case M.S_MIMIC:

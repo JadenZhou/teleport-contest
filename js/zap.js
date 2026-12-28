@@ -20,7 +20,7 @@ import { obj_extract_self, place_object, level_objects_at, fixup_oil, get_mtrait
 import { sokoban_guilt, animate_statue, undestroyable_trap, deltrap, openholdingtrap, openfallingtrap, closeholdingtrap, dotrap } from './trap.js';
 import { breakobj } from './dothrow.js';
 import { shkname } from './shknam.js';
-import { SHOPBASE, Role_if, CORPSTAT_HISTORIC, ANIMATE_SPELL, NO_MINVENT, is_magical_trap, TRAP_EXPLODE, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN, HEAD, FACE, FOOT, TRAPDOOR, HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX, W_SWAPWEP, W_QUIVER } from './const.js';
+import { SHOPBASE, Role_if, CORPSTAT_HISTORIC, ANIMATE_SPELL, NO_MINVENT, is_magical_trap, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN, HEAD, FACE, FOOT, TRAPDOOR, HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX, W_SWAPWEP, W_QUIVER } from './const.js';
 import { in_rooms } from './hack.js';
 import { billable, get_obj_location, shk_your, Shk_Your, check_unpaid_usage } from './shk.js';
 import { impossible } from './hack.js';
@@ -2342,7 +2342,7 @@ async function maybe_explode_trap(ttmp, otmp) {
     if (!is_magical_trap(ttmp.ttyp))
         return false;
     /* note: this explosion mustn't destroy otmp */
-    await explode(x, y, -WAN_CANCELLATION, 20 + d(3, 6), TRAP_EXPLODE, EXPL_MAGICAL);
+    await explode(x, y, -WAN_CANCELLATION, 20 + d(3, 6), EXPL_MAGICAL);
     deltrap(ttmp);
     newsym(x, y);
     return seeit;

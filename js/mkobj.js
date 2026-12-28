@@ -12,6 +12,7 @@
 // containers (mkbox_cnts, add_to_container), egg/tin/figurine monster
 // types, mk_artifact, candy wrappers, timers, novels, weight().
 
+import { ART_GRIMTOOTH } from './artilist.js';
 import { simpleonames } from './iactions.js';
 import { impossible, in_rooms } from './hack.js';
 import { game } from './gstate.js';
@@ -475,10 +476,9 @@ function is_multigen(otmp) {
             && objects[otmp.otyp].oc_skill <= -P_BOW);
 }
 
-// C ref: artifact.c permapoisoned() — is_art(obj, ART_GRIMTOOTH); no
-// artifacts are created yet
+// C ref: artifact.c permapoisoned() 
 export function permapoisoned(obj) {
-    return !!(obj && obj.oartifact && false);
+    return !!(obj && obj.oartifact === ART_GRIMTOOTH);
 }
 
 // C ref: obj.h is_poisonable()

@@ -26,7 +26,7 @@ import { DEADMONSTER } from './mon.js';
 import { is_art, artifact_light } from './artifact.js';
 import { rn2, rnd, rn1, d } from './rng.js';
 import { livelog_printf, You_hear, vobj_at, flash_mon } from './display.js';
-import { LL_CONDUCT, Luck, POLY_REVERT, W_ARM, STOMACH, NO_KILLER_PREFIX } from './const.js';
+import { LL_CONDUCT, Luck, POLY_REVERT, W_ARM, STOMACH, NO_KILLER_PREFIX, PLNMSG_TOWER_OF_FLAME } from './const.js';
 import { CANDY_BAR, Is_dragon_scales, is_shield, greatest_erosion,
          is_weptool, NODIR } from './objects.js';
 import { game } from './gstate.js';
@@ -2363,7 +2363,6 @@ async function seffect_fire(sobjp) {
     const ZT_SPELL_O_FIRE = 11; /* explained in splatter_burning_oil(explode.c) */
     await explode_rd(cc.x, cc.y, ZT_SPELL_O_FIRE, dam, O.SCROLL_CLASS, EXPL_FIERY_RD);
 }
-const PLNMSG_TOWER_OF_FLAME = 3; /* C ref: hack.h enum plnmsg_types */
 
 // C ref: read.c seffect_earth()
 async function seffect_earth(sobjp) {

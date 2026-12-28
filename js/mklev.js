@@ -59,7 +59,7 @@ import {
 } from './mkobj.js';
 import { breaktest } from './dothrow.js';
 import { mkclass, makemon, m_at, sobj_at, set_malign, mongets, ndemon, is_pool,
-         is_lava, set_mimic_sym } from './makemon.js';
+         is_lava, set_mimic_sym, makemon_msg } from './makemon.js';
 import { in_rooms } from './hack.js';
 import { priestini } from './priest.js';
 import { dist2, distmin } from './hacklib.js';
@@ -3532,7 +3532,7 @@ export async function mkundead(mm, revive_corpses, mm_flags) {
             && (!revive_corpses
                 || !(otmp = sobj_at(CORPSE, cc.x, cc.y))
                 || !await revive(otmp, false)))
-            await makemon(mdat, cc.x, cc.y, mm_flags);
+            await makemon_msg(mdat, cc.x, cc.y, mm_flags);
     }
     game.level.flags.graveyard = 1; /* reduced chance for undead corpse */
 }

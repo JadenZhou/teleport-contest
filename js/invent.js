@@ -15,7 +15,7 @@ import { hideunder_async } from './makemon.js';
 import { get_count, GC_SAVEHIST } from './cmd.js';
 import { LARGEST_INT, PLNMSG_ONE_ITEM_HERE, BY_NEXTHERE } from './const.js';
 import { game } from './gstate.js';
-import { pline, You, pline_The, newsym, There } from './display.js';
+import { pline, You, pline_The, newsym, There, impossible_async } from './display.js';
 import { obj_resists } from './dogmove.js';
 import { maybe_unhide_at } from './mon.js';
 import { doname, doname_with_price, makeplural } from './objnam.js';
@@ -805,28 +805,28 @@ export async function addinv_core1(obj) {
         game.disp_botl = true;
     } else if (obj.otyp === O.AMULET_OF_YENDOR) {
         if (u.uhave.amulet)
-            console.error('impossible: already have amulet?');
+            await impossible_async('already have amulet?');
         u.uhave.amulet = 1;
         record_achievement(ACH_AMUL);
     } else if (obj.otyp === O.CANDELABRUM_OF_INVOCATION) {
         if (u.uhave.menorah)
-            console.error('impossible: already have candelabrum?');
+            await impossible_async('already have candelabrum?');
         u.uhave.menorah = 1;
         record_achievement(ACH_CNDL);
     } else if (obj.otyp === O.BELL_OF_OPENING) {
         if (u.uhave.bell)
-            console.error('impossible: already have silver bell?');
+            await impossible_async('already have silver bell?');
         u.uhave.bell = 1;
         record_achievement(ACH_BELL);
     } else if (obj.otyp === O.SPE_BOOK_OF_THE_DEAD) {
         if (u.uhave.book)
-            console.error('impossible: already have the book?');
+            await impossible_async('already have the book?');
         u.uhave.book = 1;
         record_achievement(ACH_BOOK);
     } else if (obj.oartifact) {
         if (is_quest_artifact(obj)) {
             if (u.uhave.questart)
-                console.error('impossible: already have quest artifact?');
+                await impossible_async('already have quest artifact?');
             u.uhave.questart = 1;
             await artitouch(obj);
         }

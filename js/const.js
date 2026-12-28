@@ -300,8 +300,7 @@ export const SUPPRESS_SADDLE = 0x08;
 export const SUPPRESS_MAPPEARANCE = 0x10;
 export const SUPPRESS_NAME = 0x20;
 export const AUGMENT_IT = 0x40;
-export const EXACT_NAME = (SUPPRESS_IT | SUPPRESS_INVISIBLE
-    | SUPPRESS_HALLUCINATION | SUPPRESS_NAME);
+export const EXACT_NAME = 0x1F;
 
 // Game end type constants (include/hack.h enum game_end_types; src/end.c)
 // Runtime fields:
@@ -1944,9 +1943,6 @@ export const EXPL_MAGICAL = 4;
 export const EXPL_FIERY = 5;
 export const EXPL_FROSTY = 6;
 export const EXPL_MAX = 7;
-export const MON_EXPLODE = -1;
-export const BURNING_OIL = -2;
-export const TRAP_EXPLODE = -3;
 /* C ref: hack.h scatter() flags */
 export const MAY_HITMON = 0x02;   /* objects may hit monsters */
 export const MAY_HITYOU = 0x04;   /* objects may hit you */

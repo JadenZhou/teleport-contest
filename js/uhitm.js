@@ -43,7 +43,7 @@ import { M_ATTK_HIT, SHOCK_RES, M_SEEN_ELEC, A_STR, INVIS, W_ARMG, HALF_PHDAM,
 import { objects, CORPSE, GAUNTLETS_OF_POWER, SILVER, IRON, METAL, is_blade,
          is_axe, is_shield, is_flimsy, stone_missile, greatest_erosion,
          is_weptool, bimanual, is_launcher, is_missile, is_ammo, is_pole,
-         is_wet_towel, ammo_and_launcher, u_wield_art } from './objects.js';
+         is_wet_towel, ammo_and_launcher, u_wield_art, MON_EXPLODE } from './objects.js';
 import { permapoisoned, is_poisonable } from './mkobj.js';
 import { dmgval, martial_bonus, dry_a_towel, setmnotwielded } from './weapon.js';
 import { which_armor } from './worn.js';
@@ -251,7 +251,7 @@ import { uunstick } from './polyself.js';
 import { humanoid, mindless, can_be_strangled, resists_blnd } from './mondata.js';
 import { Sick_resistance, Sick } from './youprop.js';
 import { AT_BREA, AT_GAZE, AT_BOOM, AT_EXPL, AT_TENT, AD_SPEL, AD_DRIN } from './monsters.js';
-import { STRAT_WAITFORU, NO_MM_FLAGS, MON_EXPLODE } from './const.js';
+import { STRAT_WAITFORU, NO_MM_FLAGS } from './const.js';
 import { impossible } from './hack.js';
 import { makemon, makemon_flush_msg, ndemon } from './makemon.js';
 import { tamedog } from './dog.js';
