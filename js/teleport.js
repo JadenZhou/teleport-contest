@@ -19,7 +19,7 @@ import { rn2, rnl } from './rng.js';
 import { pline, pline_mon, verbalize, docrt } from './display.js';
 import { tty_getlin, tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
 import { In_endgame, In_quest, In_mines, TELEPORT_CONTROL, STUNNED, CONFUSION,
-         is_hole, is_pit, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE, PICK_ONE, I_SPECIAL, FORCETRAP, u_at } from './const.js';
+         is_hole, is_pit, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE, PICK_ONE, I_SPECIAL, FORCETRAP, u_at, SHOPBASE } from './const.js';
 import { dunlevs_in_dungeon, In_hell, depth, get_level, on_level, find_hell,
          print_dungeon, ledger_no, single_level_branch } from './dungeon.js';
 import { schedule_goto, UTOTYPE_NONE, UTOTYPE_ATSTAIRS, UTOTYPE_PORTAL } from './do.js';
@@ -37,7 +37,7 @@ import { newsym, canseemon, canspotmon, sensemon, see_monsters } from './display
 import { couldsee, vision_recalc } from './vision.js';
 import { u_on_newpos, somexyspace } from './mklev.js';
 import { search_special } from './sounds.js';
-import { nomul, spoteffects, switch_terrain, invocation_message, check_special_room } from './hack.js';
+import { nomul, spoteffects, switch_terrain, invocation_message, check_special_room, in_rooms } from './hack.js';
 import { VIBRATING_SQUARE, deltrap, unconscious } from './trap.js';
 import { PASSES_WALLS, ANTIMAGIC } from './const.js';
 import { M1_FLY } from './monsters.js';
@@ -96,7 +96,7 @@ import { shieldeff } from './display.js';
 import { tty_yn_function as tty_yn_function_tp } from './wintty.js';
 import { On_W_tower_level as On_W_tower_level_tp } from './dungeon.js';
 import { inhishop, make_angry_shk, costly_spot, find_objowner,
-         onshopbill } from './shk.js';
+         onshopbill, costly_adjacent, subfrombill, addtobill } from './shk.js';
 import { inhistemple } from './priest.js';
 import { in_rooms as in_rooms_utm } from './hack.js';
 import { vault_occupied, findgd, uleftvault } from './vault.js';
@@ -1988,8 +1988,35 @@ export async function rloco(obj) {
     } else if (otx === 0 && oty === 0) {
         ; /* fell through a trap door; no update of old loc needed */
     } else {
-        /* shop billing (find_objowner()/costly_spot()): shops aren't
-           stocked by this port yet */
+        const shkp = find_objowner(obj, otx, oty);
+        const objinshop = shkp && costly_spot(otx, oty),
+              onboundary = shkp && costly_adjacent(shkp, otx, oty);
+
+        /*
+         * If object starts inside shop or is unpaid and on shop boundary:
+         * if hero is outside the shop, treat this as theft;
+         * otherwise, if it arrives inside same shop, remove it from bill;
+         * otherwise, if it arrives on the boundary, add it to bill;
+         * if it arrives outside the shop, treat this as a theft.
+         * Billing routines deal with obj->no_charge.
+         */
+        if (objinshop || (obj.unpaid && onboundary)) {
+            const h = in_rooms(game.u.ux, game.u.uy, SHOPBASE)[0],
+                  oo = in_rooms(otx, oty, 0)[0];
+            const hinshop = h && in_rooms(shkp.mx, shkp.my, 0).includes(h),
+                  same_shop = oo && in_rooms(tx, ty, 0).includes(oo);
+
+            if (hinshop && same_shop && costly_spot(tx, ty)) {
+                if (obj.unpaid)
+                    subfrombill(obj, shkp);
+            } else if (hinshop && same_shop && costly_adjacent(shkp, tx, ty)) {
+                if (!obj.unpaid)
+                    await addtobill(obj, false, false, false);
+            } else {
+                await stolen_value(obj, otx, oty, false, false);
+            }
+        }
+
         newsym(otx, oty); /* update old location */
     }
     place_object(obj, tx, ty);

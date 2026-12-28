@@ -28,7 +28,7 @@ import { Vomiting as Vomiting_uh } from './youprop.js';
 import { A_CON as A_CON_UH, SICK as SICK_UH, VOMITING as VOMITING_UH,
          CONFUSION as CONFUSION_UH, STUNNED as STUNNED_UH,
          SICK_NONVOMITABLE as SICK_NONVOMITABLE_UH,
-         SICK_ALL as SICK_ALL_UH, TIMER_OBJECT, FIG_TRANSFORM, IS_OBSTRUCTED, IS_TREE, GETOBJ_EXCLUDE_INACCESS, AIR, CLOUD, LANDMINE, BEAR_TRAP, P_RIDING, FORCEBUNGLE, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_AIR, NO_MINVENT, MM_NOMSG } from './const.js';
+         SICK_ALL as SICK_ALL_UH, TIMER_OBJECT, FIG_TRANSFORM, IS_OBSTRUCTED, IS_TREE, GETOBJ_EXCLUDE_INACCESS, AIR, CLOUD, LANDMINE, BEAR_TRAP, P_RIDING, FORCEBUNGLE, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_AIR, NO_MINVENT, MM_NOMSG, TELEDS_ALLOW_DRAG } from './const.js';
 import { AT_ENGL as AT_ENGL_UH, AD_BLND as AD_BLND_UH, S_MIMIC, S_EEL, PM_HORSE } from './monsters.js';
 import { LEG as LEG_JP, FORCETRAP as FORCETRAP_JP, TOOKPLUNGE as TOOKPLUNGE_JP,
          LEFT_SIDE as LEFT_SIDE_JP, RIGHT_SIDE as RIGHT_SIDE_JP,
@@ -3567,6 +3567,11 @@ export async function use_whip(obj) {
         mtmp = m_at(rx, ry);
     }
 
+    /* what a hero in a pit could pull on */
+    const big_target = mtmp && bigmonst(mtmp.data) && canspotmon(mtmp),
+          anchor = sobj_at(BOULDER, rx, ry) ? "a boulder"
+                   : IS_FURNITURE(g.level.at(rx, ry).typ) ? "something" : null;
+
     /* fake some proficiency checks */
     proficient = 0;
     if (g.urole.mnum === PM_ARCHEOLOGIST_WH) /* Role_if() */
@@ -3643,8 +3648,36 @@ export async function use_whip(obj) {
         await pline_The(`bullwhip slips out of your ${body_part(HAND)}.`);
         await dropx(obj);
 
-    } else if (u.utrap && u.utraptype === TT_PIT_WH) {
-        throw new Error('use_whip(): whipping out of a pit not ported yet');
+    } else if (u.utrap && u.utraptype === TT_PIT_WH
+               && (!mtmp || big_target || anchor)) {
+        /* - you are attempting to get out of the pit
+           - if there is no suitable boulder or furniture to target,
+             target a big monster for that, or if a small or medium
+             monster is present, attack it (whipattack below)
+             [if both boulder and furniture are present, target the
+             former because it is on top of the latter] */
+        const wrapped_what = big_target ? mon_nam(mtmp) : anchor;
+
+        if (wrapped_what) {
+            await You(`wrap your bullwhip around ${wrapped_what}.`);
+            if (proficient && rn2(proficient + 2)) {
+                const cc = { x: rx, y: ry };
+
+                if (!mtmp || enexto(cc, rx, ry, g.youmonst.data)) {
+                    await You("yank yourself out of the pit!");
+                    await reset_utrap(true); /* [was after teleds(); do this
+                                              * before in case it has no
+                                              * alternative other than to put
+                                              * hero in another trap] */
+                    await teleds(cc.x, cc.y, TELEDS_ALLOW_DRAG);
+                    g.vision_full_recalc = 1;
+                }
+            } else
+                await pline(msg_slipsfree);
+            if (mtmp)
+                await wakeup(mtmp, true);
+        } else
+            await pline(msg_snap);
     } else if (mtmp) {
         /* whipattack: */
         otmp = null; /* if monster is unseen, can't attempt to disarm it */
