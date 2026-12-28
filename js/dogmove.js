@@ -5,17 +5,18 @@
 // Branches that need code no session reaches yet throw a
 // 'not ported yet' error instead of skipping their rolls.
 
+import { tty_display_map_nhwindow } from './wintty.js';
 import { dismount_steed } from './steed.js';
-import { DISMOUNT_THROWN } from './const.js';
+import { DISMOUNT_THROWN, COST_DEGRD, M_AP_MONSTER, M_AP_FURNITURE, M_AP_OBJECT, PROT_FROM_SHAPE_CHANGERS, DISMOUNT_POLY } from './const.js';
 import { beg } from './sounds.js';
-import { y_monnam } from './do_name.js';
+import { y_monnam, pmname, Mgender } from './do_name.js';
 import { stop_occupation } from './allmain.js';
 import { polyfood } from './mon.js';
 import { is_organic, is_metallic, is_rustprone } from './objects.js';
-import { helpless } from './monmove.js';
+import { helpless, find_pmmonst, bee_eat_jelly } from './monmove.js';
 import { may_dig } from './dig.js';
 import { minv } from './mon.js';
-import { poisonous } from './eat.js';
+import { poisonous, stale_egg } from './eat.js';
 import { touch_artifact_mon } from './artifact.js';
 import { game } from './gstate.js';
 import { eaten_stat, peek_at_iced_corpse_age } from './eat.js';
@@ -40,18 +41,17 @@ import { monsndx, is_swimmer, passes_walls, haseyes, perceives, is_undead,
          same_race, is_animal, mindless, throws_rocks, humanoid, carnivorous,
          herbivorous, tunnels, metallivorous, acidic, strongmonst, likes_lava,
          likes_fire, is_rider, vegan, attacktype,
-         resist_conflict } from './mondata.js';
+         resist_conflict, slimeproof } from './mondata.js';
 import * as M from './monsters.js';
 import { mons } from './monsters.js';
 import * as O from './objects.js';
 import { objects } from './objects.js';
-import { splitobj, obj_extract_self } from './mkobj.js';
+import { splitobj, obj_extract_self, costly_alteration } from './mkobj.js';
 import { mpickobj, relobj } from './steal.js';
 import { m_in_out_region } from './region.js';
-import { distant_name, doname } from './objnam.js';
+import { distant_name, doname, an } from './objnam.js';
 import {
-    newsym, pline, canseemon, mon_visible, canspotmon, glyph_kind, vobj_at
-} from './display.js';
+    newsym, pline, canseemon, mon_visible, canspotmon, glyph_kind, vobj_at, glyph_at, Your, same_glyph, You } from './display.js';
 import { vtense } from './objnam.js';
 import { locomotion } from './trap.js';
 import { Monnam, noit_Monnam, noit_or_your_mon_nam } from './do_name.js';
@@ -150,7 +150,7 @@ export function dogfood(mon, obj) {
             return POISON;
         if (obj.otyp === O.LUMP_OF_ROYAL_JELLY
             && mon.data === mons[M.PM_KILLER_BEE])
-            throw new Error('dogfood(): find_pmmonst() not ported yet');
+            return !find_pmmonst(M.PM_QUEEN_BEE) ? DOGFOOD : TABU;
         if (!carni && !herbi)
             return obj.cursed ? UNDEF : APPORT;
 
@@ -162,7 +162,16 @@ export function dogfood(mon, obj) {
 
         /* ghouls prefer old corpses and unhatchable eggs, yum! */
         if (mptr === mons[M.PM_GHOUL])
-            throw new Error('dogfood(): ghoul pets not ported yet');
+        {
+            if (obj.otyp === O.CORPSE)
+                return (peek_at_iced_corpse_age(obj) + 50 <= game.moves
+                        && !(fx === M.PM_LIZARD || fx === M.PM_LICHEN)) ? DOGFOOD
+                       : (starving && !vegan(fp)) ? ACCFOOD
+                         : POISON;
+            if (obj.otyp === O.EGG)
+                return stale_egg(obj) ? CADAVER : starving ? ACCFOOD : POISON;
+            return TABU;
+        }
 
         switch (obj.otyp) {
         case O.TRIPE_RATION:
@@ -197,7 +206,8 @@ export function dogfood(mon, obj) {
             else
                 return carni ? CADAVER : MANFOOD;
         case O.GLOB_OF_GREEN_SLIME: /* other globs use the default case */
-            throw new Error('dogfood(): slimeproof() not ported yet');
+            /* turning into slime is preferable to starvation */
+            return (starving || slimeproof(mon.data)) ? ACCFOOD : POISON;
         case O.CLOVE_OF_GARLIC:
             return (is_undead(mptr) || is_vampshifter(mon)) ? TABU
                    : (herbi || starving) ? ACCFOOD
@@ -568,8 +578,12 @@ export async function dog_eat(mtmp,
         newsym(mtmp.mx, mtmp.my);
     }
     if (mtmp.data === mons[M.PM_KILLER_BEE]
-        && obj.otyp === O.LUMP_OF_ROYAL_JELLY)
-        throw new Error('dog_eat(): bee_eat_jelly() not ported yet');
+        && obj.otyp === O.LUMP_OF_ROYAL_JELLY) {
+        const res = await bee_eat_jelly(mtmp, obj);
+
+        if (res >= 0)
+            return res + 1; /* 1 -> 2, 0 -> 1; -1, keep going */
+    }
 
     /* food items are eaten one at a time; entire stack for other stuff */
     if (obj.quan > 1 && obj.oclass === O.FOOD_CLASS)
@@ -608,7 +622,16 @@ export async function dog_eat(mtmp,
         }
     }
     if (mtmp.data === mons[M.PM_RUST_MONSTER] && obj.oerodeproof) {
-        throw new Error('dog_eat(): rust monster spitting out rustproofing not ported yet');
+        /* The object's rustproofing is gone now */
+        if (obj.unpaid)
+            costly_alteration(obj, COST_DEGRD);
+        obj.oerodeproof = 0;
+        mtmp.mstun = 1;
+        if (canseemon(mtmp)) {
+            obj_name = distant_name(obj, doname); /* (see above) */
+            if (game.flags.verbose)
+                await pline(`${Monnam(mtmp)} spits ${obj_name} out in disgust!`);
+        }
     } else {
         /* It's a reward if it's DOGFOOD and the player dropped/threw it.
            We know the player had it if invlet is set. -dlc */
@@ -1626,5 +1649,68 @@ export function finish_meating(mtmp) {
         mtmp.m_ap_type = M_AP_NOTHING;
         mtmp.mappearance = 0;
         newsym(mtmp.mx, mtmp.my);
+    }
+}
+
+/* C ref: dogmove.c qm[] -- things that some pets might be thinking about at
+   the time: monster, monster class, appearance, its type */
+const qm = [
+    [M.PM_LITTLE_DOG, 0, M.PM_KITTEN, M_AP_MONSTER],
+    [M.PM_DOG, 0, M.PM_HOUSECAT, M_AP_MONSTER],
+    [M.PM_LARGE_DOG, 0, M.PM_LARGE_CAT, M_AP_MONSTER],
+    [M.PM_KITTEN, 0, M.PM_LITTLE_DOG, M_AP_MONSTER],
+    [M.PM_HOUSECAT, 0, M.PM_DOG, M_AP_MONSTER],
+    [M.PM_LARGE_CAT, 0, M.PM_LARGE_DOG, M_AP_MONSTER],
+    [M.PM_HOUSECAT, 0, M.PM_GIANT_RAT, M_AP_MONSTER],
+    [0, M.S_DOG, 38 /* S_sink */, M_AP_FURNITURE], /* sorry, no fire hydrants */
+    [0, 0, O.TRIPE_RATION, M_AP_OBJECT], /* leave this at end */
+];
+
+// C ref: dogmove.c quickmimic() -- a pet ate a mimic corpse
+export async function quickmimic(mtmp) {
+    const was_leashed = mtmp.mleashed, P = game.u.uprops[PROT_FROM_SHAPE_CHANGERS];
+    let idx = 0, trycnt = 5;
+
+    if (P.intrinsic || P.extrinsic || !mtmp.meating)
+        return;
+
+    /* do this before changing so that dismount refers to original shape */
+    if (mtmp === game.u.usteed)
+        await dismount_steed(DISMOUNT_POLY);
+
+    do {
+        idx = rn2(qm.length);
+        const [mndx, mlet] = qm[idx];
+        if (mndx ? mtmp.data === mons[mndx] : (!mlet || mtmp.data.mlet === mlet))
+            break;
+    } while (--trycnt > 0);
+    if (trycnt === 0)
+        idx = qm.length - 1;
+
+    const buf = y_monnam(mtmp); /* "your <pet>" or "the <mon>" or "Fang" */
+    const spotted = canspotmon(mtmp), seeloc = cansee(mtmp.mx, mtmp.my);
+    const [, , appear, m_ap_type] = qm[idx];
+
+    mtmp.m_ap_type = m_ap_type;
+    mtmp.mappearance = appear;
+
+    if (spotted || seeloc || canspotmon(mtmp)) {
+        const prev_glyph = glyph_at(mtmp.mx, mtmp.my);
+        const what = (m_ap_type === M_AP_FURNITURE) ? "sink"
+                     : (m_ap_type === M_AP_OBJECT) ? "tripe ration"
+                       : pmname(mons[appear], Mgender(mtmp));
+
+        newsym(mtmp.mx, mtmp.my);
+        if (was_leashed && m_ap_type !== M_AP_MONSTER) {
+            await Your("leash goes slack.");
+            m_unleash(mtmp, false);
+        }
+        if (!same_glyph(glyph_at(mtmp.mx, mtmp.my), prev_glyph))
+            await You(`${seeloc ? "see" : "sense that"} ${an(what)} ${
+                seeloc ? "appear" : "has appeared"} where ${buf} was!`);
+        else
+            await You(`sense that ${buf} feels rather ${what}-ish.`);
+
+        await tty_display_map_nhwindow(true); /* display_nhwindow(WIN_MAP, TRUE) */
     }
 }

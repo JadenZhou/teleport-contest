@@ -5,6 +5,7 @@
 // stucksteed(); poly_steed() and the less common dismount cases stop
 // with "not ported yet".
 
+import { ARTICLE_YOUR, SUPPRESS_SADDLE } from './const.js';
 import { humanoid, verysmall, bigmonst, slithy } from './mondata.js';
 import { a_monnam } from './do_name.js';
 import { Lev_at_will } from './youprop.js';
@@ -25,7 +26,7 @@ import { mon_nam, Monnam, YMonnam, x_monnam, ARTICLE_A, SUPPRESS_IT,
          SUPPRESS_INVISIBLE, SUPPRESS_HALLUCINATION } from './do_name.js';
 import { SLT_ENCUMBER, M_AP_FURNITURE, M_AP_OBJECT, TEST_MOVE, W_SADDLE,
          HALLUC, WOUNDED_LEGS, BLINDED, TELEPAT, CONFUSION, FUMBLING, GLIB,
-         LEVITATION, HALF_PHDAM, MAXULEV, STONE_RES } from './const.js';
+         LEVITATION, HALF_PHDAM, MAXULEV, STONE_RES, ARTICLE_YOUR, SUPPRESS_SADDLE } from './const.js';
 import { mons, PM_LONG_WORM, PM_KNIGHT, M1_HUMANOID, MZ_SMALL, MZ_LARGE,
          PM_COCKATRICE, PM_CHICKATRICE } from './monsters.js';
 import { is_swimmer, is_flyer, is_floater, throws_rocks } from './mondata.js';
@@ -736,4 +737,21 @@ async function maybewakesteed(steed) {
         await pline(`${Monnam(steed)} wakes up.`);
     /* regardless of waking, terminate any meal in progress */
     finish_meating(steed);
+}
+
+// C ref: steed.c poly_steed()
+/* your steed has been polymorphed */
+export async function poly_steed(steed, oldshape) {
+    if (!can_saddle(steed) || !can_ride(steed)) {
+        await dismount_steed(DISMOUNT_FELL);
+    } else {
+        let buf = x_monnam(steed, ARTICLE_YOUR, null, SUPPRESS_SADDLE, false);
+
+        if (oldshape !== steed.data)
+            buf = buf.replace("your ", "your new ");
+        await You(`adjust yourself in the saddle on ${buf}.`);
+
+        /* riding blocks stealth unless hero+steed fly */
+        steed_vs_stealth();
+    }
 }

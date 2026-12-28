@@ -2239,7 +2239,7 @@ export async function dotypeinv() {
 
         if (c === chx || (c === chX && billx && !xcnt)) {
             if (billx)
-                doinvbill_iv(1);
+                await doinvbill_iv(1);
             else
                 await pline(`No used-up objects${
                     any_unpaid ? " on your shopping bill" : ""}.`);

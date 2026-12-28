@@ -3181,7 +3181,7 @@ async function mbag_item_gone(held, item, silent) {
 }
 
 /* C ref: objnam.c Doname2() */
-function Doname2(obj) {
+export function Doname2(obj) {
     const s = doname(obj);
     return s.charAt(0).toUpperCase() + s.slice(1);
 }

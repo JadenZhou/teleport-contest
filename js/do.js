@@ -7,7 +7,7 @@
 // messages.  Portal/falling arrival and returning to a saved level are not
 // ported yet.
 
-import { costly_alteration } from './mkobj.js';
+import { costly_alteration, pudding_merge_message, obj_meld } from './mkobj.js';
 import { dismount_steed } from './steed.js';
 import { DISMOUNT_FELL, COST_DEGRD, TELEDS_NO_FLAGS, COLNO, ROWNO, SINK, FOUNTAIN, F_LOOTED, THRONE, T_LOOTED, ALTAR, AM_NONE, Align2amask } from './const.js';
 import { buried_ball_to_punishment, add_to_buried } from './dig.js';
@@ -1533,10 +1533,15 @@ export async function flooreffects(obj, /* the object landing on the floor */
         let globbyobj = obj; /* allow obj to be nonnull arg */
 
         /* Globby things like puddings might stick together */
-        if (globbyobj && obj_nexto_xy(globbyobj, x, y, true) !== null)
-            /* pudding_merge_message(globbyobj, otmp);
-               (void) obj_meld(&globbyobj, &otmp); */
-            throw new Error('flooreffects(): melding globs (obj_meld()) not ported yet');
+        while (globbyobj) {
+            const other = obj_nexto_xy(globbyobj, x, y, true);
+
+            if (!other)
+                break;
+            await pudding_merge_message(globbyobj, other);
+            if (await obj_meld(globbyobj, other) !== globbyobj)
+                globbyobj = null; /* absorbed by the other one */
+        }
         res = !globbyobj;
     } else if (g.context?.mon_moving && IS_ALTAR(g.level.at(x, y).typ)
                && cansee(x, y)) {

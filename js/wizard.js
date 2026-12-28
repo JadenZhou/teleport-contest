@@ -566,7 +566,7 @@ function strategy(mtmp) {
 }
 
 // C ref: stairs.c stairway_find_type_dir()
-function stairway_find_type_dir(isladder, up) {
+export function stairway_find_type_dir(isladder, up) {
     let tmp = game.stairs;
 
     while (tmp && !(!!tmp.isladder === !!isladder && !!tmp.up === !!up))

@@ -892,7 +892,7 @@ function m_arrival(mon) {
 }
 
 // ── C ref: monmove.c find_pmmonst() ──
-function find_pmmonst(pm) {
+export function find_pmmonst(pm) {
     let mtmp = null;
 
     if ((game.mvitals[pm].mvflags & G_GENOD) === 0)
@@ -912,7 +912,7 @@ function find_pmmonst(pm) {
    0: mon ate jelly and used up its move, -1: mon didn't eat jelly to use
    its move [the return values are ordered so that a caller who does
    'if (res >= 0) return res' gets the right result] */
-async function bee_eat_jelly(mon, obj) {
+export async function bee_eat_jelly(mon, obj) {
     let m_delay;
     const mtmp = find_pmmonst(M.PM_QUEEN_BEE);
 

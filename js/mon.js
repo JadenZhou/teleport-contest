@@ -4,6 +4,7 @@
 // Ported so far: mcalcmove(), mcalcdistress(), movemon(), mfndpos(),
 // monnear(), mon_allowflags().
 
+import { tty_display_nhwindow } from './wintty.js';
 import { fill_pit } from './muse.js';
 import { may_dig } from './dig.js';
 import { monhaskey, m_can_break_boulder } from './monmove.js';
@@ -11,22 +12,22 @@ import { online2, sgn, plur, NODIAG, ordin } from './hacklib.js';
 import { game } from './gstate.js';
 import { LL_KILLEDPET, LL_UMONST, LL_ACHIEVE, ACH_MEDU,
          has_mgivenname, MGIVENNAME, Is_stronghold,
-         In_endgame } from './const.js';
-import { EXACT_NAME, Mgender } from './do_name.js';
+         In_endgame, NO_MM_FLAGS, SUPPRESS_HALLUCINATION, SUPPRESS_INVISIBLE, SUPPRESS_IT } from './const.js';
+import { EXACT_NAME, Mgender, Amonnam } from './do_name.js';
 import { record_achievement } from './insight.js';
 import { shtypes } from './shknam.js';
 import { PM_MEDUSA, PM_HIGH_CLERIC } from './monsters.js';
-import { livelog_printf, verbalize, You_hear, You_feel } from './display.js';
+import { livelog_printf, verbalize, You_hear, You_feel, pline_The } from './display.js';
 import { LL_CONDUCT } from './const.js';
 import { remove_worm, wormgone, worm_known, worm_cross, count_wsegs, get_wormno,
          initworm, place_worm_tail_randomly } from './worm.js';
 import { healup_nocure, hliquid } from './potion.js';
 import { mcureblindness, mon_has_special } from './muse.js';
-import { clear_bypasses, bypass_obj } from './worn.js';
+import { clear_bypasses, bypass_obj, mon_set_minvis } from './worn.js';
 import { rn2, rn1 } from './rng.js';
 import * as MM from './monsters.js';
 import { SPECIAL_PM, NUMMONS } from './monsters.js';
-import { pick_nasty, wizdeadorgone } from './wizard.js';
+import { pick_nasty, wizdeadorgone, stairway_find_type_dir } from './wizard.js';
 import { tt_doppel } from './topten.js';
 import { were_change, new_were } from './were.js';
 import {
@@ -45,13 +46,13 @@ import { vision_recalc, cansee } from './vision.js';
 import { newsym, pline, glyph_is_invisible, unmap_object, shieldeff } from './display.js';
 import { m_at, sobj_at, is_pool, is_lava, may_passwall, accessible, nonliving,
          is_golem, closed_door, hideunder, mbirth_limit, newmonhp,
-         pm_to_cham } from './makemon.js';
+         pm_to_cham, makemon } from './makemon.js';
 import { is_male, is_female, is_neuter, pm_invisible, humanoid, is_animal,
          throws_rocks, verysmall, bigmonst, slithy, amorphous, is_whirly,
          unique_corpstat, always_hostile, is_clinger, polyok, notake, has_head,
          tunnels, needspick, is_unicorn, is_vampire, is_rider, flesh_petrifies,
          is_mplayer, is_placeholder, resist_conflict, is_watch,
-         breathless } from './mondata.js';
+         breathless, poly_when_stoned, resists_ston } from './mondata.js';
 import { set_mon_data, emits_light } from './mondata.js';
 import { new_light_source, del_light_source, any_light_source } from './light.js';
 import { LS_MONSTER } from './const.js';
@@ -96,17 +97,17 @@ import { corpse_intrinsic, should_givit } from './eat.js';
 import { delobj } from './invent.js';
 import { unpunish } from './read.js';
 import { grow_up, goodpos, place_monster } from './makemon.js';
-import { enexto, rloc_to_core } from './teleport.js';
+import { enexto, rloc_to_core, rloc_to } from './teleport.js';
 import { PICK_AXE, DWARVISH_MATTOCK, AXE, BATTLE_AXE, WEAPON_CLASS,
          TOOL_CLASS } from './objects.js';
 import { NO_WEAPON_WANTED, W_ARMS, SHOPBASE, P_AXE, P_PICK_AXE, WT_TOOMUCH_DIAGONAL } from './const.js';
-import { curr_mon_load, finish_meating } from './dogmove.js';
+import { curr_mon_load, finish_meating, quickmimic } from './dogmove.js';
 import { can_hide_under_obj, set_mimic_sym, hideunder_async } from './makemon.js';
 import { vobj_at } from './display.js';
 import { ceiling_hider } from './engrave.js';
 import { has_ceiling } from './insight.js';
 import { M_AP_FURNITURE, M_AP_OBJECT, ROOM } from './const.js';
-import { dead_species } from './mkobj.js';
+import { dead_species, pudding_merge_message, obj_meld } from './mkobj.js';
 import { kill_egg, peek_timer, stop_timer, start_timer, obj_to_any,
          monst_to_any } from './timeout.js';
 import { ZOMBIFY_MON, TIMER_OBJECT } from './const.js';
@@ -142,7 +143,7 @@ import { Unaware as Unaware_vr } from './youprop.js';
 import { SUPPRESS_INVISIBLE as SUPPRESS_INVISIBLE_VR, AUGMENT_IT as AUGMENT_IT_VR,
          SUPPRESS_NAME as SUPPRESS_NAME_VR, SUPPRESS_IT as SUPPRESS_IT_VR,
          ARTICLE_A as ARTICLE_A_VR, Monnam as Monnam_vr } from './do_name.js';
-import { expels as expels_vr } from './mhitu.js';
+import { expels as expels_vr, expels } from './mhitu.js';
 import { uunstick as uunstick_vr } from './polyself.js';
 import { upstart as upstart_vr } from './hacklib.js';
 import { closed_door as closed_door_vr } from './makemon.js';
@@ -166,7 +167,7 @@ import { quest_info } from './questpgr.js';
 import { is_lightblocker_mappear, does_block, unblock_point,
          couldsee } from './vision.js';
 import { M1_HUMANOID } from './monsters.js';
-import { vtense, The, distant_name, xname } from './objnam.js';
+import { vtense, The, distant_name, xname, makeplural } from './objnam.js';
 import { removed_from_icebox } from './pickup.js';
 import { mpickobj } from './steal.js';
 import { surface } from './iactions.js';
@@ -197,7 +198,7 @@ import { hot_pursuit } from './shk.js';
 import { safe_oname } from './do_name.js';
 import { artifact_exists } from './artifact.js';
 import { DISMOUNT_GENERIC, EXPL_FIERY } from './const.js';
-import { dismount_steed } from './steed.js';
+import { dismount_steed, poly_steed } from './steed.js';
 import { bury_an_obj } from './dig.js';
 import { dryup } from './fountain.js';
 import { explode } from './explode.js';
@@ -996,7 +997,16 @@ export async function mondead(mtmp) {
     /* MAIL_STRUCTURES: no mail daemon in this build */
 
     if (mtmp.data.mlet === S_KOP)
-        throw new Error('mondead(): dead Kops returning not ported yet');
+{
+        const stway = stairway_find_type_dir(false, false);
+
+        /* Dead Kops may come back. */
+        const n = rnd(5);
+        if (n === 1 && stway) /* returns near the stairs */
+            makemon(mtmp.data, stway.sx, stway.sy, NO_MM_FLAGS);
+        else if (n <= 2) /* randomly */
+            makemon(mtmp.data, 0, 0, NO_MM_FLAGS);
+    }
 
     /* achievement and/or livelog */
     logdeadmon(mtmp, mndx);
@@ -1132,7 +1142,42 @@ export async function vamp_stone(mtmp) {
         /* this only happens if shapeshifted */
         if (mndx >= LOW_PM && mndx !== monsndx(mtmp.data)
             && !(game.mvitals[mndx].mvflags & G_GENOD))
-            throw new Error('vamp_stone(): lapidifying vampshifter not ported yet');
+        {
+            const x = mtmp.mx, y = mtmp.my;
+            /* construct the message before transformation */
+            const buf = `The lapidifying ${
+                x_monnam(mtmp, ARTICLE_NONE, null,
+                         (SUPPRESS_SADDLE | SUPPRESS_HALLUCINATION
+                          | SUPPRESS_INVISIBLE | SUPPRESS_IT), false)} ${
+                amorphous(mtmp.data) ? "coalesces on the"
+                : is_flyer(mtmp.data) ? "drops to the"
+                  : "writhes on the"} ${surface(x, y)}`;
+
+            mtmp.mcanmove = 1;
+            mtmp.mfrozen = 0;
+            set_mon_min_mhpmax(mtmp, 10); /* mtmp->mhpmax=max(m_lev+1,10) */
+            mtmp.mhp = mtmp.mhpmax;
+            /* this can happen if previously a fog cloud */
+            if (engulfing_u(mtmp))
+                await expels(mtmp, mtmp.data, false);
+            if (amorphous(mtmp.data) && closed_door(mtmp.mx, mtmp.my)) {
+                const new_xy = { x: 0, y: 0 };
+
+                if (enexto(new_xy, mtmp.mx, mtmp.my, mons[mndx]))
+                    await rloc_to(mtmp, new_xy.x, new_xy.y);
+            }
+            if (canspotmon(mtmp)) {
+                await pline_mon(mtmp, `${buf}!`);
+                await tty_display_nhwindow(game.WIN_MESSAGE, false);
+            }
+            await newcham(mtmp, mons[mndx], NO_NC_FLAGS);
+            mtmp.cham = (mtmp.data === mons[mndx]) ? NON_PM : mndx;
+            if (canspotmon(mtmp))
+                await pline_mon(mtmp, `${Amonnam(mtmp)} rises from the ${
+                    surface(mtmp.mx, mtmp.my)} with renewed agility!`);
+            newsym(mtmp.mx, mtmp.my);
+            return false; /* didn't petrify */
+        }
     } else if (ismnum(mtmp.cham)
                && (mons[mtmp.cham].mresists & MR_STONE)) {
         /* sandestins are stoning-immune so if hit by stoning damage
@@ -1237,7 +1282,7 @@ function KEEPTRAITS(mon) {
  * G_NOCORPSE set in order to prevent wishing for one, finding tins of one,
  * etc....
  */
-function make_corpse(mtmp, corpseflags) {
+async function make_corpse(mtmp, corpseflags) {
     const mdat = mtmp.data;
     let num;
     let obj = null;
@@ -1277,7 +1322,9 @@ function make_corpse(mtmp, corpseflags) {
     case MM.PM_GRAY_UNICORN:
     case MM.PM_BLACK_UNICORN:
         if (mtmp.mrevived && rn2(2)) {
-            throw new Error('make_corpse(): regrown horn crumbling not ported yet');
+            if (canseemon(mtmp))
+                await pline_mon(mtmp, `${s_suffix(Monnam(mtmp))
+                    } recently regrown horn crumbles to dust.`);
         } else {
             obj = mksobj_at(UNICORN_HORN, x, y, true, false);
             if (obj && mtmp.mrevived)
@@ -1388,10 +1435,11 @@ function make_corpse(mtmp, corpseflags) {
         obj = mksobj_at(GLOB_OF_BLACK_PUDDING - (MM.PM_BLACK_PUDDING - mndx),
                         x, y, true, false);
 
-        /* while ((otmp = obj_nexto(obj)) != 0) {
-               pudding_merge_message(obj, otmp); obj = obj_meld(&obj, &otmp); } */
-        if (obj && obj_nexto(obj) !== null)
-            throw new Error('make_corpse(): melding pudding globs (obj_meld()) not ported yet');
+        let otmp;
+        while (obj && (otmp = obj_nexto(obj)) !== null) {
+            await pudding_merge_message(obj, otmp);
+            obj = await obj_meld(obj, otmp);
+        }
         free_mgivenname(mtmp);
         newsym(x, y);
         return obj;
@@ -1468,7 +1516,7 @@ export async function mondied(mdef) {
     /* this assumes that the dead monster's map coordinates remain accurate */
     if (await corpse_chance(mdef, null, false)
         && (accessible(mdef.mx, mdef.my) || is_pool(mdef.mx, mdef.my)))
-        make_corpse(mdef, CORPSTAT_NONE);
+        await make_corpse(mdef, CORPSTAT_NONE);
 }
 
 // C ref: mon.c monkilled()
@@ -1662,7 +1710,7 @@ export async function xkilled(
                 game.zombify = (!game.thrownobj && !game.stoned && !game.uwep
                                 && zombie_maker(game.youmonst)
                                 && zombie_form(mtmp.data) !== NON_PM);
-                cadaver = make_corpse(mtmp, burycorpse ? CORPSTAT_BURIED
+                cadaver = await make_corpse(mtmp, burycorpse ? CORPSTAT_BURIED
                                                        : CORPSTAT_NONE);
                 game.zombify = false; /* reset */
                 if (burycorpse && cadaver && cansee(x, y) && !mtmp.minvis
@@ -1722,7 +1770,16 @@ export async function xkilled(
     /* adjust alignment points */
     if (game.quest_status?.leader_m_id
         && mtmp.m_id === game.quest_status.leader_m_id) { /* REAL BAD! */
-        throw new Error('xkilled(): killing the quest leader not ported yet');
+        adjalign(-(game.u.ualign.record + Math.trunc(ALIGNLIM() / 2)));
+        game.u.ugangr = (game.u.ugangr || 0) + 7; /* instantly become "extremely" angry */
+        change_luck(-20);
+        await pline(`That was ${
+            game.u.uevent.qcompleted ? "probably " : ""}a bad idea...`);
+        if (!game.context.mon_moving)
+            /* iter_mons(anger_quest_guardians) */
+            for (let m = game.fmon; m; m = m.nmon)
+                if (m.mhp > 0 && m.data === mons[game.urole.guardnum])
+                    await setmangry(m, true);
     } else if (mdat.msound === MS_NEMESIS) { /* Real good! */
         if (!game.quest_status?.killed_leader)
             adjalign(Math.trunc(ALIGNLIM() / 4));
@@ -1955,7 +2012,7 @@ export async function setmangry(mtmp, via_attack) {
 
     /* attacking your own quest leader will anger his or her guardians */
     if (mtmp.data === mons[game.urole.ldrnum]) /* quest_info(MS_LEADER) */
-        throw new Error('setmangry(): qst_guardians_respond() not ported yet');
+        await qst_guardians_respond();
 
     /* make other peaceful monsters react */
     if (!game.context.mon_moving)
@@ -3034,7 +3091,7 @@ const newcham_g = ({ *newcham(mtmp, mdat, ncflags) {
         }
     }
     if (mtmp === game.u.usteed)
-        throw new Error('newcham(): poly_steed() not ported yet');
+        yield { newcham_async: () => poly_steed(mtmp, olddata), what: 'poly_steed()' };
 
     /* old form might not have been affected by Elbereth but perhaps the
        new form is */
@@ -3966,13 +4023,21 @@ export async function m_consume_obj(mtmp, otmp) {
                 await grow_up(mtmp, null);
         }
         if (mstone)
-            throw new Error('m_consume_obj(): monster stoning not ported yet');
+        {
+            if (poly_when_stoned(mtmp.data)) {
+                await mon_to_stone(mtmp);
+            } else if (!resists_ston(mtmp)) {
+                if (canseemon(mtmp))
+                    await pline_mon(mtmp, `${Monnam(mtmp)} turns to stone!`);
+                await monstone(mtmp);
+            }
+        }
         if (heal)
             healmon(mtmp, mtmp.mhpmax, 0);
         if ((eyes || heal) && !mtmp.mcansee)
             await mcureblindness(mtmp, canseemon(mtmp));
         if (ispet && deadmimic)
-            throw new Error('m_consume_obj(): quickmimic() not ported yet');
+            await quickmimic(mtmp);
         if (pyroegg)
             await explode(mtmp.mx, mtmp.my, -11, d(3, 6), 0, EXPL_FIERY);
         if (corpsenm !== NON_PM)
@@ -4038,7 +4103,22 @@ export async function mon_givit(mtmp, ptr) {
         return;
 
     if (ptr === mons[MM.PM_STALKER])
-        throw new Error('mon_givit(): stalker invisibility not ported yet');
+    {
+        /* a stalker isn't flagged as conferring invisibility; for monsters
+           only permanent invisibility is possible */
+        if (!mtmp.perminvis || mtmp.invis_blkd) {
+            const vis = canseemon(mtmp), name = Monnam(mtmp);
+
+            mon_set_minvis(mtmp, false);
+            if (vis)
+                await pline_mon(mtmp, `${name} ${
+                    !canspotmon(mtmp) ? "vanishes"
+                    : mtmp.invis_blkd ? "seems to flicker"
+                      : "becomes invisible"}.`);
+        }
+        mtmp.mstun = 1; /* no timeout but will eventually wear off */
+        return;
+    }
 
     if (prop === 0)
         return; /* no intrinsic from this corpse */
@@ -4390,5 +4470,27 @@ export async function see_monster_closeup(mtmp, photo) {
                 await newexplevel();
             }
         }
+    }
+}
+
+// C ref: mon.c qst_guardians_respond()
+/* how quest guardians respond when you attack the quest leader */
+async function qst_guardians_respond() {
+    const q_guardian = mons[game.urole.guardnum];
+    let got_mad = 0;
+
+    /* guardians will sense this attack even if they can't see it */
+    for (let mon = game.fmon; mon; mon = mon.nmon)
+        if (mon.mhp > 0 && mon.data === q_guardian && mon.mpeaceful) {
+            mon.mpeaceful = 0;
+            if (canseemon(mon))
+                ++got_mad;
+        }
+    if (got_mad && !Hallucination()) {
+        let who = q_guardian.pmnames[2]; /* NEUTRAL */
+
+        if (got_mad > 1)
+            who = makeplural(who);
+        await pline_The(`${who} ${vtense(who, "appear")} to be angry too...`);
     }
 }

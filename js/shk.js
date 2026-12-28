@@ -4,6 +4,7 @@
 //
 // Paths no session reaches yet throw a 'not ported yet' error.
 
+import { migrate_to_level } from './dog.js';
 import { upstart } from './hacklib.js';
 import { helpless } from './monmove.js';
 import { online2, plur, distu, mdistu, onlineu, strncmpi } from './hacklib.js';
@@ -15,7 +16,7 @@ import {
     SHOPBASE, NO_ROOM, ROOMOFFSET, IS_ROOM, PL_NSIZ, EYE, HAND, BOLT_LIM,
     REPAIR_DELAY, INVIS, DISPLACED, CONFLICT, DEAF, FAST, PASSES_WALLS,
     BLINDED, TELEPAT, DETECT_MONSTERS, M_AP_NOTHING, M_AP_MONSTER, u_at,
-    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS } from './const.js';
+    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, MIGR_APPROX_XY } from './const.js';
 import { ANY_SHOP } from './const.js';
 import { IS_DOOR, SVALL, ROWNO, COLNO, RLOC_NOMSG, RLOC_MSG, NECK } from './const.js';
 import { ROLL_FROM } from './rng.js';
@@ -35,9 +36,9 @@ import { pline, You, Your, pline_The, canseemon, canspotmon, sensemon,
          verbalize, You_hear } from './display.js';
 import { dist2, s_suffix } from './hacklib.js';
 import { in_rooms, check_special_room } from './hack.js';
-import { on_level, assign_level } from './dungeon.js';
+import { on_level, assign_level, ledger_no } from './dungeon.js';
 import { m_at, sobj_at } from './makemon.js';
-import { carrying } from './invent.js';
+import { carrying, xprname } from './invent.js';
 import { mattacku } from './mhitu.js';
 import { dochug, m_canseeu } from './monmove.js';
 import { move_special } from './priest.js';
@@ -65,7 +66,7 @@ import { mongone } from './mon.js';
 import { angry_guards } from './mon.js';
 import { ismnum } from './const.js';
 import { M2_PNAME } from './monsters.js';
-import { the_unique_pm } from './objnam.js';
+import { the_unique_pm, doname, obj_typename } from './objnam.js';
 import { S_KOP, PM_WATCHMAN, PM_WATCH_CAPTAIN, PM_TOURIST, PM_ELF,
          G_UNIQ } from './monsters.js';
 import {
@@ -77,7 +78,7 @@ import {
     EGG, CORPSE, POT_WATER, LARGE_BOX,
 } from './objects.js';
 import { splitobj, obj_extract_self, add_to_minv, weight,
-         Is_candle } from './mkobj.js';
+         Is_candle, next_ident, bill_dummy_object } from './mkobj.js';
 import { freeinv, addinv, merge_choice, count_unpaid } from './invent.js';
 import { inv_cnt } from './hack.js';
 import { dropy } from './do.js';
@@ -106,7 +107,7 @@ import { SCROLL_CLASS, SPBOOK_CLASS, MIRROR } from './objects.js';
 import { saleable } from './shknam.js';
 import { paydoname } from './objnam.js';
 import { simpleonames, thesimpleoname } from './iactions.js';
-import { safe_qbuf } from './pickup.js';
+import { safe_qbuf, Doname2 } from './pickup.js';
 import { count_contents } from './invent.js';
 import { doname as doname_sk } from './objnam.js';
 import { SELL_NORMAL, SELL_DONTSELL, CANDLESHOP } from './const.js';
@@ -131,7 +132,7 @@ import { picking_at } from './lock.js';
 import { block_point } from './vision.js';
 import { del_engr_at } from './engrave.js';
 import { deltrap, trapname } from './trap.js';
-import { mpickobj, findgold } from './steal.js';
+import { mpickobj, findgold, mdrop_special_objs } from './steal.js';
 import { ansimpleoname } from './iactions.js';
 import { Norep as Norep_sk, You_feel as You_feel_sk } from './display.js';
 import { stop_occupation as stop_occupation_sk } from './allmain.js';
@@ -164,7 +165,7 @@ import { choose_stairs } from './wizard.js';
 /* C ref: shk.c NOTANGRY(), ANGRY() */
 function ANGRY(mon) { return !mon.mpeaceful; }
 /* C ref: shk.c muteshk() */
-function muteshk(shkp) {
+export function muteshk(shkp) {
     return helpless(shkp) || shkp.data.msound <= MS_ANIMAL;
 }
 /* C ref: shk.c IS_SHOP() */
@@ -519,7 +520,9 @@ export async function u_entered_shop(enterstring) {
                              s_suffix(shkname(shkp))} ${
                              shtypes[rt - SHOPBASE].name}?!`);
         } else {
-            throw new Error('u_entered_shop(): ROLL_FROM(angrytexts) not ported yet');
+            await pline(`${Shknam(shkp)} seems ${
+                ["quite upset", "ticked off", "furious"][rn2(3)]} over your return to ${
+                noit_mhis(shkp)} ${shtypes[rt - SHOPBASE].name}!`);
         }
     } else if (eshkp.surcharge) {
         if (!Deaf() && !muteshk(shkp)) {
@@ -1983,8 +1986,26 @@ async function special_stock(obj, shkp, quietly) {
     /* for unique situations */
     if (shkp.mextra.eshk.shoptype === CANDLESHOP
         && obj.otyp === CANDELABRUM_OF_INVOCATION) {
-        if (!quietly)
-            throw new Error('special_stock(): refusing the Candelabrum not ported yet');
+        if (!quietly) {
+            const quiet_shk = Deaf() || muteshk(shkp), spe = obj.spe;
+
+            if (is_izchak(shkp, true) && !game.u.uevent.invoked) {
+                if (quiet_shk) {
+                    await pline(`${Shknam(shkp)} seems ${
+                        spe < 7 ? "horrified" : "concerned"} that you want to sell that.`);
+                } else {
+                    await verbalize("No thanks, I'd hang onto that if I were you.");
+                    if (spe < 7)
+                        await verbalize(`You'll need ${7 - spe}${spe > 0 ? " more" : ""
+                            } candle${plur(7 - spe)} to go along with it.`);
+                }
+            } else if (!quiet_shk) {
+                await verbalize("I won't stock that.  Take it out of here!");
+            } else {
+                await pline(`${Shknam(shkp)} shakes ${noit_mhis(shkp)} ${
+                    mbodypart(shkp, HEAD)} in refusal.`);
+            }
+        }
         return true;
     }
     return false;
@@ -2146,7 +2167,30 @@ export async function make_happy_shk(shkp, silentkops) {
     if (!Role_if(PM_ROGUE))
         adjalign(Math.sign(game.u.ualign.type));
     if (!inhishop(shkp)) {
-        throw new Error('make_happy_shk(): home_shk()/migrate_to_level() of an absent shopkeeper not ported yet');
+        const shk_nam = shkname(shkp);
+        let vanished = canseemon(shkp);
+
+        if (on_level(eshkp.shoplevel, game.u.uz)) {
+            await home_shk(shkp, false);
+            if (canspotmon(shkp)) {
+                await pline(`${Shknam(shkp)} returns to ${noit_mhis(shkp)} shop.`);
+                vanished = false; /* don't give 'Shk disappears' message */
+            }
+        } else {
+            /* if sensed, does disappear regardless whether seen */
+            if (sensemon(shkp))
+                vanished = true;
+            /* can't act as porter for the Amulet, even if shk
+               happens to be going farther down rather than up */
+            mdrop_special_objs(shkp);
+            /* arrive near shop's door */
+            await migrate_to_level(shkp, ledger_no(eshkp.shoplevel),
+                                   MIGR_APPROX_XY, eshkp.shd);
+            /* dismiss kops on that level when shk arrives */
+            eshkp.dismiss_kops = true;
+        }
+        if (vanished)
+            await pline(`Satisfied, ${shk_nam} suddenly disappears!`);
     } else if (wasmad)
         await pline(`${Shknam(shkp)} calms down.`);
 
@@ -2222,7 +2266,7 @@ export function* objchain(ochain) {
 }
 
 // C ref: shk.c clear_unpaid_obj()
-function clear_unpaid_obj(shkp, otmp) {
+export function clear_unpaid_obj(shkp, otmp) {
     if (Has_contents(otmp))
         clear_unpaid(shkp, otmp.cobj);
     if (onbill(otmp, shkp, true))
@@ -3030,7 +3074,44 @@ export function doinvbill(mode) /* 0: deliver count 1: paged */ {
         return cnt;
     }
     /* the paged "Used up items" list */
-    throw new Error('doinvbill(): itemized used-up bill not ported yet');
+    return show_used_up_bill(eshkp);
+}
+
+// C ref: shk.c doinvbill() with a non-zero mode
+async function show_used_up_bill(eshkp) {
+    const datawin = tty_create_nhwindow(NHW_MENU), iflags = game.iflags;
+    let totused = 0;
+
+    tty_putstr(datawin, 0, "Unpaid articles already used up:");
+    tty_putstr(datawin, 0, "");
+    for (let i = 0; i < eshkp.billct; i++) {
+        const bp = eshkp.bill_p[i], obj = bp_to_obj(bp);
+
+        if (bp.useup || bp.bquan > obj.quan) {
+            const uquan = bp.useup ? bp.bquan : bp.bquan - obj.quan,
+                  thisused = bp.price * uquan;
+
+            totused += thisused;
+            iflags.suppress_price = (iflags.suppress_price || 0) + 1; /* suppress "(unpaid)" suffix */
+            /* Why 'x'?  To match `I x', more or less. */
+            const line = xprname(obj, null, 'x', false, thisused, uquan);
+            iflags.suppress_price--;
+            tty_putstr(datawin, 0, line);
+        }
+    }
+    if (eshkp.debit) {
+        /* additional shop debt which has no itemization available */
+        if (totused)
+            tty_putstr(datawin, 0, "");
+        totused += eshkp.debit;
+        tty_putstr(datawin, 0, xprname(null, "usage charges and/or other fees",
+                                       '$', false, eshkp.debit, 0));
+    }
+    tty_putstr(datawin, 0, "");
+    tty_putstr(datawin, 0, xprname(null, "Total:", '*', false, totused, 0));
+    await tty_display_nhwindow(datawin, false);
+    await tty_destroy_nhwindow(datawin);
+    return 0;
 }
 
 // C ref: shk.c bp_to_obj()
@@ -3349,9 +3430,10 @@ async function pay_billed_items(
             itemize = false;
             via_menu = false; /* reset so that we don't loop */
         } else {
-            if (more_than_one)
-                throw new Error('pay_billed_items(): "Itemized billing?" prompt not ported yet');
-            iprompt = 'y';
+            iprompt = !more_than_one ? 'y'
+                      : await tty_yn_function("Itemized billing?", "ynq m", 'q', true);
+            if (iprompt === 'q')
+                return true;
             itemize = (iprompt === 'y');
             via_menu = (iprompt === 'm');
         }
@@ -3371,7 +3453,7 @@ async function pay_billed_items(
         if (ibill[indx].usedup >= KnownContainer) {
             /* when successfull, buy_container() will call both
                dopayobj() and update_bill(), possibly multiple times */
-            const boxbag_result = buy_container(shkp, indx, ibillct, ibill);
+            const boxbag_result = await buy_container(shkp, indx, ibillct, ibill);
 
             if (boxbag_result === 0) {
                 buy = PAY_BUY;
@@ -3499,11 +3581,11 @@ async function dopayobj(
     buy = PAY_BUY; /* flag; if changed then return early */
 
     if (itemize) {
-        /* safe_qbuf(..., (quan == 1L) ? Doname2 : doname, ansimpleoname,
-                     ...) + y_n(qbuf) */
-        obj.quan = save_quan;
-        iflags.suppress_price--;
-        throw new Error('dopayobj(): itemized "Pay?" prompt not ported yet');
+        const qbuf = safe_qbuf("", ` for ${ltmp} ${currency(ltmp)}.  Pay?`, obj,
+                               (quan === 1) ? Doname2 : doname, ansimpleoname,
+                               (quan === 1) ? "that" : "those");
+        if (await tty_yn_function(qbuf, "yn", 'n') === 'n')
+            buy = PAY_SKIP; /* don't want to buy */
     } /* itemize */
 
     if (quan < bp.bquan && !consumed) { /* partly used goods */
@@ -3536,9 +3618,81 @@ async function dopayobj(
 // C ref: shk.c buy_container()
 /* pay for the unpaid contents of a container without itemizing,
    and for the container itself if it is unpaid too */
-function buy_container(shkp, indx, ibillct, ibill) {
-    void shkp, indx, ibillct, ibill;
-    throw new Error('buy_container(): paying for a container not ported yet');
+/* returns 0: success, 1: failure with a message, 2: failure without */
+async function buy_container(shkp, indx, ibillct, ibill) {
+    const eshkp = shkp.mextra.eshk, ebillct = eshkp.billct;
+    const container = ibill[indx].obj, unpaidcontainer = !!container.unpaid,
+          totalcost = ibill[indx].cost;
+    /* give feedback just for container+contents rather than for individual
+       contents even when those contents are known */
+    const sightunseen = ibill[indx].usedup === UndisclosedContainer
+                        || ibill[indx].usedup === KnownContainer;
+    const boids = [];
+    let buycount = 0;
+
+    /* check for no-gold first, then for not-enough-gold; feedback is
+       different for the two cases */
+    if (await insufficient_funds(shkp, container, 0)
+        || await insufficient_funds(shkp, container, totalcost))
+        return 1; /* message given by insufficent_funds() */
+
+    /* check for partly intact portion of a not-yet-paid partly used item */
+    for (let i = 0; i < ebillct; ++i) {
+        const bp = eshkp.bill_p[i], otmp = bp_to_obj(bp);
+
+        if (!otmp)
+            return 2; /* failure; have caller give a generic message */
+        if (otmp.where !== 'OBJ_CONTAINED' && !Has_contents(otmp))
+            continue;
+        /* otmp is contained, but possibly inside a different container */
+        let otop = otmp;
+        while (otop.where === 'OBJ_CONTAINED')
+            otop = otop.ocontainer;
+        if (otop !== container)
+            continue;
+        /* now check for partly intact portion of partly used item */
+        if (otmp.quan < bp.bquan) {
+            await reject_purchase(shkp, otmp, bp.bquan);
+            return 1; /* message given by reject_purchase() */
+        }
+        /* record this for the second pass; unless it's the container--that
+           will be deferred until after the loop so that it will be last */
+        if (bp.bo_id !== container.o_id)
+            boids.push(bp.bo_id);
+    }
+    if (unpaidcontainer)
+        boids.push(container.o_id);
+
+    /* now make the actual purchasing pass; we've collected a set of
+       o_id values in order to avoid traversing the shk's bill while it
+       undergoes updates */
+    for (const boid of boids) {
+        const bp = eshkp.bill_p.slice(0, ebillct).find((b) => b.bo_id === boid);
+        if (!bp)
+            return 2;
+        const otmp = bp_to_obj(bp);
+
+        if (await dopayobj(shkp, bp, otmp, 1, false, sightunseen) !== PAY_BUY)
+            continue;
+        ibill[indx].cost -= (bp.price * bp.bquan); /* update container */
+        update_bill((boid === container.o_id) ? indx : -1,
+                    ibillct, ibill, eshkp, bp, otmp);
+        ++buycount;
+    }
+    if (buycount && sightunseen) {
+        /* if the container was unpaid, the hero has just purchased it;
+           normally paydoname()--called by shk_names_obj()--would give
+           "contents of your <container>" when it's hero-owned but we
+           want it to reflect container's state before purchase; use
+           obj->no_charge as a hack to avoid that phrasing in favor of
+           "a/an <container> and its contents" */
+        if (unpaidcontainer)
+            container.unpaid = container.no_charge = 1;
+        await shk_names_obj(shkp, container, "bought %s for %ld gold piece%s.%s",
+                            totalcost, "");
+        container.unpaid = container.no_charge = 0;
+    }
+    return buycount ? 0 : 2; /* we don't expect buycount to be 0 */
 }
 
 // C ref: shk.c reject_purchase()
@@ -4127,7 +4281,7 @@ export function unpaid_cost(unp_obj, cost_type) {
 
 // C ref: shk.c add_one_tobill()
 /* add 'obj' to 'shkp's bill */
-function add_one_tobill(obj, dummy, shkp) {
+async function add_one_tobill(obj, dummy, shkp) {
     const eshkp = shkp.mextra.eshk;
     let unbilled = false;
 
@@ -4143,7 +4297,8 @@ function add_one_tobill(obj, dummy, shkp) {
         unbilled = true;
     } else if (eshkp.billct === BILLSZ) {
         /* shk's bill is completely full */
-        throw new Error('add_one_tobill(): full shop bill not ported yet');
+        await You("got that for free!");
+        unbilled = true;
     }
     /* if not on any list (probably from bill_dummy_object() which creates
        a new OBJ_FREE object), don't leave unmanaged object hanging around */
@@ -4163,8 +4318,12 @@ function add_one_tobill(obj, dummy, shkp) {
     } else
         bp.useup = false;
     bp.price = get_cost(obj, shkp);
-    if (obj.globby)
-        throw new Error('add_one_tobill(): billing a glob (newomid()) not ported yet');
+    if (obj.globby) {
+        /* for globs, the amt charged for quan 1 depends on owt */
+        bp.price *= get_pricing_units(obj);
+        /* remember the weight this glob had when it was added to bill */
+        (obj.oextra ||= {}).omid = obj.owt; /* OMID(obj) */
+    }
     eshkp.billct++;
     obj.unpaid = 1;
     record_price_quote(obj.otyp, bp.price, true);
@@ -4191,7 +4350,7 @@ export function add_to_billobjs(obj) {
 
 // C ref: shk.c bill_box_content()
 /* recursive billing of objects within containers. */
-function bill_box_content(obj, ininv, dummy, shkp) {
+async function bill_box_content(obj, ininv, dummy, shkp) {
     /* SchroedingersBox(obj) */
     if (obj.otyp === LARGE_BOX && obj.spe === 1)
         return;
@@ -4201,9 +4360,9 @@ function bill_box_content(obj, ininv, dummy, shkp) {
 
         /* the "top" box is added in addtobill() */
         if (!otmp.no_charge)
-            add_one_tobill(otmp, dummy, shkp);
+            await add_one_tobill(otmp, dummy, shkp);
         if (Has_contents(otmp))
-            bill_box_content(otmp, ininv, dummy, shkp);
+            await bill_box_content(otmp, ininv, dummy, shkp);
     }
 }
 
@@ -4452,7 +4611,8 @@ export async function addtobill(obj, ininv, dummy, silent) {
     const shkp = shkpp.v;
 
     if (obj.oclass === COIN_CLASS) {
-        throw new Error('addtobill(): costly_gold() not ported yet');
+        await costly_gold(obj.ox, obj.oy, obj.quan, silent);
+        return;
     } else if (shkp.mextra.eshk.billct === BILLSZ) {
         if (!silent)
             await You("got that for free!");
@@ -4477,22 +4637,24 @@ export async function addtobill(obj, ininv, dummy, silent) {
         gltmp = contained_gold(obj, true);
 
         if (ltmp)
-            add_one_tobill(obj, dummy, shkp);
+            await add_one_tobill(obj, dummy, shkp);
         if (cltmp)
-            bill_box_content(obj, ininv, dummy, shkp);
+            await bill_box_content(obj, ininv, dummy, shkp);
         picked_container(obj); /* reset contained obj->no_charge */
 
         ltmp += cltmp;
 
         if (gltmp) {
-            throw new Error('addtobill(): costly_gold() of contained gold not ported yet');
+            await costly_gold(obj.ox, obj.oy, gltmp, silent);
+            if (!ltmp)
+                return;
         }
 
         if (obj.no_charge)
             obj.no_charge = 0;
         contentscount = count_unpaid(obj.cobj);
     } else { /* !container */
-        add_one_tobill(obj, dummy, shkp);
+        await add_one_tobill(obj, dummy, shkp);
         contentscount = 0;
     }
 
@@ -4604,8 +4766,17 @@ function sub_one_frombill(obj, shkp) {
 
     if ((bp = onbill(obj, shkp, false)) != null) {
         obj.unpaid = 0;
-        if (bp.bquan > obj.quan)
-            throw new Error('sub_one_frombill(): partial bill entry (newobj() copy) not ported yet');
+        if (bp.bquan > obj.quan) {
+            const otmp = { ...obj, oextra: null, nobj: null, nexthere: null };
+
+            bp.bo_id = otmp.o_id = next_ident();
+            otmp.where = 'OBJ_FREE';
+            otmp.quan = (bp.bquan -= obj.quan);
+            otmp.owt = 0; /* superfluous */
+            bp.useup = true;
+            add_to_billobjs(otmp);
+            return;
+        }
         const eshkp = shkp.mextra.eshk;
         eshkp.billct--;
         Object.assign(bp, eshkp.bill_p[eshkp.billct]);
@@ -4925,4 +5096,100 @@ function shk_embellish(itm, cost) {
         return ", one of a kind!";
     }
     return ".";
+}
+
+// C ref: shk.c globby_bill_fixup()
+/* when globs coalesce, the shop's bill and the hero's credit follow */
+export async function globby_bill_fixup(obj_absorber, obj_absorbed) {
+    const floor_absorber = (obj_absorber.where === 'OBJ_FLOOR');
+    const x = floor_absorber ? obj_absorber.ox : 0, y = floor_absorber ? obj_absorber.oy : 0;
+    let shkp = null;
+
+    if (obj_absorber.unpaid) {
+        /* look for a shopkeeper who owns this object */
+        for (shkp = next_shkp(game.fmon, true); shkp; shkp = next_shkp(shkp.nmon, true))
+            if (onbill(obj_absorber, shkp, true))
+                break;
+    } else if (obj_absorbed.unpaid && obj_absorbed.where === 'OBJ_FREE'
+               && floor_absorber && costly_spot(x, y)) {
+        shkp = shop_keeper(in_rooms(x, y, SHOPBASE).charCodeAt(0) || 0);
+    }
+    /* sanity check, in case obj is on bill but not marked 'unpaid' */
+    if (!shkp)
+        shkp = shop_keeper((game.u.ushops || '').charCodeAt(0) || 0);
+    if (!shkp)
+        return;
+    const bp_absorber = onbill(obj_absorber, shkp, false),
+          bp = onbill(obj_absorbed, shkp, false),
+          eshkp = shkp.mextra.eshk,
+          per_unit_cost = set_cost(obj_absorbed, shkp);
+    const what = obj_typename(obj_absorbed.otyp);
+
+    /* Scenario 1. Shop-owned glob absorbing into shop-owned glob */
+    if (bp && (!obj_absorber.no_charge
+               || billable({ v: shkp }, obj_absorber, eshkp.shoproom, false))) {
+        /* the glob being absorbed has a billing record */
+        const amount = bp.price;
+
+        eshkp.billct--;
+        Object.assign(bp, eshkp.bill_p[eshkp.billct]);
+        eshkp.bill_p.length = eshkp.billct;
+        clear_unpaid_obj(shkp, obj_absorbed);
+        if (bp_absorber)
+            bp_absorber.price += amount;
+        return;
+    }
+    /* Scenario 2. Player-owned glob absorbing into shop-owned glob */
+    if (!bp_absorber && !bp && !obj_absorber.no_charge) {
+        const amount = get_pricing_units(obj_absorbed) * per_unit_cost;
+
+        if (saleable(shkp, obj_absorbed)) {
+            if (eshkp.debit >= amount) {
+                if (eshkp.loan) /* you carry shop's gold */
+                    eshkp.loan = Math.max(eshkp.loan - amount, 0);
+                eshkp.debit -= amount;
+                await pline_The(`donated ${what} ${
+                    eshkp.debit ? "partially " : ""}pays off your debt.`);
+            } else {
+                const delta = amount - (eshkp.debit || 0);
+
+                eshkp.credit = (eshkp.credit || 0) + delta;
+                if (eshkp.debit) {
+                    eshkp.debit = 0;
+                    eshkp.loan = 0;
+                    await Your("debt is paid off.");
+                }
+                if (eshkp.credit === delta)
+                    await pline_The(`${what} established ${delta} ${currency(delta)} credit.`);
+                else
+                    await pline_The(`${what} added ${delta} ${
+                        currency(delta)} to your credit; total is now ${
+                        eshkp.credit} ${currency(eshkp.credit)}.`);
+            }
+        }
+        return;
+    } else if (bp_absorber) {
+        /* absorber has a billing record */
+        bp_absorber.price += per_unit_cost * get_pricing_units(obj_absorbed);
+        return;
+    }
+    /* Scenario 3. shop_owned glob merging into player_owned glob */
+    if (bp && (obj_absorber.no_charge || (floor_absorber && !costly_spot(x, y)))) {
+        const amount = bp.price;
+
+        await bill_dummy_object(obj_absorbed);
+        await verbalize(`You owe me ${amount} ${currency(amount)} for my ${what} that you ${
+            ANGRY(shkp) ? "had the audacity to mix" : "just mixed"} with your${
+            ANGRY(shkp) ? " stinking batch!" : "s."}`);
+    }
+}
+
+// C ref: shknam.c is_izchak()
+/* checks whether to use the unique lighting store owner's dialogue */
+function is_izchak(shkp, override_hallucination) {
+    if (Hallucination() && !override_hallucination)
+        return false;
+    if (!shkp.isshk || shkp.mextra.eshk.shoptype !== CANDLESHOP)
+        return false;
+    return shkname(shkp) === "Izchak";
 }

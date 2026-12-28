@@ -15,15 +15,18 @@
 // and wield.c chwepon().  do_class_genocide()/do_genocide() and
 // wand_explode() are not ported yet.
 
+import { encumber_msg } from './pickup.js';
+import { snuff_lit } from './apply.js';
+import { obj_resists } from './dogmove.js';
 import { end_burn } from './timeout.js';
 import { alter_cost } from './shk.js';
 import { sokoban_guilt } from './trap.js';
 import { shk_your } from './shk.js';
 import { DEADMONSTER } from './mon.js';
-import { is_art } from './artifact.js';
+import { is_art, artifact_light } from './artifact.js';
 import { rn2, rnd, rn1, d } from './rng.js';
 import { livelog_printf, You_hear } from './display.js';
-import { LL_CONDUCT, Luck, POLY_REVERT } from './const.js';
+import { LL_CONDUCT, Luck, POLY_REVERT, W_ARM, STOMACH } from './const.js';
 import { CANDY_BAR, Is_dragon_scales, is_shield, greatest_erosion,
          is_weptool, NODIR } from './objects.js';
 import { game } from './gstate.js';
@@ -37,9 +40,9 @@ import { mons, G_UNIQ, PM_GUARD, PM_SHOPKEEPER, PM_HIGH_CLERIC,
 import { pline } from './display.js';
 import { tty_getlin, tty_yn_function } from './wintty.js';
 import { mungspaces, strstri, strncmpi, sgn, upstart,
-         distu } from './hacklib.js';
+         distu, s_suffix } from './hacklib.js';
 import { name_to_mon, amorphous, noncorporeal, unsolid, unique_corpstat,
-         passes_walls, is_male, is_female, is_whirly } from './mondata.js';
+         passes_walls, is_male, is_female, is_whirly, digests } from './mondata.js';
 import { makemon, makemon_flush_msg } from './makemon.js';
 import { SCROLL_CLASS, SPBOOK_CLASS } from './objects.js';
 import { GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT,
@@ -73,7 +76,7 @@ import { discover_object, makeknown } from './o_init.js';
 import { study_book, can_chant, losespells } from './spell.js';
 import { outrumor } from './rumors.js';
 import { bcsign, curse, bless, uncurse, blessorcurse, costly_alteration,
-         weight, mksobj, mkobj, erosion_matters } from './mkobj.js';
+         weight, mksobj, mkobj, erosion_matters, maybe_adjust_light } from './mkobj.js';
 import { some_armor, adj_abon, destroy_arm, disintegrate_arm, count_worn_armor,
          any_worn_armor_ok, hard_helmet } from './do_wear.js';
 import { remove_worn_item } from './steal.js';
@@ -87,7 +90,7 @@ import { monflee } from './monmove.js';
 import { setmangry, killed, mondied, wakeup, wake_nearto } from './mon.js';
 import { m_at, closed_door } from './makemon.js';
 import { initedog, tamedog } from './dog.js';
-import { body_part, has_ceiling } from './insight.js';
+import { body_part, has_ceiling, mbodypart } from './insight.js';
 import { which_armor, setworn, is_elven_armor } from './worn.js';
 import { create_gas_cloud } from './region.js';
 import { getpos, getpos_sethilite } from './getpos.js';
@@ -110,7 +113,7 @@ import {
     Invisible, Underwater, Passes_walls
 } from './youprop.js';
 import { Role_if, u_at } from './const.js';
-import { snuff_light_source } from './light.js';
+import { snuff_light_source, arti_light_radius } from './light.js';
 import { drain_weapon_skill } from './weapon.js';
 import { explode as explode_rd } from './explode.js';
 import { EXPL_FIERY as EXPL_FIERY_RD } from './const.js';
@@ -1122,8 +1125,34 @@ async function seffect_enchant_armor(sobjp) {
     if (scursed)
         s = -s;
 
-    if (s >= 0 && Is_dragon_scales(otmp))
-        throw new Error('seffect_enchant_armor(): dragon scales merging into scale mail not ported yet');
+    if (s >= 0 && Is_dragon_scales(otmp)) {
+        const was_lit = otmp.lamplit,
+              old_light = artifact_light(otmp) ? arti_light_radius(otmp) : 0;
+
+        /* dragon scales get turned into dragon scale mail */
+        await pline(`${Yname2(otmp)} merges and hardens!`);
+        setworn(null, W_ARM);
+        /* assumes same order */
+        otmp.otyp += O.GRAY_DRAGON_SCALE_MAIL - O.GRAY_DRAGON_SCALES;
+        otmp.lamplit = 0; /* don't want bless() or uncurse() to adjust
+                           * light radius because scales -> scale_mail will
+                           * result in a second increase with own message */
+        if (sblessed) {
+            otmp.spe++;
+            cap_spe(otmp);
+            if (!otmp.blessed)
+                bless(otmp);
+        } else if (otmp.cursed)
+            uncurse(otmp);
+        otmp.known = 1;
+        setworn(otmp, W_ARM);
+        if (otmp.unpaid)
+            alter_cost(otmp, 0); /* shop bill */
+        otmp.lamplit = was_lit;
+        if (old_light)
+            await maybe_adjust_light(otmp, old_light);
+        return;
+    }
     await pline(`${Yname2(otmp)} ${(s === 0) ? "violently " : ""}${
         otense(otmp, Blind() ? "vibrate" : "glow")}${
         (!Blind() && !same_color) ? " " : ""}${
@@ -1598,7 +1627,30 @@ export async function chwepon(otmp, amount) {
 
     if ((uwep.otyp === O.WORM_TOOTH && amount >= 0)
         || (uwep.otyp === O.CRYSKNIFE && amount < 0))
-        throw new Error('chwepon(): worm tooth/crysknife transformation not ported yet');
+    {
+        const multiple = (uwep.quan > 1), sharper = (uwep.otyp === O.WORM_TOOTH);
+
+        await Your(`${simpleonames(uwep)} ${multiple ? "fuse, and become" : "is"} much ${
+            sharper ? "sharper" : "duller"} now.`);
+        if (!sharper)
+            costly_alteration(uwep, COST_DEGRD);
+        uwep.otyp = sharper ? O.CRYSKNIFE : O.WORM_TOOTH;
+        uwep.oerodeproof = 0;
+        if (multiple) {
+            uwep.quan = 1;
+            uwep.owt = weight(uwep);
+        }
+        if (sharper && uwep.cursed)
+            uncurse(uwep);
+        /* update shop bill to reflect new higher value */
+        if (sharper && uwep.unpaid)
+            alter_cost(uwep, 0);
+        if (otyp && (sharper || otmp.bknown))
+            makeknown(otyp);
+        if (multiple)
+            await encumber_msg();
+        return 1;
+    }
 
     let wepname = "";
     if (has_oname(uwep))
@@ -2780,8 +2832,14 @@ export async function litroom(on, /* True: make nearby area lit; False: cursed s
          */
         for (otmp = g.invent; otmp; otmp = nextobj) {
             nextobj = otmp.nobj;
-            if (otmp.lamplit)
-                throw new Error('litroom(): snuff_lit()/impact_arti_light() not ported yet');
+            if (otmp.lamplit) {
+                if (!artifact_light(otmp))
+                    await snuff_lit(otmp);
+                else
+                    await impact_arti_light(otmp, true, !Blind());
+                if (otmp.lamplit)
+                    ++still_lit;
+            }
         }
         /* scroll of light becomes discovered when not blind, so some
            message to justify that is needed */
@@ -2803,15 +2861,20 @@ export async function litroom(on, /* True: make nearby area lit; False: cursed s
             /* might bless artifact lights; no effect on ordinary lights */
             for (otmp = g.invent; otmp; otmp = nextobj) {
                 nextobj = otmp.nobj;
-                if (otmp.lamplit && otmp.oartifact)
-                    throw new Error('litroom(): impact_arti_light() not ported yet');
+                if (otmp.lamplit && artifact_light(otmp))
+                    await impact_arti_light(otmp, false, !Blind());
             }
         }
         if (u.uswallow) {
             if (Blind())
                 ; /* no feedback */
+            else if (digests(u.ustuck.data))
+                await pline(`${s_suffix(Monnam(u.ustuck))} ${
+                    mbodypart(u.ustuck, STOMACH)} is lit.`);
+            else if (is_whirly(u.ustuck.data))
+                await pline(`${Monnam(u.ustuck)} shines briefly.`);
             else
-                throw new Error('litroom(): engulfer lit messages not ported yet');
+                await pline(`${Monnam(u.ustuck)} glistens.`);
         } else if (!Blind() && (!Is_rogue_level(u.uz)
                                 || g.level.at(u.ux, u.uy).typ !== CORR_RD)) {
             await pline(`A lit field ${no_op ? "briefly " : ""}surrounds you!`);
@@ -2831,7 +2894,16 @@ export async function litroom(on, /* True: make nearby area lit; False: cursed s
 
     g.gremlins_rd = [];
     if (Is_rogue_level(u.uz)) {
-        throw new Error('litroom(): rogue level lighting not ported yet');
+        /* rogue lighting must light the entire room */
+        const room = g.level.rooms[g.level.at(u.ux, u.uy).roomno - ROOMOFFSET];
+
+        if (room) {
+            for (let rx = room.lx - 1; rx <= room.hx + 1; rx++)
+                for (let ry = room.ly - 1; ry <= room.hy + 1; ry++)
+                    set_lit(rx, ry, on ? is_lit : null);
+            room.rlit = on ? 1 : 0;
+        }
+        /* hallways remain dark on the rogue level */
     } else if (is_art(obj, ART_SUNSWORD)) {
         /* Sunsword's #invoke power directed up or down lights hero's spot
            (do_clear_area() rejects radius 0 so call set_lit() directly) */
@@ -3409,4 +3481,22 @@ function avoid_ceiling_rd(lev) {
     if (In_quest_rd(lev) || !has_ceiling(lev))
         return true;
     return false;
+}
+
+// C ref: potion.c impact_arti_light()
+/* used when blessed or cursed scroll of light interacts with artifact light;
+   if the lit object (Sunsword or gold dragon scales/mail) doesn't resist,
+   treat like dipping it in holy or unholy water (BUC change, glow message) */
+async function impact_arti_light(obj, worsen, seeit) {
+    /* if already worst/best BUC it can be, or if it resists, do nothing */
+    if ((worsen ? obj.cursed : obj.blessed) || obj_resists(obj, 25, 75))
+        return;
+
+    /* curse() and bless() take care of maybe_adjust_light() */
+    const otmp = mksobj(O.POT_WATER, true, false);
+    if (worsen)
+        curse(otmp);
+    else
+        bless(otmp);
+    await H2Opotion_dip(otmp, obj, seeit, seeit ? Yobjnam2(obj, "glow") : "");
 }
