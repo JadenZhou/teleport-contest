@@ -106,8 +106,8 @@ import { room_discovered } from './dungeon.js';
 import { inside_room } from './sp_lev.js';
 import { boulder_hits_pool } from './do.js';
 import { ACH_TOWN } from './const.js';
-import { RUN_TPORT, RUN_LEAP } from './const.js';
-import { flush_screen as flush_screen_hk } from './display.js';
+import { RUN_TPORT, RUN_LEAP, RUN_CRAWL } from './const.js';
+import { flush_screen as flush_screen_hk, nh_delay_output } from './display.js';
 import { doopen_indir } from './lock.js';
 import { do_attack } from './uhitm.js';
 import { x_monnam, YMonnam, m_monnam, mon_nam, ARTICLE_NONE, ARTICLE_THE,
@@ -3956,7 +3956,10 @@ export async function runmode_delay_output() {
             /* moveloop() suppresses time_botl when running */
             g.disp_time_botl = !!g.flags.time;
             await flush_screen_hk(1); /* curs_on_u() */
-            /* nh_delay_output(): display timing only */
+            await nh_delay_output();
+            if (g.flags.runmode === RUN_CRAWL)
+                for (let i = 0; i < 4; i++)
+                    await nh_delay_output();
         }
     }
 }

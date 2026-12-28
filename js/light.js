@@ -26,7 +26,7 @@ import { clear_path, circle_data, circle_start, COULD_SEE } from './vision.js';
 import { GOLD_DRAGON_SCALE_MAIL } from './objects.js';
 import { artifact_light } from './artifact.js';
 import { vision_recalc } from './vision.js';
-import { flush_screen, canseemon, canspotmon, map_invisible } from './display.js';
+import { flush_screen, canseemon, canspotmon, map_invisible, nh_delay_output } from './display.js';
 import { dist2 } from './hacklib.js';
 import { place_object, obj_extract_self, Is_candle } from './mkobj.js';
 import { impossible } from './hack.js';
@@ -183,7 +183,7 @@ export async function show_transient_light(obj, x, y) {
     }
 
     if (obj) { /* take thrown/kicked candle or lamp off the map */
-        /* nh_delay_output(): display timing only */
+        await nh_delay_output();
         obj_extract_self(obj); /* remove_object(obj) */
     }
 }

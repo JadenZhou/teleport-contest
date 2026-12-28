@@ -53,6 +53,7 @@ class InteractiveGame extends NethackGame {
 
     // nhgetch() calls this before each key it reads.
     _installCaptureHook() {
+        game._animationFrame = () => this.animationFrame();
         game._preNhgetchHook = () => {
             // parse() counts its calls, so the first key it reads is the
             // start of a command and any other key belongs to a prompt.

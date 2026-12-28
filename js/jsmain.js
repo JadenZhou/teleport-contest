@@ -331,6 +331,7 @@ export class NethackGame {
 
     _installCaptureHook() {
         const nhGame = this;
+        game._animationFrame = () => nhGame.animationFrame(); /* nh_delay_output() */
         game._preNhgetchHook = async () => {
             const keyIdx = nhGame._nhgetchCount++;
 

@@ -210,6 +210,15 @@ export function cmap_to_glyph(sym) {
     case 22: /* S_corr */
         tg = { ch: '#', color: CLR_GRAY, dec: false };
         break;
+    case 78: /* S_digbeam */
+        tg = { ch: '*', color: CLR_WHITE, dec: false };
+        break;
+    case 79: /* S_flashbeam */
+        tg = { ch: '!', color: CLR_WHITE, dec: false };
+        break;
+    case 82: case 83: case 84: case 85: /* S_ss1 .. S_ss4 (HI_ZAP) */
+        tg = { ch: '0#@*'[sym - 82], color: CLR_BRIGHT_BLUE, dec: false };
+        break;
     case 80: /* S_boomleft (HI_WOOD) */
         tg = { ch: ')', color: CLR_BROWN, dec: false };
         break;
@@ -1758,14 +1767,19 @@ export function mon_to_glyph(mon, rng) {
 }
 
 // C ref: decl.c shield_static[SHIELD_COUNT] -- S_ss1 .. S_ss4 (defsym.h
-// cmap 82 .. 85: '0', '#', '@', '*', all HI_ZAP)
-const SHIELD_SYMS = { 82: '0', 83: '#', 84: '@', 85: '*' };
+// cmap 82 .. 85)
 const S_ss1 = 82, S_ss2 = 83, S_ss3 = 84, S_ss4 = 85;
-const shield_static = [
+export const shield_static = [
     S_ss1, S_ss2, S_ss3, S_ss2, S_ss1, S_ss2, S_ss4, /* 7 per row */
     S_ss1, S_ss2, S_ss3, S_ss2, S_ss1, S_ss2, S_ss4,
     S_ss1, S_ss2, S_ss3, S_ss2, S_ss1, S_ss2, S_ss4,
 ];
+
+// C ref: win/tty/termcap.c tty_delay_output() -- one animation frame: the
+// running game (jsmain.js or phase2_session.js) records the screen as it is
+export async function nh_delay_output() {
+    await game._animationFrame?.();
+}
 
 // C ref: display.c shieldeff()
 /*
@@ -1777,12 +1791,9 @@ export async function shieldeff(x, y) {
         return;
     if (cansee(x, y)) { /* Don't see anything if can't see the location */
         for (let i = 0; i < shield_static.length; i++) { /* SHIELD_COUNT */
-            const cmap = shield_static[i];
-            /* show_glyph(x, y, cmap_to_glyph(shield_static[i])) */
-            show_glyph(x, y, { ch: SHIELD_SYMS[cmap], color: CLR_BRIGHT_BLUE,
-                               decgfx: false, kind: 'cmap', cmapidx: cmap });
+            show_glyph(x, y, cmap_to_glyph(shield_static[i]));
             await flush_screen(1); /* make sure the glyph shows up */
-            /* nh_delay_output(): display timing only */
+            await nh_delay_output();
         }
         newsym(x, y); /* restore the old information */
     }
@@ -1810,7 +1821,7 @@ export async function flash_glyph_at(x, y, tg, rpt) {
     for (let i = 0; i < rpt; i++) {
         show_glyph(x, y, glyph[i % 2]);
         await flush_screen(1);
-        /* nh_delay_output(): display timing only */
+        await nh_delay_output();
     }
 }
 
@@ -2010,7 +2021,7 @@ export function newsym_force(x, y) {
 export const DISP_BEAM = -1, DISP_ALL = -2, DISP_TETHER = -3, DISP_FLASH = -4,
     DISP_ALWAYS = -5, DISP_CHANGE = -6, DISP_END = -7, DISP_FREEMEM = -8;
 const TMP_AT_MAX_GLYPHS = 80 * 2; /* COLNO * 2 */
-let tmp_at_glyph = null; /* static struct tmp_glyph *tglyph */
+/* C's static tglyph is kept in game, which is per game */
 
 /* C ref: display.h enum zap_colors, display.c zapcolors[] */
 const zapcolors = [ CLR_BRIGHT_BLUE /* HI_ZAP */, CLR_ORANGE, CLR_WHITE,
@@ -2069,17 +2080,17 @@ export async function tmp_at(x, y) {
     case DISP_TETHER:
     case DISP_FLASH:
     case DISP_ALWAYS:
-        tmp_at_glyph = { prev: tmp_at_glyph, saved: [], style: x, glyph: y };
+        game.tmp_at_glyph = { prev: game.tmp_at_glyph, saved: [], style: x, glyph: y };
         await flush_screen(0); /* flush buffered glyphs */
         return;
     case DISP_FREEMEM:
-        tmp_at_glyph = null;
+        game.tmp_at_glyph = null;
         return;
     default:
         break;
     }
 
-    const tglyph = tmp_at_glyph;
+    const tglyph = game.tmp_at_glyph;
     if (!tglyph)
         throw new Error('tmp_at: tglyph not initialized'); /* panic() */
     switch (x) {
@@ -2095,21 +2106,27 @@ export async function tmp_at(x, y) {
             if (y === BACKTRACK && tglyph.saved.length > 1) {
                 /* backtrack */
                 for (let i = tglyph.saved.length - 1; i > 0; i--) {
-                    newsym(tglyph.saved[i].x, tglyph.saved[i].y);
-                    show_glyph(tglyph.saved[i - 1].x, tglyph.saved[i - 1].y,
-                               tglyph.glyph);
-                    await flush_screen(0); /* make sure it shows up */
-                    /* nh_delay_output(): display timing only */
+                    const p = tglyph.saved[i - 1];
+
+                    if (tglyph.saved[i].shown)
+                        newsym(tglyph.saved[i].x, tglyph.saved[i].y);
+                    if (cansee(p.x, p.y)) {
+                        p.shown = true;
+                        show_glyph(p.x, p.y, tglyph.glyph);
+                        await flush_screen(0); /* make sure it shows up */
+                        await nh_delay_output();
+                    }
                 }
                 tglyph.saved.length = 1; /* tglyph->sidx = 1 */
             }
             for (const p of tglyph.saved)
-                newsym(p.x, p.y);
+                if (p.shown)
+                    newsym(p.x, p.y);
         } else { /* DISP_FLASH or DISP_ALWAYS */
             if (tglyph.saved.length) /* been called at least once */
                 newsym(tglyph.saved[0].x, tglyph.saved[0].y);
         }
-        tmp_at_glyph = tglyph.prev;
+        game.tmp_at_glyph = tglyph.prev;
         break;
     default: /* do it */
         if (!isok(x, y))
@@ -2129,15 +2146,16 @@ export async function tmp_at(x, y) {
         } else if (tglyph.style === DISP_TETHER) {
             if (tglyph.saved.length >= TMP_AT_MAX_GLYPHS)
                 break; /* too many locations */
-            if (tglyph.saved.length) {
-                const px = tglyph.saved[tglyph.saved.length - 1].x;
-                const py = tglyph.saved[tglyph.saved.length - 1].y;
-
-                show_glyph(px, py, tether_glyph(px, py));
+            const prev = tglyph.saved[tglyph.saved.length - 1];
+            if (prev) {
+                prev.shown = cansee(prev.x, prev.y);
+                if (prev.shown)
+                    show_glyph(prev.x, prev.y, tether_glyph(prev.x, prev.y));
             }
             /* save pos for later use or erasure */
-            tglyph.saved.push({ x, y });
-            show_glyph(x, y, tglyph.glyph); /* show it */
+            tglyph.saved.push({ x, y, shown: cansee(x, y) });
+            if (cansee(x, y) && prev?.shown !== false)
+                show_glyph(x, y, tglyph.glyph); /* show it */
             await flush_screen(0); /* make sure it shows up */
         } else { /* DISP_FLASH/ALWAYS */
             if (tglyph.saved.length) { /* not first call, so reset previous pos */
