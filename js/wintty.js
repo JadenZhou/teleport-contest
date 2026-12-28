@@ -1937,18 +1937,12 @@ function toggle_menu_curr(window, curr, lineno, in_view, counting, count) {
 
 // C ref: wintty.c menuitem_invert_test()
 function menuitem_invert_test(mode, itemflags, is_selected) {
-    const skipinvert = (itemflags & MENU_ITEMFLAGS_SKIPINVERT) !== 0;
-
-    if ((game.iflags?.menuinvertmode === 1 || game.iflags?.menuinvertmode === 2)
-        && !mode && skipinvert && !is_selected)
-        return false;
-    else if (game.iflags?.menuinvertmode === 2
-             && !mode && skipinvert && is_selected)
+    if (!(itemflags & MENU_ITEMFLAGS_SKIPINVERT))
         return true;
-    else if (game.iflags?.menuinvertmode === 2
-             && mode === 1 && skipinvert && !is_selected)
-        return false;
-    return true;
+    /* menuinvertmode 1: don't toggle bulk entries On, allow toggling to Off;
+       menuinvertmode 2: don't toggle them when any bulk change is performed */
+    const m = game.iflags?.menuinvertmode;
+    return m === 2 ? false : m === 1 ? !!is_selected : true;
 }
 
 // C ref: wintty.c set_all_on_page() -- select all on the current page
