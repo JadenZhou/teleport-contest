@@ -11,9 +11,8 @@
 // Cleaver's hitum_cleave() and some rarer sub-steps throw
 // 'not ported yet'.
 
-import { W_SADDLE } from './const.js';
 import { dismount_steed } from './steed.js';
-import { DISMOUNT_KNOCKED } from './const.js';
+import { DISMOUNT_KNOCKED, W_SADDLE } from './const.js';
 import { DEADMONSTER } from './mon.js';
 import { helpless } from './monmove.js';
 import { is_art, artifact_light } from './artifact.js';

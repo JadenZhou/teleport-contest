@@ -4,8 +4,6 @@
 // Not ported yet: make_familiar, pick_familiar_pm, dog movement/food
 // (dogmove.c), keepdogs/losedogs, tamedog and the rest of dog.c.
 
-import { ESHK } from './const.js';
-import { make_happy_shoppers } from './shk.js';
 import { mdrop_special_objs } from './steal.js';
 import { picked_container } from './shk.js';
 import { expels, unstuck } from './mhitu.js';
@@ -530,18 +528,8 @@ export async function losedogs() {
     for (mtmp = g.migrating_mons; mtmp; mtmp = mtmp.nmon) {
         if (mtmp.mux !== u.uz.dnum || mtmp.muy !== u.uz.dlevel)
             continue;
-        if (mtmp.isshk) {
-            const eshkp = ESHK(mtmp);
-            if (eshkp.dismiss_kops) {
-                if (dismissKops === 0)
-                    dismissKops = 1;
-                eshkp.dismiss_kops = false; /* reset */
-            } else if (!mtmp.mpeaceful) {
-                /* an unpacified shk is returning; don't dismiss kops
-                   even if another pacified one is willing to do so */
-                dismissKops = -1;
-            }
-        }
+        if (mtmp.isshk)
+            throw new Error('losedogs(): returning shopkeeper not ported yet');
     }
     /* make the same check for gm.mydogs */
     for (mtmp = g.mydogs; mtmp && dismissKops >= 0; mtmp = mtmp.nmon) {
@@ -553,7 +541,7 @@ export async function losedogs() {
     }
 
     if (dismissKops > 0)
-        await make_happy_shoppers(true);
+        throw new Error('losedogs(): make_happy_shoppers() not ported yet');
 
     /* put monsters who went onto migrating_mons in order to be accessible
        when other levels are active back to their positions on this level */

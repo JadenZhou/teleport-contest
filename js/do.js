@@ -7,13 +7,11 @@
 // messages.  Portal/falling arrival and returning to a saved level are not
 // ported yet.
 
-import { costly_alteration } from './mkobj.js';
 import { dismount_steed } from './steed.js';
-import { DISMOUNT_FELL, COST_DEGRD } from './const.js';
+import { DISMOUNT_FELL, TT_BURIEDBALL } from './const.js';
 import { buried_ball_to_punishment } from './dig.js';
 import { fill_pit } from './muse.js';
 import { switch_terrain } from './hack.js';
-import { TT_BURIEDBALL } from './const.js';
 import { On_W_tower_level } from './dungeon.js';
 import { sellobj_state } from './pickup.js';
 import { u_safe_from_fatal_corpse, st_all } from './pickup.js';
@@ -2141,13 +2139,7 @@ export function obj_no_longer_held(obj) {
     case O.CRYSKNIFE:
         /* Normal crysknife reverts to worm tooth when not held by hero
          * or monster; fixed crysknife has only 10% chance of reverting. */
-        if (!obj.oerodeproof || !rn2(10)) {
-            /* if monsters aren't moving, assume player is responsible */
-            if (!game.context.mon_moving && !game.program_state?.gameover)
-                costly_alteration(obj, COST_DEGRD);
-            obj.otyp = O.WORM_TOOTH;
-            obj.oerodeproof = 0;
-        }
+        throw new Error('obj_no_longer_held(): crysknife reverting not ported yet');
     }
 }
 
