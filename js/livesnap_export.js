@@ -4,6 +4,7 @@
 // encoded in their level files: each is loaded in place of the current one
 // under a checkpoint, written out the same way, and everything is put back.
 
+import { changed_bindings } from './cmd.js';
 import { game } from './gstate.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
 import { getlev } from './restore.js';
@@ -585,7 +586,7 @@ function globalPart(entities, config) {
             characterCode: g.pl_character ?? '', preferredPet: { c: 'kitten', d: 'little dog', h: 'pony' }[g.preferred_pet] ?? null,
             dogName: g.dogname || '', catName: g.catname || '', horseName: g.horsename || '', fruitName: g.pl_fruit || '', gameSeed: String(config.seed) },
         gameplayFlags: { ...F.toWire(F.GAMEPLAY_FLAGS, { flags: g.flags, iflags: g.iflags, a11y: g.a11y }), autopickupExceptions: autopickupExceptions(),
-            messageRules: [], commandBindings: [], commandAutocompletions: [] },
+            messageRules: [], commandBindings: changed_bindings(), commandAutocompletions: [] },
         hero: heroRecord(entities, u, inventory, g.spl_book), tutorial: tutorialState(entities), dungeon: dungeonState(), knowledge: knowledge(), progress: progress(),
         entities: { monsters: part.monsters, objects: part.objects },
         ordering: { migratingMonsters, migratingObjects, followersInTransit: following },

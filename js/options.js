@@ -1050,7 +1050,7 @@ export function sym_val(strval) { /* up to 4*BUFSZ-1 long; only first few
 }
 
 // C ref: options.c txt2key()
-function txt2key(txt) {
+export function txt2key(txt) {
     let uc;
     let makemeta = false;
     const C = (c) => (0x1f & c);

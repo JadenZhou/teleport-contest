@@ -5,6 +5,7 @@
 // has left is built as the current one, then saved to its level file with
 // savelev(), so later visits load it as they load any other.
 
+import { restore_bindings } from './cmd.js';
 import { get_lua_version } from './mdlib.js';
 import { game } from './gstate.js';
 import { GameMap } from './game.js';
@@ -604,6 +605,7 @@ export async function restore_from_record(record) {
     dungeon_from_wire(G.dungeon);
     knowledge_from_wire(G.knowledge, G.staticOverlays);
     F.fromWire(F.GAMEPLAY_FLAGS, G.gameplayFlags, g);
+    restore_bindings(G.gameplayFlags.commandBindings ?? []);
     const { data: script } = G.scriptState;
     for (const [k, hook, fn] of CALLBACKS)
         if (script.callbacks[k]?.length) nhl_callback(hook, fn);

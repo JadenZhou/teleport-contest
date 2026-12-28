@@ -3,6 +3,7 @@
 // (commands_init()/reset_commands()) and the command functions ported so
 // far; hack.c domove() is in hack.js.
 
+import { txt2key } from './options.js';
 import { tty_putmsghistory } from './wintty.js';
 import { dolookaround } from './lookaround.js';
 import { dip_into } from './potion.js';
@@ -1603,6 +1604,32 @@ export function update_rest_on_space() {
     cmdbind_add(0x20, game.flags?.rest_on_space ? restonspace
                                                 : (Cmd.unrestonspace || null),
                 false);
+}
+
+// The key table as the options make it, before any BIND or #bind
+export function default_keys() {
+    const live = game.Cmd;
+    reset_commands(true);
+    reset_commands(false);
+    update_rest_on_space();
+    const plain = game.Cmd;
+    game.Cmd = live;
+    return plain;
+}
+
+// Livesnap: the keys that don't do what they would by default, and their
+// return into a game whose options are already set
+export function changed_bindings() {
+    const plain = default_keys().cmdbinds, live = game.Cmd.cmdbinds;
+    return [...new Set([...plain.keys(), ...live.keys()])].sort((a, b) => a - b)
+        .filter(key => (live.get(key) ?? null) !== (plain.get(key) ?? null))
+        .map(key => ({ key: key2txt(key), command: live.get(key)?.ef_txt ?? 'nothing' }));
+}
+export function restore_bindings(bindings) {
+    game.Cmd = default_keys();
+    for (const { key, command } of bindings)
+        if (!txt2key(key) || !bind_key(txt2key(key), command, true))
+            throw new Error(`importLivesnap: can't bind ${key} to ${command}`);
 }
 
 // C ref: cmd.c ext_func_tab_from_func()
