@@ -63,7 +63,11 @@ const HOLDER = new Map([[ALTAR, 'altarmask'], [LADDER, 'ladder'], [STAIRS, 'ladd
     [SINK, 'looted'], [FOUNTAIN, 'looted'], [THRONE, 'looted'], [TREE, 'looted']]);
 const isWallLike = typ => typ <= DBWALL || typ === SDOOR || typ === SCORR || typ === TREE || typ === IRONBARS;
 
-export const rm_flags = loc => (loc.typ === SDOOR ? loc.flags & 24 : loc.flags | 0) | (loc.wall_info | 0) | (loc[HOLDER.get(loc.typ)] | 0);
+export function rm_flags(loc) {
+    const own = loc[HOLDER.get(loc.typ)]; // C has one field: a door's state replaced what was there
+    if (loc.typ === DOOR && own !== undefined) return own;
+    return (loc.typ === SDOOR ? loc.flags & 24 : loc.flags | 0) | (loc.wall_info | 0) | (own | 0);
+}
 
 const NO_ROOM = 0, SHARED = 1, SHARED_PLUS = 2;
 export function cell_to_wire(loc) {

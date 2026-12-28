@@ -5,6 +5,7 @@
 // has left is built as the current one, then saved to its level file with
 // savelev(), so later visits load it as they load any other.
 
+import { get_lua_version } from './mdlib.js';
 import { game } from './gstate.js';
 import { GameMap } from './game.js';
 import { mons, NUMMONS } from './monsters.js';
@@ -434,6 +435,8 @@ function knowledge_from_wire(K, overlays) {
         Object.assign(objects[i], { oc_color: F.color.get(w.color), oc_material: F.material.get(w.material), oc_tough: w.tough ? 1 : 0,
             oc_descr_idx: w.descriptionSource ? F.objectRow.get(w.descriptionSource) : i });
         if (w.generationProbability !== undefined) objects[i].oc_prob = w.generationProbability;
+        const aim = F.AIMS.indexOf(w.directionBehavior); // the wand of nothing's is random
+        if (aim > 0) objects[i].oc_dir = aim;
     }
     for (const [i, e] of F.objectInfo) {
         const o = objects[i], w = K.objectTypeKnowledge[e.key];
@@ -542,6 +545,7 @@ function history_from_wire(H) {
     g.toplines = H.pendingMessage?.text ?? '';
     g.toplines_move = move(H.pendingMessage);
     g.gamelog = link((H.gameLog ?? []).map(l => ({ turn: Number(l.move), flags: F.logAttributes.get(l.attributes), text: l.text })), 'next');
+    if (H.versionInformationInitialized) get_lua_version();
     if (H.wishHistory?.length) g.wish_history = [...H.wishHistory];
 }
 
@@ -677,8 +681,9 @@ function in_recorded_order(partOf, batches, wanted) {
 // set_uasmon() for the hero's present form, keeping what the record says of
 // the properties it would grant.
 function rebuild_form() {
-    const { u, youmonst, context } = game, props = u.uprops.map(p => ({ ...p })), { warntype } = context;
+    const { u, youmonst, context } = game, props = u.uprops.map(p => ({ ...p })), { warntype } = context, { umovement } = u;
     set_uasmon();
+    u.umovement = umovement;
     u.uprops.forEach((p, i) => Object.assign(p, props[i]));
     context.warntype = warntype;
     youmonst.cham = u.mcham;
@@ -688,7 +693,11 @@ async function redraw(P) {
     const g = game, walls = wall_set(g.u.uz), { toplines, toplines_move, moves } = g;
     if (P?.mapWindow) F.fromWire(F.MAP_WINDOW, P.mapWindow, g.iflags);
     if (P?.displayOptions) F.fromWire(F.DISPLAY_OPTIONS, { useColor: true, useInverse: true, ...P.displayOptions }, g.iflags);
+    // a hallucinating hero's redraw would remember new pictures
+    const spots = Array.from({ length: 80 * 21 }, (_, i) => g.level.at(i % 80, Math.floor(i / 80)));
+    const memory = spots.map(loc => loc.remembered_glyph);
     await docrt();
+    spots.forEach((loc, i) => { if (memory[i]) loc.remembered_glyph = memory[i]; else delete loc.remembered_glyph; });
     if (P?.drawnGlyphs) {
         const drawn = new Map(P.drawnGlyphs.map(d => [d.y * 80 + d.x, d.glyph]));
         for (let y = 0; y < 21; y++)

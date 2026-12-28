@@ -544,7 +544,7 @@ export const MAP_WINDOW = rows(bool, 'highlightPets=wc_hilite_pet highlightObjec
 export const DISPLAY_OPTIONS = rows(bool, 'useColor=wc_color useInverse=wc_inverse hitPointBar=wc2_hitpointbar');
 
 // objects[].oc_dir: how a wand or spell aims, or the ways a weapon hits (P_PIERCE...)
-const AIMS = ['not applicable', 'non-directional', 'immediate', 'ray'];
+export const AIMS = ['not applicable', 'non-directional', 'immediate', 'ray'];
 const BLOWS = ['none', 'piercing', 'slashing', 'piercing and slashing', 'whacking',
     'piercing and whacking', 'slashing and whacking', 'piercing, slashing, and whacking'];
 export const direction = o => {
