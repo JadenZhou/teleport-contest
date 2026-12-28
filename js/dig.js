@@ -38,7 +38,7 @@ import { SDOOR, DOOR, CORR, ROOM, FOUNTAIN, SHOPBASE, W_NONDIGGABLE, D_NODOOR,
          IS_STWALL, IS_TREE, Is_earthlevel } from './const.js';
 import { in_rooms } from './hack.js';
 import { cansee, recalc_block_point, unblock_point } from './vision.js';
-import { pline_The, tmp_at, DISP_BEAM, DISP_END } from './display.js';
+import { pline_The, tmp_at, DISP_BEAM, DISP_END, cmap_to_glyph, nh_delay_output } from './display.js';
 import { COLNO, TT_BURIEDBALL, SHOP_DOOR_COST, SHOP_WALL_COST } from './const.js';
 import { add_damage, pay_for_damage } from './shk.js';
 import { S_VORTEX as S_VORTEX_ZD, PM_AIR_ELEMENTAL as PM_AIR_ELEMENTAL_ZD,
@@ -749,13 +749,13 @@ export async function zap_dig() {
         diridx = xytodir(u.dx, u.dy);
     }
     digdepth = rn1(18, 8);
-    await tmp_at(DISP_BEAM, 0); /* cmap_to_glyph(S_digbeam) */
+    await tmp_at(DISP_BEAM, cmap_to_glyph(78 /* S_digbeam */));
     while (--digdepth >= 0) {
         if (!isok(zx, zy))
             break;
         room = g.level.at(zx, zy);
         await tmp_at(zx, zy);
-        /* nh_delay_output(): wait a little bit */
+        await nh_delay_output(); /* wait a little bit */
 
         if (pitdig) { /* we are already in a pit if this is true */
             const cc = { x: 0, y: 0 };
@@ -1111,7 +1111,7 @@ async function mkcavearea(rockit) {
         }
 
         await flush_screen(1); /* make sure the new glyphs shows up */
-        /* nh_delay_output(); */
+        await nh_delay_output();
     }
 
     if (!rockit && game.level.at(u.ux, u.uy).typ === CORR) {

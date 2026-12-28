@@ -61,7 +61,8 @@ import { Upolyd, next2u } from './const.js';
 import { uprop } from './youprop.js';
 import { sticks as sticks_ex } from './engrave.js';
 import { dist2 as dist2_ex } from './hacklib.js';
-import { newsym } from './display.js';
+import { newsym, flush_screen, show_glyph, cmap_to_glyph, shield_static,
+         nh_delay_output } from './display.js';
 import { M1_CONCEAL, MZ_LARGE } from './monsters.js';
 import { maybe_unhide_at } from './mon.js';
 import { shop_keeper, costly_spot, credit_report, addtobill } from './shk.js';
@@ -455,13 +456,27 @@ export async function explode(
                 await tmp_at(xx, yy);
                 starting = false;
             }
-        /* curs_on_u(): will flush screen and output */
+        await flush_screen(1); /* curs_on_u() */
 
-        /* if (any_shield && flags.sparkle): the shield effect glyphs are
-           shown and then covered by the blast symbols again; transient
-           display only, (no input is read while they show) */
-        void any_shield;
-        /* else nh_delay_output() twice */
+        if (any_shield && game.flags.sparkle) { /* simulate shield effect */
+            /* bypass tmp_at(), which cleans up these locations later */
+            const cover = (glyph) => {
+                for (i = 0; i < 3; i++)
+                    for (j = 0; j < 3; j++)
+                        if ((explmask[i][j] & (EXPL_MON | EXPL_HERO)) !== 0)
+                            show_glyph(x + i - 1, y + j - 1, glyph(i, j));
+            };
+            for (const sym of shield_static) {
+                cover(() => cmap_to_glyph(sym));
+                await flush_screen(1); /* curs_on_u() */
+                await nh_delay_output();
+            }
+            /* Cover last shield glyph with blast symbol. */
+            cover((i, j) => explosion_to_glyph(expltype, explosion[i][j]));
+        } else { /* delay a little bit. */
+            await nh_delay_output();
+            await nh_delay_output();
+        }
 
         await tmp_at(DISP_END, 0); /* clear the explosion */
     } else {

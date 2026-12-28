@@ -60,6 +60,7 @@ class InteractiveGame extends NethackGame {
     // here until feed() wakes it, so one that is closed or abandoned (undo)
     // never runs again and can't disturb the game that replaced it.
     _installCaptureHook() {
+        game._animationFrame = () => this.animationFrame();
         game._preNhgetchHook = () => {
             // rhack() counts the commands it asks parse() for, so the first
             // key read there starts a command; any other answers a prompt.

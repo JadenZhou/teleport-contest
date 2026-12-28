@@ -81,7 +81,7 @@ import { mkobj, splitobj, weight, rnd_class, erosion_matters, is_flammable,
          is_rottable, is_damageable, is_poisonable } from './mkobj.js';
 import { obj_resists } from './dogmove.js';
 import { cansee, does_block, block_point, unblock_point } from './vision.js';
-import { newsym, shieldeff } from './display.js';
+import { newsym, shieldeff, nh_delay_output } from './display.js';
 import { costly_spot, shop_keeper, contained_cost, inhishop, make_angry_shk, hot_pursuit } from './shk.js';
 import { Shknam } from './shknam.js';
 import { Norep } from './display.js';
@@ -3108,7 +3108,7 @@ export async function boomhit(obj, dx, dy) {
             }
         }
         await tmp_at(g.bhitpos.x, g.bhitpos.y);
-        /* nh_delay_output() */
+        await nh_delay_output();
         if (IS_SINK(g.level.at(g.bhitpos.x, g.bhitpos.y).typ)) {
             /* Soundeffect(se_boomerang_klonk, 75) */
             if (!Deaf())
@@ -3971,7 +3971,7 @@ export async function dobuzz(
                 if (ZAP_POS(g.level.at(sx, sy).typ)
                     || (isok(lsx, lsy) && cansee(lsx, lsy)))
                     await tmp_at(sx, sy);
-                /* nh_delay_output(): wait a little */
+                await nh_delay_output(); /* wait a little */
             }
 
             /* hit() and miss() need gb.bhitpos to match the target */

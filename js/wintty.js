@@ -16,12 +16,13 @@ import { nhgetch } from './input.js';
 import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD } from './terminal.js';
 import {
     NHW_MESSAGE, NHW_STATUS, NHW_MAP, NHW_MENU, NHW_TEXT, NHW_BASE, WIN_ERR,
-    PICK_NONE, PICK_ONE, PICK_ANY, MENU_ITEMFLAGS_SELECTED,
+    PICK_NONE, PICK_ONE, PICK_ANY, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE,
+    MENU_BEHAVE_STANDARD,
     MENU_ITEMFLAGS_SKIPINVERT, MENU_FIRST_PAGE, MENU_LAST_PAGE,
     MENU_NEXT_PAGE, MENU_PREVIOUS_PAGE, MENU_SELECT_ALL, MENU_UNSELECT_ALL,
     MENU_INVERT_ALL, MENU_SELECT_PAGE, MENU_UNSELECT_PAGE, MENU_INVERT_PAGE,
     MENU_SEARCH, COPYRIGHT_BANNER_A, COPYRIGHT_BANNER_B, COPYRIGHT_BANNER_D,
-    TELEPORT_BANNER_C, PL_NSIZ, ROWNO, COLNO,
+    COPYRIGHT_BANNER_C, PL_NSIZ, ROWNO, COLNO,
 } from './const.js';
 import { genl_player_setup } from './role.js';
 import { lowc, tabexpand, pmatchi } from './hacklib.js';
@@ -165,7 +166,7 @@ export function tty_init_nhwindows() {
     tty_curs(g.BASE_WINDOW, 1, 4);
     tty_putstr(g.BASE_WINDOW, 0, COPYRIGHT_BANNER_A);
     tty_putstr(g.BASE_WINDOW, 0, COPYRIGHT_BANNER_B);
-    tty_putstr(g.BASE_WINDOW, 0, TELEPORT_BANNER_C); /* nomakedefs.copyright_banner_c */
+    tty_putstr(g.BASE_WINDOW, 0, COPYRIGHT_BANNER_C); /* nomakedefs.copyright_banner_c */
     tty_putstr(g.BASE_WINDOW, 0, COPYRIGHT_BANNER_D);
     tty_putstr(g.BASE_WINDOW, 0, "");
 
@@ -1141,6 +1142,37 @@ async function readchar() {
 }
 
 // C ref: topl.c tty_yn_function()
+/* C ref: cmd.c yn_menuable_resp() -- the responses that the query_menu
+   option asks for with a menu: ynchars, ynqchars, ynaqchars,
+   rightleftchars, hidespinchars */
+const YN_MENUS = {
+    yn: ["Yes", "No"], ynq: ["Yes", "No", "Quit"],
+    ynaq: ["Yes", "No", "All", "Quit"], rl: ["Right", "Left"],
+    hsq: ["Hide", "Spin a web", "Quit"],
+};
+
+// C ref: cmd.c yn_function_menu()
+async function yn_function_menu(query, resp, def) {
+    const win = tty_create_nhwindow(NHW_MENU);
+
+    tty_start_menu(win, MENU_BEHAVE_STANDARD);
+    for (const text of YN_MENUS[resp]) { /* yn_func_menu_opt() */
+        const key = text[0].toLowerCase();
+        tty_add_menu(win, null, key, key, 0, ATR_NONE, NO_COLOR, text,
+                     (def === key) ? MENU_ITEMFLAGS_SELECTED : MENU_ITEMFLAGS_NONE);
+    }
+    tty_end_menu(win, query);
+    const { n, selected } = await tty_select_menu(win, PICK_ONE);
+    await tty_destroy_nhwindow(win);
+    let res = (n > 0) ? selected[0].item : def;
+    /* two were selected? use the one that wasn't the default */
+    if (n > 1 && res === def)
+        res = selected[1].item;
+    await pline(`${query} ${res}`);
+    await tty_clear_nhwindow(game.WIN_MESSAGE);
+    return res;
+}
+
 /*
  * Generic yes/no function.  'def' is the default (returned by space
  * or return; 'esc' returns 'q', or 'n', or the default, depending on
@@ -1150,6 +1182,8 @@ async function readchar() {
  * If resp is NULL, any single character is accepted and returned.
  */
 export async function tty_yn_function(query, resp, def) {
+    if (game.iflags.query_menu && Object.hasOwn(YN_MENUS, resp ?? ''))
+        return await yn_function_menu(query, resp, def);
     const t = tty();
     let q;
     let prompt;

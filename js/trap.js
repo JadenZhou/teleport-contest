@@ -99,7 +99,7 @@ import { killer } from './topten.js';
 import { DIED, MIGR_RANDOM } from './const.js';
 import { cansee, couldsee } from './vision.js';
 import { m_in_air } from './monmove.js';
-import { canseemon, set_msg_xy, pline_xy } from './display.js';
+import { canseemon, set_msg_xy, pline_xy, flush_screen, nh_delay_output } from './display.js';
 import { mon_nam, Monnam, Amonnam } from './do_name.js';
 import { self_invis_message } from './potion.js';
 import { perceives, pm_invisible } from './mondata.js';
@@ -4456,9 +4456,10 @@ export async function launch_obj(otyp, x1, y1, x2, y2, style) {
     /* default: */
     if (!delaycnt)
         delaycnt = 1;
-    /* if (!cansee(x, y)) curs_on_u(); -- display only */
-    tmp_at_l(DISP_FLASH_L, obj_to_glyph_l(singleobj, rn2_on_display_rng_l));
-    tmp_at_l(x, y);
+    if (!cansee(x, y))
+        await flush_screen(1); /* curs_on_u() */
+    await tmp_at_l(DISP_FLASH_L, obj_to_glyph_l(singleobj, rn2_on_display_rng_l));
+    await tmp_at_l(x, y);
     /* Mark a spot to place object in bones files to prevent
      * loss of object. Use the starting spot to ensure that
      * a rolling boulder will still launch, which it wouldn't
@@ -4473,9 +4474,11 @@ export async function launch_obj(otyp, x1, y1, x2, y2, style) {
     while (dist-- > 0 && !used_up) {
         let t;
 
-        tmp_at_l(x, y);
+        await tmp_at_l(x, y);
         tmp = delaycnt;
-        void tmp; /* nh_delay_output() only if hero sees it: display timing */
+        if (cansee(x, y))
+            while (tmp-- > 0)
+                await nh_delay_output();
 
         /*
          * TEMPORARY?  github issue #1490 by BartekCupial reports a
@@ -4666,7 +4669,7 @@ export async function launch_obj(otyp, x1, y1, x2, y2, style) {
             }
         }
     } /* while dist > 0 */
-    tmp_at_l(DISP_END_L, 0);
+    await tmp_at_l(DISP_END_L, 0);
     launch_drop_spot(null, 0, 0);
     if (!used_up) {
         singleobj.otrapped = 0;
