@@ -48,7 +48,7 @@ import {
     A_CON, WT_WEIGHTCAP_STRCON, WT_WEIGHTCAP_SPARE, MAX_CARR_CAP, WT_HUMAN,
     WT_WOUNDEDLEG_REDUCT, UNENCUMBERED, OVERLOADED, LEVITATION,
     FLYING, WOUNDED_LEGS, LEFT_SIDE, RIGHT_SIDE, I_SPECIAL, Is_airlevel,
-    isok, HALLUC, STONED, SLIMED, STRANGLED, SICK, M_AP_FURNITURE, M_AP_OBJECT,
+    isok, HALLUC, STONED, SLIMED, STRANGLED, SICK, M_AP_FURNITURE, M_AP_OBJECT, M_AP_NOTHING,
     CONFUSION, STUNNED, BLINDED, WWALKING, STONE, ROOM, CORR, ICE, LAVAWALL,
     IS_OBSTRUCTED, IS_AIR, IS_WATERWALL,
     FUMBLING, PASSES_WALLS, DBWALL, IRONBARS, SHOPBASE, SLT_ENCUMBER, A_DEX,
@@ -3982,6 +3982,14 @@ async function domove_core() {
     if (hides_under(game.youmonst.data) || game.youmonst.data.mlet === S_EEL
         || u.dx || u.dy)
         hideunder(game.youmonst);
+
+    /*
+     * Mimics (or whatever) become noticeable if they move and are
+     * imitating something that doesn't move.  We could extend this
+     * to non-moving monsters...
+     */
+    if ((u.dx || u.dy) && game.youmonst.m_ap_type === M_AP_OBJECT)
+        game.youmonst.m_ap_type = M_AP_NOTHING;
 
     await check_leash(u.ux0, u.uy0);
 

@@ -3605,7 +3605,14 @@ export function display_self() {
     }
     /* U_AP_TYPE == M_AP_MONSTER: monnum_to_glyph(youmonst.mappearance,
        Ugender), e.g. slime_dialogue()'s final green slime;
-       [M_AP_FURNITURE and M_AP_OBJECT for the hero are not ported yet] */
+       [the hero never mimics M_AP_FURNITURE] */
+    if (game.youmonst?.m_ap_type === M_AP_OBJECT) {
+        /* objnum_to_glyph(youmonst.mappearance) */
+        const o = objects[game.youmonst.mappearance];
+        show_glyph(u.ux, u.uy, { ch: def_oc_syms[o.oc_class], color: o.oc_color,
+                                 decgfx: false, obj: true, otyp: game.youmonst.mappearance });
+        return;
+    }
     if (game.youmonst?.m_ap_type === 3 /* M_AP_MONSTER */) {
         const ptr = mons[game.youmonst.mappearance];
         show_glyph_cell(u.ux, u.uy, def_monsyms[ptr.mlet] ?? '?',
