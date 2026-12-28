@@ -5,6 +5,7 @@
 // movemon() (mon.c/monmove.c), the once-per-turn and the
 // once-per-hero-took-time blocks are real.
 
+import { cmdq_clear_both } from './cmdq.js';
 import { game } from './gstate.js';
 import { you_were } from './were.js';
 import { fix_shop_damage } from './shk.js';
@@ -90,7 +91,7 @@ import { pmname as pmname_am } from './do_name.js';
 import { strncmpi } from './hacklib.js';
 import { invault } from './vault.js';
 import { sink_into_lava as sink_into_lava_am } from './trap.js';
-import { pooleffects as pooleffects_am, overexert_hp } from './hack.js';
+import { check_special_room, pooleffects as pooleffects_am, overexert_hp } from './hack.js';
 
 const MON_AT = (x, y) => !!m_at(x, y); /* C ref: display.h MON_AT() */
 
@@ -137,8 +138,7 @@ export async function newgame() {
     await mklev();
     await u_on_upstairs();
     vision_reset();          /* set up internals for level (after mklev) */
-    /* check_special_room(FALSE): no special room is entered on arrival
-       at level 1 yet -- not ported yet (hack.c) */
+    await check_special_room(false);
 
     if (MON_AT(g.u.ux, g.u.uy))
         await mnexto(m_at(g.u.ux, g.u.uy), RLOC_NOMSG);
@@ -666,7 +666,7 @@ async function moveloop_core() {
                                 await check_leash(old_ux, old_uy);
                             }
                             /* clear doagain keystrokes */
-                            g.cmdq = []; /* cmdq_clear(CQ_CANNED); cmdq_clear(CQ_REPEAT) */
+                            cmdq_clear_both();
                         }
                     }
                     const Polymorph = P[POLYMORPH].intrinsic || P[POLYMORPH].extrinsic;

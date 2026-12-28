@@ -17,6 +17,9 @@
 // (glyph_at()): hero, seen monster, seen object, seen trap, or the
 // background (back_to_glyph()).
 
+import { is_hole, ROCKTRAP, HOLE, PIT, ECMD_CANCEL } from './const.js';
+import { getdir } from './cmd.js';
+import { cmdq_pop } from './cmdq.js';
 import { SYM_OFF_X } from './symbols.js';
 import { db_under_typ, glyph_is_warning,
          glyph_is_invisible } from './display.js';
@@ -935,7 +938,7 @@ function glyph_is_statue(glyph) {
 /* GLYPH_NOTHING (display.js magic_map_background() of an unlit floor spot
    with !dark_room) carries the 'nothing' mark into the shown glyph */
 function glyph_is_nothing(glyph) { return !!glyph.nothing; }
-function glyph_is_unexplored(glyph) {
+export function glyph_is_unexplored(glyph) {
     return glyph.kind === 'cmap' && glyph.ch === ' ' && glyph.cmapidx === undefined
         && !glyph.nothing;
 }
@@ -2493,6 +2496,34 @@ function engraving_to_glyph_pg(ep) {
              decgfx: false, kind: 'engr' };
 }
 
+// C ref: pager.c doidtrap() -- the #showtrap command
+export async function doidtrap() {
+    const u = game.u;
+
+    if (!await getdir("^"))
+        return ECMD_CANCEL;
+    const x = u.ux + u.dx, y = u.uy + u.dy;
+
+    const trap = t_at(x, y);
+    /* trapped doors and chests aren't part of the ftrap chain */
+    if (!trap && glyph_is_trap(glyph_at(x, y)))
+        throw new Error('doidtrap(): trapped door or chest not ported yet');
+    if (trap && trap.tseen
+        && !(u.dz && (u.dz < 0 ? is_hole(trap.ttyp) : trap.ttyp === ROCKTRAP))) {
+        const tt = trap.ttyp;
+        /* trap doors & spiked pits can't be made by player, and should be
+           considered at least as much "set" as "dug" anyway */
+        const how = !trap.madeby_u ? ""
+                    : (tt === WEB) ? " woven by you"
+                      : (tt === HOLE || tt === PIT) ? " dug by you"
+                        : " set by you";
+        await pline(`That is ${an(trapname(tt, false))}${how}.`);
+        return ECMD_OK;
+    }
+    await pline("I can't see a trap there.");
+    return ECMD_OK;
+}
+
 // C ref: pager.c do_look()
 export async function do_look(mode, click_cc) {
     const quick = (mode === 1); /* use cursor; don't search for "more info" */
@@ -2508,10 +2539,18 @@ export async function do_look(mode, click_cc) {
     let from_screen;      /* question from the screen */
     const clr = NO_COLOR;
 
-    /* cmdq_pop(): the command queue isn't ported */
+    const cq = cmdq_pop();
+    if (cq) {
+        if (cq.typ === 'key')
+            i = cq.key;
+        else
+            game.cmdq = []; /* cmdq_clear(CQ_CANNED) */
+    }
 
     if (!clicklook) {
-        if (quick) {
+        if (cq) {
+            ; /* goto dowhatiscmd */
+        } else if (quick) {
             i = 'y';
         } else {
             const win = tty_create_nhwindow(NHW_MENU);
@@ -2733,13 +2772,13 @@ export async function dowhatdoes() {
         game.whatdoes_once = true;
     }
     /* introff(): disables ^C but not ^\ */
-    q = (await tty_yn_function("What command?", null, '\0')).charCodeAt(0);
+    q = (await tty_yn_function("What command?", null, '\0', true)).charCodeAt(0);
     if (q === 0x1b && game.iflags.altmeta) {
         /* in an ideal world, we would know whether another keystroke
            was already pending, but this is not an ideal world...
            if user typed ESC, we'll essentially hang until another
            character is typed */
-        q = (await tty_yn_function("]", null, '\0')).charCodeAt(0);
+        q = (await tty_yn_function("]", null, '\0', true)).charCodeAt(0);
         if (q !== 0x1b)
             q = (q | 0o200) & 0xff;
     }

@@ -8,6 +8,7 @@
 // spots with tmp_at()), '#', '@', 'm'/'M' &c gathering, the menu and
 // filter toggles, and the dungeon-feature symbol search.
 
+import { cmdq_pop } from './cmdq.js';
 import { is_cmap_drawbridge } from './pager.js';
 import { game } from './gstate.js';
 import { pline, newsym, newsym_force, flush_screen, glyph_at, glyph_kind,
@@ -264,7 +265,7 @@ function IS_UNEXPLORED_LOC(x, y) {
 }
 
 // C ref: getpos.c gather_locs_interesting()
-async function gather_locs_interesting(x, y, gloc) {
+export async function gather_locs_interesting(x, y, gloc) {
     const filter = game.iflags.getloc_filter || GFILTER_NONE;
 
     if (filter === GFILTER_VIEW && !cansee(x, y))
@@ -585,8 +586,16 @@ export async function getpos(ccp, force, goal) {
 
         rushrun = false;
 
-        /* cmdq_pop(): the command queue isn't ported */
-        c = await readchar_poskey();
+        const cq = cmdq_pop();
+        if (cq?.typ === 'key') {
+            c = cq.key.charCodeAt(0);
+        } else if (cq) {
+            game.cmdq = []; /* cmdq_clear(CQ_CANNED) */
+            result = -1;
+            break;
+        } else {
+            c = await readchar_poskey();
+        }
 
         if (autodescribe())
             msg_given = false;

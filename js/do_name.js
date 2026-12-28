@@ -3,6 +3,7 @@
 // Ported so far: christen_monst(), rndghostname(), noveltitle(), the x_monnam()
 // family.
 
+import { cmdq_pop } from './cmdq.js';
 import { docall } from './potion.js';
 import { set_artifact_intrinsic_sync } from './artifact.js';
 import { livelog_printf } from './display.js';
@@ -81,8 +82,8 @@ export async function docallcmd() {
     const abc = !!game.flags?.lootabc;
     const clr = NO_COLOR;
 
-    if (game.cmdq?.length) {
-        const cq = game.cmdq.shift();
+    const cq = cmdq_pop();
+    if (cq) {
         if (cq.typ === 'key')
             ch = cq.key;
         else

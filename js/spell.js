@@ -7,6 +7,7 @@
 // spelleffects(), dospellmenu(), spellsortmenu(), sortspells(),
 // percent_success() and spellretention().
 
+import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { check_unpaid } from './zap.js';
 import { impossible } from './hack.js';
 import { game } from './gstate.js';
@@ -181,8 +182,11 @@ async function getspell() {
     if (await rejectcasting())
         return -1; /* no spell chosen */
 
-    if (game.cmdq?.length)
-        throw new Error('getspell(): a queued command (cmdq_pop()) is not ported yet');
+    const cq = cmdq_pop();
+    if (cq) {
+        const idx = (cq.typ === 'key') ? spell_let_to_idx(cq.key) : -1;
+        return (idx < nspells) ? idx : -1;
+    }
 
     if (game.flags?.menu_style === MENU_TRADITIONAL) {
         let lets;
@@ -206,7 +210,7 @@ async function getspell() {
                 await pline("That's enough tries.");
                 return -1;
             }
-            const ilet = await tty_yn_function(qbuf, null, '\0');
+            const ilet = await tty_yn_function(qbuf, null, '\0', true);
             if (ilet === '*' || ilet === '?')
                 break; /* use menu mode */
             if (" \r\n\x1b".includes(ilet)) { /* quitchars */
@@ -244,8 +248,7 @@ export async function docast() {
     const spell_no = await getspell();
 
     if (spell_no >= 0) {
-        /* cmdq_add_key(CQ_REPEAT, spellet(spell_no)): the ^A repeat
-           queue is not ported */
+        cmdq_remember({ typ: 'key', key: spellet(spell_no) });
         return await spelleffects(game.spl_book[spell_no].sp_id, false, false);
     }
     return ECMD_FAIL;

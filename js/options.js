@@ -712,6 +712,64 @@ function optfn_menustyle(result, negated, op) {
     return true; /* optn_ok */
 }
 
+// C ref: options.c match_optname(), determine_ambiguities() -- an option
+// name may be shortened as long as only one option starts with it; returns
+// the name given when it isn't an abbreviation
+function full_optname(name) {
+    const lname = name.toLowerCase();
+    if (lname.length < 3
+        || allopt.some(o => !strcmpi(lname, o.name) || (o.alias && !strcmpi(lname, o.alias))))
+        return name;
+    const matches = allopt.filter(o => !o.pfx && o.name.toLowerCase().startsWith(lname));
+    return (matches.length === 1) ? matches[0].name : name;
+}
+
+// C ref: options.c optfn_sortloot(), optfn_sortdiscoveries(),
+// optfn_sortvanquished(), optfn_pile_limit(), optfn_msghistory(),
+// optfn_whatis_coord(), optfn_whatis_filter() (do_set) -- options that keep
+// one letter or number of their value; false for any other option
+function set_letter_option(result, key, negated, val) {
+    const { flags, iflags } = result;
+    const c = val[0]?.toLowerCase() ?? '';
+    const one_of = (letters) => c !== '' && letters.includes(c);
+
+    switch (key) {
+    case "sortloot":
+        if (one_of("nlf"))
+            flags.sortloot = c;
+        return true;
+    case "sortdiscoveries":
+        if (negated)
+            flags.discosort = 'o';
+        else if (one_of("0o1s2c3a"))
+            flags.discosort = "osca"[+c] ?? c;
+        return true;
+    case "sortvanquished": {
+        const vndx = val ? Math.max("tdaACcnz".indexOf(val[0]), "01234567".indexOf(val[0])) : -1;
+        if (negated || vndx >= 0)
+            flags.vanq_sortmode = negated ? 0 : vndx;
+        return true;
+    }
+    case "pile_limit":
+        flags.pile_limit = parseInt(val, 10) || 0;
+        if (flags.pile_limit < 0)
+            flags.pile_limit = 5; /* PILE_LIMIT_DFLT */
+        return true;
+    case "msghistory":
+        iflags.msg_history = parseInt(val, 10) || 0;
+        return true;
+    case "whatis_coord":
+        if (negated || one_of("ncfms"))
+            iflags.getpos_coords = negated ? 'n' : c;
+        return true;
+    case "whatis_filter":
+        if (negated || one_of("nva"))
+            iflags.getloc_filter = negated ? 0 : "nva".indexOf(c);
+        return true;
+    }
+    return false;
+}
+
 export function parseNethackrc(rc) {
     const result = {
         name: '', role: -1, race: -1, gender: -1, align: -1,
@@ -757,16 +815,20 @@ export function parseNethackrc(rc) {
             const trimmed = opt.trim();
             if (!trimmed) continue;
 
-            const negated = trimmed.startsWith('!');
-            const stripped = negated ? trimmed.slice(1) : trimmed;
+            /* C ref: options.c parseoptions() -- "!opt", "noopt" or "no-opt" */
+            let negated = false, stripped = trimmed;
+            for (let m; (m = stripped.match(/^(!|no-?)/i)); negated = !negated)
+                stripped = stripped.slice(m[0].length);
+            const colonIdx = stripped.search(/[:=]/);
+            const given = (colonIdx < 0 ? stripped : stripped.slice(0, colonIdx)).trim();
+            const optname = full_optname(given);
+            if (optname !== given)
+                stripped = optname + stripped.slice(given.length);
             /* opt_set_in_config[]: the option names this file set */
-            (result.set_in_config ||= []).push(
-                stripped.split(/[:=]/)[0].trim().toLowerCase());
-
-            const colonIdx = stripped.indexOf(':');
+            (result.set_in_config ||= []).push(optname.toLowerCase());
             if (colonIdx >= 0) {
-                const key = stripped.slice(0, colonIdx).trim().toLowerCase();
-                const val = stripped.slice(colonIdx + 1).trim();
+                const key = optname.toLowerCase();
+                const val = trimmed.slice(trimmed.search(/[:=]/) + 1).trim();
 
                 // C ref: options.c optfn_name() -- nmcpy(svp.plname, op, PL_NSIZ)
                 if (key === 'name') result.name = val.slice(0, PL_NSIZ - 1);
@@ -813,7 +875,7 @@ export function parseNethackrc(rc) {
                    the game start-up applies it before initoptions_finish()'s
                    fruitadd() */
                 else if (key === 'fruit') result.fruit = { negated, opts: stripped };
-                else result.flags[key] = val;
+                else if (!set_letter_option(result, key, negated, val)) result.flags[key] = val;
             } else {
                 // Boolean flag
                 const lname = stripped.toLowerCase();
@@ -1361,8 +1423,8 @@ const vanqorders = [
     ["d", "by monster difficulty rating"],
     ["a", "alphabetically, first unique monsters, then others"],
     ["A", "alphabetically, unique monsters and others intermixed"],
-    ["C", "by monster class, high to low level within class"],
-    ["c", "by monster class, low to high level within class"],
+    ["C", "by monster class, high to low level in class"],
+    ["c", "by monster class, low to high level in class"],
     ["n", "by count, high to low"],
     ["z", "by count, low to high"],
 ];

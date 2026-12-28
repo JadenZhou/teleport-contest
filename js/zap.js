@@ -8,6 +8,7 @@
 // yet).  For enlightenment: adtyp_to_prop(), u_adtyp_resistance_obj(),
 // item_what().
 
+import { noit_mon_nam } from './do_name.js';
 import { rndmonnam } from './do_name.js';
 import { adjalign } from './attrib.js';
 import { PM_ARCHEOLOGIST } from './monsters.js';
@@ -2856,7 +2857,8 @@ export async function miss(str, mtmp) {
     const g = game;
     await pline(`${The(str)} ${vtense(str, "miss")} ${
         ((cansee(g.bhitpos.x, g.bhitpos.y) || canspotmon(mtmp))
-         && (g.flags.verbose ?? true)) ? mon_nam(mtmp) : "it"}.`);
+         && (g.flags.verbose ?? true))
+            ? (mtmp.mtame ? noit_mon_nam(mtmp) : mon_nam(mtmp)) : "it"}.`);
 }
 
 /* C ref: zap.c ZT_* -- zap types (AD_foo - 1) */
