@@ -2178,9 +2178,7 @@ async function garlic_breath(mtmp) {
         await monflee(mtmp, 0, false, false);
 }
 
-/* C ref: eat.c -- the recorder is built on macOS, where config1.h defines
-   MACOS (and config.h UNIX), so fprefx() has the Macintosh apple message */
-const MACOS = true;
+/* C ref: eat.c -- the recorder builds with UNIX's apple joke on every host */
 const UNIX = true;
 
 // C ref: eat.c fprefx()
@@ -2277,11 +2275,6 @@ async function fprefx(otmp) {
                             singular(otmp, xname)}!`);
         } else if (otmp.otyp === APPLE && otmp.cursed && !Sleep_resistance()) {
             ; /* skip core joke; feedback deferred til fpostfx() */
-        } else if (MACOS && otmp.otyp === APPLE) {
-            /* KMH -- Why should Unix have all the fun?
-               We check MACOS before UNIX to get the Apple-specific apple
-               message; the '#if UNIX' code will still kick in for pear. */
-            await pline("Delicious!  Must be a Macintosh!");
         } else if (UNIX && (otmp.otyp === APPLE || otmp.otyp === PEAR)) {
             if (!Hallucination()) {
                 await pline("Core dumped.");
