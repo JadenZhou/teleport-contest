@@ -6,13 +6,14 @@
 // prompt.  Throwing itself (throwit()), autoquiver and doquiver_core()
 // are not ported yet.
 
+import { tele_restrict, rloc } from './teleport.js';
 import { use_pole, could_pole_mon, use_whip, snuff_candle } from './apply.js';
 import { end_burn } from './timeout.js';
 import { get_obj_location, inside_shop } from './shk.js';
 import { shop_keeper, costly_spot, stolen_value, subfrombill, is_unpaid,
          contained_gold, donate_gold } from './shk.js';
 import { in_rooms } from './hack.js';
-import { SHOPBASE, Has_contents } from './const.js';
+import { SHOPBASE, Has_contents, has_oname, RLOC_MSG } from './const.js';
 import { Shk_Your } from './shk.js';
 import { container_impact_dmg } from './dokick.js';
 import { explode, explode_oil } from './explode.js';
@@ -26,7 +27,7 @@ import { shade_miss, check_caitiff } from './uhitm.js';
 import { switch_terrain } from './hack.js';
 import { dotrap, trapname, is_waterwall } from './trap.js';
 import { cmdq_add_ec, cmdq_add_key } from './cmd.js';
-import { is_art } from './artifact.js';
+import { is_art, sting_done } from './artifact.js';
 import { game } from './gstate.js';
 import { tamedog } from './dog.js';
 import { drag_ball, move_bc, drop_ball } from './ball.js';
@@ -38,7 +39,7 @@ import { ECMD_OK, ECMD_TIME, ECMD_CANCEL, W_WEP, W_SWAPWEP, Race_if } from './co
 import { BULLWHIP, BOOMERANG, AKLYS, WAN_PROBING, WAN_OPENING, WAN_LOCKING,
          WAN_STRIKING, is_pick, is_spear, is_blade, is_sword, greatest_erosion,
          is_axe, is_weptool, matching_launcher, is_missile, is_wet_towel,
-         is_ammo, is_pole, ammo_and_launcher } from './objects.js';
+         is_ammo, is_pole, ammo_and_launcher, GEMSTONE } from './objects.js';
 import { zap_map, bhitpile, boomhit } from './zap.js';
 import { M1_NOHANDS, M1_NOTAKE, S_COCKATRICE, PM_CHICKATRICE, PM_COCKATRICE,
          PM_MEDUSA, MZ_MEDIUM, mons } from './monsters.js';
@@ -817,7 +818,7 @@ export async function thitmonst(mon,
             return 0;
         } else {
             await pline(`${Monnam_dt(mon)} catches ${the(xname(obj))}.`);
-            throw new Error('thitmonst(): gem_accept() not ported yet');
+            return gem_accept(mon, obj);
         }
     }
 
@@ -1214,6 +1215,7 @@ export async function throwit(obj,
                     if (obj.owornmask & W_QUIVER)
                         setuqwep(null);
                     setuwep(obj);
+                    await sting_done();
                     set_twoweap(twoweap); /* u.twoweap = twoweap */
                     if (cansee(g.bhitpos.x, g.bhitpos.y))
                         newsym(g.bhitpos.x, g.bhitpos.y);
@@ -1408,7 +1410,7 @@ async function return_throw_to_inv(
             setuqwep(null);
 
         if ((wep_mask & W_WEP) && !g.uwep)
-            setuwep(obj);
+            setuwep(obj), await sting_done();
         else if ((wep_mask & W_SWAPWEP) && !g.uswapwep)
             setuswapwep(obj);
         else if ((wep_mask & W_QUIVER) && !g.uquiver)
@@ -2976,3 +2978,42 @@ export async function mhurtle(mon, dx, dy, range) {
     return;
 }
 
+
+// C ref: dothrow.c gem_accept() -- a unicorn catches a gem thrown to it
+async function gem_accept(mon, obj) {
+    const u = game.u;
+    const is_buddy = Math.sign(mon.data.maligntyp) === Math.sign(u.ualign.type);
+    const is_gem = objects[obj.otyp].oc_material === GEMSTONE;
+    let buf = Monnam_dt(mon), ret = 0;
+    const known = obj.dknown && objects[obj.otyp].oc_name_known,
+          guessed = has_oname(obj) || objects[obj.otyp].oc_uname;
+
+    mon.mpeaceful = 1;
+    mon.mavenge = 0;
+
+    if (is_gem) {
+        if (is_buddy) {
+            buf += " gratefully";
+            change_luck(known ? 5 : guessed ? 2 : 1);
+        } else {
+            buf += " hesitatingly";
+            change_luck(known ? rn2(7) - 3 : rn2(3) - 1);
+        }
+    } else if (!known && !guessed) {
+        buf += " graciously"; /* value completely unknown to @ */
+    }
+    if (is_gem || (!known && !guessed)) {
+        buf += " accepts your gift.";
+        if (u.ushops || obj.unpaid)
+            await check_shop_obj(obj, mon.mx, mon.my, true);
+        mpickobj(mon, obj); /* may merge and free obj */
+        ret = 1;
+    } else {
+        buf += " is not interested in your junk.";
+    }
+    if (!Blind())
+        await pline(buf);
+    if (!await tele_restrict(mon))
+        await rloc(mon, RLOC_MSG);
+    return ret;
+}

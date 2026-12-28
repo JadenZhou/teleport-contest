@@ -427,7 +427,7 @@ export async function teleds(nux, nuy, teleds_flags) {
      *  is now in a new location.
      */
     newsym(u.ux0, u.uy0);
-    see_monsters();
+    await see_monsters();
     game.vision_full_recalc = 1;
     nomul(0);
     /* notice_mon_off(): a11y mon_notices is off by default */

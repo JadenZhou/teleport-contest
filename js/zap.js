@@ -3468,7 +3468,7 @@ function zap_hit(ac, type) { /* either hero cast spell type or 0 */
 
 // C ref: zap.c spell_damage_bonus()
 /* adjust damage of a hero's spell by Int and experience level */
-function spell_damage_bonus(
+export function spell_damage_bonus(
     dmg) { /* base amount to be adjusted by bonus or penalty */
     const intell = ACURR_ZP(A_INT_ZP);
 
@@ -3633,7 +3633,7 @@ export async function boomhit(obj, dx, dy) {
 
 // C ref: zap.c zhitm()
 /* returns damage to mon */
-async function zhitm(
+export async function zhitm(
     mon,     /* monster being hit */
     type,    /* zap or breath type */
     nd,      /* number of hit dice to use */

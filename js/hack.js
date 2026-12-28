@@ -219,7 +219,7 @@ import { uwep_skill_type as uwep_skill_type_fw, use_skill as use_skill_fw } from
 import { P_UNSKILLED as P_UNSKILLED_fw } from './const.js';
 import { u_wield_art as u_wield_art_fw, is_blade as is_blade_fw } from './objects.js';
 import { ART_STING as ART_STING_fw } from './artilist.js';
-import { attacks as attacks_fw } from './artifact.js';
+import { attacks as attacks_fw, sting_done } from './artifact.js';
 import { AD_FIRE as AD_FIRE_fw } from './monsters.js';
 import { bare_artifactname as bare_artifactname_fw } from './iactions.js';
 import { weapon_descr as weapon_descr_fw } from './insight.js';
@@ -3468,7 +3468,7 @@ async function domove_fight_ironbars(x, y) {
             if (obj.quan > 1)
                 obj = splitobj(obj, 1);
             else
-                setuwep(null);
+                setuwep(null), await sting_done();
             freeinv(obj);
             breakflags |= BRK_KNOWN2BREAK;
         } else {

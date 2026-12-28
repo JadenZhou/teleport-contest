@@ -106,7 +106,7 @@ import { add_menu_str } from './wintty.js';
 import { tty_putstr, tty_display_nhwindow } from './wintty.js';
 import { PM_CLERIC } from './monsters.js';
 import { observe_object, makeknown } from './o_init.js';
-import { touch_artifact } from './artifact.js';
+import { touch_artifact, sting_done } from './artifact.js';
 import { tty_yn_function, tty_clear_nhwindow } from './wintty.js';
 import { COIN_CLASS, BOULDER, LOADSTONE, SCR_SCARE_MONSTER,
          BAG_OF_HOLDING } from './objects.js';
@@ -3248,6 +3248,7 @@ async function in_container(obj) {
             return 0;
         }
         setuwep(null);
+        await sting_done();
         /* This uwep check is obsolete.  It dates to 3.0 and earlier when
          * unwielding Firebrand would be fatal in hell if hero had no other
          * fire resistance.  Life-saving would force it to be re-wielded.

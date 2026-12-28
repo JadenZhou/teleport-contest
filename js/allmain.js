@@ -797,7 +797,7 @@ async function moveloop_core() {
     if (!g.context.mv || Blind()) {
         /* redo monsters if hallu or wearing a helm of telepathy */
         if (Hallucination()) { /* update screen randomly */
-            see_monsters();
+            await see_monsters();
             see_objects();
             see_traps();
             if (u.uswallow)
@@ -812,7 +812,7 @@ async function moveloop_core() {
                       and then you moved away; it should no longer be seen
                       when that happens, even if it hasn't moved */
                    || any_visible_region()) { /* TODO: optimize this */
-            see_monsters();
+            await see_monsters();
         }
         if (g.vision_full_recalc)
             vision_recalc(0); /* vision! */
@@ -940,7 +940,7 @@ export async function moveloop_preamble(resuming) {
     await encumber_msg(); /* in case they auto-picked up something */
     if (g.defer_see_monsters) {
         g.defer_see_monsters = false;
-        see_monsters();
+        await see_monsters();
     }
 
     u.uz0.dlevel = u.uz.dlevel;

@@ -10,6 +10,7 @@
 // Not ported yet: the player-side engrave commands, reading and sensing
 // engravings.
 
+import { wand_explode } from './read.js';
 import { altar_wrath as altar_wrath_eg } from './pray.js';
 import { is_art } from './artifact.js';
 import { game } from './gstate.js';
@@ -805,7 +806,9 @@ async function doengrave_sfx_item(de) {
         if (await zappable(de.otmp)) {
             check_unpaid(de.otmp);
             if (de.otmp.cursed && !rn2(WAND_BACKFIRE_CHANCE)) {
-                throw new Error('doengrave_sfx_item(): wand_explode() not ported yet');
+                await wand_explode(de.otmp, 0);
+                de.ret = ECMD_TIME;
+                return false;
             }
             de.zapwand = true;
             if (!can_reach_floor(true))

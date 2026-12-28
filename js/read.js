@@ -15,6 +15,7 @@
 // and wield.c chwepon().  do_class_genocide()/do_genocide() and
 // wand_explode() are not ported yet.
 
+import { end_burn } from './timeout.js';
 import { alter_cost } from './shk.js';
 import { sokoban_guilt } from './trap.js';
 import { shk_your } from './shk.js';
@@ -24,7 +25,7 @@ import { rn2, rnd, rn1, d } from './rng.js';
 import { livelog_printf, You_hear } from './display.js';
 import { LL_CONDUCT, Luck, POLY_REVERT } from './const.js';
 import { CANDY_BAR, Is_dragon_scales, is_shield, greatest_erosion,
-         is_weptool } from './objects.js';
+         is_weptool, NODIR } from './objects.js';
 import { game } from './gstate.js';
 import {
     NEUTRAL, MALE, FEMALE, MM_FEMALE, MM_MALE, MM_MINVIS, MM_NOEXCLAM,
@@ -77,7 +78,7 @@ import { some_armor, adj_abon, destroy_arm, disintegrate_arm, count_worn_armor,
          any_worn_armor_ok, hard_helmet } from './do_wear.js';
 import { remove_worn_item } from './steal.js';
 import { Yobjnam2, Yname2, otense, an, xname, doname, makeplural,
-         suit_simple_name, vtense, singular } from './objnam.js';
+         suit_simple_name, vtense, singular, Tobjnam } from './objnam.js';
 import { hcolor, Monnam, mon_nam, pmname } from './do_name.js';
 import { simpleonames } from './iactions.js';
 import { level_tele, scrolltele, enexto } from './teleport.js';
@@ -678,15 +679,239 @@ export async function recharge(obj, curse_bless) {
             if (s > 0 && obj.unpaid)
                 alter_cost(obj, 0);
         }
-    } else if (obj.oclass === WAND_CLASS || obj.oclass === TOOL_CLASS) {
-        if (is_cursed) {
-            await stripspe(obj);
+    } else if (obj.oclass === WAND_CLASS) {
+        const lim = (obj.otyp === O.WAN_WISHING) ? 1
+                    : (objects[obj.otyp].oc_dir !== NODIR) ? 8 : 15;
+
+        /* undo any prior cancellation, even when is_cursed */
+        if (obj.spe === -1)
+            obj.spe = 0;
+
+        /*
+         * Recharging might cause wands to explode, with a chance of
+         * (number of previous recharges)^3 in 7^3.
+         */
+        let n = obj.recharged || 0;
+        if (n > 0 && (obj.otyp === O.WAN_WISHING
+                      || (n * n * n > rn2(7 * 7 * 7)))) { /* recharge_limit */
+            await wand_explode(obj, rnd(lim));
             return;
         }
-        throw new Error('recharge(): recharging wands and tools not ported yet');
+        /* didn't explode, so increment the recharge count */
+        obj.recharged = n + 1;
+
+        /* now handle the actual recharging */
+        if (is_cursed) {
+            await stripspe(obj);
+        } else {
+            n = (lim === 1) ? 1 : rn1(5, lim + 1 - 5);
+            if (!is_blessed)
+                n = rnd(n);
+
+            if (obj.spe < n)
+                obj.spe = n;
+            else
+                obj.spe++;
+            if (obj.otyp === O.WAN_WISHING && obj.spe > 3) {
+                await wand_explode(obj, 1);
+                return;
+            }
+            if (lim === 1)
+                await p_glow3(obj, "blue");
+            else if (obj.spe >= lim)
+                await p_glow2(obj, "blue");
+            else
+                await p_glow1(obj);
+        }
+    } else if (obj.oclass === TOOL_CLASS) {
+        if (!await recharge_tool(obj, is_cursed, is_blessed))
+            await You("have a feeling of loss.");
     } else {
         await You("have a feeling of loss.");
     }
+
+    /* prevent enchantment from getting out of range */
+    if (obj)
+        cap_spe(obj);
+}
+
+// C ref: read.c recharge() -- its tools; false if this one isn't chargeable
+async function recharge_tool(obj, is_cursed, is_blessed) {
+    const rechrg = obj.recharged || 0;
+
+    if (objects[obj.otyp].oc_charged) {
+        /* tools don't have a limit, but the counter used does */
+        if (rechrg < 7) /* recharge_limit */
+            obj.recharged = rechrg + 1;
+    }
+    switch (obj.otyp) {
+    case O.BELL_OF_OPENING:
+        if (is_cursed)
+            await stripspe(obj);
+        else if (is_blessed)
+            obj.spe += rnd(3);
+        else
+            obj.spe += 1;
+        if (obj.spe > 5)
+            obj.spe = 5;
+        break;
+    case O.MAGIC_MARKER:
+    case O.TINNING_KIT:
+    case O.EXPENSIVE_CAMERA:
+        if (is_cursed) {
+            await stripspe(obj);
+        } else if (rechrg && obj.otyp === O.MAGIC_MARKER) {
+            /* previously recharged */
+            obj.recharged = 1; /* override increment done above */
+            if (obj.spe < 3)
+                await Your("marker seems permanently dried out.");
+            else
+                await pline(nothing_happens);
+        } else if (is_blessed) {
+            const n = rn1(16, 15); /* 15..30 */
+            if (obj.spe + n <= 50)
+                obj.spe = 50;
+            else if (obj.spe + n <= 75)
+                obj.spe = 75;
+            else
+                obj.spe = Math.min(obj.spe + n, 127);
+            await p_glow2(obj, "blue");
+        } else {
+            const n = rn1(11, 10); /* 10..20 */
+            if (obj.spe + n <= 50)
+                obj.spe = 50;
+            else
+                obj.spe = Math.min(obj.spe + n, 99 /* SPE_LIM */);
+            await p_glow2(obj, "white");
+        }
+        break;
+    case O.OIL_LAMP:
+    case O.BRASS_LANTERN:
+        if (is_cursed) {
+            await stripspe(obj);
+            if (obj.lamplit) {
+                if (!Blind())
+                    await pline(`${Tobjnam(obj, "go")} out!`);
+                end_burn(obj, true);
+            }
+        } else if (is_blessed) {
+            obj.spe = 1;
+            obj.age = 1500;
+            await p_glow2(obj, "blue");
+        } else {
+            obj.spe = 1;
+            obj.age = Math.min(obj.age + 750, 1500);
+            await p_glow1(obj);
+        }
+        break;
+    case O.CRYSTAL_BALL:
+        if (obj.spe === -1) /* like wands, first uncancel */
+            obj.spe = 0;
+
+        if (is_cursed) {
+            /* cursed scroll removes charges and curses ball */
+            if (!obj.cursed) {
+                await p_glow2(obj, "black");
+                curse(obj);
+            } else {
+                await pline(`${Yobjnam2(obj, "vibrate")} briefly.`);
+            }
+            if (obj.spe > 0)
+                costly_alteration(obj, COST_UNCHRG);
+            obj.spe = 0;
+        } else if (is_blessed) {
+            /* blessed scroll sets charges to max and blesses ball */
+            obj.spe = 7;
+            await p_glow2(obj, !obj.blessed ? "light blue" : "blue");
+            if (!obj.blessed)
+                bless(obj);
+        } else if (obj.spe < 7 || obj.cursed) {
+            /* uncursed scroll increments charges and uncurses ball */
+            obj.spe = Math.min(obj.spe + rnd(2), 7);
+            if (!obj.cursed) {
+                await p_glow1(obj);
+            } else {
+                await p_glow2(obj, "amber");
+                uncurse(obj);
+            }
+        } else {
+            /* charges at max and ball not being uncursed */
+            await pline(nothing_happens);
+        }
+        break;
+    case O.HORN_OF_PLENTY:
+    case O.BAG_OF_TRICKS:
+    case O.CAN_OF_GREASE:
+        if (is_cursed) {
+            await stripspe(obj);
+        } else if (is_blessed) {
+            obj.spe = Math.min(obj.spe + (obj.spe <= 10 ? rn1(10, 6) : rn1(5, 6)), 50);
+            await p_glow2(obj, "blue");
+        } else {
+            obj.spe = Math.min(obj.spe + rn1(5, 2), 50);
+            await p_glow1(obj);
+        }
+        break;
+    case O.MAGIC_FLUTE:
+    case O.MAGIC_HARP:
+    case O.FROST_HORN:
+    case O.FIRE_HORN:
+    case O.DRUM_OF_EARTHQUAKE:
+        if (is_cursed) {
+            await stripspe(obj);
+        } else if (is_blessed) {
+            obj.spe = Math.min(obj.spe + d(2, 4), 20);
+            await p_glow2(obj, "blue");
+        } else {
+            obj.spe = Math.min(obj.spe + rnd(4), 20);
+            await p_glow1(obj);
+        }
+        break;
+    default:
+        return false;
+    }
+    return true;
+}
+
+// C ref: read.c wand_explode()
+/* chg: recharging; 0 for zapping or engraving */
+export async function wand_explode(obj, chg) {
+    const expl = !chg ? "suddenly" : "vibrates violently and";
+    /* number of damage dice; 2 is zap/engrave adjustment */
+    const n = Math.max(obj.spe + (chg || 2), 2);
+    let k; /* size of damage dice */
+
+    switch (obj.otyp) {
+    case O.WAN_WISHING:
+        k = 12;
+        break;
+    case O.WAN_CANCELLATION:
+    case O.WAN_DEATH:
+    case O.WAN_POLYMORPH:
+    case O.WAN_UNDEAD_TURNING:
+        k = 10;
+        break;
+    case O.WAN_COLD:
+    case O.WAN_FIRE:
+    case O.WAN_LIGHTNING:
+    case O.WAN_MAGIC_MISSILE:
+        k = 8;
+        break;
+    case O.WAN_NOTHING:
+        k = 4;
+        break;
+    default:
+        k = 6;
+        break;
+    }
+    /* inflict damage and destroy the wand */
+    const dmg = d(n, k);
+    obj.in_use = true; /* in case losehp() is fatal (or --More--^C) */
+    await pline(`${Yname2(obj)} ${expl} explodes!`);
+    await losehp(Maybe_Half_Phys(dmg), "exploding wand", KILLED_BY_AN);
+    useup(obj);
+    /* obscure side-effect */
+    await exercise(A_STR, false);
 }
 
 // C ref: read.c forget()

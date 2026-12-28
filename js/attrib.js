@@ -152,11 +152,11 @@ const arc_abil = [ { ulevel: 1, ability: SEARCHING, gainstr: "", losestr: "" },
   hum_abil = [ { ulevel: 0, ability: 0, gainstr: 0, losestr: 0 } ];
 
 // C ref: attrib.c postadjabil()
-function postadjabil(ability) {
+async function postadjabil(ability) {
     if (!game.u.ulevel) /* initializing hero; don't attempt screen update yet */
         return;
     if (ability === WARNING || ability === SEE_INVIS)
-        see_monsters();
+        await see_monsters();
 }
 
 // C ref: attrib.c role_abil()
@@ -439,7 +439,7 @@ export async function adjabil(oldlevel, newlevel) {
             }
         }
         if (prevabil !== prop.intrinsic) /* it changed */
-            postadjabil(a.ability);
+            await postadjabil(a.ability);
         ai++;
     }
 

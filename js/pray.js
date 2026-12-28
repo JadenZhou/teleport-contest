@@ -1580,7 +1580,7 @@ async function pleased(g_align) {
                 uprop(TELEPAT).intrinsic |= FROMOUTSIDE;
                 await pline(msg("Telepathy"));
                 if (Blind())
-                    see_monsters();
+                    await see_monsters();
             } else if (!(uprop(FAST).intrinsic & INTRINSIC)) {
                 uprop(FAST).intrinsic |= FROMOUTSIDE;
                 await pline(msg("Speed"));

@@ -5,7 +5,7 @@
 // obj.h is_weptool()/bimanual(), and engrave.c freehand().
 
 import { retouch_object, arti_speak, undiscovered_artifact,
-         artifact_light } from './artifact.js';
+         artifact_light, sting_done } from './artifact.js';
 import { ART_EYES_OF_THE_OVERWORLD } from './artilist.js';
 import { game } from './gstate.js';
 import { P_NONE, P_BOW, P_CROSSBOW, P_DART, P_BOOMERANG, P_POLEARMS, P_LANCE,
@@ -230,6 +230,7 @@ export async function ready_weapon(wep) {
         if (game.uwep) {
             await You(`are ${empty_handed_wl()}.`);
             setuwep(null);
+            await sting_done();
             res = ECMD_TIME;
         } else
             await You(`are already ${empty_handed_wl()}.`);
@@ -277,6 +278,7 @@ export async function ready_weapon(wep) {
         }
 
         setuwep(wep);
+        await sting_done();
         if (was_twoweap && !game.u.twoweap && (game.flags?.verbose ?? true)) {
             /* skip this message if we already got "empty handed" one above;
                also, Null is not safe for neither TWOWEAPOK() or bimanual() */
@@ -680,6 +682,7 @@ export async function doquiver_core(verb) { /* "ready" or "fire" */
         }
         /* quivering main weapon, so no longer wielding it */
         setuwep(null);
+        await sting_done();
         await untwoweapon();
         was_uwep = true;
     } else if (newquiver === game.uswapwep) {
@@ -853,6 +856,7 @@ export async function wield_tool(obj,
         } else {
             await You(`now wield ${doname_wl(obj)}.`);
             setuwep(obj);
+            await sting_done();
         }
         if (game.flags.pushweapon && oldwep && game.uwep !== oldwep)
             setuswapwep(oldwep);

@@ -888,7 +888,7 @@ export async function nh_timeout() {
                 }
                 break;
             case DETECT_MONSTERS:
-                see_monsters();
+                await see_monsters();
                 break;
             case PROT_FROM_SHAPE_CHANGERS:
                 /* timed Protection_from_shape_changers is via

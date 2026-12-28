@@ -140,7 +140,7 @@ import { has_ceiling as has_ceiling_bo } from './insight.js';
 import { spoteffects as spoteffects_bo } from './hack.js';
 import { float_down as float_down_bo } from './trap.js';
 import { FROMOUTSIDE as FROMOUTSIDE_BO } from './const.js';
-import { artifact_light, retouch_object } from './artifact.js';
+import { artifact_light, retouch_object, Sting_effects, sting_done } from './artifact.js';
 import { obj_resists as obj_resists_dw } from './dogmove.js';
 import { urgent_pline as urgent_pline_dw } from './display.js';
 import { vtense as vtense_dw } from './objnam.js';
@@ -493,7 +493,7 @@ async function Helmet_on() {
     case O.HELM_OF_TELEPATHY:
         break;
     case O.HELM_OF_CAUTION:
-        see_monsters();
+        await see_monsters();
         break;
     case O.HELM_OF_BRILLIANCE:
         adj_abon(g.uarmh, g.uarmh.spe);
@@ -753,7 +753,7 @@ export async function Amulet_off() {
         await off_msg(amul);
         early_off_msg = true;
 
-        see_monsters();
+        await see_monsters();
         break;
     case O.AMULET_OF_LIFE_SAVING:
     case O.AMULET_VERSUS_POISON:
@@ -918,7 +918,7 @@ export async function toggle_blindness() {
     if (Blind_telepat || Infravision || Stinging)
         see_monsters(); /* also counts EWarn_of_mon monsters */
     if (Stinging)
-        throw new Error('toggle_blindness(): Sting_effects() not ported yet');
+        await Sting_effects(-1);
     /* update dknown flag for inventory picked up while blind */
     if (!Blind())
         await learn_unseen_invent();
@@ -1046,7 +1046,7 @@ export async function Ring_on(obj) {
     /* make sure ring isn't wielded; can't use remove_worn_item()
        here because it has already been set worn in a ring slot */
     if (obj === game.uwep)
-        setuwep(null);
+        setuwep(null), await sting_done();
     else if (obj === game.uswapwep)
         setuswapwep(null);
     else if (obj === game.uquiver)
@@ -1082,12 +1082,12 @@ export async function Ring_on(obj) {
         await toggle_stealth(obj, oldprop, true);
         break;
     case O.RIN_WARNING:
-        see_monsters();
+        await see_monsters();
         break;
     case O.RIN_SEE_INVISIBLE:
         /* can now see invisible monsters */
         set_mimic_blocking_rg(); /* do special mimic handling */
-        see_monsters();
+        await see_monsters();
 
         if (Invis_rg() && !oldprop && !HSee_invisible_rg() && !Blind()) {
             newsym(u.ux, u.uy);
@@ -1182,13 +1182,13 @@ async function Ring_off_or_gone(obj, gone) {
         break;
     }
     case O.RIN_WARNING:
-        see_monsters();
+        await see_monsters();
         break;
     case O.RIN_SEE_INVISIBLE:
         /* Make invisible monsters go away */
         if (!See_invisible_rg()) {
             set_mimic_blocking_rg(); /* do special mimic handling */
-            see_monsters();
+            await see_monsters();
         }
 
         if (Invisible() && !Blind()) {
@@ -1864,7 +1864,7 @@ export async function Helmet_off() {
     case O.HELM_OF_CAUTION:
         /* need to update ability before calling see_monsters() */
         setworn(null, W_ARMH);
-        see_monsters();
+        await see_monsters();
         return 0;
     case O.HELM_OF_BRILLIANCE:
         if (!tk.cancelled_don)
@@ -2083,7 +2083,7 @@ async function dragon_armor_handling(otmp,   /* armor being put on or taken off 
         } else {
             uprop(INFRAVISION).extrinsic &= ~W_ARM;
         }
-        see_monsters();
+        await see_monsters();
         break;
     case O.GOLD_DRAGON_SCALES:
     case O.GOLD_DRAGON_SCALE_MAIL:
@@ -2841,6 +2841,7 @@ export async function glibr() {
         /* xfl++; */
         otmp.quan = savequan;
         setuwep(null);
+        await sting_done();
         game.cmdq = []; /* cmdq_clear(CQ_CANNED) */
         if (await canletgo(otmp, ""))
             await dropx(otmp);
@@ -3160,6 +3161,7 @@ async function do_takeoff() {
     if (doff.what === W_WEP_DW) {
         if (!(await cursed(g.uwep))) {
             setuwep(null);
+            await sting_done();
             if (was_twoweap)
                 await You("are no longer wielding either weapon.");
             else

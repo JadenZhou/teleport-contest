@@ -527,7 +527,7 @@ export async function make_hallucinated(
             await swallowed(0); /* redraw swallow display */
         } else {
             /* The see_* routines should be called *before* the pline. */
-            see_monsters();
+            await see_monsters();
             see_objects();
             see_traps();
         }
@@ -1044,7 +1044,7 @@ async function peffect_monster_detection(otmp) {
         }
         /* if swallowed or underwater, fall through to uncursed case */
         if (!game.u.uswallow && !Underwater()) {
-            see_monsters();
+            await see_monsters();
             if (game.potion_unkn)
                 await You_feel("lonely.");
             return 0;

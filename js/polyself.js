@@ -97,7 +97,7 @@ import { find_ac } from './u_init.js';
 import { set_ustuck } from './uhitm.js';
 import { spoteffects, nomul } from './hack.js';
 import { encumber_msg } from './pickup.js';
-import { retouch_equipment, artifact_light } from './artifact.js';
+import { retouch_equipment, artifact_light, sting_done } from './artifact.js';
 import { character_race } from './role.js';
 import { dropx, canletgo } from './do.js';
 import { donning, cancel_don, Armor_gone, Cloak_off, Helmet_off,
@@ -463,7 +463,7 @@ async function polyman(fmt, arg) {
     if (!uprop_on(LEVITATION) && !u.ustuck && is_pool_or_lava(u.ux, u.uy))
         await spoteffects(true);
 
-    see_monsters();
+    await see_monsters();
 }
 
 // C ref: polyself.c polyself()
@@ -931,7 +931,7 @@ async function newman() {
     }
 
     game.disp_botl = true;
-    see_monsters();
+    await see_monsters();
     await encumber_msg();
 
     await retouch_equipment(2);
@@ -1231,7 +1231,7 @@ export async function polymon(mntmp) {
 
     game.disp_botl = true;
     game.vision_full_recalc = 1;
-    see_monsters();
+    await see_monsters();
     await encumber_msg();
 
     await retouch_equipment(2);
@@ -1537,6 +1537,7 @@ async function drop_weapon(alone) {
             }
             otmp = game.uwep;
             uwepgone();
+            await sting_done();
             if (!otmp.in_use && candropwep)
                 await dropx(otmp);
             /* [note: dropp vs dropx -- if heart of ahriman is wielded, we

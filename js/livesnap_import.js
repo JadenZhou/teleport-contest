@@ -593,6 +593,7 @@ function message_history_from_wire(H) {
         get_lua_version();
     if (H.wishHistory?.length)
         g.wish_history = [...H.wishHistory];
+    g.cleave_clockwise = H.nextCleaverSweepDirection === 'clockwise';
 }
 
 // The hero, inventory and knowledge set aside while the tutorial is played

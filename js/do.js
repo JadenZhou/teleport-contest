@@ -9,17 +9,17 @@
 
 import { costly_alteration } from './mkobj.js';
 import { dismount_steed } from './steed.js';
-import { DISMOUNT_FELL, COST_DEGRD } from './const.js';
-import { buried_ball_to_punishment } from './dig.js';
+import { DISMOUNT_FELL, COST_DEGRD, TELEDS_NO_FLAGS, COLNO, ROWNO, SINK, FOUNTAIN, F_LOOTED, THRONE, T_LOOTED, ALTAR, AM_NONE, Align2amask } from './const.js';
+import { buried_ball_to_punishment, add_to_buried } from './dig.js';
 import { fill_pit } from './muse.js';
-import { switch_terrain } from './hack.js';
+import { switch_terrain, pooleffects } from './hack.js';
 import { TT_BURIEDBALL } from './const.js';
-import { On_W_tower_level } from './dungeon.js';
+import { On_W_tower_level, find_hell } from './dungeon.js';
 import { sellobj_state } from './pickup.js';
 import { u_safe_from_fatal_corpse, st_all } from './pickup.js';
 import { paranoid_ynq } from './cmd.js';
 import { BUFSZ } from './const.js';
-import { obj_pmname } from './objnam.js';
+import { obj_pmname, yname } from './objnam.js';
 import { SELL_NORMAL, SELL_DELIBERATE, is_hole, is_pit } from './const.js';
 import { game } from './gstate.js';
 import { fix_shop_damage } from './shk.js';
@@ -34,18 +34,18 @@ import { is_unpaid } from './shk.js';
 import { maybe_unhide_at, m_into_limbo } from './mon.js';
 import { remove_worn_item } from './steal.js';
 import { breaktest, hitfloor } from './dothrow.js';
-import { finesse_ahriman } from './artifact.js';
-import { float_down } from './trap.js';
+import { finesse_ahriman, artifact_has_invprop, sting_done } from './artifact.js';
+import { float_down, clamp_hole_destination } from './trap.js';
 import { W_ART, W_ARTI, I_SPECIAL } from './const.js';
 import { change_luck } from './attrib.js';
 import { obj_extract_self, add_to_migration, obj_nexto_xy } from './mkobj.js';
-import { obfree } from './invent.js';
+import { obfree, delobj, useup } from './invent.js';
 import { discard_minvent } from './steal.js';
 import { emits_light, digests } from './mondata.js';
 import { del_light_source } from './light.js';
 import { monst_to_any } from './timeout.js';
 import { LS_MONSTER } from './const.js';
-import { LOW_PM as LOW_PM_do, NUMMONS as NUMMONS_do } from './monsters.js';
+import { LOW_PM as LOW_PM_do, NUMMONS as NUMMONS_do, MZ_HUGE } from './monsters.js';
 import {
     pline, pline_The, docrt, flush_screen
 } from './display.js';
@@ -78,11 +78,11 @@ import { is_pool, is_lava } from './makemon.js';
 import { t_at, set_utrap, seetrap, lava_damage, climb_pit } from './trap.js';
 import { minstapetrify } from './trap.js';
 import { cansee } from './vision.js';
-import { distu } from './hacklib.js';
+import { distu, plur } from './hacklib.js';
 import { passes_walls, throws_rocks, is_whirly, is_vampshifter } from './mondata.js';
 import { dmgval } from './weapon.js';
 import { canspotmon } from './display.js';
-import { Monnam } from './do_name.js';
+import { Monnam, rndmonnam } from './do_name.js';
 import { nonliving } from './makemon.js';
 import { hmon } from './uhitm.js';
 import { HMON_THROWN, NO_KILLER_PREFIX } from './const.js';
@@ -107,7 +107,7 @@ import { LFILE_EXISTS, VISITED, WRITING, FREEING } from './const.js';
 import { m_at } from './makemon.js';
 import { mklev, place_lregion } from './mklev.js';
 import { tutorial, nhl_done } from './nhlua.js';
-import { fumaroles, movebubbles } from './mkmaze.js';
+import { fumaroles, movebubbles, set_levltyp } from './mkmaze.js';
 import { resurrect } from './wizard.js';
 import { ACH_ENDG } from './const.js';
 import { delete_levelfile } from './files.js';
@@ -132,14 +132,14 @@ import { makeplural } from './objnam.js';
 import { HAND } from './const.js';
 import { placebc, unplacebc, drag_down, ballrelease, drop_ball, ballfall } from './ball.js';
 import { You, newsym, stairway_at, reglyph_darkroom } from './display.js';
-import { can_reach_floor } from './engrave.js';
+import { can_reach_floor, engr_at, make_grave } from './engrave.js';
 import { doname } from './objnam.js';
 import { place_object } from './mkobj.js';
 import { encumber_msg } from './pickup.js';
-import { rn2, rnd, d } from './rng.js';
+import { rn2, rnd, d, rnz } from './rng.js';
 import { You_cant, Your } from './display.js';
 import { BLINDED, TIMEOUT, FACE } from './const.js';
-import { incr_itimeout, set_itimeout, make_blinded } from './potion.js';
+import { incr_itimeout, set_itimeout, make_blinded, trycall, fruitname } from './potion.js';
 import { body_part, record_achievement } from './insight.js';
 import { set_occupation } from './allmain.js';
 import { ECMD_OK, LADDER, UNENCUMBERED, SLT_ENCUMBER, TOOKPLUNGE, KILLED_BY,
@@ -150,7 +150,7 @@ import { HOLE, VIBRATING_SQUARE, dotrap, u_locomotion, losehp,
          Maybe_Half_Phys, selftouch } from './trap.js';
 import { u_rooted, near_capacity } from './hack.js';
 import { stucksteed } from './steed.js';
-import { next_to_u, enexto, mnexto, rloc } from './teleport.js';
+import { next_to_u, enexto, mnexto, rloc, safe_teleds } from './teleport.js';
 import { Can_fall_thru, u_on_newpos, stairway_find_from, u_on_sstairs,
          u_on_upstairs, u_on_dnstairs } from './mklev.js';
 import { uteetering_at_seen_pit, uescaped_shaft, sticks,
@@ -266,7 +266,12 @@ export async function dodown() {
             if (ELevitation() & W_ARTI_DO)
                 /* the age of each artifact with invoked levitation
                    (artifact_has_invprop()) gets rnz(100) */
-                throw new Error('dodown(): ending artifact levitation not ported yet');
+                for (let obj = g.invent; obj; obj = obj.nobj)
+                    if (obj.oartifact && artifact_has_invprop(obj, LEVITATION)) {
+                        if (obj.age < g.moves)
+                            obj.age = g.moves;
+                        obj.age += rnz(100);
+                    }
             if (await float_down_do(I_SPECIAL_DO | TIMEOUT, W_ARTI_DO)) {
                 return ECMD_TIME; /* came down, so moved */
             } else if (!HLevitation() && !ELevitation()) {
@@ -303,7 +308,20 @@ export async function dodown() {
     }
 
     if (Upolyd() && ceiling_hider(g.youmonst.data) && u.uundetected) {
-        throw new Error('dodown(): ceiling hider coming out of hiding not ported yet');
+        u.uundetected = 0;
+        if (Flying()) { /* lurker above */
+            await You("fly out of hiding.");
+        } else { /* piercer */
+            await You(`drop to the ${surface_do(u.ux, u.uy)}.`);
+            if (is_pool_or_lava(u.ux, u.uy)) {
+                await pooleffects(false);
+            } else {
+                await pickup(1);
+                if ((trap = t_at(u.ux, u.uy)) != null)
+                    await dotrap(trap, TOOKPLUNGE);
+            }
+        }
+        return ECMD_TIME; /* came out of hiding; need '>' again to go down */
     }
 
     if (await u_stuck_cannot_go("down"))
@@ -329,7 +347,12 @@ export async function dodown() {
     const valley = g.dungeon_topology?.d_valley_level;
     if (valley && valley.dlevel && on_level(valley, u.uz)
         && !u.uevent.gehennom_entered) {
-        throw new Error('dodown(): the gate to Gehennom not ported yet');
+        await You("are standing at the gate to Gehennom.");
+        await pline("Unspeakable cruelty and harm lurk down there.");
+        if ((await tty_yn_function("Are you sure you want to enter?", "yn", 'n')) !== 'y')
+            return ECMD_OK;
+        await pline("So be it.");
+        u.uevent.gehennom_entered = 1; /* don't ask again */
     }
 
     if (!await next_to_u()) {
@@ -338,11 +361,32 @@ export async function dodown() {
     }
 
     if (trap) {
-        /* "You jump down the hole." / "squeeze through the trap door" */
-        throw new Error('dodown(): jumping into a hole or trap door not ported yet');
+        const down_or_thru = trap.ttyp === HOLE ? "down" : "through";
+        let actn = u_locomotion("jump");
+
+        if (g.youmonst.data.msize >= MZ_HUGE) {
+            await You(`don't fit ${down_or_thru} easily.`);
+            if ((await tty_yn_function(`Try to squeeze ${down_or_thru}?`, "yn", 'n')) !== 'y')
+                return ECMD_OK;
+            if (rn2(3)) {
+                await You(`were unable to fit ${down_or_thru}.`);
+                return ECMD_OK;
+            }
+            actn = "manage to squeeze";
+            await losehp(Maybe_Half_Phys(rnd(4)),
+                         "contusion from a small passage", KILLED_BY);
+        }
+        await You(`${actn} ${down_or_thru} the ${
+            trap.ttyp === HOLE ? "hole" : "trap door"}.`);
     }
     if (trap && Is_stronghold(u.uz)) {
-        throw new Error('dodown(): goto_hell() not ported yet');
+        const lev = {};
+        find_hell(lev); /* goto_hell(FALSE, TRUE) */
+        await goto_level(lev, false, true, false);
+    } else if (trap && trap.dst && trap.dst.dlevel !== -1) {
+        const tdst = { ...trap.dst };
+        clamp_hole_destination(tdst);
+        await goto_level(tdst, false, false, false);
     } else {
         g.at_ladder = (g.level.at(u.ux, u.uy).typ === LADDER);
         await next_level(!trap);
@@ -732,8 +776,35 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
     /* the "mysterious force" when climbing out of Gehennom with the
        Amulet */
     if (In_hell(u.uz) && up && u.uhave?.amulet && !newdungeon && !portal
-        && (dunlev(u.uz) < dunlevs_in_dungeon(u.uz) - 3))
-        throw new Error('goto_level(): mysterious force not ported yet');
+        && (dunlev(u.uz) < dunlevs_in_dungeon(u.uz) - 3)
+        && !rn2(4 + (g.context.mysteryforce || 0))) {
+        const odds = 3 + u.ualign.type; /* 2..4 */
+        let diff = (odds <= 1) ? 0 : rn2(odds); /* paranoia */
+
+        if (diff !== 0) {
+            assign_rnd_level(newlevel, u.uz, diff);
+            /* assign_rnd_level() may have used a value less than diff */
+            diff = newlevel.dlevel - u.uz.dlevel; /* actual descent */
+            /* if inside the tower, stay inside */
+            if (was_in_W_tower && !On_W_tower_level(newlevel))
+                diff = 0;
+        }
+        if (diff === 0)
+            assign_level(newlevel, u.uz);
+
+        await pline("A mysterious force momentarily surrounds you...");
+        /* each time it kicks in, the chance of doing so again may drop */
+        g.context.mysteryforce = (g.context.mysteryforce || 0)
+                                 + rn2(diff + 2); /* L:0-4,N:0-3,C:0-2 */
+
+        if (on_level(newlevel, u.uz)) {
+            await safe_teleds(TELEDS_NO_FLAGS);
+            await next_to_u();
+            return;
+        }
+        new_ledger = ledger_no(newlevel);
+        at_stairs = g.at_ladder = false;
+    }
 
     /* Prevent the player from going past the first quest level unless
      * (s)he has been given the go-ahead by the leader.
@@ -1026,7 +1097,7 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
 
     /* deferred arrival message for level teleport looks odd if given
        after the various messages below, so give it before them;
-       [it might have already been delivered via docrt() -> see_monsters()
+       [it might have already been delivered via docrt() -> await see_monsters()
        -> Sting_effects() -> maybe_lvltport_feedback(), in which case
        'dfr_post_msg' has already been reset to Null];
        if 'dfr_post_msg' is "you materialize on a different level" then
@@ -1710,7 +1781,19 @@ export async function canletgo(obj, word) {
         return false;
     }
     if (obj.otyp === O.LOADSTONE && obj.cursed) {
-        throw new Error('canletgo(): cursed loadstone not ported yet');
+        /* getobj() kludge sets corpsenm to user's specified count
+           when refusing to split a stack of cursed loadstones */
+        if (word) {
+            /* getobj() ignores a count for throwing since that is
+               implicitly forced to be 1; replicate its kludge... */
+            if (word === "throw" && obj.quan > 1)
+                obj.corpsenm = 1;
+            await pline(`For some reason, you cannot ${word}${
+                obj.corpsenm ? " any of" : ""} the stone${plur(obj.quan)}!`);
+        }
+        obj.corpsenm = 0; /* reset */
+        obj.bknown = 1;
+        return false;
     }
     if (obj.otyp === O.LEASH && obj.leashmon) {
         if (word)
@@ -1739,6 +1822,7 @@ async function drop(obj) {
             return ECMD_FAIL;
         }
         setuwep(null);
+        await sting_done();
     }
     if (obj === game.uquiver) {
         setuqwep(null);
@@ -1764,7 +1848,10 @@ async function drop(obj) {
     } else {
         if ((obj.oclass === O.RING_CLASS || obj.otyp === O.MEAT_RING)
             && IS_SINK(game.level.at(game.u.ux, game.u.uy).typ))
-            throw new Error('drop(): dosinkring() not ported yet');
+{
+            await dosinkring(obj);
+            return ECMD_TIME;
+        }
         if (!can_reach_floor(true)) {
             /* we might be levitating due to #invoke Heart of Ahriman;
                if so, levitation would end during call to freeinv()
@@ -1846,7 +1933,7 @@ export async function dropy(obj) {
 // C ref: do.c dropz() -- really put dropped object at its destination...
 export async function dropz(obj, with_impact) {
     if (obj === game.uwep)
-        setuwep(null);
+        setuwep(null), await sting_done();
     if (obj === game.uquiver)
         setuqwep(null);
     if (obj === game.uswapwep)
@@ -2221,4 +2308,241 @@ export async function dowipe() {
     }
     await Your(`${body_part(FACE)} is already clean.`);
     return ECMD_TIME;
+}
+
+// C ref: do.c teleport_sink()
+function teleport_sink() {
+    const u = game.u;
+    let trycnt = 0;
+
+    do {
+        const cx = 1 + rnd((COLNO - 1) - 2); /* 2..COLNO-2 */
+        const cy = 1 + rn2(ROWNO - 2);       /* 1..ROWNO-2 */
+
+        if (game.level.at(cx, cy).typ === ROOM && !t_at(cx, cy) && !engr_at(cx, cy)
+            && (!cansee(cx, cy) || distu(cx, cy) > 3 * 3)) {
+            const old = game.level.at(u.ux, u.uy), alreadylooted = old.looted;
+
+            /* remove old sink */
+            set_levltyp(u.ux, u.uy, ROOM);
+            old.looted = 0;
+            newsym(u.ux, u.uy);
+            /* create sink at new position */
+            set_levltyp(cx, cy, SINK);
+            game.level.at(cx, cy).looted = alreadylooted ? 1 : 0;
+            newsym(cx, cy);
+            return true;
+        }
+    } while (++trycnt < 200);
+    return false;
+}
+
+// C ref: do.c polymorph_sink()
+async function polymorph_sink() {
+    const { ux, uy } = game.u, loc = game.level.at(ux, uy);
+    let into;
+
+    if (loc.typ !== SINK)
+        return;
+    const sinklooted = !!loc.looted;
+
+    loc.flags = loc.looted = 0;
+    switch (rn2(4)) {
+    default:
+    case 0:
+        into = "fountain";
+        set_levltyp(ux, uy, FOUNTAIN);
+        loc.blessedftn = 0;
+        if (sinklooted)
+            loc.looted = (loc.looted || 0) | F_LOOTED;
+        break;
+    case 1:
+        into = "opulent throne";
+        set_levltyp(ux, uy, THRONE);
+        if (sinklooted)
+            loc.looted = T_LOOTED;
+        break;
+    case 2: {
+        into = "altar";
+        set_levltyp(ux, uy, ALTAR);
+        const algn = rn2(3) - 1; /* -1 (A_Cha) or 0 (A_Neu) or +1 (A_Law) */
+        loc.altarmask = (In_hell(game.u.uz) && rn2(3)) ? AM_NONE : Align2amask(algn);
+        break;
+    }
+    case 3:
+        into = "grave";
+        set_levltyp(ux, uy, ROOM);
+        make_grave(ux, uy, null);
+        break;
+    }
+    /* give message even if blind; we know we're not levitating,
+       so can feel the outcome even if we can't directly see it */
+    if (loc.typ !== ROOM)
+        await pline_The(`sink transforms into ${an(into)}!`);
+    else
+        await pline_The("sink vanishes.");
+    newsym(ux, uy);
+}
+
+// C ref: do.c dosinkring() -- drop a ring down a sink
+async function dosinkring(obj) {
+    const { ux, uy } = game.u;
+    let ideed = true, nosink = false;
+    const giveback = async () => {
+        obj.in_use = false;
+        await dropx(obj);
+        await trycall(obj);
+    };
+    const flow = (minus, plus) => pline_The(
+        `${hliquid("water")} flow seems ${obj.spe < 0 ? minus : plus}er now.`);
+
+    await You(`drop ${doname(obj)} down the drain.`);
+    obj.in_use = true; /* block free identification via interrupt */
+    switch (obj.otyp) { /* effects that can be noticed without eyes */
+    case O.RIN_SEARCHING:
+        await You(`thought ${yname(obj)} got lost in the sink, but there it is!`);
+        return giveback();
+    case O.RIN_SLOW_DIGESTION:
+        await pline_The("ring is regurgitated!");
+        return giveback();
+    case O.RIN_LEVITATION:
+        await pline_The("sink quivers upward for a moment.");
+        break;
+    case O.RIN_POISON_RESISTANCE:
+        await You(`smell rotten ${makeplural(fruitname(false))}.`);
+        break;
+    case O.RIN_AGGRAVATE_MONSTER:
+        await pline(`Several ${Hallucination() ? makeplural(rndmonnam(null)) : "flies"
+                    } buzz angrily around the sink.`);
+        break;
+    case O.RIN_SHOCK_RESISTANCE:
+        await pline("Static electricity surrounds the sink.");
+        break;
+    case O.RIN_CONFLICT:
+        await You_hear("loud noises coming from the drain.");
+        break;
+    case O.RIN_SUSTAIN_ABILITY:
+        await pline_The(`${hliquid("water")} flow seems fixed.`);
+        break;
+    case O.RIN_GAIN_STRENGTH:
+        await flow("weak", "strong");
+        break;
+    case O.RIN_GAIN_CONSTITUTION:
+        await flow("less", "great");
+        break;
+    case O.RIN_INCREASE_ACCURACY:
+        await pline_The(`${hliquid("water")} flow ${
+            obj.spe < 0 ? "misses" : "hits"} the drain.`);
+        break;
+    case O.RIN_INCREASE_DAMAGE:
+        await pline_The(`water's force seems ${obj.spe < 0 ? "small" : "great"}er now.`);
+        break;
+    case O.RIN_HUNGER: {
+        ideed = false;
+        let otmp2;
+        for (let otmp = game.level.objects[ux][uy]; otmp; otmp = otmp2) {
+            otmp2 = otmp.nexthere;
+            if (otmp !== game.uball && otmp !== game.uchain
+                && !obj_resists(otmp, 1, 99)) {
+                if (!Blind()) {
+                    await pline(`Suddenly, ${doname(otmp)} ${
+                        otense(otmp, "vanish")} from the sink!`);
+                    ideed = true;
+                }
+                delobj(otmp);
+            }
+        }
+        break;
+    }
+    case O.MEAT_RING:
+        /* Not the same as aggravate monster; besides, it's obvious. */
+        await pline("Several flies buzz around the sink.");
+        break;
+    case O.RIN_TELEPORTATION:
+        nosink = teleport_sink();
+        /* give message even if blind; we know we're not levitating,
+           so can feel the outcome even if we can't directly see it */
+        await pline_The(`sink ${nosink ? "" : "momentarily "}vanishes.`);
+        ideed = false;
+        break;
+    case O.RIN_POLYMORPH:
+        await polymorph_sink();
+        nosink = true;
+        /* for S_room case, same message as for teleportation is given */
+        ideed = (game.level.at(ux, uy).typ !== ROOM);
+        break;
+    default:
+        ideed = false;
+        break;
+    }
+    if (!Blind() && !ideed) {
+        ideed = true;
+        switch (obj.otyp) { /* effects that need eyes */
+        case O.RIN_ADORNMENT:
+            await pline_The("faucets flash brightly for a moment.");
+            break;
+        case O.RIN_REGENERATION:
+            await pline_The("sink looks as good as new.");
+            break;
+        case O.RIN_INVISIBILITY:
+            await You("don't see anything happen to the sink.");
+            break;
+        case O.RIN_FREE_ACTION:
+            await You("see the ring slide right down the drain!");
+            break;
+        case O.RIN_SEE_INVISIBLE:
+            await You(`see some ${Hallucination() ? "oxygen molecules" : "air"} in the sink.`);
+            break;
+        case O.RIN_STEALTH:
+            await pline_The("sink seems to blend into the floor for a moment.");
+            break;
+        case O.RIN_FIRE_RESISTANCE:
+            await pline_The(`hot ${hliquid("water")} faucet flashes brightly for a moment.`);
+            break;
+        case O.RIN_COLD_RESISTANCE:
+            await pline_The(`cold ${hliquid("water")} faucet flashes brightly for a moment.`);
+            break;
+        case O.RIN_PROTECTION_FROM_SHAPE_CHAN:
+            await pline_The("sink looks nothing like a fountain.");
+            break;
+        case O.RIN_PROTECTION:
+            await pline_The(`sink glows ${hcolor(obj.spe < 0 ? "black" : "silver")} for a moment.`);
+            break;
+        case O.RIN_WARNING:
+            await pline_The(`sink glows ${hcolor("white")} for a moment.`);
+            break;
+        case O.RIN_TELEPORT_CONTROL:
+            await pline_The("sink looks like it is being beamed aboard somewhere.");
+            break;
+        case O.RIN_POLYMORPH_CONTROL:
+            await pline_The("sink momentarily looks like a regularly erupting geyser.");
+            break;
+        default:
+            break;
+        }
+    }
+    if (ideed)
+        await trycall(obj);
+    else if (!nosink)
+        await You_hear("the ring bouncing down the drainpipe.");
+    if (!rn2(20) && !nosink) {
+        await pline_The(`sink backs up, leaving ${doname(obj)}.`);
+        obj.in_use = false;
+        await dropx(obj);
+    } else if (!rn2(5)) {
+        freeinv(obj);
+        obj.in_use = false;
+        obj.ox = ux;
+        obj.oy = uy;
+        add_to_buried(obj);
+    } else {
+        useup(obj);
+    }
+}
+
+// C ref: dungeon.c assign_rnd_level()
+function assign_rnd_level(dest, src, range) {
+    dest.dnum = src.dnum;
+    dest.dlevel = src.dlevel + ((range > 0) ? rnd(range) : -rnd(-range));
+    dest.dlevel = Math.max(Math.min(dest.dlevel, dunlevs_in_dungeon(dest)), 1);
 }

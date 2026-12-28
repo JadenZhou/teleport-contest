@@ -11,12 +11,12 @@
 // Cleaver's hitum_cleave() and some rarer sub-steps throw
 // 'not ported yet'.
 
-import { W_SADDLE } from './const.js';
+import { W_SADDLE, xdir, ydir, NEED_WEAPON, FUMBLING, P_TWO_WEAPON_COMBAT, P_ISRESTRICTED, P_UNSKILLED } from './const.js';
 import { dismount_steed } from './steed.js';
 import { DISMOUNT_KNOCKED } from './const.js';
 import { DEADMONSTER } from './mon.js';
 import { helpless } from './monmove.js';
-import { is_art, artifact_light } from './artifact.js';
+import { is_art, artifact_light, sting_done } from './artifact.js';
 import { passes_rocks, unconscious, is_waterwall } from './trap.js';
 import { resists_poison, slithy, is_animal, type_is_pname, hides_under,
          nohands, verysmall, bigmonst, amorphous, unsolid, noncorporeal,
@@ -24,9 +24,9 @@ import { resists_poison, slithy, is_animal, type_is_pname, hides_under,
          resists_ston, cantwield, is_watch, attacktype,
          noattacks } from './mondata.js';
 import { game } from './gstate.js';
-import { livelog_printf, verbalize, You_hear } from './display.js';
+import { livelog_printf, verbalize, You_hear, unmap_invisible } from './display.js';
 import { LL_CONDUCT, ONAME } from './const.js';
-import { obj_is_pname } from './objnam.js';
+import { obj_is_pname, Yname2 } from './objnam.js';
 import { cutworm } from './worm.js';
 import { rn2, rnd, rn1 } from './rng.js';
 import { pline, canspotmon, You, nh_delay_output } from './display.js';
@@ -45,7 +45,7 @@ import { objects, CORPSE, GAUNTLETS_OF_POWER, SILVER, IRON, METAL, is_blade,
          is_weptool, bimanual, is_launcher, is_missile, is_ammo, is_pole,
          is_wet_towel, ammo_and_launcher, u_wield_art } from './objects.js';
 import { permapoisoned, is_poisonable } from './mkobj.js';
-import { dmgval, martial_bonus, dry_a_towel } from './weapon.js';
+import { dmgval, martial_bonus, dry_a_towel, setmnotwielded } from './weapon.js';
 import { which_armor } from './worn.js';
 import { rustm, mon_poly } from './mhitm.js';
 import { couldsee, cansee } from './vision.js';
@@ -56,7 +56,7 @@ import { passes_walls } from './mondata.js';
 import { ART_STORMBRINGER } from './artilist.js';
 import { highc, sgn, plur, NODIAG } from './hacklib.js';
 import { monflee } from './monmove.js';
-import { is_safemon, end_running, in_rooms, doorless_door } from './hack.js';
+import { is_safemon, end_running, in_rooms, doorless_door, xytodir } from './hack.js';
 import { rnl, d } from './rng.js';
 import {
     Your, pline_The, sensemon, canseemon, newsym, glyph_at, glyph_is_warning,
@@ -90,7 +90,7 @@ import { abon, dbon, hitval, weapon_hit_bonus, weapon_dam_bonus, use_skill,
 import { find_mac } from './worn.js';
 import { check_capacity, overexertion, near_capacity, nomul,
          test_move } from './hack.js';
-import { can_twoweapon, untwoweapon } from './wield.js';
+import { can_twoweapon, untwoweapon, uwepgone, set_twoweap } from './wield.js';
 import { yname, makeplural, an, doname, xname, vtense, The } from './objnam.js';
 import { ing_suffix, s_suffix } from './hacklib.js';
 import { body_part, mbodypart } from './insight.js';
@@ -215,7 +215,7 @@ import { ugolemeffects } from './mhitu.js';
 import { Yobjnam2 } from './objnam.js';
 import { split_mon } from './potion.js';
 import { hit as hit_uh } from './zap.js';
-import { mshot_xname as mshot_xname_uh, m_carrying } from './mthrowu.js';
+import { mshot_xname as mshot_xname_uh, m_carrying, m_useupall } from './mthrowu.js';
 import { tended_shop } from './shk.js';
 /* flash_hits_mon(), light_hits_gremlin() */
 import { canseemon as canseemon_fh, glyph_at as glyph_at_fh, pline as pline_fh,
@@ -3631,8 +3631,53 @@ async function known_hitum(
 
 // C ref: uhitm.c hitum_cleave()
 async function hitum_cleave(target, uattk) {
-    void target; void uattk;
-    throw new Error('hitum_cleave(): not ported yet');
+    /* swings will be delivered in alternate directions; with consecutive
+       attacks it will simulate normal swing and backswing */
+    const u = game.u, clockwise = !!game.cleave_clockwise;
+    let i = xytodir(u.dx, u.dy); /* the direction toward primary target */
+    /* adjust direction by two so that loop's increment (for clockwise)
+       or decrement (for counter-clockwise) will point at the spot next
+       to primary target */
+    i = (i + (clockwise ? 6 : 2)) % 8;
+    const umort = u.umortality, /* used to detect life-saving */
+          save_bhitpos = { ...game.bhitpos }, save_notonhead = game.notonhead;
+
+    /*
+     * Three attacks:  adjacent to primary, primary, adjacent on other
+     * side.  The first attack might kill the primary target so we don't
+     * assume that it's still present on the second attack.
+     */
+    for (let count = 3; count > 0; --count) {
+        i = (i + (clockwise ? 1 : 7)) % 8;
+        const tx = u.ux + xdir[i], ty = u.uy + ydir[i];
+        if (!isok(tx, ty))
+            continue;
+        const mtmp = m_at(tx, ty);
+        if (!mtmp) {
+            unmap_invisible(tx, ty);
+            continue;
+        }
+        const attknum = { val: 0 }, armorpenalty = { val: 0 };
+        const tmp = await find_roll_to_hit(mtmp, uattk.aatyp, game.uwep, attknum,
+                                           armorpenalty);
+        mon_maybe_unparalyze(mtmp);
+        const dieroll = rnd(20);
+        const mhit = { val: (tmp > dieroll) ? 1 : 0 };
+        game.bhitpos = { x: tx, y: ty }; /* normally set by do_attack() */
+        game.notonhead = (mtmp.mx !== tx || mtmp.my !== ty);
+        await known_hitum(mtmp, game.uwep, mhit, tmp, armorpenalty.val, uattk, dieroll);
+        await passive(mtmp, game.uwep, mhit.val, !DEADMONSTER(mtmp), AT_WEAP, !game.uwep);
+
+        /* stop attacking if weapon is gone or hero got paralyzed or
+           killed (and then life-saved) by passive counter-attack */
+        if (!game.uwep || game.multi < 0 || u.umortality > umort)
+            break;
+    }
+    /* set up for next time */
+    game.cleave_clockwise = !clockwise; /* alternate */
+    game.bhitpos = save_bhitpos;
+    game.notonhead = save_notonhead;
+    return !DEADMONSTER(target);
 }
 
 // C ref: uhitm.c double_punch()
@@ -3788,7 +3833,7 @@ function hmon_hitmon_barehands(hmd, mon) {
 }
 
 // C ref: uhitm.c hmon_hitmon_weapon_ranged()
-function hmon_hitmon_weapon_ranged(hmd, mon, obj) /* obj is not NULL */ {
+async function hmon_hitmon_weapon_ranged(hmd, mon, obj) /* obj is not NULL */ {
     /* then do only 1-2 points of damage and don't use or
        train weapon's skill */
     if (hmd.mdat === mons[M.PM_SHADE] && !shade_glare(obj))
@@ -3801,8 +3846,20 @@ function hmon_hitmon_weapon_ranged(hmd, mon, obj) /* obj is not NULL */ {
         hmd.dmg += rnd((hmd.dmg) ? 20 : 10);
     }
     if (!hmd.thrown && obj === game.uwep && obj.otyp === BOOMERANG
-        && rnl(4) === 4 - 1)
-        throw new Error('hmon_hitmon_weapon_ranged(): boomerang breaking not ported yet');
+        && rnl(4) === 4 - 1) {
+        const more_than_1 = (obj.quan > 1);
+
+        await pline(`As you hit ${mon_nam(mon)}, ${
+            more_than_1 ? "one of " : ""}${yname(obj)} breaks into splinters.`);
+        if (!more_than_1)
+            uwepgone(); /* set gu.unweapon */
+        useup(obj);
+        if (!more_than_1)
+            hmd.obj_gone = true;
+        hmd.hittxt = true;
+        if (hmd.mdat !== mons[M.PM_SHADE])
+            hmd.dmg++;
+    }
 }
 
 // C ref: uhitm.c backstabbable()
@@ -3871,7 +3928,16 @@ async function hmon_hitmon_weapon_melee(hmd, mon, obj) /* obj is not NULL */ {
          * the obj_resists chance is increased so the shatter
          * chance is decreased; if less rusty, then vice versa.
          */
-        throw new Error('hmon_hitmon_weapon_melee(): shattering the defender\'s weapon not ported yet');
+        setmnotwielded(mon, monwep);
+        mon.weapon_check = NEED_WEAPON;
+        await pline(`${canseemon(mon) ? Yobjnam2(monwep, "shatter")
+            : `${s_suffix(Monnam(mon))} weapon${plur(monwep.quan)} ${
+                otense(monwep, "shatter")}`} from the force of your blow!`);
+        m_useupall(mon, monwep);
+        /* If someone just shattered MY weapon, I'd flee! */
+        if (rn2(4))
+            await monflee(mon, d(2, 3), true, true);
+        hmd.hittxt = true;
     }
 
     if (obj.oartifact) {
@@ -3904,8 +3970,12 @@ async function hmon_hitmon_weapon_melee(hmd, mon, obj) /* obj is not NULL */ {
         && mon_hates_light(mon))
         hmd.lightobj = true;
     if (u.usteed && !hmd.thrown && hmd.dmg > 0
-        && weapon_type(obj) === P_LANCE && mon !== u.ustuck)
-        throw new Error('hmon_hitmon_weapon_melee(): joust() not ported yet');
+        && weapon_type(obj) === P_LANCE && mon !== u.ustuck) {
+        hmd.jousting = joust(mon, obj);
+        /* exercise skill even for minimal damage hits */
+        if (hmd.jousting)
+            hmd.train_weapon_skill = true;
+    }
     if (hmd.thrown === HMON_THROWN
         && (is_ammo(obj) || is_missile(obj))) {
         if (ammo_and_launcher(obj, game.uwep)) {
@@ -3940,7 +4010,7 @@ async function hmon_hitmon_weapon(hmd, mon, obj) /* obj is not NULL */ {
         /* or throw a missile without the proper bow... */
         || (is_ammo(obj) && (hmd.thrown !== HMON_THROWN
                              || !ammo_and_launcher(obj, game.uwep)))) {
-        hmon_hitmon_weapon_ranged(hmd, mon, obj);
+        await hmon_hitmon_weapon_ranged(hmd, mon, obj);
     } else {
         await hmon_hitmon_weapon_melee(hmd, mon, obj);
         if (hmd.doreturn)
@@ -3953,7 +4023,7 @@ async function hmon_hitmon_potion(hmd, mon, obj) /* obj is not NULL */ {
     if (obj.quan > 1)
         obj = splitobj(obj, 1);
     else
-        setuwep(null);
+        setuwep(null), await sting_done();
     freeinv(obj);
     await potionhit(mon, obj,
                     hmd.hand_to_hand ? POTHIT_HERO_BASH : POTHIT_HERO_THROW);
@@ -4583,7 +4653,7 @@ async function hmon_hitmon(
     }
 
     if (hmd.jousting) {
-        throw new Error('hmon_hitmon(): hmon_hitmon_jousting() not ported yet');
+        await hmon_hitmon_jousting(hmd, mon, obj);
     } else if (hmd.unarmed && hmd.dmg > 1 && !thrown && !obj && !Upolyd()) {
         await hmon_hitmon_stagger(hmd, mon, obj);
     } else if (!hmd.unarmed && hmd.dmg > 1 && !thrown && !Upolyd()
@@ -6156,4 +6226,61 @@ export async function light_hits_gremlin(mon, dmg) {
     } else if (cansee_fh(mon.mx, mon.my) && !canspotmon_fh(mon)) {
         map_invisible_fh(mon.mx, mon.my);
     }
+}
+
+// C ref: uhitm.c hmon_hitmon_jousting()
+async function hmon_hitmon_jousting(hmd, mon, obj) {
+    hmd.dmg += d(2, (obj === game.uwep) ? 10 : 2); /* [was in dmgval()] */
+    await You(`joust ${mon_nam(mon)}${canseemon(mon) ? exclam(hmd.dmg) : "."}`);
+    /* if this hit just broke the never-hit-with-wielded-weapon conduct
+       (handled by caller...), give a livelog message for that now */
+    if (game.u.uconduct.weaphit <= 1)
+        first_weapon_hit(obj);
+
+    if (hmd.jousting < 0) {
+        /* (must be either primary or secondary weapon to get here) */
+        set_twoweap(false); /* untwoweapon() is too verbose here */
+        if (obj === game.uwep)
+            uwepgone(), await sting_done(); /* set gu.unweapon */
+        await pline(`${Yname2(obj)} shatters on impact!`);
+        /* minor side-effect: broken lance won't split puddings */
+        useup(obj);
+        hmd.obj_gone = true;
+    }
+    if (await mhurtle_to_doom(mon, hmd.dmg, hmd))
+        hmd.already_killed = true;
+    hmd.hittxt = true;
+}
+
+// C ref: uhitm.c joust()
+/* used when hitting a monster with a lance while mounted;
+   1: joust hit; 0: ordinary hit; -1: joust but break lance */
+function joust(mon, obj) {
+    const u = game.u, P = u.uprops;
+
+    if (P[FUMBLING].intrinsic || P[FUMBLING].extrinsic || P[STUNNED].intrinsic)
+        return 0;
+    /* sanity check; lance must be wielded in order to joust */
+    if (obj !== game.uwep && (obj !== game.uswapwep || !u.twoweap))
+        return 0;
+    /* can't joust while trapped--not enough room to maneuver */
+    if (u.utrap)
+        return 0;
+
+    /* if using two weapons, use worse of lance and two-weapon skills */
+    let skill_rating = P_SKILL(weapon_type(obj)); /* lance skill */
+    if (u.twoweap && P_SKILL(P_TWO_WEAPON_COMBAT) < skill_rating)
+        skill_rating = P_SKILL(P_TWO_WEAPON_COMBAT);
+    if (skill_rating === P_ISRESTRICTED)
+        skill_rating = P_UNSKILLED; /* 0=>1 */
+
+    /* odds to joust are expert:80%, skilled:60%, basic:40%, unskilled:20% */
+    const joust_dieroll = rn2(5);
+    if (joust_dieroll < skill_rating) {
+        if (joust_dieroll === 0 && rnl(50) === (50 - 1) && !unsolid(mon.data)
+            && !obj_resists(obj, 0, 100))
+            return -1; /* hit that breaks lance */
+        return 1;      /* successful joust */
+    }
+    return 0; /* no joust bonus; revert to ordinary attack */
 }

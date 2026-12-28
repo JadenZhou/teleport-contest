@@ -329,7 +329,7 @@ export async function attrcurse() {
                 if (!((P[C.SEE_INVIS].intrinsic || P[C.SEE_INVIS].extrinsic)
                       && !P[C.SEE_INVIS].blocked)) { /* !See_invisible */
                     set_mimic_blocking();
-                    see_monsters();
+                    await see_monsters();
                     /* might not be able to see self anymore */
                     newsym(u.ux, u.uy);
                 }

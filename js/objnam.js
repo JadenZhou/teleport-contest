@@ -16,10 +16,10 @@
 // tins of a monster, lit light sources, novels, ...) raise not_ported().
 
 import { Blind } from './youprop.js';
-import { artifact_light } from './artifact.js';
+import { artifact_light, glow_verb, glow_color } from './artifact.js';
 import { arti_light_description } from './light.js';
 import { shk_your, get_obj_location } from './shk.js';
-import { M_AP_OBJECT as M_AP_OBJECT_ON } from './const.js';
+import { M_AP_OBJECT as M_AP_OBJECT_ON, WARN_OF_MON } from './const.js';
 import { letter, strsubst } from './hacklib.js';
 import { wizard } from './dungeon.js';
 import { game } from './gstate.js';
@@ -4255,9 +4255,11 @@ function doname_base(obj, doname_flags) {
             bp += ` (${tethered ? "tethered to"
                       : twoweap_primary ? "wielded in"
                         : "weapon in"} ${hand_s})`;
-            /* (Sting_effects() isn't ported, so warn_obj_cnt stays 0 and
-               there is no ", glowing blue" here) */
-            if (!Blind() && obj.lamplit && artifact_light(obj))
+            if (!Blind() && game.warn_obj_cnt && obj === game.uwep
+                && (game.u.uprops[WARN_OF_MON].extrinsic & W_WEP))
+                bp = `${bp.slice(0, -1)}, ${glow_verb(game.warn_obj_cnt, true)} ${
+                    glow_color(obj.oartifact)})`;
+            else if (!Blind() && obj.lamplit && artifact_light(obj))
                 bp = `${bp.slice(0, -1)}, ${arti_light_description(obj)} lit)`;
         }
     }

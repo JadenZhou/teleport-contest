@@ -1299,7 +1299,7 @@ export async function do_vicinity_map(sobj) {
                 && (!(mtmp = m_at(x, y)) || !canspotmon(mtmp)))
                 map_invisible(x, y);
         }
-    see_monsters();
+    await see_monsters();
 
     if (browse)
         await docrt();

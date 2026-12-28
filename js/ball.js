@@ -5,6 +5,7 @@
 // placebc_core(), unplacebc_core(), check_restriction(), bc_order(),
 // set_bc(), move_bc(), drag_ball(), drop_ball(), litter(), drag_down().
 
+import { sting_done } from './artifact.js';
 import { MON_AT } from './makemon.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1 } from './rng.js';
@@ -66,7 +67,7 @@ export async function ballrelease(showmsg) {
         if (showmsg)
             await pline("Startled, you drop the iron ball.");
         if (g.uwep === g.uball)
-            setuwep(null);
+            setuwep(null), await sting_done();
         if (g.uswapwep === g.uball)
             setuswapwep(null);
         if (g.uquiver === g.uball)

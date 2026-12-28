@@ -1,6 +1,7 @@
 // display.js — Map rendering and terminal output.
 // C ref: display.c — newsym, show_glyph, docrt, cls, flush_screen.
 
+import { Sting_effects } from './artifact.js';
 import { game } from './gstate.js';
 import { wseg_mon_at, worm_known, see_wsegs } from './worm.js';
 import { money_cnt } from './u_init.js';
@@ -10,7 +11,7 @@ import { rank, condtests, describe_level, extra_status } from './botl.js';
 import { near_capacity } from './hack.js';
 import { NOT_HUNGRY, UNENCUMBERED, SICK, SICK_VOMITABLE, SICK_NONVOMITABLE, TT_LAVA,
          TT_BURIEDBALL, CONFUSION, DEAF, FLYING, HALLUC_RES, LEVITATION, SLIMED,
-         STONED, STRANGLED, STUNNED, GLIB } from './const.js';
+         STONED, STRANGLED, STUNNED, GLIB, WOUNDED_LEGS } from './const.js';
 import { ACURR } from './attrib.js';
 import { mapxy_valid } from './getpos.js';
 import {
@@ -2735,7 +2736,7 @@ export async function docrt_flags(refresh_flags) {
         vision_recalc(0);
 
         /* overlay with monsters */
-        see_monsters();
+        await see_monsters();
     }
 
     /* post_map: */
@@ -2783,7 +2784,15 @@ export function see_monsters() {
      * Make Sting glow blue or stop glowing if required.
      */
     if (new_warn_obj_cnt !== (game.warn_obj_cnt || 0))
-        throw new Error('see_monsters(): Sting_effects() not ported yet');
+{
+        /* C calls Sting_effects(), then sets warn_obj_cnt and redraws the
+           hero; the caller waits for its message */
+        return Sting_effects(new_warn_obj_cnt).then(() => {
+            game.warn_obj_cnt = new_warn_obj_cnt;
+            if (!u.usteed)
+                newsym(u.ux, u.uy);
+        });
+    }
 
     /* when mounted, hero's location gets caught by monster loop */
     if (!u.usteed)
@@ -3267,11 +3276,20 @@ function status_conditions() {
     if (enabled(bl_icy)) test[bl_icy] = (g.level.at(u.ux, u.uy).typ === ICE);
     if (enabled(bl_slippery)) test[bl_slippery] = !!P(GLIB).intrinsic;
     if (enabled(bl_woundedl))
-        throw new Error('status_conditions(): Wounded_legs condition not ported yet');
-    /* multi < 0: unconsc/parlyz/sleeping/busy are all opt_in and off */
-    if (g.multi < 0 && (enabled(bl_unconsc) || enabled(bl_parlyz)
-                        || enabled(bl_sleeping) || enabled(bl_busy)))
-        throw new Error('status_conditions(): unconscious/paralyzed conditions not ported yet');
+        test[bl_woundedl] = !!(P(WOUNDED_LEGS).intrinsic || P(WOUNDED_LEGS).extrinsic);
+    if (g.multi < 0) {
+        const msg = g.nomovemsg || "", why = g.multi_reason || "";
+
+        if (enabled(bl_unconsc) && !u.usleep
+            && /^You (awake|regain con|are consci)/.test(msg))
+            test[bl_unconsc] = true;
+        else if (enabled(bl_parlyz) && /^(paralyzed|frozen)/.test(why))
+            test[bl_parlyz] = true;
+        else if (enabled(bl_sleeping) && u.usleep)
+            test[bl_sleeping] = true;
+        else if (enabled(bl_busy))
+            test[bl_busy] = true;
+    }
 
     /* the set conditions (tty_condition_bits), in cond_idx order */
     const out = [];

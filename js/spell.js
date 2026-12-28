@@ -7,11 +7,18 @@
 // spelleffects(), dospellmenu(), spellsortmenu(), sortspells(),
 // percent_success() and spellretention().
 
-import { BClairvoyant } from './youprop.js';
+import { explode } from './explode.js';
+import { cansee } from './vision.js';
+import { getpos_sethilite, getpos } from './getpos.js';
+import { m_at } from './makemon.js';
+import { walk_path } from './dothrow.js';
+import { DEADMONSTER, xkilled, wakeup } from './mon.js';
+import { remove_worn_item } from './steal.js';
+import { BClairvoyant, Hallucination } from './youprop.js';
 import { do_vicinity_map } from './detect.js';
-import { HEAD } from './const.js';
+import { HEAD, EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, DISP_END, DISP_BEAM, u_at, ZAP_POS, DOOR, D_ISOPEN, Is_waterlevel, SPACE_POS, POOL, MOAT, DRAWBRIDGE_UP, LAVAPOOL, D_CLOSED, D_LOCKED, xdir, ydir, DISP_CHANGE, XKILL_GIVEMSG } from './const.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
-import { check_unpaid } from './zap.js';
+import { check_unpaid, exclam, spell_damage_bonus, zhitm } from './zap.js';
 import { impossible } from './hack.js';
 import { game } from './gstate.js';
 import {
@@ -26,25 +33,24 @@ import { nothing_happens } from './const.js';
 import {
     MAXSPELL, objects, OBJ_NAME, SPBOOK_CLASS, ROBE, QUARTERSTAFF,
     SMALL_SHIELD, SPE_HEALING, SPE_EXTRA_HEALING, SPE_CURE_BLINDNESS,
-    SPE_CURE_SICKNESS, SPE_RESTORE_ABILITY, SPE_REMOVE_CURSE, is_metallic,
-} from './objects.js';
+    SPE_CURE_SICKNESS, SPE_RESTORE_ABILITY, SPE_REMOVE_CURSE, is_metallic, COIN_CLASS } from './objects.js';
 import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { PM_KNIGHT, PM_WIZARD, MS_SILENT, MS_BUZZ, MS_BURBLE,
-         M1_NOHEAD } from './monsters.js';
-import { pline } from './display.js';
+         M1_NOHEAD, AD_ELEC } from './monsters.js';
+import { pline, tmp_at, canspotmon, zapdir_to_glyph, nh_delay_output, canseemon, map_invisible } from './display.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
-         tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
-import { add_menu_heading } from './invent.js';
+         tty_select_menu, tty_destroy_nhwindow, tty_clear_nhwindow } from './wintty.js';
+import { add_menu_heading, delobj } from './invent.js';
 import { ACURR } from './attrib.js';
 import { weight } from './mkobj.js';
-import { strcmpi, isqrt } from './hacklib.js';
+import { strcmpi, isqrt, distmin } from './hacklib.js';
 import { P_SKILL } from './weapon.js';
 import { discover_object } from './o_init.js';
 import { freehand } from './wield.js';
 import { Blind as Blind_sp } from './youprop.js';
 import { Role_if } from './const.js';
 import { uhim, enfolds } from './mhitu.js';
-import { rn2, rnd, rn1, rnl } from './rng.js';
+import { rn2, rnd, rn1, rnl, rn2_on_display_rng } from './rng.js';
 import * as O from './objects.js';
 import { SPE_BOOK_OF_THE_DEAD, SPE_BLANK_PAPER, SPE_NOVEL, SPE_DETECT_FOOD,
          LENSES, NODIR } from './objects.js';
@@ -62,7 +68,7 @@ import { set_occupation, stop_occupation } from './allmain.js';
 import { nomul, check_capacity } from './hack.js';
 import { objdescr_is } from './o_init.js';
 import { fall_asleep } from './timeout.js';
-import { haseyes, eyecount, is_whirly, is_animal } from './mondata.js';
+import { haseyes, eyecount, is_whirly, is_animal, resists_elec, defended } from './mondata.js';
 import { mons as mons_sp, PM_CYCLOPS, PM_FLOATING_EYE } from './monsters.js';
 import { morehungry } from './eat.js';
 import { mksobj } from './mkobj.js';
@@ -75,7 +81,7 @@ import { BLINDED, CONFUSION, TIMEOUT, POISON_RES, ANTIMAGIC, SLEEP_RES,
          SICK, SLIMED, ERODE_CORRODE, EF_GREASE, EF_VERBOSE, KILLED_BY_AN,
          NO_KILLER_PREFIX, FACE, EYE, A_WIS, A_INT, A_STR, MAX_SPELL_STUDY,
          UNKNOWN_SPELL, ECMD_TIME } from './const.js';
-import { hcolor as hcolor_sp } from './do_name.js';
+import { hcolor as hcolor_sp, mon_nam, Monnam } from './do_name.js';
 import { hliquid as hliquid_sp } from './potion.js';
 import { an as an_sp } from './objnam.js';
 import { find_ac as find_ac_sp } from './u_init.js';
@@ -351,7 +357,8 @@ async function cursed_book(bp) {
                            + rn1(100, 250), true);
         break;
     case 3:
-        throw new Error('cursed_book(): take_gold() not ported yet');
+        await take_gold();
+        break;
     case 4:
         await pline("These runes were just too much to comprehend.");
         await make_confused(u.uprops[CONFUSION].intrinsic + rn1(7, 16), false);
@@ -978,7 +985,34 @@ export async function spelleffects(spell_otyp, atme, force) {
     case O.SPE_FIREBALL:
     case O.SPE_CONE_OF_COLD:
         if (role_skill >= P_SKILLED)
-            throw new Error('spelleffects(): skilled fireball/cone of cold (throwspell()) not ported yet');
+        {
+            if (await throwspell()) {
+                const cx = u.dx, cy = u.dy;
+                let n = rnd(8) + 1;
+
+                while (n--) {
+                    if (!u.dx && !u.dy && !u.dz) {
+                        if ((damage = await zapyourself(pseudo, true)) !== 0)
+                            await losehp(damage, `zapped ${uhim()}self with a spell`,
+                                         NO_KILLER_PREFIX);
+                    } else {
+                        await explode(u.dx, u.dy, otyp - O.SPE_MAGIC_MISSILE + 10,
+                                      spell_damage_bonus(Math.trunc(u.ulevel / 2) + 1), 0,
+                                      (otyp === O.SPE_CONE_OF_COLD) ? EXPL_FROSTY
+                                                                    : EXPL_FIERY);
+                    }
+                    u.dx = cx + rnd(3) - 2;
+                    u.dy = cy + rnd(3) - 2;
+                    if (!isok(u.dx, u.dy) || !cansee(u.dx, u.dy)
+                        || IS_STWALL(game.level.at(u.dx, u.dy).typ) || u.uswallow) {
+                        /* Spell is reflected back to center */
+                        u.dx = cx;
+                        u.dy = cy;
+                    }
+                }
+            }
+            break;
+        }
         /* FALLTHROUGH */
     /* these spells are all duplicates of wand effects */
     // eslint-disable-next-line no-fallthrough
@@ -1090,7 +1124,8 @@ export async function spelleffects(spell_otyp, atme, force) {
         break;
     }
     case O.SPE_CREATE_FAMILIAR:
-        throw new Error('spelleffects(): make_familiar() not ported yet');
+        await make_familiar(null, u.ux, u.uy, false);
+        break;
     case O.SPE_CLAIRVOYANCE:
         if (!BClairvoyant()) {
             if (role_skill >= P_SKILLED)
@@ -1109,7 +1144,8 @@ export async function spelleffects(spell_otyp, atme, force) {
             await pline(nothing_happens);
         break;
     case O.SPE_CHAIN_LIGHTNING:
-        throw new Error('spelleffects(): cast_chain_lightning() not ported yet');
+        await cast_chain_lightning();
+        break;
     default:
         impossible(`Unknown spell ${spell} attempted.`);
         obfree(pseudo, null);
@@ -1771,5 +1807,244 @@ async function cast_protection() {
         find_ac_sp();
     } else {
         await Your("skin feels warm for a moment.");
+    }
+}
+
+// C ref: spell.c can_center_spell_location()
+function can_center_spell_location(x, y) {
+    if (distmin(game.u.ux, game.u.uy, x, y) > 10)
+        return false;
+    return isok(x, y) && cansee(x, y) && !IS_STWALL(game.level.at(x, y).typ);
+}
+
+// C ref: spell.c display_spell_target_positions()
+async function display_spell_target_positions(on_off) {
+    const dist = 10;
+
+    if (!on_off) {
+        await tmp_at(DISP_END, 0);
+        return;
+    }
+    await tmp_at(DISP_BEAM, 0); /* cmap_to_glyph(S_goodpos) */
+    for (let dx = -dist; dx <= dist; dx++)
+        for (let dy = -dist; dy <= dist; dy++) {
+            const x = game.u.ux + dx, y = game.u.uy + dy;
+
+            /* hero's location is allowed but highlighting the hero's
+               spot makes map harder to read */
+            if (!u_at(x, y) && can_center_spell_location(x, y))
+                await tmp_at(x, y);
+        }
+}
+
+// C ref: spell.c spell_aim_step()
+function spell_aim_step(arg, x, y) {
+    if (!isok(x, y))
+        return false;
+    const loc = game.level.at(x, y);
+    return ZAP_POS(loc.typ) || (loc.typ === DOOR && !!(loc.doormask & D_ISOPEN));
+}
+
+// C ref: spell.c throwspell() -- choose location where spell takes effect
+async function throwspell() {
+    const u = game.u;
+
+    if (u.uinwater) {
+        await pline("You're joking!  In this weather?");
+        return 0;
+    } else if (Is_waterlevel(u.uz)) {
+        await You("had better wait for the sun to come out.");
+        return 0;
+    }
+
+    await pline("Where do you want to cast the spell?");
+    const cc = { x: u.ux, y: u.uy };
+    await getpos_sethilite(display_spell_target_positions, can_center_spell_location);
+    if ((await getpos(cc, true, "the desired position")) < 0)
+        return 0; /* user pressed ESC */
+    tty_clear_nhwindow(game.WIN_MESSAGE); /* discard any autodescribe feedback */
+
+    /* The number of moves from hero to where the spell drops.*/
+    if (distmin(u.ux, u.uy, cc.x, cc.y) > 10) {
+        await pline_The("spell dissipates over the distance!");
+        return 0;
+    } else if (u.uswallow) {
+        await pline_The("spell is cut short!");
+        await exercise(A_WIS, false); /* What were you THINKING! */
+        u.dx = 0;
+        u.dy = 0;
+        return 1;
+    }
+    const mtmp = m_at(cc.x, cc.y);
+    if (((cc.x !== u.ux || cc.y !== u.uy) && !cansee(cc.x, cc.y)
+         && (!mtmp || !canspotmon(mtmp)))
+        || IS_STWALL(game.level.at(cc.x, cc.y).typ)) {
+        await Your("mind fails to lock onto that location!");
+        return 0;
+    }
+
+    await walk_path({ x: u.ux, y: u.uy }, cc, spell_aim_step, null);
+
+    u.dx = cc.x;
+    u.dy = cc.y;
+    return 1;
+}
+
+const CHAIN_LIGHTNING_LIMIT = 100;
+
+/* Unlike most zaps, chain lightning can't hit solid terrain (it
+   doesn't have enough power), it only covers open space */
+function CHAIN_LIGHTNING_POS(x, y) {
+    if (!isok(x, y))
+        return false;
+    const loc = game.level.at(x, y), typ = loc.typ;
+
+    return SPACE_POS(typ) || typ === POOL || typ === MOAT /* not WATER */
+           || typ === DRAWBRIDGE_UP || typ === LAVAPOOL /* not LAVAWALL */
+           || (typ === DOOR && !(loc.doormask & (D_CLOSED | D_LOCKED)));
+}
+
+// C ref: spell.c propagate_chain_lightning()
+/* `zap` is a copy: moving it forward doesn't change the caller's */
+async function propagate_chain_lightning(clq, { dir, x, y, strength }) {
+    x += xdir[dir];
+    y += ydir[dir];
+
+    if (clq.q.length >= CHAIN_LIGHTNING_LIMIT)
+        return; /* zap has covered too many squares */
+    if (!CHAIN_LIGHTNING_POS(x, y))
+        return; /* zap can't go to this square */
+
+    const mon = m_at(x, y);
+    if (mon && mon.mpeaceful)
+        return; /* chain lightning avoids peaceful and tame monsters */
+
+    /* When hitting a monster that isn't electricity-resistant, a
+       particular chain lightning zap regains all its power, allowing it to
+       chain to other monsters; upon hitting a shock-resistant monster it
+       can't continue any further, but we let it hit the monster to show
+       the shield effect */
+    if (mon)
+        strength = (!resists_elec(mon) && !defended(mon, AD_ELEC)) ? 3 : 0;
+
+    /* Unless it hits a monster, the last square of a zap isn't drawn on
+       screen and can't propagate further, so it may as well be discarded
+       now */
+    if (!mon && !strength)
+        return;
+
+    /* The same square can't be chained to twice. */
+    if (clq.q.some((z) => z.x === x && z.y === y))
+        return;
+    clq.q.push({ dir, x, y, strength });
+
+    /* Draw it. */
+    await tmp_at(DISP_CHANGE, zapdir_to_glyph(xdir[dir], ydir[dir], clq.displayed_beam));
+    await tmp_at(x, y);
+}
+
+// C ref: spell.c cast_chain_lightning()
+async function cast_chain_lightning() {
+    const u = game.u;
+    const clq = { q: [], displayed_beam: Hallucination() ? rn2_on_display_rng(6)
+                                                         : (AD_ELEC - 1) };
+    let head = 0;
+
+    if (u.uswallow)
+        return; /* TODO: damage the engulfer */
+
+    /* set the type of beam we're using; the direction here is arbitrary
+       because we change the beam direction just before drawing the beam
+       anyway */
+    await tmp_at(DISP_BEAM, zapdir_to_glyph(0, 1, clq.displayed_beam));
+
+    /* start by propagating in all directions from the caster */
+    for (let dir = 0; dir < 8; dir++)
+        await propagate_chain_lightning(clq, { dir, x: u.ux, y: u.uy, strength: 2 });
+    await nh_delay_output();
+
+    while (head < clq.q.length) {
+        const delay_tail = clq.q.length;
+
+        while (head < delay_tail) {
+            const zap = { ...clq.q[head++] };
+            /* damage any monster that was hit */
+            const mon = m_at(zap.x, zap.y);
+
+            if (mon) {
+                game.notonhead = (mon.mx !== game.bhitpos?.x || mon.my !== game.bhitpos?.y);
+                const dmg = await zhitm(mon, 10 + AD_ELEC - 1 /* BZ_U_SPELL() */, 2, {});
+
+                if (dmg) {
+                    /* mon has been damaged, but we haven't yet printed the
+                       messages or given kill credit; assume the hero can
+                       sense their spell hitting monsters, because they can
+                       steer it away from peacefuls */
+                    if (DEADMONSTER(mon)) {
+                        await xkilled(mon, XKILL_GIVEMSG);
+                    } else {
+                        await pline(`You shock ${mon_nam(mon)}${exclam(dmg)}`);
+                        /* if a long worm, only map 'I' for its head */
+                        if (!canseemon(mon) && !game.notonhead)
+                            map_invisible(zap.x, zap.y);
+                    }
+                } else if (canseemon(mon)) {
+                    await pline(`${Monnam(mon)} resists.`);
+                }
+                if (!DEADMONSTER(mon)) {
+                    /* wakeup is via attack, but since mon is already
+                       hostile we pass via_attack==False rather than True,
+                       otherwise other monsters witnessing this would treat
+                       it as seeing hero attack a peaceful; mimic will be
+                       exposed; forcefight makes hider unhide */
+                    game.context.forcefight = (game.context.forcefight || 0) + 1;
+                    await wakeup(mon, false);
+                    game.context.forcefight--;
+                }
+            }
+
+            /* each zap propagates forwards with 1 less strength, and
+               diagonally with 0 strength; exception: if the zap just hit a
+               monster, the diagonals have as much strength as the forwards
+               zap */
+            if (!zap.strength)
+                continue; /* happens upon hitting a shock-resistant monster */
+            zap.strength--;
+            await propagate_chain_lightning(clq, zap);
+
+            if (zap.strength < 2)
+                zap.strength = 0;
+            else if (u.uen > 0)
+                u.uen--; /* propagating past mons increases Pw cost a bit */
+            zap.dir = (zap.dir + 7) % 8; /* DIR_LEFT() */
+            await propagate_chain_lightning(clq, zap);
+            zap.dir = (zap.dir + 2) % 8; /* DIR_RIGHT2() */
+            await propagate_chain_lightning(clq, zap);
+        }
+        await nh_delay_output();
+    }
+    await nh_delay_output();
+    await nh_delay_output();
+
+    await tmp_at(DISP_END, 0);
+}
+
+// C ref: sit.c take_gold()
+export async function take_gold() {
+    let lost_money = false, nobj;
+
+    for (let otmp = game.invent; otmp; otmp = nobj) {
+        nobj = otmp.nobj;
+        if (otmp.oclass === COIN_CLASS) {
+            lost_money = true;
+            await remove_worn_item(otmp, false);
+            delobj(otmp);
+        }
+    }
+    if (!lost_money) {
+        await You_feel("a strange sensation.");
+    } else {
+        await You("notice you have no gold!");
+        game.disp_botl = true;
     }
 }

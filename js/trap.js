@@ -197,7 +197,7 @@ import { LEG, BOTH_SIDES } from './const.js';
 import { on_level, at_dgn_entrance } from './dungeon.js';
 import { is_neuter } from './mondata.js';
 import { ART_MAGICBANE } from './artilist.js';
-import { defends_when_carried } from './artifact.js';
+import { defends_when_carried, sting_done } from './artifact.js';
 import { is_quest_artifact } from './questpgr.js';
 import { LEVITATION, FLYING, FUMBLING, ANTIMAGIC, HALF_PHDAM, HALF_SPDAM,
          PASSES_WALLS, DEAF as DEAF_PROP, WOUNDED_LEGS, TIMEOUT, FROMOUTSIDE,
@@ -2904,7 +2904,7 @@ export async function selftouch(arg) {
         await instapetrify(kbuf);
         /* life-saved; unwield the corpse if we can't handle it */
         if (!g.uarmg && !Stone_resistance())
-            uwepgone();
+            uwepgone(), await sting_done();
     }
     /* Or your secondary weapon, if wielded [hypothetical; we don't
        allow two-weapon combat when either weapon is a corpse] */

@@ -29,14 +29,14 @@ import {
 } from './const.js';
 import { aligns } from './role.js';
 import { ART_EXCALIBUR, ART_NONARTIFACT,
-         AFTER_LAST_ARTIFACT } from './artilist.js';
+         AFTER_LAST_ARTIFACT, ART_STING, ART_ORCRIST } from './artilist.js';
 import { rn2 } from './rng.js';
 import { P_MAX_SKILL } from './weapon.js';
 import { P_SKILLED, P_BASIC, ONAME_NO_FLAGS, GETOBJ_EXCLUDE, GETOBJ_SUGGEST,
          GETOBJ_PROMPT, ECMD_CANCEL } from './const.js';
 import { getobj, nxtobj, useup } from './invent.js';
 import { mksobj, permapoisoned } from './mkobj.js';
-import { oname } from './do_name.js';
+import { oname, hcolor } from './do_name.js';
 import { obj_shuffle_range } from './o_init.js';
 import { ART_SUNSWORD, ART_MASTER_KEY_OF_THIEVERY } from './artilist.js';
 import { HALLUC, PROTECTION } from './const.js';
@@ -46,7 +46,7 @@ import { recalc_telepat_range, clear_bypasses, bypass_obj, nxt_unbypassed_obj,
 import { make_hallucinated } from './potion.js';
 import { invocation_pos } from './mklev.js';
 import { You_cant } from './display.js';
-import { yname } from './objnam.js';
+import { yname, otense } from './objnam.js';
 import { killer_xname } from './mthrowu.js';
 import { Maybe_Half_Phys, losehp, selftouch } from './trap.js';
 import { exercise } from './attrib.js';
@@ -90,13 +90,13 @@ import { Tobjnam } from './objnam.js';
 import { remove_worn_item } from './steal.js';
 import { freeinv, obfree } from './invent.js';
 import { hitfloor } from './dothrow.js';
-import { dropx } from './do.js';
+import { dropx, maybe_lvltport_feedback } from './do.js';
 import { surface } from './iactions.js';
-import { Levitation } from './youprop.js';
+import { Levitation, Blind } from './youprop.js';
 import { I_SPECIAL, TIMEOUT } from './const.js';
 import { IS_ALTAR } from './const.js';
 import { Antimagic, Hate_silver, Blind as Blind_art } from './youprop.js';
-import { objects as objects_ac, Is_container } from './objects.js';
+import { objects as objects_ac, Is_container, u_wield_art } from './objects.js';
 import { ext_object_used } from './ext_events.js';
 
 // C ref: artifact.h SPFX_*
@@ -1033,7 +1033,7 @@ function* set_artifact_intrinsic_core(otmp, on, wp_mask) {
         else
             E(TELEPAT).extrinsic &= ~wp_mask;
         recalc_telepat_range();
-        see_monsters();
+        yield { what: 'see_monsters', args: [] };
     }
     if (spfx & SPFX_STLTH) {
         if (on)
@@ -1063,7 +1063,7 @@ function* set_artifact_intrinsic_core(otmp, on, wp_mask) {
                 E(WARN_OF_MON).extrinsic &= ~wp_mask;
                 warntype.obj = (warntype.obj || 0) & ~spec_m2(otmp);
             }
-            see_monsters();
+            yield { what: 'see_monsters', args: [] };
         } else {
             if (on)
                 E(WARNING).extrinsic |= wp_mask;
@@ -1135,6 +1135,8 @@ export async function set_artifact_intrinsic(otmp, on, wp_mask) {
         let val;
         if (req.what === 'make_hallucinated')
             val = await make_hallucinated(...req.args);
+        else if (req.what === 'see_monsters')
+            await see_monsters();
         else /* arti_invoke(otmp): turning off an invoked power */
             throw new Error('set_artifact_intrinsic(): arti_invoke() not ported yet');
         r = gen.next(val);
@@ -1148,7 +1150,11 @@ export function set_artifact_intrinsic_sync(otmp, on, wp_mask) {
     let r = gen.next();
     while (!r.done) {
         const req = r.value;
-        if (req.what === 'make_hallucinated') {
+        if (req.what === 'see_monsters') {
+            /* starting or stopping to glow gives a message; sting_done()
+               waits for it */
+            game.sting_pending = see_monsters();
+        } else if (req.what === 'make_hallucinated') {
             const [xtime, , mask] = req.args;
             /* potion.c make_hallucinated() with a mask: when the hero isn't
                hallucinating only the resistance mask changes; otherwise
@@ -2053,4 +2059,75 @@ export function artifact_light(obj) {
         return true;
 
     return !!(obj && obj.oartifact) && is_art(obj, ART_SUNSWORD);
+}
+
+const glow_verbs = ["quiver", "flicker", "glimmer", "gleam"];
+
+/* C ref: artifact.c glow_strength() -- relative strength that Sting is
+   glowing (0..3), to select verb */
+function glow_strength(count) {
+    return (count > 12) ? 3 : (count > 4) ? 2 : (count > 0) ? 1 : 0;
+}
+
+// C ref: artifact.c glow_verb() -- count 0 means blind
+export function glow_verb(count, ingsfx) {
+    return glow_verbs[glow_strength(count)] + (ingsfx ? "ing" : "");
+}
+
+// C ref: artifact.c glow_color()
+export function glow_color(arti_indx) {
+    /* clr2colorname() of the colors artilist[] uses */
+    const names = { [CLR_RED]: "red", [CLR_BRIGHT_BLUE]: "light blue" };
+    return hcolor(names[artilist()[arti_indx].acolor]);
+}
+
+// C ref: artifact.c Sting_effects()
+/* use for warning "glow" for Sting, Orcrist, and Grimtooth; orc_count is
+   the new count (warn_obj_cnt is the old one); -1 is a flag value */
+export async function Sting_effects(orc_count) {
+    const uwep = game.uwep, old = game.warn_obj_cnt || 0;
+
+    if (!(u_wield_art(ART_STING) || u_wield_art(ART_ORCRIST)
+          || u_wield_art(ART_GRIMTOOTH)))
+        return;
+    const oldstr = glow_strength(old), newstr = glow_strength(orc_count);
+
+    if (orc_count === -1 && old > 0) {
+        /* -1 means that blindness has just been toggled; give a
+           'continue' message that eventual 'stop' message will match */
+        await pline(`${bare_artifactname(uwep)} is ${glow_verb(Blind() ? 0 : old, true)}.`);
+    } else if (newstr > 0 && newstr !== oldstr) {
+        /* goto_level() -> docrt() -> see_monsters() -> Sting_effects();
+           if "you materialize on a different level" is pending, give
+           it now so that start-glowing message comes after it */
+        await maybe_lvltport_feedback(); /* usually called by goto_level() */
+
+        /* 'start' message */
+        if (!Blind())
+            await pline(`${bare_artifactname(uwep)} ${
+                otense(uwep, glow_verb(orc_count, false))} ${
+                glow_color(uwep.oartifact)}${newstr > oldstr ? '!' : '.'}`);
+        else if (oldstr === 0) /* quivers */
+            await pline(`${bare_artifactname(uwep)} ${
+                otense(uwep, glow_verb(0, false))} slightly.`);
+    } else if (orc_count === 0 && old > 0) {
+        /* 'stop' message */
+        await pline(`${bare_artifactname(uwep)} stops ${glow_verb(Blind() ? 0 : old, true)}.`);
+    }
+}
+
+// waits for the message of a weapon that starts or stops glowing because
+// a synchronous caller (setworn(), setnotworn()) changed what is wielded
+export async function sting_done() {
+    const pending = game.sting_pending;
+
+    game.sting_pending = null;
+    await pending;
+}
+
+// C ref: artifact.c artifact_has_invprop()
+export function artifact_has_invprop(otmp, inv_prop) {
+    const arti = get_artifact(otmp);
+
+    return arti !== artilist()[ART_NONARTIFACT] && arti.inv_prop === inv_prop;
 }
