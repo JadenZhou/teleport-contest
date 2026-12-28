@@ -8,6 +8,8 @@
 // yet).  For enlightenment: adtyp_to_prop(), u_adtyp_resistance_obj(),
 // item_what().
 
+import { setuwep, set_twoweap, setuswapwep, setuqwep } from './wield.js';
+import { sting_done } from './artifact.js';
 import { ceiling, update_mapseen_for } from './dungeon.js';
 import { ok_to_quest } from './quest.js';
 import { same_glyph } from './display.js';
@@ -18,7 +20,7 @@ import { obj_extract_self, place_object, level_objects_at, fixup_oil, get_mtrait
 import { sokoban_guilt, animate_statue, undestroyable_trap, deltrap, openholdingtrap, openfallingtrap, closeholdingtrap, dotrap } from './trap.js';
 import { breakobj } from './dothrow.js';
 import { shkname } from './shknam.js';
-import { SHOPBASE, Role_if, CORPSTAT_HISTORIC, ANIMATE_SPELL, NO_MINVENT, is_magical_trap, TRAP_EXPLODE, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN, HEAD, FACE, FOOT, TRAPDOOR, HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX } from './const.js';
+import { SHOPBASE, Role_if, CORPSTAT_HISTORIC, ANIMATE_SPELL, NO_MINVENT, is_magical_trap, TRAP_EXPLODE, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN, HEAD, FACE, FOOT, TRAPDOOR, HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX, W_SWAPWEP, W_QUIVER } from './const.js';
 import { in_rooms } from './hack.js';
 import { billable, get_obj_location, shk_your, Shk_Your, check_unpaid_usage } from './shk.js';
 import { impossible } from './hack.js';
@@ -27,7 +29,7 @@ import { livelog_printf, urgent_pline, You_hear as You_hear_zp,
          You_hear } from './display.js';
 import { LL_CONDUCT } from './const.js';
 import { You, Your, pline, pline_The, pline_dir, pline_mon } from './display.js';
-import { getobj, useupall, display_cinventory, set_cknown_lknown, useup, display_binventory, stackobj, merged } from './invent.js';
+import { getobj, useupall, display_cinventory, set_cknown_lknown, useup, display_binventory, stackobj, merged, freeinv_core, addinv_core1, addinv_core2 } from './invent.js';
 import { check_capacity } from './hack.js';
 import { xytodir } from './hack.js';
 import { rn2, rnd, rn1, d } from './rng.js';
@@ -65,7 +67,7 @@ import {
     WAN_STRIKING, BOULDER, WAN_CANCELLATION, SPE_CANCELLATION,
     SPE_KNOCK, SPE_WIZARD_LOCK, WAN_PROBING, SchroedingersBox,
     Is_box, Is_container as Is_container_bm, is_weptool as is_weptool_ci, is_weptool as is_weptool_di,
-    is_rustprone, is_crackable, is_corrodeable, OBJ_NAME, SPE_DRAIN_LIFE, WAN_UNDEAD_TURNING, SPE_TURN_UNDEAD, SPE_STONE_TO_FLESH, ENORMOUS_MEATBALL, MEATBALL, MEAT_RING, MEAT_STICK, carried, WAN_TELEPORTATION, SPE_TELEPORT_AWAY } from './objects.js';
+    is_rustprone, is_crackable, is_corrodeable, OBJ_NAME, SPE_DRAIN_LIFE, WAN_UNDEAD_TURNING, SPE_TURN_UNDEAD, SPE_STONE_TO_FLESH, ENORMOUS_MEATBALL, MEATBALL, MEAT_RING, MEAT_STICK, carried, WAN_TELEPORTATION, SPE_TELEPORT_AWAY, bimanual } from './objects.js';
 import { PIT, SPIKED_PIT, STATUE_TRAP, HEADSTONE, DOOR, DBWALL,
          DB_DIR, DB_NORTH, DB_SOUTH, DB_EAST, DB_WEST, IS_DRAWBRIDGE,
          isok } from './const.js';
@@ -107,7 +109,7 @@ import { enlightenment } from './insight.js';
 import { tty_display_nhwindow } from './wintty.js';
 import { MAGICENLIGHTENMENT, ENL_GAMEINPROGRESS } from './const.js';
 import { canspotmon, map_invisible, unmap_invisible } from './display.js';
-import { find_mac, bypass_obj } from './worn.js';
+import { find_mac, bypass_obj, wearslot, setworn } from './worn.js';
 import { tmp_at, DISP_BEAM, DISP_CHANGE, DISP_END } from './display.js';
 import { zap_dig, bury_objs, is_ice } from './dig.js';
 import { couldsee } from './vision.js';
@@ -128,7 +130,7 @@ import {
     W_WEP, W_ART, W_ARMC, W_ARM, W_ARMU, W_ARMH, W_ARMG, W_ARMF, W_ARMS,
     W_AMUL, W_TOOL, W_RING, W_RINGL,
 } from './const.js';
-import { simpleonames, surface } from './iactions.js';
+import { simpleonames, surface, wearmask_to_obj } from './iactions.js';
 import { Sleep_resistance, Antimagic, Blind, Hallucination, Deaf, Reflecting, Stoned, Teleport_control, Stunned, Underwater, Levitation } from './youprop.js';
 import { Hallucination as Hallucination_ci } from './youprop.js';
 import { Luck } from './const.js';
@@ -201,10 +203,10 @@ import { burn_away_slime as burn_away_slime_zp,
          self_invis_message as self_invis_message_zp,
          speed_up as speed_up_zp } from './potion.js';
 import { poisoned as poisoned_zp } from './attrib.js';
-import { disintegrate_arm as disintegrate_arm_zp, hard_helmet } from './do_wear.js';
+import { disintegrate_arm as disintegrate_arm_zp, hard_helmet, set_wear } from './do_wear.js';
 import { death_inflicted_by as death_inflicted_by_zp, ureflects } from './mcastu.js';
 import { is_quest_artifact as is_quest_artifact_zp } from './questpgr.js';
-import { extract_from_minvent as extract_from_minvent_zp } from './steal.js';
+import { extract_from_minvent as extract_from_minvent_zp, remove_worn_item } from './steal.js';
 import { obfree as obfree_zp, useup as useup_zp } from './invent.js';
 import { SPE_BOOK_OF_THE_DEAD as SPE_BOOK_OF_THE_DEAD_ZP,
          RIN_SHOCK_RESISTANCE as RIN_SHOCK_RESISTANCE_ZP,
@@ -1679,6 +1681,28 @@ function replace_object(obj, otmp) {
         obj.ocarry = null;
         break;
     }
+    case 'OBJ_CONTAINED': {
+        const cobj = obj.ocontainer.cobj;
+        otmp.ocontainer = obj.ocontainer;
+        cobj.splice(cobj.indexOf(obj), 1, otmp);
+        obj.where = 'OBJ_FREE';
+        obj.ocontainer = null;
+        break;
+    }
+    case 'OBJ_INVENT': {
+        otmp.nobj = obj.nobj;
+        if (game.invent === obj) {
+            game.invent = otmp;
+        } else {
+            let prev = game.invent;
+            while (prev.nobj !== obj)
+                prev = prev.nobj;
+            prev.nobj = otmp;
+        }
+        obj.where = 'OBJ_FREE';
+        obj.nobj = null;
+        break;
+    }
     default:
         throw new Error(`replace_object(): where=${obj.where} not ported yet`);
     }
@@ -1936,13 +1960,53 @@ export async function poly_obj(obj, id) {
     if (oloc)
         [ox, oy] = oloc;
     const old_wornmask = (obj.owornmask || 0) & ~(W_ART | W_ARTI);
-    if (obj_location !== 'OBJ_FLOOR' && obj_location !== 'OBJ_MINVENT')
-        /* OBJ_INVENT: freeinv_core(), addinv_core1/2() and the worn-item
-           handling (old_wornmask); OBJ_CONTAINED, OBJ_BURIED */
-        throw new Error(`poly_obj(): object at where=${obj_location} (worn ${old_wornmask}) not ported yet`);
     /* swap otmp for obj */
     replace_object(obj, otmp);
-    if (obj_location === 'OBJ_FLOOR') {
+    if (obj_location === 'OBJ_INVENT') {
+        /*
+         * We may need to do extra adjustments for the hero if we're
+         * messing with the hero's inventory.  The following calls are
+         * equivalent to calling freeinv() on obj and addinv_nomerge()
+         * on otmp, while doing an in-place swap of the actual objects.
+         */
+        freeinv_core(obj);
+        await addinv_core1(otmp);
+        await addinv_core2(otmp);
+        if (old_wornmask) {
+            const was_twohanded = bimanual(obj), was_twoweap = g.u.twoweap;
+            const W_WEAPONS = W_WEP | W_SWAPWEP | W_QUIVER;
+            /* wearslot() expects us to deal with wielded/alt-wep/quivered
+               items in case they're not weapons; for other slots it might
+               return multiple bits (ring left|right); narrow that down to
+               the bit(s) currently in use */
+            const new_wornmask = (old_wornmask & W_WEAPONS) ? old_wornmask
+                                 : (wearslot(otmp) & old_wornmask);
+
+            await remove_worn_item(obj, true);
+            /* if the new form can be worn in the same slot, make it so */
+            if (new_wornmask & W_WEP) {
+                if (was_twohanded || !bimanual(otmp) || !g.uarms) {
+                    setuwep(otmp);
+                    await sting_done();
+                }
+                if (was_twoweap && g.uwep && !bimanual(g.uwep))
+                    set_twoweap(true);
+            } else if (new_wornmask & W_SWAPWEP) {
+                if (was_twohanded || !bimanual(otmp))
+                    setuswapwep(otmp);
+                if (was_twoweap && g.uswapwep)
+                    set_twoweap(true);
+            } else if (new_wornmask & W_QUIVER) {
+                setuqwep(otmp);
+            } else if (new_wornmask) {
+                setworn(otmp, new_wornmask);
+                /* set_wear() might result in otmp being destroyed if
+                   worn amulet has been turned into an amulet of change */
+                await set_wear(otmp);
+                otmp = wearmask_to_obj(new_wornmask); /* might be Null */
+            }
+        } /* old_wornmask */
+    } else if (obj_location === 'OBJ_FLOOR') {
         if (obj.otyp === BOULDER && otmp.otyp !== BOULDER) {
             if (!does_block(ox, oy, g.level.at(ox, oy)))
                 unblock_point(ox, oy);

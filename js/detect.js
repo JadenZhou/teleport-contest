@@ -10,7 +10,7 @@ import { the } from './iactions.js';
 import { is_quest_artifact } from './questpgr.js';
 import { consume_obj_charge } from './apply.js';
 import { poly_gender } from './polyself.js';
-import { same_glyph, There, Your, You, pline_The, You_see } from './display.js';
+import { same_glyph, There, Your, You, pline_The, You_see, under_water } from './display.js';
 import { Clairvoyant, HConfusion, BlindedTimeout, HHallucination } from './youprop.js';
 import { PM_LONG_WORM_TAIL, DEF_MIMIC_DEF, DEF_MIMIC, MAXMCLASSES } from './monsters.js';
 import { see_monsters } from './display.js';
@@ -358,7 +358,7 @@ async function map_redisplay() {
     reconstrain_map();
     await docrt(); /* redraw the screen to remove unseen traps from the map */
     if (game.u.uinwater && !Is_waterlevel(game.u.uz)) /* Underwater */
-        throw new Error('map_redisplay(): under_water() not ported yet');
+        await under_water(2);
     if (game.u.uburied)
         throw new Error('map_redisplay(): under_ground() not ported yet');
 }

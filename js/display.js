@@ -1,6 +1,7 @@
 // display.js — Map rendering and terminal output.
 // C ref: display.c — newsym, show_glyph, docrt, cls, flush_screen.
 
+import { is_ice } from './dig.js';
 import { Sting_effects } from './artifact.js';
 import { game } from './gstate.js';
 import { wseg_mon_at, worm_known, see_wsegs } from './worm.js';
@@ -8,9 +9,9 @@ import { money_cnt } from './u_init.js';
 import { cansee, couldsee, vision_recalc } from './vision.js';
 import { tty_putstr, tty_display_nhwindow } from './wintty.js';
 import { regex_match } from './posixregex.js';
-import { MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP } from './const.js';
+import { MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP, u_at } from './const.js';
 import { rank, cond_enabled, describe_level, extra_status } from './botl.js';
-import { near_capacity } from './hack.js';
+import { near_capacity, is_pool_or_lava } from './hack.js';
 import { NOT_HUNGRY, UNENCUMBERED, SICK, SICK_VOMITABLE, SICK_NONVOMITABLE, TT_LAVA,
          TT_BURIEDBALL, CONFUSION, DEAF, FLYING, HALLUC_RES, LEVITATION, SLIMED,
          STONED, STRANGLED, STUNNED, GLIB, WOUNDED_LEGS } from './const.js';
@@ -35,7 +36,7 @@ import { SYM_OFF_P, SYM_OFF_O, SYM_OFF_M, SYM_OFF_X } from './symbols.js';
 import { visible_region_at, show_region } from './region.js';
 import { In_hell } from './dungeon.js';
 import { rn2_on_display_rng } from './rng.js';
-import { sgn } from './hacklib.js';
+import { sgn, distu } from './hacklib.js';
 import { BACKTRACK, xdir, ydir, GPCOORDS_NONE, GPCOORDS_COMFULL } from './const.js';
 import { coord_desc } from './pager.js';
 import {
@@ -1260,9 +1261,8 @@ export function MATCH_WARN_OF_MON(mon) {
 // C ref: display.h _sensemon()
 export function sensemon(mon) {
     const u = game.u;
-    if (u.uinwater)
-        throw new Error('sensemon(): Underwater not ported yet');
     return (!u.uswallow || mon === u.ustuck)
+           && (!u.uinwater || (distu(mon.mx, mon.my) <= 2 && is_pool(mon.mx, mon.my)))
            && (Detect_monsters() || tp_sensemon(mon)
                || MATCH_WARN_OF_MON(mon));
 }
@@ -2262,6 +2262,13 @@ export function newsym_native(x, y) {
             display_self();
         return;
     }
+    if (game.u?.uinwater && !Is_waterlevel(game.u.uz)) { /* Underwater */
+        /* when underwater, don't do anything unless <x,y> is an
+           adjacent water or lava or ice position */
+        if (!(is_pool_or_lava(x, y) || is_ice(x, y))
+            || Math.max(Math.abs(x - game.u.ux), Math.abs(y - game.u.uy)) > 1)
+            return;
+    }
 
     /* C ref: display.c newsym(): when the spot can be seen, remember its
        lit condition (not templit, so that temporarily lit spots re-darken
@@ -2446,8 +2453,9 @@ export function feel_location(x, y) {
 
     /* The hero can't feel non pool locations while under water
        except for lava and ice. */
-    if (u.uinwater)
-        throw new Error('feel_location(): Underwater not ported yet');
+    if (u.uinwater && !Is_waterlevel(u.uz)
+        && !is_pool_or_lava(x, y) && !is_ice(x, y))
+        return;
 
     /* Set the seen vector as if the hero had seen it.
        It doesn't matter if the hero is levitating or not. */
@@ -2705,7 +2713,7 @@ export async function docrt_flags(refresh_flags) {
     } else if (u.uswallow) {
         await swallowed(1);
     } else if (u.uinwater && !Is_waterlevel(u.uz)) { /* Underwater */
-        throw new Error('docrt_flags(): under_water() not ported yet');
+        await under_water(1);
     } else if (u.uburied) { /* [not implemented] */
         throw new Error('docrt_flags(): under_ground() not ported yet');
     } else {
@@ -4007,4 +4015,46 @@ export async function You_see(line) {
 // form (lev->glyph)
 export function waterlevel_glyph(typ) {
     return rememb_glyph(terrain_glyph({ typ, flags: 0 }, 0, 0));
+}
+
+// C ref: display.c under_water()
+/* Mode values:
+ *      0       normal redraw
+ *      1       full redraw, starting from a clear screen
+ *      2       delayed full redraw (the next call does it)
+ */
+export async function under_water(mode) {
+    const u = game.u;
+    const unexplored = (x, y) => {
+        if (isok(x, y))
+            show_glyph_cell(x, y, ' ', NO_COLOR, false); /* GLYPH_UNEXPLORED */
+    };
+
+    /* swallowing has a higher precedence than under water */
+    if (Is_waterlevel(u.uz) || u.uswallow)
+        return;
+
+    if (mode === 1 || game.under_water_delayed) { /* full update */
+        await cls();
+        game.under_water_delayed = false;
+    } else if (mode === 2) { /* delayed full update */
+        game.under_water_delayed = true;
+        return;
+    } else { /* limited update */
+        const [lastx, lasty] = game.under_water_last || [0, 0];
+
+        for (let y = lasty - 1; y <= lasty + 1; y++)
+            for (let x = lastx - 1; x <= lastx + 1; x++)
+                unexplored(x, y);
+    }
+
+    for (let x = u.ux - 1; x <= u.ux + 1; x++)
+        for (let y = u.uy - 1; y <= u.uy + 1; y++)
+            if (isok(x, y) && (is_pool_or_lava(x, y) || is_ice(x, y))) {
+                if (Blind() && !u_at(x, y))
+                    unexplored(x, y);
+                else
+                    newsym(x, y);
+            }
+    game.under_water_last = [u.ux, u.uy];
 }

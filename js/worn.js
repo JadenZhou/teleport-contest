@@ -1191,3 +1191,39 @@ export function nxt_unbypassed_obj(objchain) {
     }
     return null;
 }
+
+// C ref: worn.c wearslot()
+/* return a bitmask of the equipment slot(s) a given item might be worn in */
+export function wearslot(obj) {
+    const otyp = obj.otyp;
+
+    switch (obj.oclass) {
+    case O.AMULET_CLASS:
+        return W_AMUL;
+    case O.RING_CLASS:
+        return W_RINGL | W_RINGR;
+    case O.ARMOR_CLASS:
+        return { [O.ARM_SUIT]: W_ARM, [O.ARM_SHIELD]: W_ARMS,
+                 [O.ARM_HELM]: W_ARMH, [O.ARM_GLOVES]: W_ARMG,
+                 [O.ARM_BOOTS]: W_ARMF, [O.ARM_CLOAK]: W_ARMC,
+                 [O.ARM_SHIRT]: W_ARMU }[objects[otyp].oc_armcat] || 0;
+    case O.WEAPON_CLASS:
+        return W_WEP | W_SWAPWEP | (objects[otyp].oc_merge ? W_QUIVER : 0);
+    case O.TOOL_CLASS:
+        if (otyp === O.BLINDFOLD || otyp === O.TOWEL || otyp === O.LENSES)
+            return W_TOOL;
+        if (is_weptool(obj) || otyp === O.TIN_OPENER)
+            return W_WEP | W_SWAPWEP;
+        return otyp === O.SADDLE ? W_SADDLE : 0;
+    case O.FOOD_CLASS:
+        return otyp === O.MEAT_RING ? W_RINGL | W_RINGR : 0;
+    case O.GEM_CLASS:
+        return W_QUIVER;
+    case O.BALL_CLASS:
+        return W_BALL;
+    case O.CHAIN_CLASS:
+        return W_CHAIN;
+    default:
+        return 0;
+    }
+}

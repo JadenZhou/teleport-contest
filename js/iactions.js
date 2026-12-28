@@ -22,7 +22,7 @@ import {
     P_DAGGER, P_SABER, P_BOW, P_CROSSBOW, IS_ALTAR, IS_GRAVE, IS_FOUNTAIN,
     IS_WALL, IS_DOOR, IS_ROOM, SDOOR, STAIRS, LADDER, CORR,
     DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, CLOUD, IS_AIR, Is_waterlevel,
-    Is_earthlevel, HAND, FM_FMON, SHOPBASE } from './const.js';
+    Is_earthlevel, HAND, FM_FMON, SHOPBASE, W_RINGL, W_RINGR } from './const.js';
 import { db_under_typ, stairway_at } from './display.js';
 import { is_pool, is_lava } from './makemon.js';
 import { is_ice } from './dig.js';
@@ -391,8 +391,8 @@ function armcat_to_wornmask(cat) {
     }
 }
 
-/* C ref: do_wear.c wearmask_to_obj() -- armor slots */
-function wearmask_to_obj(wornmask) {
+// C ref: worn.c wearmask_to_obj()
+export function wearmask_to_obj(wornmask) {
     switch (wornmask) {
     case W_ARM: return game.uarm || null;
     case W_ARMC: return game.uarmc || null;
@@ -401,6 +401,10 @@ function wearmask_to_obj(wornmask) {
     case W_ARMG: return game.uarmg || null;
     case W_ARMF: return game.uarmf || null;
     case W_ARMU: return game.uarmu || null;
+    case W_AMUL: return game.uamul || null;
+    case W_RINGL: return game.uleft || null;
+    case W_RINGR: return game.uright || null;
+    case W_TOOL: return game.ublindf || null;
     default: return null;
     }
 }

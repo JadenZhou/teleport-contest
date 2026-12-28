@@ -10,7 +10,7 @@ import { cmdq_clear_both } from './cmdq.js';
 import { game } from './gstate.js';
 import { you_were } from './were.js';
 import { fix_shop_damage } from './shk.js';
-import { livelog_printf } from './display.js';
+import { livelog_printf, under_water } from './display.js';
 import { LL_ACHIEVE } from './const.js';
 import { clear_bypasses } from './worn.js';
 import { rn2, rnd } from './rng.js';
@@ -775,8 +775,8 @@ async function moveloop_core() {
             await pooleffects_am(false);
 
         /* vision while buried or underwater is updated here */
-        if (u.uinwater || u.uburied)
-            throw new Error('moveloop_core(): under_water() not ported yet');
+        if (u.uinwater)
+            await under_water(0);
 
         await see_nearby_monsters();
     } /* actual time passed */

@@ -8,7 +8,7 @@
 
 import { ynq, stumble_on_door_mimic } from './lock.js';
 import { showdamage } from './mhitu.js';
-import { TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY, MAXULEV, TEST_MOVE, A_WIS, WT_TOOMUCH_DIAGONAL, P_RIDING, P_BASIC, NOWEBMSG, DISMOUNT_FELL, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT, FINGER } from './const.js';
+import { TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY, MAXULEV, TEST_MOVE, A_WIS, WT_TOOMUCH_DIAGONAL, P_RIDING, P_BASIC, NOWEBMSG, DISMOUNT_FELL, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT, FINGER, Is_waterlevel } from './const.js';
 import { add_damage, the_your } from './shk.js';
 import { obj_ice_effects } from './mkobj.js';
 import { spot_stop_timers } from './timeout.js';
@@ -88,7 +88,7 @@ import { doname } from './objnam.js';
 import { monkilled, maybe_unhide_at, bad_rock, DEADMONSTER, killed } from './mon.js';
 import { find_mac, which_armor } from './worn.js';
 import { mtele_trap, mlevel_tele_trap, tele_trap, level_tele_trap,
-         random_teleport_level, rloco } from './teleport.js';
+         random_teleport_level, rloco, noteleport_level, dotele } from './teleport.js';
 import { Can_fall_thru, u_on_newpos } from './mklev.js';
 import {
     Fire_resistance, Sleep_resistance, Antimagic, Punished, Blind, Hallucination, Deaf,
@@ -104,7 +104,7 @@ import { crawl_destination } from './hack.js';
 import { linedup } from './monmove.js';
 import { xdir, ydir, N_DIRS, ZAP_POS, is_xport } from './const.js';
 import { mongone, wake_nearto, wake_nearby } from './mon.js';
-import { newsym, pline, urgent_pline, You_feel, You_hear, shieldeff, There, You_cant } from './display.js';
+import { newsym, pline, urgent_pline, You_feel, You_hear, shieldeff, There, You_cant, under_water } from './display.js';
 import { done } from './end.js';
 import { killer } from './topten.js';
 import { DIED, MIGR_RANDOM } from './const.js';
@@ -257,7 +257,7 @@ import { ARTICLE_THE as ARTICLE_THE_TR, ARTICLE_NONE as ARTICLE_NONE_TR,
 import { PM_RANGER as PM_RANGER_TR } from './monsters.js';
 import { on_level as on_level_tr } from './dungeon.js';
 import { unplacebc as unplacebc_tr, ballfall as ballfall_tr,
-         placebc as placebc_tr, drag_ball, move_bc } from './ball.js';
+         placebc as placebc_tr, drag_ball, move_bc, unplacebc, placebc } from './ball.js';
 import { ECMD_OK as ECMD_OK_TR, ECMD_TIME as ECMD_TIME_TR,
          HVY_ENCUMBER as HVY_ENCUMBER_TR, HAND as HAND_TR } from './const.js';
 import { near_capacity as near_capacity_tr } from './hack.js';
@@ -6478,13 +6478,35 @@ export async function drown() {
     }
 
     if (Amphibious() || Breathless() || Swimming()) {
-        /* "But you aren't drowning.", touch bottom, set_uinwater(1),
-           under_water(1) */
-        throw new Error('drown(): staying under water (under_water()) not ported yet');
+        if (Amphibious() || Breathless()) {
+            if (g.flags.verbose)
+                await pline("But you aren't drowning.");
+            if (!Is_waterlevel(u.uz)) {
+                if (Hallucination())
+                    await Your("keel hits the bottom.");
+                else
+                    await You("touch bottom.");
+            }
+        }
+        if (Punished()) {
+            unplacebc();
+            await placebc();
+        }
+        vision_recalc(2); /* unsee old position */
+        await set_uinwater(1); /* u.uinwater = 1 */
+        await under_water(1);
+        g.vision_full_recalc = 1;
+        return false;
     }
     if ((Teleportation() || can_teleport_dr(g.youmonst.data)) && !Unaware_dr()
         && (Teleport_control() || rn2(3) < Luck() + 2)) {
-        throw new Error('drown(): teleport spell out of the water not ported yet');
+        await You("attempt a teleport spell."); /* utcsri!carroll */
+        if (!noteleport_level(g.youmonst)) {
+            await dotele(false);
+            if (!is_pool(u.ux, u.uy))
+                return true;
+        } else
+            await pline_The("attempted teleport spell fails.");
     }
     if (u.usteed) {
         await dismount_steed(DISMOUNT_GENERIC);

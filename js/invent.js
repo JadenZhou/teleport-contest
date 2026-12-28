@@ -728,7 +728,7 @@ export async function display_inventory(lets, want_reply) {
 }
 
 // C ref: invent.c freeinv_core()
-function freeinv_core(obj) {
+export function freeinv_core(obj) {
     const u = game.u;
 
     if (obj.oclass === O.COIN_CLASS) {
