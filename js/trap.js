@@ -385,53 +385,6 @@ import { Stunned, Halluc_resistance, HHallucination } from './youprop.js';
 import { make_hallucinated } from './potion.js';
 import { map_trap } from './display.js';
 import { sokoban_adjective } from './ext_events.js';
-import { Is_waterlevel } from './const.js';
-import { unplacebc, placebc } from './ball.js';
-import { vision_recalc } from './vision.js';
-import { under_water } from './display.js';
-import { noteleport_level, dotele } from './teleport.js';
-import { reset_faint } from './eat.js';
-import { TT_WEB, TT_LAVA } from './const.js';
-import { Confusion } from './youprop.js';
-import { has_magic_key, attacks } from './artifact.js';
-import { getdir, floor_pile_at } from './cmd.js';
-import { can_reach_floor } from './engrave.js';
-import { There, You_cant } from './display.js';
-import { tty_yn_function } from './wintty.js';
-import { stumble_onto_mimic } from './uhitm.js';
-import { safe_qbuf } from './pickup.js';
-import { stumble_on_door_mimic } from './lock.js';
-import { IS_DOOR, D_NODOOR, D_ISOPEN, D_BROKEN, D_TRAPPED, MAXULEV, A_WIS, FINGER, TEST_MOVE, WT_TOOMUCH_DIAGONAL,
-         P_RIDING, P_BASIC, NOWEBMSG, DISMOUNT_FELL, GETOBJ_PROMPT, HVY_ENCUMBER, HAND, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY } from './const.js';
-import { PM_ROGUE, S_HUMAN, PM_RANGER } from './monsters.js';
-import { unblock_point } from './vision.js';
-import { add_damage } from './shk.js';
-import { more_experienced, newexplevel } from './exper.js';
-import { test_move, spoteffects, inv_weight, weight_cap, calc_capacity, check_capacity } from './hack.js';
-import { drag_ball,
-         move_bc } from './ball.js';
-import { u_on_newpos } from './mklev.js';
-import { check_leash, consume_obj_charge } from './apply.js';
-import { bad_rock, DEADMONSTER, killed } from './mon.js';
-import { bigmonst } from './mondata.js';
-import { P_SKILL } from './weapon.js';
-import { abuse_dog } from './dog.js';
-import { BEARTRAP, is_blade, u_wield_art, LAND_MINE, POT_OIL } from './objects.js';
-import { ART_STING } from './artilist.js';
-import { bare_artifactname } from './iactions.js';
-import { getobj, useup } from './invent.js';
-import { makeknown } from './o_init.js';
-import { set_malign } from './makemon.js';
-import { mon_pmname } from './do_name.js';
-import { ACURR } from './attrib.js';
-import { rider_cant_reach } from './steed.js';
-import { find_objowner, muteshk } from './shk.js';
-import { verbalize } from './display.js';
-import { bill_dummy_object } from './mkobj.js';
-import { SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY } from './const.js';
-import { obj_ice_effects } from './mkobj.js';
-import { spot_stop_timers } from './timeout.js';
-import { set_levltyp } from './mkmaze.js';
 
 
 // C ref: trap.c mk_trap_statue()
@@ -3529,7 +3482,7 @@ async function trapeffect_web(mtmp, trap, trflags) {
 }
 
 /* C ref: obj.h has_omonst(); mondata.h unique_corpstat(), hides_under() */
-export function has_omonst(obj) { return !!obj.oextra?.omonst; }
+function has_omonst(obj) { return !!obj.oextra?.omonst; }
 /* C ref: invent.c nxtobj(obj, type, TRUE) -- the floor's nexthere chain
    (level.objects, top first, restricted to obj's spot) */
 function nxtobj_here(obj, type) {
@@ -5272,7 +5225,7 @@ function isclearpath(cc, distance, dx, dy) {
 
 // C ref: trap.c maketrap()
 export function maketrap(x, y, typ) {
-    let oldplace, was_ice, clear_flags;
+    let oldplace;
     let ttmp;
     const lev = game.level.at(x, y);
 
@@ -5283,15 +5236,6 @@ export function maketrap(x, y, typ) {
         if (undestroyable_trap(ttmp.ttyp))
             return null;
         oldplace = true;
-        const u = game.u;
-        if (u.utrap && u.ux === x && u.uy === y
-            && ((u.utraptype === TT_BEARTRAP && typ !== BEAR_TRAP)
-                || (u.utraptype === TT_WEB && typ !== WEB)
-                || (u.utraptype === TT_PIT && !is_pit(typ))
-                || (u.utraptype === TT_LAVA && !is_lava(x, y)))) {
-            u.utrap = u.utraptype = 0; /* reset_utrap(FALSE) */
-            float_vs_flight();
-        }
         /* u.utrap handling: the hero isn't on the level during mklev */
     } else if (!CAN_OVERWRITE_TERRAIN(lev.typ) /* stairs */
                || IS_POOL(lev.typ) || lev.typ === LAVAPOOL
@@ -5334,46 +5278,20 @@ export function maketrap(x, y, typ) {
     case TRAPDOOR:
         if (is_hole(typ))
             hole_destination(ttmp.dst);
-        if (in_rooms(x, y, SHOPBASE)
-            && (is_hole(typ) || IS_DOOR(lev.typ) || IS_WALL(lev.typ)))
-            add_damage(x, y, /* schedule repair */
-                       ((IS_DOOR(lev.typ) || IS_WALL(lev.typ))
-                        && !game.context.mon_moving) ? SHOP_HOLE_COST : 0);
-
-        clear_flags = true; /* assume lev->flags needs to be reset */
-        /* DRAWBRIDGE_UP passes the IS_ROOM() test so check it first;
-           it also needs to retain lev->drawbridgemask */
+        /* shop damage (in_rooms(x, y, SHOPBASE)): no shops filled yet */
         if (lev.typ === DRAWBRIDGE_UP) {
-            /* bridge is closed and we're putting a hole or pit at the span
-               spot; this trap will be deleted if/when the bridge is opened;
-               terrain becomes room floor even if it was moat, lava, or ice */
-            clear_flags = false; /* keep lev->drawbridgemask */
-            was_ice = (lev.drawbridgemask & DB_UNDER) === DB_ICE;
-            lev.drawbridgemask &= ~DB_UNDER;
-            lev.drawbridgemask |= DB_FLOOR;
-            if (was_ice) {
-                /* subset of set_levltyp() after changing ice to floor;
-                   frozen corpses resume rotting, no more ice to melt away */
-                obj_ice_effects(x, y, true);
-                spot_stop_timers(x, y, MELT_ICE_AWAY);
-            }
+            /* drawbridges aren't generated by this port yet */
         } else if (IS_ROOM(lev.typ)) {
-            set_levltyp(x, y, ROOM);
-
-        /*
-         * some cases which can happen when digging
-         * down while phasing thru solid areas
-         */
+            /* set_levltyp(x, y, ROOM) */
+            lev.typ = ROOM;
         } else if (lev.typ === STONE || lev.typ === SCORR) {
-            set_levltyp(x, y, CORR);
+            lev.typ = CORR;
         } else if (IS_WALL(lev.typ) || lev.typ === SDOOR) {
-            set_levltyp(x, y, game.level.flags.is_maze_lev ? ROOM
-                                     : game.level.flags.is_cavernous_lev ? CORR
-                                       : DOOR);
+            lev.typ = game.level.flags.is_maze_lev ? ROOM
+                      : game.level.flags.is_cavernous_lev ? CORR
+                        : DOOR;
         }
-        if (clear_flags)
-            lev.flags = 0; /* set_levltyp doesn't take care of this [yet?] */
-
+        lev.flags = 0;
 
         unearth_objs_l(x, y);
         recalc_block_point_l(x, y);
@@ -5644,236 +5562,19 @@ export async function could_untrap(verbosely, check_floor) {
     return 1;
 }
 
-// C ref: trap.c untrap()
+// C ref: trap.c untrap() -- only the usual case's direction prompt is
+// ported; the rest stops explicitly
 export async function untrap(force, rx, ry, container) {
-    const u = game.u;
-
-    let otmp;
-    let x, y;
-    let ch;
-    let ttmp;
-    let mtmp;
-    let trapdescr;
-    let here, useplural, deal_with_floor_trap, confused = (Confusion() || Hallucination()), trap_skipped = false, autounlock_door = false;
-    let boxcnt = 0;
-    let the_trap = '', qbuf = '';
-
     /* 'force' is true for #invoke; if carrying MKoT, make it be true
-       for #untrap or autounlock */
-    if (!force && has_magic_key(game.youmonst))
-        force = true;
-
+       for #untrap or autounlock (has_magic_key()) */
+    void force;
     if (!rx && !container) {
         /* usual case */
-        if (!await getdir(null))
+        if (!(await getdir_tr(null)))
             return 0;
-        x = u.ux + u.dx;
-        y = u.uy + u.dy;
-    } else {
-        /* autounlock's untrap; skip most prompting */
-        if (container) {
-            await untrap_box(container, force, confused);
-            return 1;
-        }
-        /* levl[rx][ry] is a locked or trapped door */
-        x = rx, y = ry;
-        autounlock_door = true;
+        throw new Error('untrap(): untrapping in a direction not ported yet');
     }
-    if (!isok(x, y)) {
-        await pline_The("perils lurking there are beyond your grasp.");
-        return 0;
-    }
-
-    ttmp = t_at(x, y);
-    if (ttmp && !ttmp.tseen)
-        ttmp = null;
-    trapdescr = ttmp ? trapname(ttmp.ttyp, false) : 0;
-    here = u_at(x, y); /* !u.dx && !u.dy */
-
-    if (here) /* are there are one or more containers here? */
-        for (otmp of floor_pile_at(x, y))
-            if (Is_box(otmp) && !(otmp.tknown && !otmp.otrapped)) {
-                if (++boxcnt > 1)
-                    break;
-            }
-
-    deal_with_floor_trap = can_reach_floor(false);
-    if (autounlock_door) {
-        ; /* skip a bunch */
-    } else if (!deal_with_floor_trap) {
-        if (ttmp)
-            the_trap += an(trapdescr);
-        if (ttmp && boxcnt)
-            the_trap += " and ";
-        if (boxcnt)
-            the_trap += (boxcnt === 1) ? "a container" : "containers";
-        useplural = ((ttmp && boxcnt > 0) || boxcnt > 1);
-        /* note: boxcnt and useplural will always be 0 for !here case */
-        if (ttmp || boxcnt)
-            await There(`${useplural ? "are" : "is"} ${the_trap} ${here ? "here" : "there"} but you can't reach ${useplural ? "them" : "it"}${u.usteed ? " while mounted" : ""}.`);
-        trap_skipped = !!ttmp;
-    } else { /* deal_with_floor_trap */
-
-        if (ttmp) {
-            the_trap = the(trapdescr);
-            if (boxcnt) {
-                if (is_pit(ttmp.ttyp)) {
-                    await You_cant(`do much about ${the_trap}${u.utrap ? " that you're stuck in" : " while standing on the edge of it"}.`);
-                    trap_skipped = true;
-                    deal_with_floor_trap = false;
-                } else {
-                    qbuf = `There ${(boxcnt === 1) ? "is a container" : "are containers"} and ${an(trapdescr)} here.  ${(ttmp.ttyp === WEB) ? "Remove" : "Disarm"} ${the_trap}?`;
-                    switch (await tty_yn_function(qbuf, "ynq", 'q')) {
-                    case 'q':
-                        return 0;
-                    case 'n':
-                        trap_skipped = true;
-                        deal_with_floor_trap = false;
-                        break;
-                    }
-                }
-            }
-            if (deal_with_floor_trap) {
-                if (u.utrap) {
-                    await You(`cannot deal with ${the_trap} while trapped${u_at(x, y) ? " in it" : ""}!`);
-                    return 1;
-                }
-                if ((mtmp = m_at(x, y)) 
-                    && (M_AP_TYPE(mtmp) === M_AP_FURNITURE
-                        || M_AP_TYPE(mtmp) === M_AP_OBJECT)) {
-                    await stumble_onto_mimic(mtmp);
-                    return 1;
-                }
-                switch (ttmp.ttyp) {
-                case BEAR_TRAP:
-                case WEB:
-                    return await disarm_holdingtrap(ttmp);
-                case LANDMINE:
-                    return await disarm_landmine(ttmp);
-                case SQKY_BOARD:
-                    return await disarm_squeaky_board(ttmp);
-                case DART_TRAP:
-                    return await disarm_shooting_trap(ttmp, DART);
-                case ARROW_TRAP:
-                    return await disarm_shooting_trap(ttmp, ARROW);
-                case PIT:
-                case SPIKED_PIT:
-                    if (here) {
-                        await You("are already on the edge of the pit.");
-                        return 0;
-                    }
-                    if (!mtmp) {
-                        await pline("Try filling the pit instead.");
-                        return 0;
-                    }
-                    return await help_monster_out(mtmp, ttmp);
-                default:
-                    await You(`cannot disable ${!here ? "that" : "this"} trap.`);
-                    return 0;
-                }
-            }
-        } /* end if */
-
-        if (boxcnt) {
-            /* 5.0: this used to allow searching for traps on multiple
-               containers on the same move and needed to keep track of
-               whether any had been found but not attempted to untrap;
-               now at most one per move may be checked and we only
-               continue on to door handling if they are all declined */
-            for (otmp of floor_pile_at(x, y)) {
-                if (!Is_box(otmp))
-                    continue;
-                if (otmp.tknown && !otmp.otrapped)
-                    continue;
-                if (otmp.tknown && otmp.otrapped && otmp.dknown)
-                    qbuf = safe_qbuf("Disarm this ", "", otmp, xname, "a box");
-                else
-                    qbuf = safe_qbuf("There is ", " here.  Check it for traps?", otmp, doname, "a box");
-                switch (await tty_yn_function(qbuf, "ynq", 'q')) {
-                    case 'q':
-                        return 0;
-                    case 'y':
-                        if (otmp.tknown && otmp.otrapped && otmp.dknown)
-                            await disarm_box(otmp, force, confused);
-                        else
-                            await untrap_box(otmp, force, confused);
-                        return 1; /* even for 'no' at "Disarm it?" prompt */
-                    }
-                    /* 'n' => continue to next box */
-            }
-            await There("are no other chests or boxes here.");
-        }
-
-        if (await stumble_on_door_mimic(x, y))
-            return 1;
-    } /* deal_with_floor_trap */
-
-    /*
-     * Doors can be manipulated even while levitating/unskilled riding.
-     *
-     * Ordinarily there won't be a closed or locked door at the same
-     * location as a floor trap or a container.  However, there could
-     * be a container at a closed/locked door spot if it was dropped
-     * there by a monster or poly'd hero with Passes_walls capability,
-     * and poly'd hero could move onto that spot and attempt #untrap
-     * in direction '.' or '>'.  We'll get here for that situation if
-     * player declines to check all containers for traps.
-     *
-     * The usual situation is #untrap toward an adjacent closed door.
-     * No floor trap would be present and any containers would be
-     * ignored because they're only checked when direction is '.'/'>'.
-     */
-    if (!IS_DOOR(game.level.at(x, y).typ)) {
-        if (!trap_skipped)
-            await You("know of no traps there.");
-        return 0;
-    }
-
-    switch (game.level.at(x, y).doormask) {
-    case D_NODOOR:
-        await You(`${Blind() ? "feel" : "see"} no door there.`);
-        return 0;
-    case D_ISOPEN:
-        await pline("This door is safely open.");
-        return 0;
-    case D_BROKEN:
-        await pline("This door is broken.");
-        return 0;
-    }
-
-    if (((game.level.at(x, y).doormask & D_TRAPPED) 
-         && (force || (!confused && rn2(MAXULEV - u.ulevel + 11) < 10)))
-        || (!force && confused && !rn2(3))) {
-        await You("find a trap on the door!");
-        exercise(A_WIS, true);
-        if (await tty_yn_function("Disarm it?", "ynq", 'q') !== 'y')
-            return 1;
-        if (game.level.at(x, y).doormask & D_TRAPPED) {
-            ch = 15 + (Role_if(PM_ROGUE) ? u.ulevel * 3 : u.ulevel);
-            exercise(A_DEX, true);
-            if (!force && (confused || Fumbling()
-                           || rnd(75 + Math.trunc(level_difficulty() / 2)) > ch)) {
-                await You("set it off!");
-                await b_trapped("door", FINGER);
-                game.level.at(x, y).doormask = D_NODOOR;
-                unblock_point(x, y);
-                newsym(x, y);
-                /* (probably ought to charge for this damage...) */
-                if (in_rooms(x, y, SHOPBASE))
-                    add_damage(x, y, 0);
-            } else {
-                await You("disarm it!");
-                game.level.at(x, y).doormask &= ~D_TRAPPED;
-                more_experienced(8, 0);
-                await newexplevel();
-            }
-        } else
-            await pline("This door was not trapped.");
-        return 1;
-    } else {
-        await You("find no traps on the door.");
-        return 1;
-    }
+    throw new Error('untrap(): autounlock untrap not ported yet');
 }
 
 // C ref: trap.c back_on_ground()
@@ -6071,35 +5772,13 @@ export async function drown() {
     }
 
     if (Amphibious() || Breathless() || Swimming()) {
-        if (Amphibious() || Breathless()) {
-            if (game.flags.verbose)
-                await pline("But you aren't drowning.");
-            if (!Is_waterlevel(u.uz)) {
-                if (Hallucination())
-                    await Your("keel hits the bottom.");
-                else
-                    await You("touch bottom.");
-            }
-        }
-        if (Punished()) {
-            unplacebc();
-            await placebc();
-        }
-        vision_recalc(2); /* unsee old position */
-        await set_uinwater(1); /* u.uinwater = 1 */
-        await under_water(1);
-        game.vision_full_recalc = 1;
-        return false;
+        /* "But you aren't drowning.", touch bottom, set_uinwater(1),
+           under_water(1) */
+        throw new Error('drown(): staying under water (under_water()) not ported yet');
     }
     if ((Teleportation() || can_teleport_dr(g.youmonst.data)) && !Unaware_dr()
         && (Teleport_control() || rn2(3) < Luck() + 2)) {
-        await You("attempt a teleport spell."); /* utcsri!carroll */
-        if (!noteleport_level(g.youmonst)) {
-            await dotele(false);
-            if (!is_pool(u.ux, u.uy))
-                return true;
-        } else
-            await pline_The("attempted teleport spell fails.");
+        throw new Error('drown(): teleport spell out of the water not ported yet');
     }
     if (u.usteed) {
         await dismount_steed(DISMOUNT_GENERIC);
@@ -6113,7 +5792,7 @@ export async function drown() {
         await unmul_dr("Suddenly you wake up!");
     /* being doused will revive from fainting */
     if (u.uhs === 5 /* is_fainted() */)
-        await reset_faint();
+        throw new Error('drown(): reset_faint() not ported yet');
 
     x = u.ux, y = u.uy;
     const xy = { x, y };
@@ -6810,474 +6489,4 @@ export async function openfallingtrap(
         /* mon might now be on the migrating monsters list */
     }
     return result;
-}
-
-// C ref: trap.c move_into_trap()
-async function move_into_trap(ttmp) {
-    const u = game.u;
-
-    const bc = {};
-    const x = ttmp.tx, y = ttmp.ty;
-
-    /* we know there's no monster in the way and we're not trapped, but
-       need to make sure the move is not diagonally into or out of a
-       doorway; the sgn() calls are redundant since ttmp is adjacent */
-    if (await test_move(u.ux, u.uy, sgn(x - u.ux), sgn(y - u.uy), TEST_MOVE)
-        && (!Punished()
-            || await drag_ball(x, y, bc, true))) {
-        /* move hero and update map */
-        u.ux0 = u.ux, u.uy0 = u.uy;
-        /* set u.ux,u.uy and u.usteed->mx,my plus handle CLIPPING */
-        await u_on_newpos(x, y);
-        u.umoved = true;
-        newsym(u.ux0, u.uy0);
-        vision_recalc(1);
-        await check_leash(u.ux0, u.uy0);
-        if (Punished())
-            move_bc(0, bc.bc_control, bc.ballx, bc.bally, bc.chainx, bc.chainy);
-        /* marking the trap unseen forces dotrap() to treat it like a new
-           discovery and prevents pickup() -> look_here() -> check_here()
-           from giving a redundant "there is a <trap> here" message when
-           there are objects covering this trap */
-        ttmp.tseen = 0; /* hack for check_here() */
-        /* trigger the trap */
-        game.iflags.failing_untrap = (game.iflags.failing_untrap || 0) + 1; /* spoteffects() -> dotrap(,FAILEDUNTRAP) */
-        await spoteffects(true); /* pickup() + dotrap() */
-        game.iflags.failing_untrap--;
-        /* this should no longer be necessary; before the failing_untrap
-           hack, Flying hero would not trigger an unseen bear trap and
-           setting it not-yet-seen above resulted in leaving it hidden */
-        if ((ttmp = t_at(u.ux, u.uy)) )
-            ttmp.tseen = 1;
-        exercise(A_WIS, false);
-    } else {
-        /* caller has just printed "Whoops..." so if hero is prevented from
-           moving, a followup message is needed */
-        await pline(`Fortunately, you don't move ${into_vs_onto(ttmp.ttyp) ? "into" : "onto"} it.`);
-    }
-}
-
-// C ref: trap.c try_disarm()
-async function try_disarm(ttmp, force_failure) {
-    const u = game.u;
-
-    let mtmp = m_at(ttmp.tx, ttmp.ty);
-    let ttype = ttmp.ttyp;
-    let under_u = (!u.dx && !u.dy);
-    let holdingtrap = (ttype === BEAR_TRAP || ttype === WEB);
-
-    /* Test for monster first, monsters are displayed instead of trap. */
-    if (mtmp && (!mtmp.mtrapped || !holdingtrap)) {
-        await pline(`${Monnam(mtmp)} is in the way.`);
-        return 0;
-    }
-    /* We might be forced to move onto the trap's location. */
-    if (sobj_at(BOULDER, ttmp.tx, ttmp.ty) && !Passes_walls() && !under_u) {
-        await There("is a boulder in your way.");
-        return 0;
-    }
-    /* duplicate tight-space checks from test_move */
-    if (u.dx && u.dy && bad_rock(game.youmonst.data, u.ux, ttmp.ty)
-        && bad_rock(game.youmonst.data, ttmp.tx, u.uy)) {
-        if ((game.invent && (inv_weight() + weight_cap() > WT_TOOMUCH_DIAGONAL))
-            || bigmonst(game.youmonst.data)) {
-            /* don't allow untrap if they can't get thru to it */
-            await You(`are unable to reach the ${trapname(ttype, false)}!`);
-            return 0;
-        }
-    }
-    /* untrappable traps are located on the ground. */
-    if (!can_reach_floor(under_u)) {
-        if (u.usteed && P_SKILL(P_RIDING) < P_BASIC)
-            await rider_cant_reach();
-        else
-            await You(`are unable to reach the ${trapname(ttype, false)}!`);
-        return 0;
-    }
-
-    /* Will our hero succeed? */
-    if (force_failure || untrap_prob(ttmp)) {
-        if (rnl(5)) {
-            await pline("Whoops...");
-            if (mtmp) { /* must be a trap that holds monsters */
-                if (ttype === BEAR_TRAP) {
-                    if (mtmp.mtame)
-                        await abuse_dog(mtmp);
-                    mtmp.mhp -= rnd(4);
-                    if (DEADMONSTER(mtmp))
-                        await killed(mtmp);
-                } else if (ttype === WEB) {
-                    let ttmp2 = t_at(u.ux, u.uy);
-
-                    if (!webmaker(game.youmonst.data)
-                        /* don't always try to spread the web */
-                        && !rn2(3)
-                        /* is there already a trap at hero's spot?
-                           if so, don't clobber it with spreading web */
-                        && (ttmp2
-                            ? (ttmp2.ttyp === WEB)
-                            /* make a new web to trap hero in */
-                            : (ttmp2 = maketrap(u.ux, u.uy, WEB)) )) {
-                        await pline_The("web sticks to you.  You're caught too!");
-                        await dotrap(ttmp2, NOWEBMSG);
-                        if (u.usteed && u.utrap) {
-                            /* you, not steed, are trapped */
-                            await dismount_steed(DISMOUNT_FELL);
-                        }
-                    }
-                    if (mtmp.mtrapped)
-                        await pline(`${Monnam(mtmp)} remains entangled.`);
-                }
-            } else if (under_u) {
-                /* [don't need the iflags.failing_untrap hack here] */
-                await dotrap(ttmp, FAILEDUNTRAP);
-            } else {
-                await move_into_trap(ttmp);
-            }
-        } else {
-            await pline(`${ttmp.madeby_u ? "Your" : under_u ? "This" : "That"} ${trapname(ttype, false)} is difficult to ${(ttype === WEB) ? "remove" : "disarm"}.`);
-        }
-        return 1;
-    }
-    return 2;
-}
-
-// C ref: trap.c disarm_holdingtrap()
-async function disarm_holdingtrap(ttmp) {
-    const u = game.u;
-
-    let mtmp;
-    let which = the_your_ht[ttmp.madeby_u ? 1 : 0];
-    let fails = await try_disarm(ttmp, false);
-
-    if (fails < 2)
-        return fails;
-
-    /* ok, disarm it. */
-
-    /* untrap the monster, if any.
-       There's no need for a cockatrice test, only the trap is touched */
-    if ((mtmp = m_at(ttmp.tx, ttmp.ty)) ) {
-        mtmp.mtrapped = 0;
-        await You(`extract ${mon_nam(mtmp)} from ${which} ${(ttmp.ttyp === BEAR_TRAP) ? "bear trap" : "web"}.`);
-        await reward_untrap(ttmp, mtmp);
-    } else if (ttmp.ttyp === BEAR_TRAP) {
-        await You(`disarm ${which} bear trap.`);
-        await cnv_trap_obj(BEARTRAP, 1, ttmp, false);
-    } else if (ttmp.ttyp === WEB) {
-        let wep = (game.uwep && is_blade(game.uwep)) ? game.uwep
-                          : (game.uswapwep && u.twoweap && is_blade(game.uswapwep))
-                            ? game.uswapwep : null;
-
-        if (wep && wep.oartifact
-            && (u_wield_art(ART_STING) || attacks(AD_FIRE, wep)))
-            await pline(`${bare_artifactname(game.uwep)} ${u_wield_art(ART_STING) ? "cuts" : "burns"} through ${which} web!`);
-        else if (wep)
-            await You(`cut through ${which} web.`);
-        else
-            await You(`succeed in removing ${which} web.`);
-        deltrap(ttmp);
-    }
-    newsym(u.ux + u.dx, u.uy + u.dy);
-    return 1;
-}
-
-// C ref: trap.c disarm_landmine()
-async function disarm_landmine(ttmp) /* Helge Hafting */
-{
-    let fails = await try_disarm(ttmp, false);
-
-    if (fails < 2)
-        return fails;
-    await You(`disarm ${the_your_ht[ttmp.madeby_u ? 1 : 0]} land mine.`);
-    await cnv_trap_obj(LAND_MINE, 1, ttmp, false);
-    return 1;
-}
-
-// C ref: trap.c disarm_squeaky_board()
-async function disarm_squeaky_board(ttmp) {
-    const u = game.u;
-
-    let obj;
-    let bad_tool;
-    let fails;
-
-    obj = await getobj("untrap with", unsqueak_ok, GETOBJ_PROMPT);
-    if (!obj)
-        return 0;
-
-    bad_tool = (obj.cursed
-                || ((obj.otyp !== POT_OIL || obj.lamplit)
-                    && (obj.otyp !== CAN_OF_GREASE || !obj.spe)));
-    fails = await try_disarm(ttmp, bad_tool);
-    if (fails < 2)
-        return fails;
-
-    /* successfully used oil or grease to fix squeaky board */
-    if (obj.otyp === CAN_OF_GREASE) {
-        await consume_obj_charge(obj, true);
-    } else {
-        useup(obj); /* oil */
-        makeknown(POT_OIL);
-    }
-    await You("repair the squeaky board."); /* no madeby_u */
-    deltrap(ttmp);
-    newsym(u.ux + u.dx, u.uy + u.dy);
-    more_experienced(1, 5);
-    await newexplevel();
-    return 1;
-}
-
-// C ref: trap.c disarm_shooting_trap()
-async function disarm_shooting_trap(ttmp, otyp) {
-    let fails = await try_disarm(ttmp, false);
-
-    if (fails < 2)
-        return fails;
-    await You(`disarm ${the_your_ht[ttmp.madeby_u ? 1 : 0]} trap.`);
-    await cnv_trap_obj(otyp, 50 - rnl(50), ttmp, false);
-    return 1;
-}
-
-// C ref: trap.c try_lift()
-async function try_lift(mtmp, ttmp, xtra_wt, stuff) /* False: monster w/o minvent; True: w/ minvent */
-{
-    if (calc_capacity(xtra_wt) >= HVY_ENCUMBER) {
-        await pline(`${Monnam(mtmp)} is ${stuff ? "carrying too much" : "too heavy"} for you to lift.`);
-        if (!ttmp.madeby_u && !mtmp.mpeaceful && mtmp.mcanmove
-            && !mindless(mtmp.data) && mtmp.data.mlet !== S_HUMAN
-            && rnl(10) < 3) {
-            mtmp.mpeaceful = 1;
-            set_malign(mtmp); /* reset alignment */
-            await pline(`${Monnam(mtmp)} thinks it was nice of you to try.`);
-        }
-        return 0;
-    }
-    return 1;
-}
-
-// C ref: trap.c help_monster_out()
-async function help_monster_out(mtmp, ttmp) {
-    let xtra_wt;
-    let otmp;
-    let uprob;
-
-    /*
-     * This works when levitating too -- consistent with the ability
-     * to hit monsters while levitating.
-     *
-     * Should perhaps check that our hero has arms/hands at the
-     * moment.  Helping can also be done by engulfing...
-     *
-     * Test the monster first - monsters are displayed before traps.
-     */
-    if (!mtmp.mtrapped) {
-        await pline(`${Monnam(mtmp)} isn't trapped.`);
-        return 0;
-    }
-    /* Do you have the necessary capacity to lift anything? */
-    if (await check_capacity(null))
-        return 1;
-
-    /* Will our hero succeed? */
-    if ((uprob = untrap_prob(ttmp))  && !helpless(mtmp)) {
-        await You(`try to reach out your ${makeplural(body_part(ARM))}, but ${mon_nam(mtmp)} backs away skeptically.`);
-        return 1;
-    }
-
-    /* is it a cockatrice?... */
-    if (touch_petrifies(mtmp.data) && !game.uarmg && !Stone_resistance()) {
-        let mtmp_pmname = mon_pmname(mtmp);
-
-        await You(`grab the trapped ${mtmp_pmname} using your bare ${makeplural(body_part(HAND))}.`);
-
-        if (poly_when_stoned(game.youmonst.data) && await polymon(PM_STONE_GOLEM)) {
-            await tty_display_nhwindow(game.WIN_MESSAGE, false);
-        } else {
-            let kbuf = '';
-
-            kbuf = `trying to help ${an(mtmp_pmname)} out of a pit`;
-            await instapetrify(kbuf);
-            return 1;
-        }
-    }
-    /* need to do cockatrice check first if sleeping or paralyzed */
-    if (uprob) {
-        await You(`try to grab ${mon_nam(mtmp)}, but cannot get a firm grasp.`);
-        if (mtmp.msleeping) {
-            mtmp.msleeping = 0;
-            await pline(`${Monnam(mtmp)} awakens.`);
-        }
-        return 1;
-    }
-
-    await You(`reach out your ${makeplural(body_part(ARM))} and grab ${mon_nam(mtmp)}.`);
-
-    if (mtmp.msleeping) {
-        mtmp.msleeping = 0;
-        await pline(`${Monnam(mtmp)} awakens.`);
-    } else if (mtmp.mfrozen && !rn2(mtmp.mfrozen)) {
-        /* After such manhandling, perhaps the effect wears off */
-        mtmp.mcanmove = 1;
-        mtmp.mfrozen = 0;
-        await pline(`${Monnam(mtmp)} stirs.`);
-    }
-
-    /* is the monster too heavy? */
-    xtra_wt = mtmp.data.cwt;
-    if (!await try_lift(mtmp, ttmp, xtra_wt, false))
-        return 1;
-
-    /* monster without its inventory isn't too heavy; if it carries
-       anything, include that minvent weight and check again */
-    if (mtmp.minvent?.length) {
-        for (otmp of mtmp.minvent)
-            xtra_wt += otmp.owt;
-        if (!await try_lift(mtmp, ttmp, xtra_wt, true))
-            return 1;
-    }
-
-    await You(`pull ${mon_nam(mtmp)} out of the pit.`);
-    mtmp.mtrapped = 0;
-    await reward_untrap(ttmp, mtmp);
-    await fill_pit(mtmp.mx, mtmp.my);
-    return 1;
-}
-
-// C ref: trap.c disarm_box()
-async function disarm_box(box, force, confused) {
-    const u = game.u;
-
-    if (box.otrapped) {
-        let ch = ACURR(A_DEX) + u.ulevel;
-
-        if (Role_if(PM_ROGUE))
-            ch *= 2;
-        if (!force && (confused || Fumbling()
-                       || rnd(75 + Math.trunc(level_difficulty() / 2)) > ch)) {
-            await chest_trap(box, FINGER, true);
-            /* 'box' might be gone now */
-        } else {
-            await You("disarm it!");
-            box.otrapped = 0;
-            box.tknown = 1;
-            more_experienced(8, 0);
-            await newexplevel();
-        }
-        exercise(A_DEX, true);
-    } else {
-        await pline(`That ${xname(box)} was not trapped.`);
-        box.tknown = 1; /* known not trapped */
-    }
-}
-
-// C ref: trap.c untrap_box()
-async function untrap_box(box, force, confused) {
-    const u = game.u;
-
-    if (box.tknown && !box.otrapped) {
-        await You(`know ${the(xname(box))} is not trapped.`);
-        return;
-    }
-
-    if ((box.otrapped
-         && (force || (!confused && rn2(MAXULEV + 1 - u.ulevel) < 10)))
-        || (box.tknown && box.otrapped)
-        || (!force && confused && !rn2(3))) {
-        if (!(box.tknown && box.dknown))
-            await You(`find a trap on ${the(xname(box))}!`);
-        else
-            await pline(`There's a trap on ${the(xname(box))}.`);
-        box.tknown = 1;
-        observe_object(box);
-        if (!confused)
-            exercise(A_WIS, true);
-
-        if (await tty_yn_function("Disarm it?", "ynq", 'q') === 'y')
-            await disarm_box(box, force, confused);
-    } else {
-        await You(`find no traps on ${the(xname(box))}.`);
-    }
-}
-
-// C ref: trap.c unsqueak_ok()
-function unsqueak_ok(obj) {
-    if (!obj)
-        return GETOBJ_EXCLUDE;
-
-    if (obj.otyp === CAN_OF_GREASE)
-        return GETOBJ_SUGGEST;
-
-    if (obj.otyp === POT_OIL && obj.dknown
-        && objects[POT_OIL].oc_name_known)
-        return GETOBJ_SUGGEST;
-
-    /* downplay all other potions, including unidentified oil
-     * Potential extension: if oil is known, skip this and exclude all other
-     * potions. */
-    if (obj.oclass === POTION_CLASS)
-        return GETOBJ_DOWNPLAY;
-
-    return GETOBJ_EXCLUDE;
-}
-
-// C ref: trap.c untrap_prob()
-/* Probability of disabling a trap.  Helge Hafting */
-function untrap_prob(ttmp) {
-    const u = game.u, uwep = game.uwep, uswapwep = game.uswapwep;
-    let chance = 3;
-
-    /* non-spiders are less adept at dealing with webs */
-    if (ttmp.ttyp === WEB) {
-        const wep = (uwep && is_blade(uwep)) ? uwep
-                    : (uswapwep && u.twoweap && is_blade(uswapwep)) ? uswapwep : null;
-
-        if (wep && !m_at(ttmp.tx, ttmp.ty)) {
-            /* primary or secondary weapon is a blade (which includes
-               daggers but not axes or bladed polearms) */
-            if (u_wield_art(ART_STING) || attacks(AD_FIRE, wep))
-                chance = 1;
-            /* else chance stays 3 */
-        } else if (!webmaker(game.youmonst.data)) {
-            chance = 7; /* 5.0: used to be 30 */
-        }
-    }
-    if (Confusion() || Hallucination())
-        chance++;
-    if (Blind())
-        chance++;
-    if (Stunned())
-        chance += 2;
-    if (Fumbling())
-        chance *= 2;
-    /* Your own traps are better known than others. */
-    if (ttmp.madeby_u)
-        chance--;
-    if (Role_if(PM_RANGER) && ttmp.ttyp === BEAR_TRAP && chance <= 3)
-        return 0; /* always succeeds */
-    if (Role_if(PM_ROGUE)) {
-        if (rn2(2 * MAXULEV) < u.ulevel)
-            chance--;
-        if (u.uhave.questart && chance > 1)
-            chance--;
-    } else if (Role_if(PM_RANGER) && chance > 1)
-        chance--;
-    if (chance < 1)
-        chance = 1;
-    return rn2(chance);
-}
-
-// C ref: shk.c use_unpaid_trapobj()
-export async function use_unpaid_trapobj(otmp, x, y) {
-    if (otmp.unpaid) {
-        if (!Deaf()) {
-            let shkp = find_objowner(otmp, x, y);
-
-            if (shkp && !muteshk(shkp)) {
-                
-                await verbalize("You set it, you buy it!");
-            }
-        }
-        await bill_dummy_object(otmp);
-    }
 }

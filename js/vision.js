@@ -18,8 +18,6 @@ import { newsym } from './display.js';
 import { m_at, is_moat } from './makemon.js';
 import { visible_region_at } from './region.js';
 import { Is_rogue_level, ROOMOFFSET } from './const.js';
-import { Is_waterlevel, isok } from './const.js';
-import { is_pool } from './makemon.js';
 
 export const COULD_SEE = 0x1;
 const IN_SIGHT = 0x2;
@@ -850,20 +848,6 @@ export function vision_recalc(control = 0) {
     if (control !== 2 && !u.uswallow) { /* you see nothing if swallowed */
         if (!Blind && Is_rogue_level(u.uz)) {
             rogue_vision(next, next_rmin, next_rmax);
-        } else if (!Blind && u.uinwater && !Is_waterlevel(u.uz)) {
-            /*
-             * The hero is underwater.  Only see surrounding locations if
-             * they are also underwater.  This overrides night vision but
-             * does not override x-ray vision.
-             */
-            for (let row = u.uy - 1; row <= u.uy + 1; row++)
-                for (let col = Math.max(u.ux - 1, 1); col <= u.ux + 1; col++) {
-                    if (!isok(col, row) || !is_pool(col, row))
-                        continue;
-                    next_rmin[row] = Math.min(next_rmin[row], col);
-                    next_rmax[row] = Math.max(next_rmax[row], col);
-                    next[row][col] = IN_SIGHT | COULD_SEE;
-                }
         } else if (!Blind && u.utrap && u.utraptype === TT_PIT) {
             /* if in a pit, just update for immediate locations */
             for (let row = u.uy - 1; row <= u.uy + 1; row++) {

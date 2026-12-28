@@ -458,9 +458,3 @@ export function monster_census(spotted) /* seen|sensed vs all */
     }
     return count;
 }
-
-// C ref: minion.c free_emin()
-export function free_emin(mtmp) {
-    mtmp.emin = null;
-    mtmp.isminion = 0;
-}

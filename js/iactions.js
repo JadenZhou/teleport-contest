@@ -391,7 +391,7 @@ function armcat_to_wornmask(cat) {
 }
 
 /* C ref: do_wear.c wearmask_to_obj() -- armor slots */
-export function wearmask_to_obj(wornmask) {
+function wearmask_to_obj(wornmask) {
     switch (wornmask) {
     case W_ARM: return game.uarm || null;
     case W_ARMC: return game.uarmc || null;

@@ -759,7 +759,7 @@ export function poly_gender() {
 }
 
 // C ref: polyself.c change_sex()
-export function change_sex() {
+function change_sex() {
     const u = game.u;
     /* Some monsters are always of one sex and their sex can't be changed;
      * Succubi/incubi can change, but are handled below.
@@ -1677,7 +1677,7 @@ export function learn_egg_type(mnum) {
 
 // C ref: mon.c egg_type_from_parent()
 /* type of egg laid by #sit; usually matches parent */
-export function egg_type_from_parent(
+function egg_type_from_parent(
     mnum, /* parent monster; caller must handle lays_eggs() check */
     force_ordinary) {
     if (force_ordinary || !BREEDER_EGG()) {

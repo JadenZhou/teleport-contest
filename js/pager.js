@@ -133,7 +133,7 @@ import { ext_description, ext_water_name } from './ext_events.js';
 
 /* C ref: defsym.h PCHAR()/PCHAR2() -- defsyms[] .sym and .explanation as
    drawing.c builds them (PCHAR_DRAWING), S_stone .. S_expl_br */
-export const defsyms = [
+const defsyms = [
     [' ', "stone"], ['|', "wall"], ['-', "wall"], ['-', "wall"],
     ['-', "wall"], ['-', "wall"], ['-', "wall"], ['-', "wall"],
     ['-', "wall"], ['-', "wall"], ['|', "wall"], ['|', "wall"],
@@ -174,7 +174,7 @@ export const defsyms = [
     ['\\', ""], ['-', ""], ['/', ""],
 ];
 const MAXPCHARS = defsyms.length;
-export const S_stone = 0, S_ndoor = 12, S_vodoor = 13, S_hodoor = 14,
+const S_stone = 0, S_ndoor = 12, S_vodoor = 13, S_hodoor = 14,
     S_vcdoor = 15, S_hcdoor = 16, S_bars = 17, S_tree = 18, S_room = 19,
     S_darkroom = 20, S_engroom = 21, S_corr = 22, S_litcorr = 23,
     S_engrcorr = 24, S_upstair = 25,
@@ -934,7 +934,7 @@ function trap_description(tnum, x, y) {
 }
 
 /* C ref: display.h glyph_is_*() for a glyph_at() glyph */
-export function glyph_is_monster(glyph) { return glyph.kind === 'mon'; }
+function glyph_is_monster(glyph) { return glyph.kind === 'mon'; }
 function glyph_is_object(glyph) { return glyph.kind === 'obj'; }
 function glyph_is_trap(glyph) { return glyph.kind === 'trap'; }
 function glyph_is_statue(glyph) {

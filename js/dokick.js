@@ -191,7 +191,7 @@ function martial() {
 }
 
 /* C ref: decl.c something[], Something[] */
-export const something = "something", Something = "Something";
+const something = "something", Something = "Something";
 /* C ref: color.h NH_BLACK */
 const NH_BLACK = "black";
 

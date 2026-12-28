@@ -245,7 +245,6 @@ import { M_AP_TYPE, Role_if } from './const.js';
 import { PM_LONG_WORM, PM_LONG_WORM_TAIL, PM_TOURIST } from './monsters.js';
 import { cant_drown } from './do_wear.js';
 import { ext_takes, ext_notify, monster_view } from './ext_events.js';
-import { ESHK, ROOMOFFSET } from './const.js';
 
 /* monster inventory: makemon.js keeps mon->minvent as an array in pickup
    order; C prepends, so walk it newest first */
@@ -663,11 +662,8 @@ export function replmon(mtmp, mtmp2) {
         set_ustuck_rm(mtmp2);
     if (u.usteed === mtmp)
         u.usteed = mtmp2;
-    if (mtmp2.isshk) { /* replshk() */
-        game.level.rooms[ESHK(mtmp2).shoproom - ROOMOFFSET].resident = mtmp2;
-        if (ESHK(mtmp2).bill_p && ESHK(mtmp2).bill_p !== -1000)
-            ESHK(mtmp2).bill_p = ESHK(mtmp2).bill;
-    }
+    if (mtmp2.isshk)
+        throw new Error('replmon(): replshk() not ported yet');
 
     /* discard the old monster: dealloc_monst(mtmp) */
 }

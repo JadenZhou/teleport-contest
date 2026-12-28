@@ -157,19 +157,13 @@ import { depth } from './dungeon.js';
 import { livelog_printf } from './display.js';
 import { sgn } from './hacklib.js';
 import { choose_stairs } from './wizard.js';
-import { POT_OIL, BAG_OF_TRICKS, HORN_OF_PLENTY } from './objects.js';
-import { exercise } from './attrib.js';
-import { A_WIS } from './const.js';
-import { fill } from './hacklib.js';
-import { MAGIC_LAMP, OIL_LAMP, MAGIC_MARKER, CRYSTAL_BALL, BRASS_LANTERN, MAGIC_FLUTE, DRUM_OF_EARTHQUAKE,
-         CAN_OF_GREASE, TINNING_KIT, EXPENSIVE_CAMERA } from './objects.js';
 
 // ── small helpers (C ref: youprop.h / monst.h / shk.c macros) ──
 
 /* C ref: shk.c NOTANGRY(), ANGRY() */
 function ANGRY(mon) { return !mon.mpeaceful; }
 /* C ref: shk.c muteshk() */
-export function muteshk(shkp) {
+function muteshk(shkp) {
     return helpless(shkp) || shkp.data.msound <= MS_ANIMAL;
 }
 /* C ref: shk.c IS_SHOP() */
@@ -4863,104 +4857,4 @@ export async function shopper_financial_report() {
             else if (shkp === this_shkp)
                 await You("don't owe any gold here.");
         }
-}
-
-// C ref: shk.c check_unpaid_usage()
-export async function check_unpaid_usage(otmp, altusage) {
-    const u = game.u;
-
-    let shkp;
-    let fmt, arg1, arg2;
-    let buf = '';
-    let tmp;
-
-    if (!otmp.unpaid || !u.ushops
-        || (otmp.spe <= 0 && objects[otmp.otyp].oc_charged))
-        return;
-    shkp = shop_keeper(u.ushops.charCodeAt(0));
-    if (!shkp || !inhishop(shkp))
-        return;
-    if ((tmp = cost_per_charge(shkp, otmp, altusage)) === 0)
-        return;
-
-    arg1 = arg2 = "";
-    if (otmp.oclass === SPBOOK_CLASS) {
-        fmt = "%sYou owe%s %ld %s.";
-        buf = `This is no free library, ${cad(false)}!  `;
-        arg1 = rn2(2) ? buf : "";
-        arg2 = shkp.eshk.debit > 0 ? " an additional" : "";
-    } else if (otmp.otyp === POT_OIL) {
-        fmt = "%s%sThat will cost you %ld %s (Yendorian Fuel Tax).";
-    } else if (altusage && (otmp.otyp === BAG_OF_TRICKS
-                            || otmp.otyp === HORN_OF_PLENTY)) {
-        fmt = "%s%sEmptying that will cost you %ld %s.";
-        if (!rn2(3))
-            arg1 = "Whoa!  ";
-        if (!rn2(3))
-            arg1 = "Watch it!  ";
-    } else {
-        fmt = "%s%sUsage fee, %ld %s.";
-        if (!rn2(3))
-            arg1 = "Hey!  ";
-        if (!rn2(3))
-            arg2 = "Ahem.  ";
-    }
-
-    if (!Deaf() && !muteshk(shkp)) {
-        
-        await verbalize(fill(fmt, arg1, arg2, tmp, currency(tmp)));
-        exercise(A_WIS, true); /* you just got info */
-    }
-    shkp.eshk.debit += tmp;
-}
-
-// C ref: shk.c cost_per_charge()
-function cost_per_charge(shkp, otmp, altusage) /* some items have "alternate" use with different cost */
-{
-    let tmp = 0;
-
-    if (!shkp || !inhishop(shkp))
-        return 0; /* insurance */
-    tmp = get_cost(otmp, shkp);
-
-    /* The idea is to make the exhaustive use of an unpaid item
-     * more expensive than buying it outright.
-     */
-    if (otmp.otyp === MAGIC_LAMP) { /* 1 */
-        /* normal use (ie, as light source) of a magic lamp never
-           degrades its value, but not charging anything would make
-           identification too easy; charge an amount comparable to
-           what is charged for an ordinary lamp (don't bother with
-           angry shk surcharge) */
-        if (!altusage)
-            tmp = objects[OIL_LAMP].oc_cost;
-        else
-            tmp += Math.trunc(tmp / 3);                 /* djinni is being released */
-    } else if (otmp.otyp === MAGIC_MARKER) { /* 70 - 100 */
-        /* No way to determine in advance how many charges will be
-         * wasted.  So, arbitrarily, one half of the price per use.
-         */
-        tmp /= 2;
-    } else if (otmp.otyp === BAG_OF_TRICKS /* 1 - 20 */
-               || otmp.otyp === HORN_OF_PLENTY) {
-        /* altusage: emptying of all the contents at once */
-        if (!altusage)
-            tmp /= 5;
-    } else if (otmp.otyp === CRYSTAL_BALL               /* 1 - 5 */
-               || otmp.otyp === OIL_LAMP                /* 1 - 10 */
-               || otmp.otyp === BRASS_LANTERN
-               || (otmp.otyp >= MAGIC_FLUTE
-                   && otmp.otyp <= DRUM_OF_EARTHQUAKE) /* 5 - 9 */
-               || otmp.oclass === WAND_CLASS) {         /* 3 - 11 */
-        if (otmp.spe > 1)
-            tmp /= 4;
-    } else if (otmp.oclass === SPBOOK_CLASS) {
-        tmp -= Math.trunc(tmp / 5);
-    } else if (otmp.otyp === CAN_OF_GREASE || otmp.otyp === TINNING_KIT
-               || otmp.otyp === EXPENSIVE_CAMERA) {
-        tmp /= 10;
-    } else if (otmp.otyp === POT_OIL) {
-        tmp /= 5;
-    }
-    return tmp;
 }

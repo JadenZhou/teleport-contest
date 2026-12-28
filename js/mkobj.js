@@ -193,7 +193,10 @@ export function start_corpse_timeout(body) {
     if (is_rider(mons[body.corpsenm])) {
         action = REVIVE_MON;
         /* rider_revival_time() */
-        when = rider_revival_time(body, false);
+        const minturn = (body.corpsenm === PM_DEATH) ? 6 : 12;
+        for (when = minturn; when < 67; when++)
+            if (!rn2(3))
+                break;
     } else if (mons[body.corpsenm].mlet === S_TROLL) {
         for (age = 2; age <= TAINT_AGE; age++)
             if (!rn2(TROLL_REVIVE_CHANCE)) { /* troll revives */
@@ -2470,17 +2473,4 @@ export function obj_nexto_xy(obj, x, y, recurs) {
         }
     }
     return null;
-}
-
-// C ref: mkobj.c rider_revival_time()
-export function rider_revival_time(body, retry) {
-    let when;
-    let minturn = retry ? 3 : (body.corpsenm === PM_DEATH) ? 6 : 12;
-
-    /* Riders have a 1/3 chance per turn of reviving after 12, 6, or 3 turns.
-       Always revive by 67. */
-    for (when = minturn; when < 67; when++)
-        if (!rn2(3))
-            break;
-    return when;
 }

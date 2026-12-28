@@ -96,7 +96,6 @@ import {
 import {
     door_says, ext_admits, ext_object_used, object_view,
 } from './ext_events.js';
-import { A_WIS } from './const.js';
 
 /* C ref: flag.h AUTOUNLOCK_* */
 export const AUTOUNLOCK_UNTRAP = 1;
@@ -213,36 +212,8 @@ async function picklock() {
        state is adequate (non-cursed for rogues, blessed for others;
        checked when setting up 'xlock') */
     if ((!xl.door ? xl.box.otrapped : (xl.door.doormask & D_TRAPPED) !== 0)
-        && xl.magic_key) {
-        xl.chance += 20; /* less effort needed next time */
-        if (!xl.door) {
-            if (!xl.box.tknown)
-                await You("find a trap!");
-            xl.box.tknown = 1;
-        }
-        if (await tty_yn_function("Do you want to try to disarm it?", "yn", 'n') === 'y') {
-            let what;
-            let alreadyunlocked;
-
-            /* disarming while using magic key always succeeds */
-            if (xl.door) {
-                xl.door.doormask &= ~D_TRAPPED;
-                what = "door";
-                alreadyunlocked = !(xl.door.doormask & D_LOCKED);
-            } else {
-                xl.box.otrapped = 0;
-                xl.box.tknown = 1; /* known not trapped */
-                what = (xl.box.otyp === CHEST) ? "chest" : "box";
-                alreadyunlocked = !xl.box.olocked;
-            }
-            await You(`succeed in disarming the trap.  The ${what} is still ${alreadyunlocked ? "un" : ""}locked.`);
-            exercise(A_WIS, true);
-        } else {
-            await You(`stop ${lock_action()}.`);
-            exercise(A_WIS, false);
-        }
-        return (xl.usedtime = 0);
-    }
+        && xl.magic_key)
+        throw new Error('picklock(): magic key trap disarming not ported yet');
 
     if (!xl.door) {
         await You(`succeed in ${lock_action()}.`);
@@ -608,7 +579,7 @@ function lk_objects_at(x, y) {
 }
 
 /* lev->glyph comparison for the remembered-glyph objects JS keeps */
-export function same_glyph(a, b) {
+function same_glyph(a, b) {
     if (!a || !b)
         return a === b;
     return a.ch === b.ch && a.color === b.color && !!a.decgfx === !!b.decgfx
@@ -685,7 +656,7 @@ export function autokey(opening) {
 }
 
 // C ref: lock.c stumble_on_door_mimic()
-export async function stumble_on_door_mimic(x, y) {
+async function stumble_on_door_mimic(x, y) {
     const mtmp = m_at(x, y);
 
     if (mtmp && is_door_mappear(mtmp) && !Protection_from_shape_changers()) {

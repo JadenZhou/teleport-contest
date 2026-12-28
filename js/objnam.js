@@ -103,15 +103,6 @@ import { impossible as impossible_xn } from './hack.js';
 import { counter_were } from './were.js';
 import { CAN_OVERWRITE_TERRAIN } from './mkmaze.js';
 import { type_like } from './ext_events.js';
-import { BEAR_TRAP, LANDMINE } from './const.js';
-import { place_object, obj_extract_self } from './mkobj.js';
-import { begin_burn } from './timeout.js';
-import { ONAME_NO_FLAGS } from './const.js';
-import { obfree, hands_obj } from './invent.js';
-import { something } from './dokick.js';
-import { obj_nutrition, consume_oeaten } from './eat.js';
-import { tin_variety_txt } from './eat.js';
-import { set_tin_variety } from './mkobj.js';
 
 // C ref: decl.c vowels[]
 const vowels = "aeiouAEIOU";
@@ -2148,11 +2139,7 @@ function readobjnam_postparse1(d) {
                     d.contents = TIN_SPINACH;
                     d.mntmp = NON_PM;
                 } else {
-                    const [skip, variety] = tin_variety_txt(d.bp.slice(p + 7));
-                    d.tvariety = variety;
-                    const g = { v: d.mgend };
-                    d.mntmp = name_to_mon(d.bp.slice(p + 7 + skip), g);
-                    d.mgend = g.v;
+                    not_ported('tin_variety_txt()');
                 }
                 d.typ = O.TIN;
                 return 2; /*goto typfnd;*/
@@ -2375,26 +2362,7 @@ function readobjnam_postparse1(d) {
      */
     if (wizard() && (!strncmpi(d.bp, "bear", 4)
                      || !strncmpi(d.bp, "land", 4))) {
-        const beartrap = d.bp[0].toLowerCase() === 'b';
-        let zp = d.bp.slice(4); /* skip "bear"/"land" */
-
-        if (zp[0] === ' ')
-            zp = zp.slice(1); /* embedded space is optional */
-        if (!strncmpi(zp, beartrap ? "trap" : "mine", 4)) {
-            zp = zp.slice(4);
-            if (d.trapped === 2 || !strcmpi(zp, " object")) {
-                /* "untrapped <foo>" or "<foo> object" */
-                d.typ = beartrap ? O.BEARTRAP : O.LAND_MINE;
-                return 2; /*goto typfnd;*/
-            } else if (d.trapped === 1 || zp) {
-                /* "trapped <foo>" or "<foo> trap" (actually "<foo>*") */
-                /* use canonical trap spelling, skip object matching */
-                d.bp = trapname(beartrap ? BEAR_TRAP : LANDMINE, true);
-                return 5; /*goto wiztrap;*/
-            }
-            /* [no prefix or suffix; we're going to end up matching
-               the object name and getting a disarmed trap object] */
-        }
+        not_ported('wizard-mode bear trap/land mine wishes');
     }
 
     return 0;
@@ -2792,9 +2760,7 @@ function* readobjnam(bp, no_wish) {
     if (d.islit && (d.typ === O.OIL_LAMP || d.typ === O.MAGIC_LAMP
                     || d.typ === O.BRASS_LANTERN
                     || Is_candle(d.otmp) || d.typ === O.POT_OIL)) {
-        place_object(d.otmp, game.u.ux, game.u.uy); /* make it viable light source */
-        begin_burn(d.otmp, false);
-        obj_extract_self(d.otmp); /* now release it for caller's use */
+        not_ported('begin_burn() for a lit light source');
     }
 
     if (d.spesgn === 0) {
@@ -3028,7 +2994,7 @@ function* readobjnam(bp, no_wish) {
 
     /* set tin variety */
     if (d.otmp.otyp === O.TIN && d.tvariety >= 0 && (rn2(4) || wizard()))
-        set_tin_variety(d.otmp, d.tvariety);
+        not_ported('set_tin_variety() for a wished-for tin');
 
     let aname = null;
     if (d.name) {
@@ -3057,26 +3023,11 @@ function* readobjnam(bp, no_wish) {
     /* more wishing abuse: don't allow wishing for certain artifacts */
     /* and make them pay; charge them for the wish anyway! */
     if ((is_quest_artifact(d.otmp)
-         || (d.otmp.oartifact && rn2(nartifact_exist()) > 1)) && !wizard()) {
-        artifact_exists(d.otmp, d.otmp.oname || '', false, ONAME_NO_FLAGS);
-        obfree(d.otmp, null);
-        d.otmp = hands_obj;
-        yield () => pline(`For a moment, you feel ${something} in your ${
-            makeplural(body_part(HAND))}, but it disappears!`);
-        return d.otmp;
-    }
+         || (d.otmp.oartifact && rn2(nartifact_exist()) > 1)) && !wizard())
+        not_ported('refusing a wished-for artifact (artifact_exists(), "For a moment, you feel")');
 
-    if (d.halfeaten && d.otmp.oclass === O.FOOD_CLASS) {
-        const nut = obj_nutrition(d.otmp);
-
-        /* do this adjustment before setting up object's weight; skip
-           "partly eaten" for food with 0 nutrition (wraith corpse) or for
-           anything that couldn't take more than one bite */
-        if (nut > 1) {
-            d.otmp.oeaten = nut;
-            consume_oeaten(d.otmp, 1);
-        }
-    }
+    if (d.halfeaten && d.otmp.oclass === O.FOOD_CLASS)
+        not_ported('partly eaten wished-for food (consume_oeaten())');
     d.otmp.owt = weight(d.otmp);
     if (d.very && d.otmp.otyp === O.HEAVY_IRON_BALL)
         d.otmp.owt += 160; /* WT_IRON_BALL_INCR */
@@ -4242,9 +4193,8 @@ function doname_base(obj, doname_flags) {
                 if (obj.spe === 1)
                     bp += " (laid by you)";
             }
-        } else if (obj.otyp === O.MEAT_RING
-                   && (obj.owornmask & (W_RINGL | W_RINGR))) /* goto ring */
-            bp += ` (on ${(obj.owornmask & W_RINGR) ? "right" : "left"} ${body_part(HAND)})`;
+        } else if (obj.otyp === O.MEAT_RING)
+            xn_not_ported('meat ring');
         break;
     case O.BALL_CLASS:
     case O.CHAIN_CLASS:
