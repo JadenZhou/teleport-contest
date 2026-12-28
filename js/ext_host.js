@@ -125,12 +125,10 @@ export function init_extensions(listed, mods) {
         enable(drop_rivals(listed.filter(m => m.defaultEnabled).map(m => m.id)));
         return;
     }
+    /* unknown names and rivals are skipped; the startup messages about
+       option errors aren't shown (config_error_add() isn't ported there) */
     const known = names.filter(n => listed.some(m => m.id === n));
-    if (known.length !== names.length && !(names.length === 1 && names[0] === 'none'))
-        throw new Error('mods: config_error_add("no extension named ...") not ported yet');
-    enable(drop_rivals([...new Set(known)], () => {
-        throw new Error('mods: config_error_add("... replaces the same branch as ...") not ported yet');
-    }));
+    enable(drop_rivals([...new Set(known)]));
 }
 
 

@@ -8,6 +8,9 @@
 // DUMPLOG isn't defined in this build, so the dumplog calls are no-ops;
 // HANGUPHANDLING's done_hup never happens in a recorded session.
 
+import { objchain_items } from './invent.js';
+import { contained_gold } from './shk.js';
+import { end_of_game_stashes } from './ext_events.js';
 import { make_sick } from './potion.js';
 import { SICK_ALL, UTOTYPE_ATSTAIRS } from './const.js';
 import { reset_utrap } from './trap.js';
@@ -352,11 +355,11 @@ function should_query_disclose_option(category) {
 }
 
 // C ref: end.c disclose()
-async function disclose(how, taken) {
+async function disclose(how, taken, stashes) {
     const g = game;
     let c = '\0', defquery, qbuf, ask = false;
 
-    if (g.invent && !done_stopprint()) {
+    if ((g.invent || stashes.some(box => box.cobj?.length)) && !done_stopprint()) {
         if (taken)
             qbuf = `Do you want to see what you had when you ${
                     (how === QUIT) ? "quit" : "died"}?`;
@@ -371,6 +374,8 @@ async function disclose(how, taken) {
             g.iflags.force_invmenu = false;
             await display_inventory(null, true);
             await container_contents(g.invent, true, true, false);
+            for (const box of stashes)
+                await container_contents([box], true, true, false);
         }
         if (c === 'q')
             inc_done_stopprint();
@@ -556,7 +561,7 @@ async function artifact_score(list, counting, endwin) {
     let otmp;
     let value, points;
 
-    for (otmp = list; otmp; otmp = otmp.nobj) {
+    for (otmp of objchain_items(list)) {
         if (otmp.oartifact || otmp.otyp === O_EN.BELL_OF_OPENING
             || otmp.otyp === O_EN.SPE_BOOK_OF_THE_DEAD
             || otmp.otyp === O_EN.CANDELABRUM_OF_INVOCATION) {
@@ -589,8 +594,8 @@ function get_valuables(list, valuables) /* inventory or container contents */ {
     let i;
 
     /* find amulets and gems, ignoring all artifacts */
-    for (obj = list; obj; obj = obj.nobj)
-        if (obj.cobj) { /* Has_contents(obj) */
+    for (obj of objchain_items(list))
+        if (obj.cobj?.length) { /* Has_contents(obj) */
             get_valuables(obj.cobj, valuables);
         } else if (obj.oartifact) {
             continue;
@@ -852,6 +857,7 @@ function clearlocks() {
 // C ref: end.c really_done()
 /* separated from done() in order to specify the __noreturn__ attribute */
 async function really_done(how) {
+    let stashes = []; /* containers of an extension's end-of-game stash */
     const g = game;
     const u = g.u;
     const flags = g.flags;
@@ -958,21 +964,23 @@ async function really_done(how) {
     } else
         taken = false; /* lint; assert( !bones_ok ); */
 
+    if (how !== PANICKED)
+        stashes = end_of_game_stashes(); /* while the level files are there */
     clearlocks();
 
     if (have_windows)
         await tty_display_nhwindow(g.WIN_MESSAGE, false);
 
     if (how !== PANICKED) {
-        let obj, nextobj;
+        const with_contents = (box) => [box, ...(box.cobj || []).flatMap(with_contents)];
 
         /*
          * This is needed for both inventory disclosure and dumplog.
          * Both are optional, so do it once here instead of duplicating
          * it in both of those places.
          */
-        for (obj = g.invent; obj; obj = nextobj) {
-            nextobj = obj.nobj;
+        for (const obj of [...objchain_items(g.invent),
+                           ...stashes.flatMap(with_contents)]) {
             discover_object(obj.otyp, true, true, false);
             /* observe_object not necessary after discover_object */
             obj.known = obj.bknown = obj.dknown = obj.rknown = 1;
@@ -994,7 +1002,7 @@ async function really_done(how) {
         }
 
         if (flags.end_disclose.join('') !== "none")
-            await disclose(how, taken);
+            await disclose(how, taken, stashes);
 
         /* formatkiller(); livelog_printf(LL_DUMP, ...): livelog isn't
            kept; dump_everything(how, endtime): no DUMPLOG */
@@ -1036,6 +1044,8 @@ async function really_done(how) {
         umoney = money_cnt(g.invent);
         tmp = u.umoney0 || 0;
         umoney += hidden_gold(true); /* accumulate gold from containers */
+        for (const box of stashes)
+            umoney += contained_gold(box, true);
         tmp = umoney - tmp;          /* net gain */
 
         if (tmp < 0)
@@ -1129,6 +1139,7 @@ async function really_done(how) {
         ];
 
         get_valuables(g.invent, valuables);
+        get_valuables(stashes, valuables);
 
         /* add points for collected valuables */
         for (const val of valuables)
@@ -1140,6 +1151,7 @@ async function really_done(how) {
 
         /* count the points for artifacts */
         await artifact_score(g.invent, true, endwin);
+        await artifact_score(stashes, true, endwin);
 
         /* gv.viz_array[0][0] |= IN_SIGHT: need visibility for naming */
         if (g.viz_array?.[0])
@@ -1171,8 +1183,10 @@ async function really_done(how) {
                 u.urexp} point${plur(u.urexp)},`;
         await dump_forward_putstr(endwin, 0, pbuf, done_stopprint());
 
-        if (!done_stopprint())
-            await artifact_score(g.invent, false, endwin); /* list artifacts */
+        if (!done_stopprint()) { /* list artifacts */
+            await artifact_score(g.invent, false, endwin);
+            await artifact_score(stashes, false, endwin);
+        }
 
         /* list valuables here */
         for (const val of valuables) {

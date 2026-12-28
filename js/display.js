@@ -2833,16 +2833,20 @@ export function StatusRows() {
 // C ref: wintty.c tty_curs() and tty_print_glyph() clipping -- the screen
 // row of map row y, or -1 when it is clipped off.  A third status line
 // leaves room for only 20 of the 21 map rows; game.clipy is the first shown.
+// Clipping is only looked at when statuslines is changed during play
+// (newclipping()): set at startup, map row 20 shares the first status line.
 export function map_screen_row(y) {
     const row = y + 1 - (game.clipy || 0);
-    return (StatusRows() === 3 && (row < 1 || row > ROWNO - 1)) ? -1 : row;
+    return (is_clipping() && (row < 1 || row > ROWNO - 1)) ? -1 : row;
 }
+const is_clipping = () => !!game.clipping && StatusRows() === 3;
+const status_shares_row = () => !game.clipping && StatusRows() === 3;
 
 // C ref: wintty.c tty_cliparound() -- scroll the clipped map to show row y
 export async function cliparound(y) {
     const clipy = game.clipy || 0;
 
-    if (StatusRows() !== 3)
+    if (!is_clipping())
         return;
     if (y < clipy + 2)
         game.clipy = 0;
@@ -3414,11 +3418,14 @@ function _buildScreenOutput(cursor_on_u, printed = null) {
         for (let y = 0; y < ROWNO; y++) {
             const row = map_screen_row(y);
             if (row < msgrows) continue;
+            const shared = status_shares_row() && y === ROWNO - 1;
             for (let x = 1; x < COLNO; x++) {
-                if (overlay && !printed.has(y * COLNO + x))
+                if ((overlay || shared) && !printed?.has(y * COLNO + x))
                     continue;
                 const loc = game.level?.at(x, y);
                 if (!loc?.disp_ch || (loc.disp_ch === ' ' && !tty_glyph_attr(loc))) {
+                    if (shared && (!loc?.disp_gid || loc.disp_gid.unexplored))
+                        continue; /* nul_gbuf: nothing to print */
                     display.setCell(x - 1, row, ' ', NO_COLOR, 0);
                     continue;
                 }
@@ -3436,7 +3443,7 @@ function _buildScreenOutput(cursor_on_u, printed = null) {
         // Status lines (left alone while erased; with a menu or text
         // window up, only bot() itself draws them)
         if (game.status_shown !== false && !overlay)
-            put_status_lines(display);
+            put_status_lines(display, status_shares_row() ? 1 : 0);
         // C ref: display.c flush_screen(): if (cursor_on_u) curs(WIN_MAP, u.ux, u.uy)
         if (cursor_on_u && game.u?.ux > 0) {
             const row = map_screen_row(game.u.uy);
@@ -3742,18 +3749,47 @@ export function bot() {
 function render_status(timeonly) {
     const display = game?.nhDisplay;
     if (game.u && game.u.uhp !== -1) {
+        const before = game.status_shown !== false && !game.disp_botlx && game._status_lines?.[0];
         const st1 = (timeonly && game._status_lines) ? game._status_lines[0]
                                                      : _statusLine1();
         game._status_lines = [st1, ..._statusLine2(timeonly && !!game._status_lines)];
         game.status_shown = true;
-        if (display?.grid)
-            put_status_lines(display);
+        if (display?.grid) {
+            const shared = status_shares_row();
+            put_status_lines(display, shared ? 1 : 0);
+            if (shared)
+                put_changed_fields(display, before || null, game._status_lines[0]);
+        }
     }
 }
 
+// C ref: wintty.c check_fields(), render_status() -- on the row it shares
+// with the map, the status prints only the fields that are new or have moved
+// (before is null after a clear) and leaves the map's characters elsewhere.
+function put_changed_fields(display, before, line) {
+    const plain = l => l.replace(/\x1b\[(\d+)C/g, (m, n) => ' '.repeat(+n));
+    const fields = l => plain(l).split(/(?= (?:St|Dx|Co|In|Wi|Ch):)/);
+    const row = display.rows - StatusRows();
+    const old = before ? fields(before) : [];
+    let x = 0, oldx = 0;
+
+    fields(line).forEach((text, i) => {
+        const moved = x !== oldx || text.length !== old[i]?.length;
+        if (moved || text !== old[i])
+            [...text].forEach((ch, c) => display.setCell(x + c, row, ch, NO_COLOR, 0));
+        x += text.length;
+        oldx += old[i]?.length ?? 0;
+    });
+    if (!before || x < oldx) /* cl_end() */
+        for (let c = x; c < display.cols; c++)
+            display.setCell(c, row, ' ', NO_COLOR, 0);
+}
+
 // Draw the 2 or 3 composed status lines on the bottom rows
-function put_status_lines(display) {
+function put_status_lines(display, first = 0) {
     (game._status_lines || ['', '']).forEach((line, r, lines) => {
+        if (r < first)
+            return;
         const text = line.replace(/\x1b\[(\d+)C/g, (m, n) => ' '.repeat(+n));
         for (let c = 0; c < display.cols; c++)
             display.setCell(c, display.rows - lines.length + r, text[c] ?? ' ', NO_COLOR, 0);
