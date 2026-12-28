@@ -65,7 +65,7 @@ import { nartifact_exist, mk_artifact } from './artifact.js';
 import { A_NONE } from './const.js';
 import { splitbill, get_obj_location, unpaid_cost, subfrombill, shop_keeper,
          addtobill, alter_cost, oid_price_adjustment,
-         costly_spot } from './shk.js';
+         costly_spot, costly_adjacent, find_objowner } from './shk.js';
 import { COST_SINGLEOBJ } from './const.js';
 import { CONTAINED_TOO, MAX_OIL_IN_FLASK } from './const.js';
 import { arti_light_radius, obj_adjust_light_radius } from './light.js';
@@ -996,6 +996,10 @@ export function place_object(otmp, x, y) {
     otmp.ox = x;
     otmp.oy = y;
     otmp.where = 'OBJ_FLOOR';
+    /* if placed outside of shop, no_charge is no longer applicable */
+    if (otmp.no_charge && !costly_spot(x, y)
+        && !costly_adjacent(find_objowner(otmp, x, y), x, y))
+        otmp.no_charge = 0;
     /* otmp->nobj = fobj; fobj = otmp; */
     if (!game.level.objects) game.level.objects = [];
     game.level.objects.unshift(otmp);
