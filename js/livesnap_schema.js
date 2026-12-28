@@ -183,7 +183,7 @@ export function accept_record(record) {
     const { modules = [], moduleState = {} } = extension ?? {};
     const ids = list => list.map(m => m.id), enabled = ids(modules);
     if ((extension && !enabled.length) || String(enabled) !== String(ids(record.config.jsModules ?? [])))
-        refuse('its configuration and its game name different modules');
+        refuse("the record's own config and its game name different modules");
     if (String(Object.keys(moduleState).sort()) !== String(enabled.sort())
         || Object.values(moduleState).some(s => s.__host_enabled !== true))
         refuse("its modules' state is not of those modules");

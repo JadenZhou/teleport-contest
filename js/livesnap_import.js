@@ -631,7 +631,7 @@ async function restore_modules(extension) {
     const facts = ({ moduleState, ...lists } = {}) => JSON.stringify(Object.entries(lists).sort()
         .map(([k, list]) => [k, list.map(t => [t.id ?? t.key, t.version ?? t.like, t.namespace])]));
     if (facts(modules()[MODULES]) !== facts(extension))
-        throw new Error("importLivesnap: the record's modules or their types are not those enabled here");
+        throw new Error("importLivesnap: the record's modules install other types here than it lists");
 }
 
 // What newgame() sets up before it makes the first level, then the record's
