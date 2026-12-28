@@ -8,8 +8,26 @@
 import { game } from './gstate.js';
 import { GameMap } from './game.js';
 import { mons, NUMMONS } from './monsters.js';
-import { objects, LEASH, SADDLE } from './objects.js';
-import { WRITING, FREEING, REST_LEVELS, NHCB_NAMES_UNUSED } from './const.js';
+import { objects, NUM_OBJECTS, LEASH, SADDLE } from './objects.js';
+import { WRITING, FREEING, REST_LEVELS, NHCORE_ENTER_TUTORIAL, NHCORE_LEAVE_TUTORIAL } from './const.js';
+import { place_monster } from './makemon.js';
+import { place_wsegs } from './worm.js';
+import { create_region, INSIDE_GAS_CLOUD, EXPIRE_GAS_CLOUD } from './region.js';
+import { create_levelfile, getlock } from './files.js';
+import { savelev } from './save.js';
+import { init_objects, init_oclass_probs } from './o_init.js';
+import { init_dungeons } from './dungeon.js';
+import { init_artifacts } from './artifact.js';
+import { role_init } from './role.js';
+import { u_init_misc } from './u_init.js';
+import { l_nhcore_init, nhl_init, nhl_loadlua, nhl_callback } from './nhlua.js';
+import { set_uasmon } from './polyself.js';
+import { adj_erinys } from './attrib.js';
+import { max_rank_sz } from './botl.js';
+import { vision_reset } from './vision.js';
+import { docrt, bot, flush_screen, show_glyph, show_glyph_cell, glyph_at } from './display.js';
+import { extcmdlist } from './func_tab.js';
+import { resume_message_window } from './wintty.js';
 import * as F from './livesnap_fields.js';
 import { state_from_wire } from './livesnap_objects.js';
 import { cell_from_wire, remembered_terrain } from './livesnap_map.js';
@@ -280,8 +298,9 @@ function build_worms(worms, things) {
 function region_from_wire(w, at) {
     const reg = create_region(w.rectangles.map(F.rect.get), w.rectangles.length);
     const inside = w.monstersInside.map(idNumber);
-    make_gas_cloud(reg, w.damage);
     return Object.assign(reg, {
+        inside_f: INSIDE_GAS_CLOUD, expire_f: EXPIRE_GAS_CLOUD, arg: { a_int: w.damage },
+        glyph: F.mapSymbol.get(w.displaySymbol),
         attach_2_u: w.attachment.kind === 'hero', attach_2_m: w.attachment.kind === 'monster' ? idNumber(targetOf(w.attachment.monster)) : 0,
         enter_msg: w.enterMessage ?? null, leave_msg: w.leaveMessage ?? null,
         ttl: w.expirationMove === null || w.expirationMove === undefined ? -1 : Number(w.expirationMove) - at,
@@ -330,3 +349,364 @@ function build_lights(record, things) {
     }
     return batches;
 }
+
+// ---- the game ----
+
+const hexes = list => list.map(h => BigInt(`0x${h}`));
+const isaac64 = w => ({ a: BigInt(`0x${w.accumulator}`), b: BigInt(`0x${w.lastResult}`), c: BigInt(`0x${w.counter}`), n: w.remaining,
+    r: hexes(w.results), m: hexes(w.memory) });
+
+function hero_from_wire(w, u, things) {
+    F.fromWire(F.HERO, w, u);
+    for (const part in F.HERO_PARTS) F.fromWire(F.HERO_PARTS[part], w[part], u);
+    [u.tx, u.ty] = w.travelTarget ?? [u.tx || 0, u.ty || 0];
+    const how = w.destinationType;
+    u.utolev = w.destinationLevel ? F.level.get(w.destinationLevel) : { dnum: 0, dlevel: 0 };
+    u.utotype = { ordinary: 0, stairs: 1, falling: 2, portal: 4 }[how.mechanism] | (how.removePortal ? 0x10 : 0) | (how.deferred ? 0x20 : 0);
+    F.ATTRIBUTES.forEach((k, i) => {
+        const a = w.attributes[k];
+        [u.acurr.a[i], u.amax.a[i], u.abon.a[i], u.aexe.a[i], u.atemp.a[i], u.atime.a[i]]
+            = [a.current, a.maximum, a.bonus, a.exercise, a.temporary, a.temporaryTimeout];
+    });
+    for (const e of F.ENUMS.property) F.fromWire(F.PROPERTY, w.properties[e.key], u.uprops[e.cIndex]);
+    u.utrap = w.trap.remainingTurns;
+    u.utraptype = F.trappedIn.get(w.trap.kind);
+    u.uswallow = w.swallowing.active ? 1 : 0;
+    u.uswldtim = w.swallowing.swallowedTurns;
+    u.ustuck = things.ref(w.swallowing.stuckTo);
+    u.usteed = things.ref(w.riding.steed);
+    u.ugallop = w.riding.gallopTurns;
+    u.urideturns = Number(w.riding.totalRidingTurns);
+    u.bc_felt = w.punishment.feltMask;
+    u.bc_order = { '': 0, 'ball,chain': 1, 'chain,ball': 2 }[(w.punishment.displayOrder ?? []).join()];
+    const under = g => (g.kind === 'monster' && g.species === 'giant ant' ? 0 : glyph_from_wire(g) ?? null);
+    u.bglyph = under(w.punishment.ballUnderlyingGlyph);
+    u.cglyph = under(w.punishment.chainUnderlyingGlyph);
+    u.weapon_slots = w.skills.slots;
+    u.skills_advanced = w.skills.advances;
+    u.skill_record = (w.skills.advancementHistory ?? []).map(F.skill.get);
+    u.twoweap = w.skills.twoWeaponing ? 1 : 0;
+    u.weapon_skills = [];
+    for (const e of F.ENUMS.skill) {
+        const s = w.skills.skills[e.key];
+        if (s) u.weapon_skills[e.cIndex] = { skill: s.current, max_skill: s.maximum, advance: s.advance };
+    }
+    u.uachieved = (w.achievements ?? []).map(a => F.achievement.get(a.achievement) * (a.gender === 'female' ? -1 : 1));
+}
+const spells_from_wire = (list, size) => Array.from({ length: size }, (_, i) => (list?.[i]
+    ? { sp_id: F.objectType.get(list[i].spell), sp_lev: list[i].level, sp_know: list[i].knowledge } : { sp_id: 0, sp_lev: 0, sp_know: 0 }));
+
+const SANDBOX = { flags: 0, memlimit: 1 << 24, steps: 0, perpcall: 1 << 20 };
+function dungeon_from_wire(D) {
+    const g = game, topo = g.dungeon_topology, dnums = new Map();
+    // a record holds the ruleset's dungeons by name, in no order
+    g.dungeons.slice(0, g.n_dgns).forEach((d, i) => dnums.set(d.dname, i));
+    if (dnums.size !== Object.keys(D.dungeons).length || Object.keys(D.dungeons).some(k => !dnums.has(k)))
+        throw new Error('importLivesnap: the record has other dungeons than this ruleset');
+    for (const [name, w] of Object.entries(D.dungeons)) F.fromWire(F.DUNGEON, w, g.dungeons[dnums.get(name)]);
+    for (const [k, field] of Object.entries(F.DUNGEON_ROLES)) topo[field] = dnums.get(D[k]);
+    for (const [k, field] of Object.entries(F.LEVEL_ANCHORS))
+        topo[field] = D.levelAnchors[k] ? F.level.get(D.levelAnchors[k]) : { dnum: 0, dlevel: 0 };
+    const end = e => (e.kind === 'unplaced' ? { dnum: g.n_dgns, dlevel: 0 } : F.level.get(e.level));
+    g.branches = link(D.branchOrder.map(id => D.branches[id]).map(b => ({ id: idNumber(b.id), type: F.BRANCH_TYPE.get(b.type),
+        end1: end(b.endpointA), end2: end(b.endpointB), end1_up: b.endOrientation === 'endpoint A upward' ? 1 : 0 })), 'next');
+    g.sp_levchn = link(D.specialLevelOrder.map(id => F.fromWire(F.SPECIAL_LEVEL, D.specialLevels[id], {})), 'next');
+    g.level_info = [];
+    for (const l of Object.values(D.generatedLevels))
+        g.level_info[idNumber(l.level)] = { flags: (l.visited ? 1 : 0) | (l.partExists ? 4 : 0) };
+    g.bubbles_up = D.planeBubbleTraversal === 'forward';
+    if (D.invocationPosition) g.inv_pos = F.point.get(D.invocationPosition);
+    // a themed-rooms script keeps the order in which it shuffled the alignments
+    g.luathemes = [];
+    for (const [name, w] of Object.entries(D.dungeons)) {
+        if (!w.themedRoomsAlignmentOrder) continue;
+        const themes = nhl_init(SANDBOX);
+        nhl_loadlua(themes, w.themedRooms);
+        themes.globals.align = w.themedRoomsAlignmentOrder.map(k => ({ lawful: 'law', neutral: 'neutral', chaotic: 'chaos' }[k]));
+        g.luathemes[dnums.get(name)] = themes;
+    }
+}
+
+function knowledge_from_wire(K, overlays) {
+    const slots = new Map([...F.objectInfo].map(([i, e]) => [i, overlays.objectDefinitions[e.key]]));
+    for (const e of F.ENUMS.objectAppearance) slots.set(e.cIndex, overlays.appearanceDefinitions[e.key]);
+    for (const [i, w] of slots) {
+        Object.assign(objects[i], { oc_color: F.color.get(w.color), oc_material: F.material.get(w.material), oc_tough: w.tough ? 1 : 0,
+            oc_descr_idx: w.descriptionSource ? F.objectRow.get(w.descriptionSource) : i });
+        if (w.generationProbability !== undefined) objects[i].oc_prob = w.generationProbability;
+    }
+    for (const [i, e] of F.objectInfo) {
+        const o = objects[i], w = K.objectTypeKnowledge[e.key];
+        o.oc_name_known = w.nameKnown ? 1 : 0;
+        o.oc_encountered = w.encountered ? 1 : 0;
+        o.oc_uname = w.userName ?? null;
+        for (const [field, key] of [['oc_sell_minseen', 'sellPriceMinimumSeen'], ['oc_sell_maxseen', 'sellPriceMaximumSeen'],
+            ['oc_buy_minseen', 'buyPriceMinimumSeen'], ['oc_buy_maxseen', 'buyPriceMaximumSeen']])
+            if (w[key] !== null && w[key] !== undefined) o[field] = Number(w[key]);
+    }
+    game.disco = discoveries_from_wire(K.objectDiscoveries);
+    const branches = new Map();
+    for (let b = game.branches; b; b = b.next) branches.set(`branch:${b.id}`, b);
+    const seen = Object.values(K.levelOverview ?? {}).map(w => {
+        const rooms = Array.from({ length: 82 }, () => ({ seen: 0, untended: 0 }));
+        for (const r of w.rooms ?? []) rooms[idNumber(r.room)] = { seen: r.seen ? 1 : 0, untended: r.untended ? 1 : 0 };
+        return { br: w.knownBranch ? branches.get(w.knownBranch) : null, lev: F.level.get(w.level),
+            feat: F.fromWire(F.OVERVIEW_FEATURES, w.features, {}), flags: F.fromWire(F.OVERVIEW_FLAGS, w.flags, { spare1: 0 }),
+            custom: w.customName ?? null, custom_lth: w.customName?.length ?? 0, msrooms: rooms,
+            final_resting_place: link((w.finalRestingPlaces ?? []).map(c => F.fromWire(F.CEMETERY, c, {})), 'next') };
+    });
+    seen.sort((a, b) => a.lev.dnum - b.lev.dnum || a.lev.dlevel - b.lev.dlevel);
+    game.mapseenchn = link(seen, 'next');
+}
+// disco[] keeps each class's discoveries from the class's first slot on.
+function discoveries_from_wire(keys) {
+    const disco = new Array(NUM_OBJECTS).fill(0), next = {};
+    for (const otyp of (keys ?? []).map(F.objectType.get)) {
+        const cls = objects[otyp].oc_class;
+        next[cls] ??= game.bases[cls];
+        disco[next[cls]++] = otyp;
+    }
+    return disco;
+}
+function vitality_from_wire(vitality, eggs) {
+    const G_NOCORPSE = 0x10, KNOWS_EGG = 8, all = [];
+    for (const e of F.ENUMS.monster) {
+        const v = all[e.cIndex] = F.vitality.get(vitality[e.key]);
+        v.mvflags |= (mons[e.cIndex].geno & G_NOCORPSE) | (eggs?.[e.key] ? KNOWS_EGG : 0);
+    }
+    return all;
+}
+
+function progress_from_wire(P) {
+    const g = game, killer = k => F.fromWire(F.KILLER, k, {});
+    g.quest_status = F.fromWire(F.QUEST, P.quest, g.quest_status ?? {});
+    for (const e of F.ENUMS.artifact)
+        if (P.artifacts[e.key]) F.fromWire(F.ARTIFACT, P.artifacts[e.key], g.artiexist[e.cIndex]);
+    (P.artifactDiscoveryOrder ?? []).forEach((k, i) => { g.artidisco[i] = F.artifact.get(k); });
+    if (P.remainingOracles?.length)
+        Object.assign(g, { oracle_loc: P.remainingOracles.map(Number), oracle_cnt: P.remainingOracles.length, oracle_flg: 1 });
+    g.tune = P.castleTune;
+    g.killer = { id: 0, format: 0, name: '', ...(P.immediateKiller && killer(P.immediateKiller)),
+        next: link((P.delayedKillers ?? []).map(k => ({ id: F.ENUMS.property.find(e => e.key === k.property).cIndex, ...killer(k) })), 'next') };
+}
+
+function context_from_wire(C, things) {
+    const g = game, c = g.context;
+    F.fromWire(F.CONTEXT, C, c);
+    F.fromWire(F.STATICS, C, g);
+    const held = (ref, key) => { const o = things.ref(ref); return { [key]: o, o_id: o?.o_id ?? 0 }; };
+    const bit = v => (v ? 1 : 0);
+    const d = C.digging, v = C.meal, e = C.engraving, x = C.lockAttempt;
+    c.digging = { effort: d.effort, level: d.level ? F.level.get(d.level) : { dnum: 0, dlevel: 0 }, pos: F.point.get(d.position),
+        lastdigtime: Number(d.lastDigMove), down: !!d.down, chew: !!d.chewing, warned: !!d.warned, quiet: !!d.quiet };
+    c.victual = { ...held(v.object, 'piece'), usedtime: v.usedTurns, reqtime: v.requiredTurns, nmod: v.nutritionPerTurnCode,
+        canchoke: bit(v.couldChoke), fullwarn: bit(v.fullWarningGiven), eating: bit(v.eating), doreset: bit(v.resetAtTurnEnd) };
+    c.tin = { ...held(C.tin.object, 'tin'), usedtime: C.tin.usedTurns, reqtime: C.tin.requiredTurns };
+    c.spbook = { ...held(C.spellbook.object, 'book'), delay: C.spellbook.remainingDelay };
+    c.engraving = { text: e.text, nextc: e.nextCharacterIndex, stylus: things.ref(e.stylus), type: F.engravingType.get(e.type),
+        pos: F.point.get(e.position), actionct: e.actionCount };
+    const pole = things.ref(C.polearm.lastTarget), warn = C.warningTarget, speciesidx = F.speciesOrNull.get(warn.species);
+    c.polearm = { hitmon: pole, m_id: pole?.m_id ?? 0 };
+    c.warntype = { obj: F.migrationTraits.get(warn.objectTraits), polyd: F.migrationTraits.get(warn.polymorphedTraits), speciesidx,
+        species: speciesidx >= 0 ? mons[speciesidx] : null };
+    if (x) {
+        const m = x.method, spot = x.target?.kind === 'door' ? x.target.position : x.door;
+        g.xlock = { door: spot ? g.level.at(...spot) : null, box: things.ref(x.box), chance: x.successChance, usedtime: x.usedTurns,
+            magic_key: !!x.magicKey, picktyp: m.kind === 'picking' ? F.objectType.get(m.tool) : bit(m.force === 'blade') };
+    }
+    const entry = { key: q => ({ typ: 'key', key: q.character }), command: q => ({ typ: 'ec', fn: extcmdlist.find(k => k.ef_txt === q.command)?.ef_funct }),
+        direction: ({ direction: { dx, dy, dz } }) => ({ typ: 'dir', dirx: dx, diry: dy, dirz: dz }),
+        'user input': () => ({ typ: 'userinput' }), integer: q => ({ typ: 'int', intval: q.value }) };
+    g.cmdq_repeat = (C.repeatCommand ?? []).map(q => entry[q.kind](q));
+    if (C.rememberedTravelTarget) g.iflags.travelcc = F.point.get(C.rememberedTravelTarget);
+    g.align_shift_oldmoves = Number(C.monsterAlignmentCacheMove ?? 0);
+    g.align_shift_lev = null;
+    for (let s = g.sp_levchn; s && C.monsterAlignmentCacheSpecialLevel; s = s.next)
+        if (F.level.put(s.dlevel) === C.monsterAlignmentCacheSpecialLevel) g.align_shift_lev = s;
+}
+
+function history_from_wire(H) {
+    const g = game, win = g.tty_wins[g.WIN_MESSAGE], move = m => (m?.move ? Number(m.move) : null);
+    F.fromWire(F.HISTORY_STATICS, H, g);
+    const rows = win.rows, list = H.messages ?? [], n = list.length;
+    win.data = new Array(rows).fill(undefined);
+    win.moves = new Array(rows).fill(null);
+    // with oldestAtNextWrite, slot 0 holds the oldest entry and is written next
+    list.forEach((m, i) => {
+        const at = H.oldestAtNextWrite && i ? rows - n + i : i;
+        win.data[at] = m.text;
+        win.moves[at] = move(m);
+    });
+    win.maxrow = H.oldestAtNextWrite ? 0 : n % rows;
+    win.maxcol = (win.maxrow - (H.messageRecallOffset ?? 0) + rows) % rows;
+    g.toplines = H.pendingMessage?.text ?? '';
+    g.toplines_move = move(H.pendingMessage);
+    g.gamelog = link((H.gameLog ?? []).map(l => ({ turn: Number(l.move), flags: F.logAttributes.get(l.attributes), text: l.text })), 'next');
+    if (H.wishHistory?.length) g.wish_history = [...H.wishHistory];
+}
+
+function tutorial_from_wire(T, things) {
+    const g = game, S = T?.suspension;
+    if (T?.hungerWarningCompleted) g.luacore.globals.tutorial_events[0] = undefined;
+    if (!S) return;
+    const u = structuredClone({ ...g.u, ustuck: null, usteed: null, bglyph: null, cglyph: null });
+    hero_from_wire(S.hero, u, things);
+    Object.assign(g, { gmst_stored: true, gmst_moves: Number(S.moves), gmst_ubak: u, gmst_invent: link(things.all(S.hero.inventory)),
+        gmst_disco: discoveries_from_wire(S.objectDiscoveries), gmst_mvitals: vitality_from_wire(S.monsterVitality, S.eggKnowledge),
+        gmst_spl_book: spells_from_wire(S.hero.spells, g.spl_book.length) });
+}
+
+function player_from_wire(P) {
+    game.plname = P.name;
+    Object.assign(game.flags, { initrole: F.role.get(P.role), initrace: F.race.get(P.race), initgend: F.gender.get(P.initialGender),
+        initalign: F.ENUMS.alignment.find(e => e.key === P.alignment).cIndex, female: F.gender.get(P.gender) });
+}
+
+// Fills in a game that jsmain.js has started as far as its options and
+// windows (NethackGame._start).
+export async function restore_from_record(record) {
+    const g = game, { parts, manifest } = record.game, G = parts.global, H = G.hero;
+    player_from_wire(G.player);
+    getlock();
+    g.program_state.restoring = REST_LEVELS;
+    // what newgame() sets up before it makes the first level
+    g.mvitals = vitality_from_wire(G.progress.monsterVitality, G.knowledge.eggKnowledge);
+    init_objects();
+    await role_init();
+    init_dungeons();
+    init_artifacts();
+    await u_init_misc();
+    l_nhcore_init();
+    player_from_wire(G.player);
+
+    dungeon_from_wire(G.dungeon);
+    knowledge_from_wire(G.knowledge, G.staticOverlays);
+    F.fromWire(F.GAMEPLAY_FLAGS, G.gameplayFlags, g);
+    const { data: script } = G.scriptState;
+    for (const [k, hook, fn] of CALLBACKS)
+        if (script.callbacks[k]?.length) nhl_callback(hook, fn);
+    for (const hook of [NHCORE_ENTER_TUTORIAL, NHCORE_LEAVE_TUTORIAL])
+        g.nhcore_call_available[hook] = script.tutorialTransitionAvailable ?? true;
+    if (script.questTextLoaded) {
+        g.questlua = nhl_init(SANDBOX);
+        nhl_loadlua(g.questlua, 'quest.lua');
+    }
+
+    const things = new Things(Object.values(parts).filter(p => p.entities));
+    const homes = new Map();
+    for (const part of Object.values(parts))
+        for (const kind of ['objects', 'monsters'])
+            for (const id in part.entities?.[kind] ?? {}) homes.set(id, part.partId);
+    const timers = build_timers(G, things, id => homes.get(id)), lights = build_lights(record, things);
+    const make_current = ({ part: { partId } }) => {
+        const part = parts[partId];
+        g.u.uz = F.level.get(part.levelId);
+        g.moves = build_level(part, things);
+        g.billobjs = link(things.all((G.ordering.billObjects ?? []).filter(id => homes.get(targetOf(things.wire.get(id).placement.shopkeeper)) === partId)));
+        g.timer_base = link(timers.get(partId) ?? [], 'next');
+        g.light_base = link(lights.get(partId) ?? [], 'next');
+    };
+    g.livesnap_steed = H.riding.steed;
+    const current = manifest.levels.find(l => l.levelId === manifest.currentLevel);
+    for (const level of manifest.levels) {
+        if (level === current) continue;
+        make_current(level);
+        g.omoves = g.moves;
+        const n = idNumber(level.levelId), nhfp = create_levelfile(n, { v: '' });
+        nhfp.mode = WRITING | FREEING;
+        savelev(nhfp, n);
+        nhfp.onclose(nhfp);
+    }
+    make_current(current);
+    delete g.livesnap_steed;
+    // this level's timers precede or mix with the global ones as recorded
+    const here = current.part.partId, isHere = part => part === here || part === 'global';
+    g.timer_base = link(in_recorded_order(G.scheduler.timerQueue.map(id => {
+        const w = G.entities.timers[id];
+        return w.kind === 'level' ? w.target.level : homes.get(targetOf(w.target));
+    }), timers, isHere), 'next');
+    g.light_base = link(in_recorded_order(G.ordering.lightSources.map(({ $ref }) => $ref.split('#')[0] || 'global'), lights, isHere), 'next');
+    g.program_state.restoring = 0;
+
+    const I = G.identity, now = Number(G.time.moves);
+    Object.assign(g, { moves: now, omoves: now, hero_seq: Number(I.heroSequence), timer_id: Number(I.nextTimer),
+        add_branch_id: Number(I.nextDungeonBranch), urealtime: { realtime: 0, start_timing: 0, finish_time: 0 } });
+
+    hero_from_wire(H, g.u, things);
+    g.invent = link(things.all(H.inventory));
+    for (const [k, slot] of Object.entries(F.EQUIPMENT)) g[slot] = things.ref(H.equipment[k]);
+    g.uball = things.ref(H.punishment.ball);
+    g.uchain = things.ref(H.punishment.chain);
+    g.unweapon = !!H.equipment.showBashingReminder;
+    appearance_from_wire(H.polymorph.appearance, g.youmonst);
+    g.spl_book = spells_from_wire(H.spells, g.spl_book?.length ?? 43);
+    g.migrating_objs = link(things.all(G.ordering.migratingObjects));
+    g.migrating_mons = link(things.all(G.ordering.migratingMonsters), 'nmon');
+    g.mydogs = link(things.all(G.ordering.followersInTransit), 'nmon');
+    progress_from_wire(G.progress);
+    const P = G.player;
+    Object.assign(g, { pl_character: P.characterCode, dogname: P.dogName, catname: P.catName, horsename: P.horseName, pl_fruit: P.fruitName });
+    if (P.preferredPet) g.preferred_pet = { kitten: 'c', 'little dog': 'd', pony: 'h' }[P.preferredPet];
+    g.ffruit = link(G.staticOverlays.fruits.map(f => ({ fname: f.name, fid: idNumber(f.id) })), 'nextf');
+    context_from_wire(G.commandContext, things);
+    g.context.ident = Number(I.nextEntity);
+    history_from_wire(G.history);
+    tutorial_from_wire(G.tutorial, things);
+
+    // derived state, as dorecover() rebuilds it
+    rebuild_form();
+    adj_erinys(g.u.ualign.abuse || 0);
+    init_oclass_probs();
+    max_rank_sz();
+    vision_reset();
+    g.vision_full_recalc = 1;
+    g.program_state.something_worth_saving = 1;
+    g.program_state.beyond_savefile_load = 1;
+    await redraw(parts.presentation);
+    // nothing above may leave a mark on the generators
+    g.coreCtx = isaac64(G.rng.core);
+    g.dispCtx = isaac64(G.rng.display);
+}
+
+function in_recorded_order(partOf, batches, wanted) {
+    const left = new Map([...batches].map(([part, list]) => [part, [...list]]));
+    return partOf.flatMap(part => { const next = left.get(part).shift(); return wanted(part) ? [next] : []; });
+}
+
+// set_uasmon() for the hero's present form, keeping what the record says of
+// the properties it would grant.
+function rebuild_form() {
+    const { u, youmonst, context } = game, props = u.uprops.map(p => ({ ...p })), { warntype } = context;
+    set_uasmon();
+    u.uprops.forEach((p, i) => Object.assign(p, props[i]));
+    context.warntype = warntype;
+    youmonst.cham = u.mcham;
+}
+
+async function redraw(P) {
+    const g = game, walls = wall_set(g.u.uz), { toplines, toplines_move, moves } = g;
+    if (P?.mapWindow) F.fromWire(F.MAP_WINDOW, P.mapWindow, g.iflags);
+    if (P?.displayOptions) F.fromWire(F.DISPLAY_OPTIONS, { useColor: true, useInverse: true, ...P.displayOptions }, g.iflags);
+    await docrt();
+    if (P?.drawnGlyphs) {
+        const drawn = new Map(P.drawnGlyphs.map(d => [d.y * 80 + d.x, d.glyph]));
+        for (let y = 0; y < 21; y++)
+            for (let x = 1; x < 80; x++) {
+                const want = drawn.get(y * 80 + x) ?? glyph_to_wire(g.level.at(x, y).remembered_glyph, walls);
+                if (same_glyph(want, glyph_to_wire(glyph_at(x, y), walls))) continue;
+                const glyph = glyph_from_wire(want);
+                if (glyph) show_glyph(x, y, glyph);
+                else show_glyph_cell(x, y, ' ', 8, false, 0, 'cmap', false, { unexplored: true });
+            }
+    }
+    if (P?.statusTimeShown) {
+        g.moves = Number(P.statusTimeShown);
+        bot();
+        g.moves = moves;
+    }
+    Object.assign(g, { toplines, toplines_move });
+    resume_message_window(P?.messageWindow?.currentMessages?.join('\n') ?? '', !!P?.messageWindow?.requiresAcknowledgement);
+    await flush_screen(1);
+}
+const same_glyph = (a, b) => (a && typeof a === 'object' && b
+    ? [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => same_glyph(a[k], b[k])) : (a || null) === (b || null));

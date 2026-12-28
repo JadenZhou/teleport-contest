@@ -161,7 +161,8 @@ export class NethackGame {
         }
     }
 
-    async _start() {
+    // `restore` fills the game in from a Livesnap record instead of a new game
+    async _start(restore = null) {
         const g = resetGame();
 
         // C ref: unixmain.c main() calls early_init() first
@@ -285,13 +286,16 @@ export class NethackGame {
         g.plnamelen = 0; /* exact_username: plname didn't come from whoami() */
         /* strip role,race,&c suffix; calls askname() if plname[] is empty
            or holds a generic user name like "player" or "games" */
-        await plnamesuffix();
+        if (!restore)
+            await plnamesuffix();
 
         /*
          * Initialize the vision system.  This must be before mklev() on a
          * new game or before a level restore on a saved game.
          */
         init_vision_globals();
+        if (restore)
+            return restore();
 
         /*
          * First, try to find and restore a save file for specified character.

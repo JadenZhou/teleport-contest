@@ -147,7 +147,7 @@ function appearance_to_wire(m, corpsenm) {
                 descriptionKnown: !!(type & M_AP_F_DKNOWN) };
     if (w.kind === 'map feature') {
         w.value = F.mapSymbol.put(value);
-        if (w.value === 'altar') w.altarAlignment = F.align.put(alignOf(corpsenm ?? 0));
+        if (w.value === 'altar') w.altarAlignment = F.align.put(F.maskToAlign(corpsenm ?? 0));
     } else if (w.kind === 'object') {
         w.value = F.objectType.put(value);
         if ([CORPSE, STATUE, FIGURINE, EGG, TIN].includes(value)) w.objectSpecies = F.speciesOrNull.put(corpsenm ?? -1);
@@ -157,7 +157,6 @@ function appearance_to_wire(m, corpsenm) {
     }
     return w;
 }
-const alignOf = mask => ((mask & 7) === 0 ? -128 : (mask & 7) === 4 ? 1 : (mask & 7) - 2);
 
 const placementOf = m => (m.mstate & 8 ? 'limbo' : m.mstate & 4 ? 'migrating'
     : m.mhp <= 0 && m.mstate & 2 ? 'deleted' : m.mstate & 1 && !m.mx ? 'detached' : 'floor');
@@ -338,8 +337,6 @@ const rngStream = c => ({
     memory: Array.from(c.m, hex), results: Array.from(c.r, hex),
 });
 
-const TRAPPED_IN = F.labels('none', 'bear trap', 'pit', 'web', 'lava', 'embedded in floor', 'buried ball');
-
 const LIVE_SLOTS = slot => game[slot];
 // `slots(name)` finds the object in an equipment slot
 function heroRecord(entities, u, inventory, spell_book, slots = LIVE_SLOTS) {
@@ -355,7 +352,7 @@ function heroRecord(entities, u, inventory, spell_book, slots = LIVE_SLOTS) {
     w.attributes = Object.fromEntries(F.ATTRIBUTES.map((k, i) => [k, { current: u.acurr.a[i], maximum: u.amax.a[i],
         bonus: u.abon.a[i], exercise: u.aexe.a[i], temporary: u.atemp.a[i], temporaryTimeout: u.atime.a[i] }]));
     w.properties = Object.fromEntries(F.ENUMS.property.map(e => [e.key, F.toWire(F.PROPERTY, u.uprops[e.cIndex])]));
-    w.trap = { kind: u.utrap ? TRAPPED_IN.put(u.utraptype || 0) : 'none', remainingTurns: u.utrap || 0 };
+    w.trap = { kind: u.utrap ? F.trappedIn.put(u.utraptype || 0) : 'none', remainingTurns: u.utrap || 0 };
     w.swallowing = { active: !!u.uswallow, swallowedTurns: u.uswldtim || 0, stuckTo: entities.monster(u.ustuck) };
     w.riding = { steed: entities.monster(u.usteed), gallopTurns: u.ugallop || 0, totalRidingTurns: String(u.urideturns || 0) };
     const under = g => (g === 0 ? { kind: 'monster', species: F.species.put(0), gender: 'male', presentation: 'normal' }
@@ -509,7 +506,7 @@ function commandContext(entities) {
         tin: { object: object(tin.tin, tin.o_id), usedTurns: tin.usedtime || 0, requiredTurns: tin.reqtime || 0 },
         spellbook: { object: object(book.book, book.o_id), remainingDelay: book.delay || 0 },
         engraving: { text: eng.text || '', nextCharacterIndex: eng.nextc || 0, stylus: object(eng.stylus), actionCount: eng.actionct || 0,
-            type: F.ENGRAVING[1][2].put(eng.type || 0), position: F.point.put(eng.pos) },
+            type: F.engravingType.put(eng.type || 0), position: F.point.put(eng.pos) },
         polearm: { lastTarget: poleTarget && entities.home.has(mid(poleTarget)) ? entities.monster(poleTarget) : null },
         warningTarget: { objectTraits: F.migrationTraits.put(c.warntype?.obj || 0), polymorphedTraits: F.migrationTraits.put(c.warntype?.polyd || 0),
             species: F.speciesOrNull.put(c.warntype?.speciesidx ?? -1) },

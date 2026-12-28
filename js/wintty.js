@@ -810,6 +810,23 @@ function remember_topl() {
     cw.maxcol = cw.maxrow = (cw.maxrow + 1) % cw.rows;
 }
 
+// Show the message window as an imported game left it: its rows, and
+// whether they still wait to be acknowledged (Livesnap).
+export function resume_message_window(shown, unread) {
+    const t = tty(), cw = wins()[game.WIN_MESSAGE];
+    cw.curx = cw.cury = 0;
+    if (shown) {
+        home();
+        for (const [i, row] of shown.split('\n').entries()) {
+            if (i) putsyms('\n');
+            putsyms(row);
+            cl_end();
+        }
+        cw.cury = t.cury;
+    }
+    t.toplin = !shown ? TOPLINE_EMPTY : unread ? TOPLINE_NEED_MORE : TOPLINE_NON_EMPTY;
+}
+
 // the remembered messages, oldest first
 function message_ring(cw) {
     const data = cw.data || [];

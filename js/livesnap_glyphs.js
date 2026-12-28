@@ -9,7 +9,7 @@ import { NO_COLOR, CLR_BRIGHT_BLUE } from './terminal.js';
 import { def_oc_syms } from './drawing.js';
 import { def_warnsyms } from "./const.js";
 import { def_monsyms, trap_to_glyph, altar_color, dec_symset } from './display.js';
-import { align, mapSymbol, objectType, objectRow, objectClass, species, trapType } from './livesnap_fields.js';
+import { align, alignToMask, maskToAlign, mapSymbol, objectType, objectRow, objectClass, species, trapType } from './livesnap_fields.js';
 
 const WALL_SETS = ['main', 'Mines', 'Gehennom', 'Fort Ludios', 'Sokoban'];
 const WALL_COLORS = [NO_COLOR, 3, 1, 11, 4];    // as dec_wall_color()
@@ -31,6 +31,7 @@ const CMAP = [
     '<<7', '>>7', 'y<3', 'z>3', '<<b', '>>b', 'y<b', 'z>b', '{_7', '||f', '\\\\b', '{{f', '{{c',
     '`}4', '~.6', '`}1', '`}9', '~#3', '~#3', '##3', '##3', '  6', '##7', '`}c',
 ];
+CMAP[86] = '##a';   // S_poisoncloud
 const isWall = i => i >= 1 && i <= 11;
 
 function terrain_picture(i, wallSet, altar) {
@@ -65,7 +66,7 @@ export function glyph_to_wire(g, wallSet) {
     const w = { kind: 'terrain', symbol: mapSymbol.put(g.cmapidx) };
     if (isWall(g.cmapidx)) w.wallSet = wallSet;
     if (g.cmapidx === S_altar)
-        w.altarAlignment = align.put(g.altar & 7 ? (g.altar & 7) === 4 ? 1 : (g.altar & 7) - 2 : -128);
+        w.altarAlignment = align.put(maskToAlign(g.altar));
     return w;
 }
 function object_detail(g) {
@@ -92,8 +93,7 @@ export function glyph_from_wire(w) {
         const i = mapSymbol.get(w.symbol);
         if (i === S_engroom || i === S_engrcorr)
             return { ch: i === S_engrcorr ? '#' : '`', color: CLR_BRIGHT_BLUE, decgfx: false, engr: true };
-        const a = w.altarAlignment ? align.get(w.altarAlignment) : 0;
-        return terrain_picture(i, w.wallSet, w.altarAlignment && a >= -1 ? (a === 1 ? 4 : a + 2) : 0);
+        return terrain_picture(i, w.wallSet, w.altarAlignment ? alignToMask(align.get(w.altarAlignment)) : 0);
     }
     case 'object': {
         const d = w.detail;

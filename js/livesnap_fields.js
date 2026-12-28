@@ -90,6 +90,9 @@ export const logAttributes = bits(ENUMS.gameLogAttribute.map(e => [e.cValue, e.k
 
 // AM_NONE, AM_CHAOTIC, AM_NEUTRAL, AM_LAWFUL
 export const alignMask = keyed([[0, 'unaligned'], [1, 'chaotic'], [2, 'neutral'], [4, 'lawful']]);
+// ... and the alignment values -128, -1, 0, 1
+export const maskToAlign = m => ((m & 7) === 0 ? -128 : (m & 7) === 4 ? 1 : (m & 7) - 2);
+export const alignToMask = a => (a < -1 ? 0 : a === 1 ? 4 : a + 2);
 export const MSA = keyed([[0, null], [3, 'chaotic'], [2, 'neutral'], [1, 'lawful']]);
 
 // A level: d_level { dnum, dlevel } <-> "level:<ledger number>"
@@ -319,9 +322,11 @@ export const TRAP = [
     ['destinationLevel', 'dst', levelOrNull({ dnum: -1, dlevel: -1 })],
     ['seen', 'tseen', bool], ...rows(flag, 'triggeredOnce=once madeByHero=madeby_u'),
 ];
+export const trappedIn = labels('none', 'bear trap', 'pit', 'web', 'lava', 'embedded in floor', 'buried ball');
+export const engravingType = labels('none', 'dust', 'engraving', 'burn', 'mark', 'blood', 'headstone');
 export const ENGRAVING = [
     ['position', 'engr_x,engr_y', xy],
-    ['type', 'engr_type', labels('none', 'dust', 'engraving', 'burn', 'mark', 'blood', 'headstone')],
+    ['type', 'engr_type', engravingType],
     ['completionMove', 'engr_time', long],
     ...rows(str, `actualText=engr_txt.actual_text rememberedText=engr_txt.remembered_text
         pristineText=engr_txt.pristine_text`),

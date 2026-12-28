@@ -319,8 +319,8 @@ export function clear_regions() {
 }
 
 /* C ref: region.c callbacks[] -- INSIDE_GAS_CLOUD 0, EXPIRE_GAS_CLOUD 1 */
-const INSIDE_GAS_CLOUD = 0;
-const EXPIRE_GAS_CLOUD = 1;
+export const INSIDE_GAS_CLOUD = 0;
+export const EXPIRE_GAS_CLOUD = 1;
 async function call_region_callback(f_indx, p1, p2) {
     switch (f_indx) {
     case INSIDE_GAS_CLOUD:
@@ -576,10 +576,12 @@ export function visible_region_at(x, y) {
 export function show_region(reg, x, y) {
     switch (reg.glyph) {
     case S_poisoncloud:
-        show_glyph_cell(x, y, '#', CLR_BRIGHT_GREEN, false, 0, 'cmap');
+        show_glyph_cell(x, y, '#', CLR_BRIGHT_GREEN, false, 0, 'cmap', false,
+                        { cmapidx: reg.glyph });
         break;
     case S_cloud:
-        show_glyph_cell(x, y, '#', CLR_GRAY, false, 0, 'cmap');
+        show_glyph_cell(x, y, '#', CLR_GRAY, false, 0, 'cmap', false,
+                        { cmapidx: reg.glyph });
         break;
     default:
         throw new Error(`show_region(): region glyph ${reg.glyph} not ported yet`);
