@@ -433,6 +433,7 @@ import { remove_worn_item } from './steal.js';
 import { setuwep, set_twoweap, setuswapwep, setuqwep } from './wield.js';
 import { set_wear } from './do_wear.js';
 import { wearmask_to_obj } from './iactions.js';
+import { check_unpaid_usage } from './shk.js';
 
 /* C ref: defsym.h S_boomleft, S_boomright (showsym[] indexes) */
 const S_boomleft = 80, S_boomright = 81;
@@ -2360,7 +2361,7 @@ export async function dozap() {
     if (!obj)
         return ECMD_CANCEL;
 
-    check_unpaid(obj);
+    await check_unpaid(obj);
 
     const need_dir = objects[obj.otyp].oc_dir !== NODIR;
     if (!(await zappable(obj))) {
@@ -2404,12 +2405,9 @@ export async function dozap() {
     return ECMD_TIME;
 }
 
-// C ref: shk.c check_unpaid() -> check_unpaid_usage(otmp, FALSE)
-export function check_unpaid(otmp) {
-    if (!otmp.unpaid || !game.u.ushops || !game.u.ushops[0]
-        || (otmp.spe <= 0 && objects[otmp.otyp].oc_charged))
-        return;
-    throw new Error('check_unpaid(): usage fee for unpaid item not ported yet');
+// C ref: shk.c check_unpaid()
+export async function check_unpaid(otmp) {
+    await check_unpaid_usage(otmp, false);
 }
 
 // C ref: zap.c boxlock_invent()

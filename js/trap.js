@@ -425,6 +425,9 @@ import { set_malign } from './makemon.js';
 import { mon_pmname } from './do_name.js';
 import { ACURR } from './attrib.js';
 import { rider_cant_reach } from './steed.js';
+import { find_objowner, muteshk } from './shk.js';
+import { verbalize } from './display.js';
+import { bill_dummy_object } from './mkobj.js';
 
 
 // C ref: trap.c mk_trap_statue()
@@ -6982,7 +6985,7 @@ async function disarm_squeaky_board(ttmp) {
 
     /* successfully used oil or grease to fix squeaky board */
     if (obj.otyp === CAN_OF_GREASE) {
-        consume_obj_charge(obj, true);
+        await consume_obj_charge(obj, true);
     } else {
         useup(obj); /* oil */
         makeknown(POT_OIL);
@@ -7232,4 +7235,19 @@ function untrap_prob(ttmp) {
     if (chance < 1)
         chance = 1;
     return rn2(chance);
+}
+
+// C ref: shk.c use_unpaid_trapobj()
+export async function use_unpaid_trapobj(otmp, x, y) {
+    if (otmp.unpaid) {
+        if (!Deaf()) {
+            let shkp = find_objowner(otmp, x, y);
+
+            if (shkp && !muteshk(shkp)) {
+                
+                await verbalize("You set it, you buy it!");
+            }
+        }
+        await bill_dummy_object(otmp);
+    }
 }

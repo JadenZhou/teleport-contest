@@ -112,6 +112,31 @@ import { level_objects_at } from './mkobj.js';
 import { findgold } from './steal.js';
 import { detect_wsegs } from './worm.js';
 import { under_water, under_ground } from './display.js';
+import { the } from './iactions.js';
+import { xname, Tobjnam } from './objnam.js';
+import { is_quest_artifact } from './questpgr.js';
+import { ACURR } from './attrib.js';
+import { A_INT, TIMEOUT, KILLED_BY_AN, Never_mind, SYM_BOULDER, M_AP_TYPE, TER_DETECT } from './const.js';
+import { make_confused,
+         make_blinded, make_hallucinated } from './potion.js';
+import { HConfusion, BlindedTimeout, HHallucination } from './youprop.js';
+import { resists_blnd } from './mondata.js';
+import { Your, You, pline_The, You_see, There } from './display.js';
+import { useup } from './invent.js';
+import { losehp, Maybe_Half_Phys } from './trap.js';
+import { consume_obj_charge } from './apply.js';
+import { hcolor } from './do_name.js';
+import { poly_gender } from './polyself.js';
+import { tty_yn_function } from './wintty.js';
+import { makeknown } from './o_init.js';
+import { CRYSTAL_BALL, MAXOCLASSES, ROCK_CLASS } from './objects.js';
+import { DEF_MIMIC_DEF, DEF_MIMIC, MAXMCLASSES } from './monsters.js';
+import { def_char_is_furniture } from './cmd.js';
+import { def_char_to_objclass, def_char_to_monclass } from './drawing.js';
+import { SYM_OFF_X } from './symbols.js';
+import { depth } from './dungeon.js';
+import { glyph_cmapidx, is_cmap_furniture } from './getpos.js';
+import { same_glyph } from './lock.js';
 
 // C ref: lock.c cvt_sdoor_to_door()
 export function cvt_sdoor_to_door(lev) {
@@ -1888,3 +1913,266 @@ const COULD_SEE_DT = 0x1, IN_SIGHT_DT = 0x2;
 
 /* C ref: detect.c ALL_CLASSES -- wildcard class for clear_stale_map */
 const ALL_CLASSES_DT = MAXOCLASSES_DT + 1;
+
+// C ref: detect.c level_detects[]
+const level_detects = [
+    { what: "Delphi", where: 'd_oracle_level' },
+    { what: "Medusa's lair", where: 'd_medusa_level' },
+    { what: "a castle", where: 'd_stronghold_level' },
+    { what: "the Wizard of Yendor's tower", where: 'd_wiz1_level' },
+];
+
+// C ref: detect.c use_crystal_ball()
+export async function use_crystal_ball(optr) {
+    let ch;
+    let oops;
+    let obj = optr.obj;
+    let charged = (obj.spe > 0);
+
+    if (Blind()) {
+        await pline(`Too bad you can't see ${the(xname(obj))}.`);
+        return;
+    }
+    oops = is_quest_artifact(obj) ? 8 : obj.blessed ? 16 : 20;
+    if (charged && (obj.cursed || rnd(oops) > ACURR(A_INT))) {
+        let impair = rnd(100 - 3 * ACURR(A_INT));
+
+        switch (rnd((obj.oartifact || obj.blessed) ? 4 : 5)) {
+        case 1:
+            await pline(`${Tobjnam(obj, "are")} too much to comprehend!`);
+            break;
+        case 2:
+            await pline(`${Tobjnam(obj, "confuse")} you!`);
+            await make_confused((HConfusion() & TIMEOUT) + impair, false);
+            break;
+        case 3:
+            if (!resists_blnd(game.youmonst)) {
+                await pline(`${Tobjnam(obj, "damage")} your vision!`);
+                await make_blinded(BlindedTimeout() + impair, false);
+                if (!Blind())
+                    await Your("vision seems to clear.");
+            } else {
+                await pline(`${Tobjnam(obj, "assault")} your vision.`);
+                await You("are unaffected!");
+            }
+            break;
+        case 4:
+            await pline(`${Tobjnam(obj, "zap")} your mind!`);
+            await make_hallucinated((HHallucination() & TIMEOUT) + impair,
+                                     false, 0);
+            break;
+        case 5:
+            await pline(`${Tobjnam(obj, "explode")}!`);
+            useup(obj);
+            optr = obj = 0; /* it's gone */
+            /* physical damage cause by the shards and force */
+            await losehp(Maybe_Half_Phys(rnd(30)), "exploding crystal ball",
+                   KILLED_BY_AN);
+            break;
+        }
+        if (obj)
+            await consume_obj_charge(obj, true);
+        return;
+    }
+
+    if (Hallucination()) {
+        nomul(-rnd(charged ? 4 : 2));
+        game.multi_reason = "gazing into a Magic 8-Ball (tm)";
+        game.nomovemsg = "";
+
+        if (!charged) {
+            await pline(`All you see is funky ${hcolor(null)} haze.`);
+            if (obj.spe < 0)
+                return await implode(optr); /* destroy it when it has been cancelled */
+        } else {
+            switch (rnd(6)) {
+            case 1:
+                await You("grok some groovy globs of incandescent lava.");
+                break;
+            case 2:
+                await pline(`Whoa!  Psychedelic colors, ${poly_gender() === 1 ? "babe" : "dude"}!`);
+                break;
+            case 3:
+                await pline_The(`crystal pulses with sinister ${hcolor(null)} light!`);
+                break;
+            case 4:
+                await You_see("goldfish swimming above fluorescent rocks.");
+                break;
+            case 5:
+                await You_see("tiny snowflakes spinning around a miniature farmhouse.");
+                break;
+            default:
+                await pline("Oh wow... like a kaleidoscope!");
+                break;
+            }
+            await consume_obj_charge(obj, true);
+        }
+        return;
+    }
+
+    /* read a single character */
+    if (game.flags.verbose)
+        await You("may look for an object, monster, or special map symbol.");
+    ch = await tty_yn_function("What do you look for?", null, '\0', true);
+    /* Don't filter out ' ' here; it has a use */
+    if ((ch !== ' ') && "\x1b\r\n q".includes(ch)) {
+        if (game.flags.verbose)
+            await pline(Never_mind);
+        return;
+    }
+    /* Possible extension:
+     *  If ch=='?', ask whether player wants to find scrolls or is asking
+     *  for help in using the crystal ball.
+     */
+
+    await You(`peer into ${the(xname(obj))}...`);
+    nomul(-rnd(charged ? 10 : 2));
+    game.multi_reason = "gazing into a crystal ball";
+    game.nomovemsg = "";
+
+    if (!charged) {
+        await pline_The("vision is unclear.");
+
+        if (obj.spe < 0) { /* destroy ball if used after being cancelled */
+            return await implode(optr);
+        }
+    } else {
+        let oclass, i;
+        let ret = 0;
+
+        makeknown(CRYSTAL_BALL);
+        await consume_obj_charge(obj, true);
+
+        /* special case: accept ']' as synonym for mimic
+         * we have to do this before the def_char_to_objclass check
+         */
+        if (ch === DEF_MIMIC_DEF)
+            ch = DEF_MIMIC;
+
+        /* checking furniture before objects allows '_' to find altars
+           (along with other furniture) instead of finding iron chains */
+        if (def_char_is_furniture(ch) >= 0) {
+            ret = await furniture_detect();
+        } else if ((oclass = def_char_to_objclass(ch)) !== MAXOCLASSES) {
+            ret = await object_detect(null, oclass);
+        } else if ((oclass = def_char_to_monclass(ch)) !== MAXMCLASSES) {
+            ret = await monster_detect(null, oclass);
+        } else if (game.showsyms[SYM_BOULDER + SYM_OFF_X]
+                 && (ch === game.showsyms[SYM_BOULDER + SYM_OFF_X])) {
+            ret = await object_detect(null, ROCK_CLASS);
+        } else if (ch === '^') {
+            ret = await trap_detect(null);
+        } else {
+            i = rn2(level_detects.length);
+            await You_see(`${level_detects[i].what}, ${level_distance(game.dungeon_topology[level_detects[i].where])}.`);
+            ret = 0;
+        }
+
+        if (ret) {
+            if (!rn2(100)) /* make them nervous */
+                await You_see("the Wizard of Yendor gazing out at you.");
+            else
+                await pline_The("vision is unclear.");
+        }
+    }
+    return;
+}
+
+// C ref: detect.c use_crystal_ball() implode:
+async function implode(optr) {
+    await pline(`${Tobjnam(optr.obj, "implode")}!`);
+    useup(optr.obj);
+    optr.obj = null; /* it's gone */
+}
+
+// C ref: detect.c furniture_detect()
+async function furniture_detect() {
+    let mon;
+    let x, y;
+    let glyph, sym, found = 0, revealed = 0;
+
+    unconstrain_map();
+
+    for (y = 0; y < ROWNO; ++y)
+        for (x = 1; x < COLNO; ++x) {
+            glyph = glyph_at(x, y);
+            sym = glyph_cmapidx(glyph);
+            if (IS_FURNITURE(game.level.at(x, y).typ)) {
+                ++found;
+                magic_map_background(x, y, 1);
+            } else if (is_cmap_furniture(sym)) {
+                ++found;
+                if ((mon = m_at(x, y)) 
+                    && M_AP_TYPE(mon) === M_AP_FURNITURE)
+                    seemimic(mon);
+                if (!mon || !canspotmon(mon))
+                    map_invisible(x, y);
+            }
+            if (!same_glyph(glyph_at(x, y), glyph))
+                ++revealed;
+        }
+
+    if (!found)
+        await There("seems to be nothing of interest on this level.");
+    else if (!revealed)
+        /* [what about clipped map with points of interest outside of the
+            currently shown area?] */
+        await Your("map already shows all relevant locations.");
+
+    if (!revealed)
+        await tty_display_nhwindow(game.WIN_MAP, true);
+    else /* we need to browse all types because we haven't redrawn the map
+          * with only points of interest */
+        await browse_map(TER_DETECT | TER_MAP | TER_TRP | TER_OBJ | TER_MON,
+                   "location");
+
+    await map_redisplay();
+    return 0;
+}
+
+// C ref: detect.c level_distance()
+function level_distance(where) {
+    const u = game.u;
+
+    let ll = depth(u.uz) - depth(where);
+    let indun = (u.uz.dnum === where.dnum);
+    let res = ""; /* always replaced by some other non-Null value */
+
+    if (ll < 0) {
+        if (ll < (-8 - rn2(3)))
+            if (!indun)
+                res = "far away";
+            else
+                res = "far below";
+        else if (ll < -1)
+            if (!indun)
+                res = "away below you";
+            else
+                res = "below you";
+        else if (!indun)
+            res = "in the distance";
+        else
+            res = "just below";
+    } else if (ll > 0) {
+        if (ll > (8 + rn2(3)))
+            if (!indun)
+                res = "far away";
+            else
+                res = "far above";
+        else if (ll > 1)
+            if (!indun)
+                res = "away above you";
+            else
+                res = "above you";
+        else if (!indun)
+            res = "in the distance";
+        else
+            res = "just above";
+    } else { /* l1 == 0 */
+        if (!indun)
+            res = "in the distance";
+        else
+            res = "near you";
+    }
+    return res;
+}

@@ -68,6 +68,20 @@ import { a_monnam, y_monnam } from './do_name.js';
 import { Lev_at_will } from './youprop.js';
 import { is_metallic, greatest_erosion } from './objects.js';
 import { Your } from './display.js';
+import { u_handsy } from './pickup.js';
+import { Underwater } from './youprop.js';
+import { Never_mind, A_WIS, A_DEX, A_CHA, P_ISRESTRICTED, P_UNSKILLED, P_BASIC, P_SKILLED, P_EXPERT } from './const.js';
+import { canspotmon } from './display.js';
+import { touch_petrifies,
+         poly_when_stoned } from './mondata.js';
+import { polymon } from './polyself.js';
+import { PM_STONE_GOLEM, PM_AMOROUS_DEMON } from './monsters.js';
+import { exercise, ACURR } from './attrib.js';
+import { P_SKILL } from './weapon.js';
+import { objdescr_is } from './o_init.js';
+import { remove_worn_item } from './steal.js';
+import { freeinv } from './invent.js';
+import { put_saddle_on_mon } from './makemon.js';
 
 // C ref: cmd.c dirtocoord()
 export function dirtocoord(cc, dd) {
@@ -744,4 +758,110 @@ export async function rider_cant_reach() {
     const u = game.u;
 
     await You(`aren't skilled enough to reach from ${y_monnam(u.usteed)}.`);
+}
+
+// C ref: steed.c use_saddle()
+export async function use_saddle(otmp) {
+    const u = game.u;
+
+    let mtmp;
+    let ptr;
+    let chance;
+
+    if (!await u_handsy())
+        return ECMD_OK;
+
+    /* Select an animal */
+    if (u.uswallow || Underwater() || !await getdir(null)) {
+        await pline(Never_mind);
+        return ECMD_CANCEL;
+    }
+    if (!u.dx && !u.dy) {
+        await pline("Saddle yourself?  Very funny...");
+        return ECMD_OK;
+    }
+    if (!isok(u.ux + u.dx, u.uy + u.dy)
+        || !(mtmp = m_at(u.ux + u.dx, u.uy + u.dy)) || !canspotmon(mtmp)) {
+        await pline("I see nobody there.");
+        return ECMD_TIME;
+    }
+
+    /* Is this a valid monster? */
+    if ((mtmp.misc_worn_check & W_SADDLE) 
+        || which_armor(mtmp, W_SADDLE)) {
+        await pline(`${Monnam(mtmp)} doesn't need another one.`);
+        return ECMD_TIME;
+    }
+    ptr = mtmp.data;
+    if (touch_petrifies(ptr) && !game.uarmg && !Stone_resistance()) {
+        let kbuf = '';
+
+        await You(`touch ${mon_nam(mtmp)}.`);
+        if (!(poly_when_stoned(game.youmonst.data) && await polymon(PM_STONE_GOLEM))) {
+            kbuf = `attempting to saddle ${an(pmname(mtmp.data, Mgender(mtmp)))}`;
+            await instapetrify(kbuf);
+        }
+    }
+    if (ptr === mons[PM_AMOROUS_DEMON]) {
+        await pline("Shame on you!");
+        exercise(A_WIS, false);
+        return ECMD_TIME;
+    }
+    if (mtmp.isminion || mtmp.isshk || mtmp.ispriest || mtmp.isgd
+        || mtmp.iswiz) {
+        await pline(`I think ${mon_nam(mtmp)} would mind.`);
+        return ECMD_TIME;
+    }
+    if (!can_saddle(mtmp)) {
+        await You_cant("saddle such a creature.");
+        return ECMD_TIME;
+    }
+
+    /* Calculate your chance */
+    chance = ACURR(A_DEX) + Math.trunc(ACURR(A_CHA) / 2) + 2 * mtmp.mtame;
+    chance += u.ulevel * (mtmp.mtame ? 20 : 5);
+    if (!mtmp.mtame)
+        chance -= 10 * mtmp.m_lev;
+    if (Role_if(PM_KNIGHT))
+        chance += 20;
+    switch (P_SKILL(P_RIDING)) {
+    case P_ISRESTRICTED:
+    case P_UNSKILLED:
+    default:
+        chance -= 20;
+        break;
+    case P_BASIC:
+        break;
+    case P_SKILLED:
+        chance += 15;
+        break;
+    case P_EXPERT:
+        chance += 30;
+        break;
+    }
+    if (Confusion() || Fumbling() || Glib())
+        chance -= 20;
+    else if (game.uarmg && objdescr_is(game.uarmg, "riding gloves"))
+        /* Bonus for wearing "riding" (but not fumbling) gloves */
+        chance += 10;
+    else if (game.uarmf && objdescr_is(game.uarmf, "riding boots"))
+        /* ... or for "riding boots" */
+        chance += 10;
+    if (otmp.cursed)
+        chance -= 50;
+
+    /* [intended] steed becomes alert if possible */
+    await maybewakesteed(mtmp);
+
+    /* Make the attempt */
+    if (rn2(100) < chance) {
+        await You(`put the saddle on ${mon_nam(mtmp)}.`);
+        if (otmp.owornmask)
+            await remove_worn_item(otmp, false);
+        freeinv(otmp);
+        /* !can_saddle(mtmp) already eliminated above */
+        put_saddle_on_mon(otmp, mtmp);
+    } else
+        await pline(`${Monnam(mtmp)} resists!`);
+    return ECMD_TIME;
 }

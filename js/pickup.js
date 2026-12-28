@@ -2364,7 +2364,7 @@ export async function dotip() {
         await pline(`Some ${spillage} ${vtense(spillage, "spill")} onto the ${surface(u.ux, u.uy)}${buf}.`);
         /* shop usage message comes after the spill message */
         if (cobj.otyp === CAN_OF_GREASE && cobj.spe > 0) {
-            consume_obj_charge(cobj, true);
+            await consume_obj_charge(cobj, true);
         }
         /* something [useless] happened */
         return ECMD_TIME;

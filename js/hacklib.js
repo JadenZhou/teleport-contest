@@ -366,3 +366,6 @@ export function ordin(n) { /* note: should be non-negative */
 
 // C atoi()
 export const atoi = (s) => parseInt(s, 10) || 0;
+
+// fill in a C format that isn't a literal: %s, %d and %ld only
+export const fill = (fmt, ...args) => fmt.replace(/%l?[sd]/g, () => args.shift());

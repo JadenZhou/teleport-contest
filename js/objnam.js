@@ -106,6 +106,10 @@ import { type_like } from './ext_events.js';
 import { BEAR_TRAP, LANDMINE } from './const.js';
 import { place_object, obj_extract_self } from './mkobj.js';
 import { begin_burn } from './timeout.js';
+import { ONAME_NO_FLAGS } from './const.js';
+import { obfree, hands_obj } from './invent.js';
+import { something } from './dokick.js';
+import { obj_nutrition, consume_oeaten } from './eat.js';
 
 // C ref: decl.c vowels[]
 const vowels = "aeiouAEIOU";
@@ -3047,11 +3051,26 @@ function* readobjnam(bp, no_wish) {
     /* more wishing abuse: don't allow wishing for certain artifacts */
     /* and make them pay; charge them for the wish anyway! */
     if ((is_quest_artifact(d.otmp)
-         || (d.otmp.oartifact && rn2(nartifact_exist()) > 1)) && !wizard())
-        not_ported('refusing a wished-for artifact (artifact_exists(), "For a moment, you feel")');
+         || (d.otmp.oartifact && rn2(nartifact_exist()) > 1)) && !wizard()) {
+        artifact_exists(d.otmp, d.otmp.oname || '', false, ONAME_NO_FLAGS);
+        obfree(d.otmp, null);
+        d.otmp = hands_obj;
+        yield () => pline(`For a moment, you feel ${something} in your ${
+            makeplural(body_part(HAND))}, but it disappears!`);
+        return d.otmp;
+    }
 
-    if (d.halfeaten && d.otmp.oclass === O.FOOD_CLASS)
-        not_ported('partly eaten wished-for food (consume_oeaten())');
+    if (d.halfeaten && d.otmp.oclass === O.FOOD_CLASS) {
+        const nut = obj_nutrition(d.otmp);
+
+        /* do this adjustment before setting up object's weight; skip
+           "partly eaten" for food with 0 nutrition (wraith corpse) or for
+           anything that couldn't take more than one bite */
+        if (nut > 1) {
+            d.otmp.oeaten = nut;
+            consume_oeaten(d.otmp, 1);
+        }
+    }
     d.otmp.owt = weight(d.otmp);
     if (d.very && d.otmp.otyp === O.HEAVY_IRON_BALL)
         d.otmp.owt += 160; /* WT_IRON_BALL_INCR */

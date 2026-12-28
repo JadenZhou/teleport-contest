@@ -608,7 +608,7 @@ function lk_objects_at(x, y) {
 }
 
 /* lev->glyph comparison for the remembered-glyph objects JS keeps */
-function same_glyph(a, b) {
+export function same_glyph(a, b) {
     if (!a || !b)
         return a === b;
     return a.ch === b.ch && a.color === b.color && !!a.decgfx === !!b.decgfx
