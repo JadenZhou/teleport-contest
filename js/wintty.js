@@ -27,7 +27,7 @@ import {
 import { genl_player_setup } from './role.js';
 import { lowc, tabexpand, pmatchi } from './hacklib.js';
 import { help_files } from './help_files.js';
-import { row_refresh, bot, flush_screen, pline, docrt, dec_cell_char,
+import { StatusRows, row_refresh, bot, flush_screen, pline, docrt, dec_cell_char,
          decode_mixed, a11y_msg_prefix, flush_deferred_plines } from './display.js';
 import { vision_recalc } from './vision.js';
 import { extcmds_match, readchar as core_readchar, key2txt } from './cmd.js';
@@ -105,9 +105,9 @@ function cl_eos() {
     for (let r = cy + 1; r < t.rows; r++)
         for (let c = 0; c < t.cols; c++) d.setCell(c, r, ' ', NO_COLOR, 0);
     cmov(cx, cy);
-    /* the status lines (rows - 2 on) are gone from the screen until the
+    /* the status lines (the last StatusRows()) are gone from the screen until the
        next bot() redraws them */
-    if (cy <= t.rows - 2)
+    if (cy <= t.rows - StatusRows())
         game.status_shown = false;
 }
 
@@ -292,12 +292,12 @@ function docorner(xmin, ymax, ystart_offset) {
         tty_curs(game.BASE_WINDOW, xmin, y); /* move cursor */
         if (!ystart_offset)
             cl_end();                         /* clear to end of line */
-        if (y < map_offy || y > ROWNO)
+        if (y < map_offy || y + (game.clipy || 0) > ROWNO)
             continue; /* only refresh board */
-        row_refresh(xmin, COLNO - 1, y - map_offy);
+        row_refresh(xmin, COLNO - 1, y + (game.clipy || 0) - map_offy);
     }
 
-    if (ymax >= t.rows - 2 /* wins[WIN_STATUS]->offy */ && !ystart_offset) {
+    if (ymax >= t.rows - StatusRows() /* wins[WIN_STATUS]->offy */ && !ystart_offset) {
         /* we have wrecked the bottom line */
         game.disp_botlx = true;
         bot();

@@ -21,7 +21,7 @@ import { makewish } from './wizcmds.js';
 import { urgent_pline } from './display.js';
 import { tty_display_nhwindow } from './wintty.js';
 import { rhack, domove, enter_explore_mode } from './cmd.js';
-import { docrt, cls, bot, timebot, flush_screen, pline, see_monsters } from './display.js';
+import { cliparound, docrt, cls, bot, timebot, flush_screen, pline, see_monsters } from './display.js';
 import { see_objects, see_traps, swallowed } from './display.js';
 import { read_engr_at } from './engrave.js';
 import { encumber_msg, pickup } from './pickup.js';
@@ -865,6 +865,7 @@ async function after_command() {
 
     if (g.vision_full_recalc)
         vision_recalc(0); /* vision! */
+    await cliparound(g.u.uy);
 
     if (g.luacore && nhcb_counts()[NHCB_END_TURN]) {
         /* lua_getglobal(gl.luacore, "nh_callback_run");
