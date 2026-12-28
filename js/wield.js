@@ -223,7 +223,7 @@ async function cant_wield_corpse(obj) {
 export async function ready_weapon(wep) {
     /* Separated function so swapping works easily */
     let res = ECMD_OK;
-    const was_twoweap = game.u.twoweap, had_wep = (game.uwep != null);
+    const was_twoweap = game.u.twoweap;
 
     if (!wep) {
         /* No weapon */
@@ -309,8 +309,7 @@ export async function ready_weapon(wep) {
             }
         }
     }
-    if ((had_wep !== (game.uwep != null)))
-        game.disp_botl = true; /* condtests[bl_bareh].enabled */
+    /* disp.botl isn't set here: condtests[bl_bareh].enabled is off by default */
     return res;
 }
 
