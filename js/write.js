@@ -273,7 +273,7 @@ export async function dowrite(pen) {
     new_obj.bknown = (paper.bknown && pen.bknown);
 
     /* shk imposes a flat rate per use, not based on actual charges used */
-    check_unpaid(pen);
+    await check_unpaid(pen);
 
     /* see if there's enough ink */
     basecost = cost(new_obj);

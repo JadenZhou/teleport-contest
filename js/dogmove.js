@@ -624,7 +624,7 @@ export async function dog_eat(mtmp,
     if (mtmp.data === mons[M.PM_RUST_MONSTER] && obj.oerodeproof) {
         /* The object's rustproofing is gone now */
         if (obj.unpaid)
-            costly_alteration(obj, COST_DEGRD);
+            await costly_alteration(obj, COST_DEGRD);
         obj.oerodeproof = 0;
         mtmp.mstun = 1;
         if (canseemon(mtmp)) {

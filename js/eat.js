@@ -902,7 +902,7 @@ async function touchfood(otmp) {
     }
 
     if (!otmp.oeaten) {
-        costly_alteration(otmp, COST_BITE);
+        await costly_alteration(otmp, COST_BITE);
         otmp.oeaten = obj_nutrition(otmp);
     }
 
@@ -1570,7 +1570,7 @@ export const tintxt_fodder = [ 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 0 ];
 // C ref: eat.c costly_tin()
 /* common code to check and possibly charge for 1 context.tin.tin,
  * will split() context.tin.tin if necessary */
-function costly_tin(alter_type) { /* COST_xxx */
+async function costly_tin(alter_type) { /* COST_xxx */
     const tc = tin_ctx();
     let tin = tc.tin;
 
@@ -1580,7 +1580,7 @@ function costly_tin(alter_type) { /* COST_xxx */
             tin = tc.tin = splitobj(tin, 1);
             tc.o_id = tin.o_id;
         }
-        costly_alteration(tin, alter_type);
+        await costly_alteration(tin, alter_type);
     }
     return tin;
 }
@@ -1635,7 +1635,7 @@ async function consume_tin(mesg) {
     r = tin_variety(tin, false);
     if (tin.otrapped || (tin.cursed && r !== HOMEMADE_TIN && !rn2(8))) {
         await b_trapped("tin", NO_PART);
-        tin = costly_tin(COST_DSTROY);
+        tin = await costly_tin(COST_DSTROY);
         await use_up_tin(tin);
         return;
     }
@@ -1652,7 +1652,7 @@ async function consume_tin(mesg) {
                 await pline("It turns out to be empty.");
             observe_object(tin, Hallucination());
             tin.known = 1;
-            tin = costly_tin(COST_OPEN);
+            tin = await costly_tin(COST_OPEN);
             await use_up_tin(tin);
             if (always_eat)
                 await lesshungry(5); /* metallivorous hero ate the tin itself */
@@ -1687,7 +1687,7 @@ async function consume_tin(mesg) {
                     observe_object(tin, Hallucination());
                     tin.known = 1;
                 }
-                tin = costly_tin(COST_OPEN);
+                tin = await costly_tin(COST_OPEN);
                 await use_up_tin(tin);
                 return;
             }
@@ -1703,7 +1703,7 @@ async function consume_tin(mesg) {
         observe_object(tin, Hallucination());
         tin.known = 1;
         /* charge for one at pre-eating cost */
-        tin = tc.tin = costly_tin(COST_OPEN);
+        tin = tc.tin = await costly_tin(COST_OPEN);
 
         /* cprefx() or cpostfx() might use up tin to keep it out of bones */
         await cprefx(mnum);
@@ -1753,7 +1753,7 @@ async function consume_tin(mesg) {
             && (await tty_yn_function("Eat it?", "yn", 'n')) === 'n') { /* y_n() */
             if (game.flags.verbose)
                 await You("discard the open tin.");
-            tin = costly_tin(COST_OPEN);
+            tin = await costly_tin(COST_OPEN);
             await use_up_tin(tin);
             return;
         }
@@ -1776,7 +1776,7 @@ async function consume_tin(mesg) {
                 : (game.flags.female ? "Olive Oyl" : "Bluto")}!`);
         await gainstr(tin, 0, false);
 
-        tin = tc.tin = costly_tin(COST_OPEN);
+        tin = tc.tin = await costly_tin(COST_OPEN);
         nutamt = (tin.blessed ? 600                   /* blessed */
                   : !tin.cursed ? (400 + rnd(200))    /* uncursed */
                     : (200 + rnd(400)));              /* cursed */

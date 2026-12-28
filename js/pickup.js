@@ -65,7 +65,7 @@ import { the } from './iactions.js';
 import { xname } from './objnam.js';
 import { autokey, AUTOUNLOCK_APPLY_KEY, AUTOUNLOCK_UNTRAP,
          AUTOUNLOCK_FORCE } from './lock.js';
-import { costly_spot, addtobill, stolen_value } from './shk.js';
+import { costly_spot, addtobill, stolen_value, check_unpaid_usage } from './shk.js';
 import { in_rooms } from './hack.js';
 import { SHOPBASE } from './const.js';
 import { money_cnt } from './u_init.js';
@@ -2400,7 +2400,7 @@ export async function dotip() {
         await pline(`Some ${spillage} ${vtense(spillage, "spill")} onto the ${surface(u.ux, u.uy)}${buf}.`);
         /* shop usage message comes after the spill message */
         if (cobj.otyp === CAN_OF_GREASE && cobj.spe > 0) {
-            consume_obj_charge(cobj, true);
+            await consume_obj_charge(cobj, true);
         }
         /* something [useless] happened */
         return ECMD_TIME;
@@ -2713,9 +2713,7 @@ async function tipcontainer_checks(
                 await pline(nothing_seems_to_happen);
             /* check_unpaid wants to see a non-zero charge count */
             box.spe = old_spe;
-            if (box.unpaid && game.u.ushops
-                && !(box.spe <= 0 && objects[box.otyp].oc_charged))
-                throw new Error('tipcontainer_checks(): check_unpaid_usage() not ported yet');
+            await check_unpaid_usage(box, true);
             box.spe = 0; /* empty */
             box.cknown = 1;
         }

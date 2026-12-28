@@ -555,7 +555,7 @@ async function learn() {
         }
     }
     if (costly)
-        check_unpaid(book);
+        await check_unpaid(book);
     sb.book = null;
     sb.o_id = 0;
     return 0;

@@ -20,7 +20,7 @@ import { breakobj } from './dothrow.js';
 import { shkname } from './shknam.js';
 import { SHOPBASE, Role_if, CORPSTAT_HISTORIC, ANIMATE_SPELL, NO_MINVENT, is_magical_trap, TRAP_EXPLODE, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN, HEAD, FACE, FOOT, TRAPDOOR, HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX } from './const.js';
 import { in_rooms } from './hack.js';
-import { billable, get_obj_location, shk_your, Shk_Your } from './shk.js';
+import { billable, get_obj_location, shk_your, Shk_Your, check_unpaid_usage } from './shk.js';
 import { impossible } from './hack.js';
 import { game } from './gstate.js';
 import { livelog_printf, urgent_pline, You_hear as You_hear_zp,
@@ -1212,7 +1212,7 @@ export async function bhito(obj, otmp) {
 
                 if (cansee(obj.ox, obj.oy))
                     learn_it = true;
-                do_osshock(obj);
+                await do_osshock(obj);
                 /* eek - your cover might have been blown */
                 if (cover)
                     await hideunder_async(g.youmonst);
@@ -1604,7 +1604,7 @@ export function obj_shudders(obj) {
 
 
 // C ref: zap.c do_osshock() -- assumes obj is on the floor
-export function do_osshock(obj) {
+export async function do_osshock(obj) {
     const g = game;
 
     /* MAIL_STRUCTURES: SCR_MAIL isn't in this build */
@@ -1628,8 +1628,12 @@ export function do_osshock(obj) {
     }
 
     /* appropriately add damage to bill */
-    if (costly_spot(obj.ox, obj.oy))
-        throw new Error('do_osshock(): billing for shop goods not ported yet');
+    if (costly_spot(obj.ox, obj.oy)) {
+        if (game.u.ushops)
+            await addtobill(obj, false, false, false);
+        else
+            await stolen_value(obj, obj.ox, obj.oy, false, false);
+    }
 
     /* zap the object */
     delobj(obj);
@@ -2562,7 +2566,7 @@ export async function dozap() {
     if (!obj)
         return ECMD_CANCEL;
 
-    check_unpaid(obj);
+    await check_unpaid(obj);
 
     const need_dir = objects[obj.otyp].oc_dir !== NODIR;
     if (!(await zappable(obj))) {
@@ -2607,11 +2611,8 @@ export async function dozap() {
 }
 
 // C ref: shk.c check_unpaid() -> check_unpaid_usage(otmp, FALSE)
-export function check_unpaid(otmp) {
-    if (!otmp.unpaid || !game.u.ushops || !game.u.ushops[0]
-        || (otmp.spe <= 0 && objects[otmp.otyp].oc_charged))
-        return;
-    throw new Error('check_unpaid(): usage fee for unpaid item not ported yet');
+export async function check_unpaid(otmp) {
+    await check_unpaid_usage(otmp, false); /* normal item use */
 }
 
 // C ref: zap.c boxlock_invent()

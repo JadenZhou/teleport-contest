@@ -10,7 +10,7 @@
 import { same_glyph } from './display.js';
 import { random_teleport_level, rloco } from './teleport.js';
 import { depth, get_level } from './dungeon.js';
-import { stolen_value } from './shk.js';
+import { stolen_value, addtobill, onbill, subfrombill, find_objowner } from './shk.js';
 import { add_to_migration } from './mkobj.js';
 import { seetrap } from './trap.js';
 import { MIGR_RANDOM } from './const.js';
@@ -2823,7 +2823,8 @@ async function dopush(sx, sy, rx, ry, otmp, costly) {
             if (!easypush)
                 await exercise(A_STR, true);
         } else {
-            throw new Error('dopush(): steed pushing not ported yet');
+            if (givemesg)
+                await pline(`${YMonnam(game.u.usteed)} moves ${what}.`);
         }
         game.bldrpushtime = game.moves;
     }
@@ -2839,8 +2840,27 @@ async function dopush(sx, sy, rx, ry, otmp, costly) {
     } else {
         newsym(sx, sy);
     }
-    if (costly || otmp.unpaid)
-        throw new Error('dopush(): shop billing not ported yet');
+    /* maybe adjust bill if boulder was pushed across shop boundary;
+       normally otmp->unpaid would not apply because otmp isn't in
+       hero's inventory, but addtobill() sets it and subfrombill()
+       clears it */
+    const rshop = in_rooms(rx, ry, SHOPBASE);
+    let shkp;
+    if (costly && !costly_spot(rx, ry)) {
+        /* pushing from inside shop to its boundary (or free spot) */
+        await addtobill(otmp, false, false, false);
+    } else if (!costly && costly_spot(rx, ry) && otmp.unpaid
+               && (shkp = shop_keeper(rshop.charCodeAt(0) || 0))
+               && onbill(otmp, shkp, true)) {
+        /* back from the free spot into the shop */
+        subfrombill(otmp, shkp);
+    } else if (otmp.unpaid && (shkp = find_objowner(otmp, sx, sy))
+               && !rshop.includes(String.fromCharCode(shkp.mextra.eshk.shoproom))) {
+        /* once the boulder is fully out of the shop, so that it's
+         * impossible to change your mind and push it back in without
+         * leaving and triggering Kops, switch it to stolen_value */
+        await stolen_value(otmp, sx, sy, true, false);
+    }
 }
 
 // C ref: hack.c moverock()

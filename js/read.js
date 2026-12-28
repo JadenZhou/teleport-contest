@@ -582,7 +582,7 @@ async function stripspe(obj) {
     } else {
         /* order matters: message, shop handling, actual transformation */
         await pline(`${Yobjnam2(obj, "vibrate")} briefly.`);
-        costly_alteration(obj, COST_UNCHRG);
+        await costly_alteration(obj, COST_UNCHRG);
         obj.spe = 0;
         if (obj.otyp === O.OIL_LAMP || obj.otyp === O.BRASS_LANTERN)
             obj.age = 0;
@@ -669,7 +669,7 @@ export async function recharge(obj, curse_bless) {
 
             await pline(`${Yname2(obj)} spins ${s < 0 ? "counter" : ""}clockwise for a moment.`);
             if (s < 0)
-                costly_alteration(obj, COST_DECHNT);
+                await costly_alteration(obj, COST_DECHNT);
             /* cause attributes and/or properties to be updated */
             if (is_on)
                 await Ring_off(obj);
@@ -820,7 +820,7 @@ async function recharge_tool(obj, is_cursed, is_blessed) {
                 await pline(`${Yobjnam2(obj, "vibrate")} briefly.`);
             }
             if (obj.spe > 0)
-                costly_alteration(obj, COST_UNCHRG);
+                await costly_alteration(obj, COST_UNCHRG);
             obj.spe = 0;
         } else if (is_blessed) {
             /* blessed scroll sets charges to max and blesses ball */
@@ -1061,7 +1061,7 @@ async function seffect_enchant_armor(sobjp) {
         if (old_erodeproof && !new_erodeproof) {
             /* restore old_erodeproof before shop charges */
             otmp.oerodeproof = 1;
-            costly_alteration(otmp, COST_DEGRD);
+            await costly_alteration(otmp, COST_DEGRD);
         }
         otmp.oerodeproof = new_erodeproof ? 1 : 0;
         return;
@@ -1161,7 +1161,7 @@ async function seffect_enchant_armor(sobjp) {
     /* [this cost handling will need updating if shop pricing is
        ever changed to care about curse/bless status of armor] */
     if (s < 0)
-        costly_alteration(otmp, COST_DECHNT);
+        await costly_alteration(otmp, COST_DECHNT);
     if (scursed && !otmp.cursed)
         curse(otmp);
     else if (sblessed && !otmp.blessed)
@@ -1243,7 +1243,7 @@ async function seffect_destroy_armor(sobjp) {
         if (old_erodeproof && !new_erodeproof) {
             /* restore old_erodeproof before shop charges */
             otmp.oerodeproof = 1;
-            costly_alteration(otmp, COST_DEGRD);
+            await costly_alteration(otmp, COST_DEGRD);
         }
         otmp.oerodeproof = new_erodeproof ? 1 : 0;
         return;
@@ -1455,7 +1455,7 @@ async function seffect_remove_curse(sobjp) {
                         alter_cost(obj, 0);
                 } else if (obj.cursed) {
                     if (shop_h2o)
-                        costly_alteration(obj, COST_UNCURS);
+                        await costly_alteration(obj, COST_UNCURS);
                     uncurse(obj);
                     /* if the object was known to be cursed and is now
                        known not to be, make the scroll known; it's
@@ -1575,7 +1575,7 @@ async function seffect_enchant_weapon(sobjp) {
         if (old_erodeproof && !new_erodeproof) {
             /* restore old_erodeproof before shop charges */
             uwep.oerodeproof = 1;
-            costly_alteration(uwep, COST_DEGRD);
+            await costly_alteration(uwep, COST_DEGRD);
         }
         uwep.oerodeproof = new_erodeproof ? 1 : 0;
         return;
@@ -1633,7 +1633,7 @@ export async function chwepon(otmp, amount) {
         await Your(`${simpleonames(uwep)} ${multiple ? "fuse, and become" : "is"} much ${
             sharper ? "sharper" : "duller"} now.`);
         if (!sharper)
-            costly_alteration(uwep, COST_DEGRD);
+            await costly_alteration(uwep, COST_DEGRD);
         uwep.otyp = sharper ? O.CRYSKNIFE : O.WORM_TOOTH;
         uwep.oerodeproof = 0;
         if (multiple) {
@@ -1681,7 +1681,7 @@ export async function chwepon(otmp, amount) {
             makeknown(otyp);
     }
     if (amount < 0)
-        costly_alteration(uwep, COST_DECHNT);
+        await costly_alteration(uwep, COST_DECHNT);
     uwep.spe += amount;
     if (amount > 0) {
         if (uwep.cursed)

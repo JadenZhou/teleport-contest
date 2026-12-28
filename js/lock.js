@@ -1069,7 +1069,7 @@ export async function breakchestlock(box, destroyit) {
         const hide_contents = box.cobj;
 
         box.cobj = null;
-        costly_alteration(box, COST_BRKLCK);
+        await costly_alteration(box, COST_BRKLCK);
         box.cobj = hide_contents;
         box.olocked = 0;
         box.obroken = 1;

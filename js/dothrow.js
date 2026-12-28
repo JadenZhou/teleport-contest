@@ -9,7 +9,7 @@
 import { tele_restrict, rloc } from './teleport.js';
 import { use_pole, could_pole_mon, use_whip, snuff_candle } from './apply.js';
 import { end_burn } from './timeout.js';
-import { get_obj_location, inside_shop } from './shk.js';
+import { get_obj_location, inside_shop, make_angry_shk } from './shk.js';
 import { shop_keeper, costly_spot, stolen_value, subfrombill, is_unpaid,
          contained_gold, donate_gold } from './shk.js';
 import { in_rooms } from './hack.js';
@@ -1880,7 +1880,26 @@ export async function breakobj(
                 await check_shop_obj(obj, x, y, true);
         } else if (!obj.no_charge && costly_spot_br(x, y)) {
             /* it is assumed that the obj is a floor-object */
-            throw new Error('breakobj(): breaking a shop floor object not ported yet');
+            const o_shop = in_rooms(x, y, SHOPBASE).charCodeAt(0) || 0,
+                  shkp = shop_keeper(o_shop);
+
+            if (shkp) {
+                const eshkp = shkp.mextra.eshk;
+
+                /* base shk actions on her peacefulness at start of
+                   this turn, so that "simultaneous" multiple breakage
+                   isn't drastically worse than single breakage */
+                if (game.hero_seq !== eshkp.break_seq)
+                    eshkp.seq_peaceful = shkp.mpeaceful;
+                if ((await stolen_value(obj, x, y, !!eshkp.seq_peaceful, false)) > 0
+                    && (o_shop !== ((u.ushops || '').charCodeAt(0) || 0)
+                        || !inside_shop(u.ux, u.uy))
+                    && game.hero_seq !== eshkp.break_seq)
+                    await make_angry_shk(shkp, x, y);
+                /* make_angry_shk() is only called on the first instance
+                   of breakage during any particular hero move */
+                eshkp.break_seq = game.hero_seq;
+            }
         }
     }
     if (!fracture)

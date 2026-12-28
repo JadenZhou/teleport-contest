@@ -2270,7 +2270,7 @@ export async function erode_obj(otmp, ostr, type, ef_flags) {
         }
 
         if (ef_flags & EF_PAY)
-            costly_alteration(otmp, cost_type);
+            await costly_alteration(otmp, cost_type);
 
         if (is_primary)
             otmp.oeroded++;
@@ -2293,7 +2293,7 @@ export async function erode_obj(otmp, ostr, type, ef_flags) {
                              : s_suffix(Monnam(victim))} ${ostr} ${actbuf}!`);
         }
         if (ef_flags & EF_PAY)
-            costly_alteration(otmp, cost_type);
+            await costly_alteration(otmp, cost_type);
 
         if (otmp.owornmask) {
             /* unwear otmp before deleting it */
@@ -5897,7 +5897,7 @@ async function disarm_squeaky_board(ttmp) {
 
     /* successfully used oil or grease to fix squeaky board */
     if (obj.otyp === CAN_OF_GREASE) {
-        consume_obj_charge(obj, true);
+        await consume_obj_charge(obj, true);
     } else {
         useup(obj); /* oil */
         makeknown(POT_OIL);

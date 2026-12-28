@@ -804,7 +804,7 @@ async function doengrave_sfx_item(de) {
      */
     case WAND_CLASS:
         if (await zappable(de.otmp)) {
-            check_unpaid(de.otmp);
+            await check_unpaid(de.otmp);
             if (de.otmp.cursed && !rn2(WAND_BACKFIRE_CHANCE)) {
                 await wand_explode(de.otmp, 0);
                 de.ret = ECMD_TIME;

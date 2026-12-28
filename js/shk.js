@@ -4,6 +4,7 @@
 //
 // Paths no session reaches yet throw a 'not ported yet' error.
 
+import * as O from './objects.js';
 import { migrate_to_level } from './dog.js';
 import { upstart } from './hacklib.js';
 import { helpless } from './monmove.js';
@@ -16,7 +17,7 @@ import {
     SHOPBASE, NO_ROOM, ROOMOFFSET, IS_ROOM, PL_NSIZ, EYE, HAND, BOLT_LIM,
     REPAIR_DELAY, INVIS, DISPLACED, CONFLICT, DEAF, FAST, PASSES_WALLS,
     BLINDED, TELEPAT, DETECT_MONSTERS, M_AP_NOTHING, M_AP_MONSTER, u_at,
-    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, MIGR_APPROX_XY } from './const.js';
+    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, MIGR_APPROX_XY, A_WIS } from './const.js';
 import { ANY_SHOP } from './const.js';
 import { IS_DOOR, SVALL, ROWNO, COLNO, RLOC_NOMSG, RLOC_MSG, NECK } from './const.js';
 import { ROLL_FROM } from './rng.js';
@@ -47,7 +48,7 @@ import { Hello, genders } from './role.js';
 import { Shknam, shkname, shtypes } from './shknam.js';
 import { y_monnam, pronoun_gender, PRONOUN_NO_IT,
          PRONOUN_HALLU } from './do_name.js';
-import { adjalign, ACURR } from './attrib.js';
+import { adjalign, ACURR, exercise } from './attrib.js';
 import { ACH_SHOP } from './const.js';
 import { discover_object, makeknown } from './o_init.js';
 import { t_at } from './trap.js';
@@ -5205,4 +5206,103 @@ export async function use_unpaid_trapobj(otmp, x, y) {
         }
         await bill_dummy_object(otmp);
     }
+}
+
+// C ref: shk.c cost_per_charge()
+/* charge for using an unpaid item; altusage: some items have "alternate"
+   use with different cost */
+function cost_per_charge(shkp, otmp, altusage) {
+    let tmp = get_cost(otmp, shkp);
+    const { otyp } = otmp, part = (n) => Math.trunc(tmp / n);
+
+    /* The idea is to make the exhaustive use of an unpaid item
+     * more expensive than buying it outright.
+     */
+    if (otyp === O.MAGIC_LAMP) { /* 1 */
+        /* normal use (ie, as light source) of a magic lamp never
+           degrades its value, but not charging anything would make
+           identification too easy; charge an amount comparable to
+           what is charged for an ordinary lamp */
+        tmp = !altusage ? objects[O.OIL_LAMP].oc_cost
+                        : tmp + part(3); /* djinni is being released */
+    } else if (otyp === O.MAGIC_MARKER) { /* 70 - 100 */
+        /* No way to determine in advance how many charges will be
+         * wasted.  So, arbitrarily, one half of the price per use.
+         */
+        tmp = part(2);
+    } else if (otyp === O.BAG_OF_TRICKS /* 1 - 20 */ || otyp === O.HORN_OF_PLENTY) {
+        /* altusage: emptying of all the contents at once */
+        if (!altusage)
+            tmp = part(5);
+    } else if (otyp === O.CRYSTAL_BALL /* 1 - 5 */
+               || otyp === O.OIL_LAMP  /* 1 - 10 */
+               || otyp === O.BRASS_LANTERN
+               || (otyp >= O.MAGIC_FLUTE && otyp <= O.DRUM_OF_EARTHQUAKE) /* 5 - 9 */
+               || otmp.oclass === O.WAND_CLASS) { /* 3 - 11 */
+        if (otmp.spe > 1)
+            tmp = part(4);
+    } else if (otmp.oclass === O.SPBOOK_CLASS) {
+        tmp -= part(5);
+    } else if (otyp === O.CAN_OF_GREASE || otyp === O.TINNING_KIT
+               || otyp === O.EXPENSIVE_CAMERA) {
+        tmp = part(10);
+    } else if (otyp === O.POT_OIL) {
+        tmp = part(5);
+    }
+    return tmp;
+}
+
+// C ref: shk.c check_unpaid_usage()
+/* Charge the player for partial use of an unpaid object.
+   Note that bill_dummy_object() should be used instead when an object is
+   completely used. */
+export async function check_unpaid_usage(otmp, altusage) {
+    const ushops = (game.u.ushops || '').charCodeAt(0) || 0;
+
+    if (!otmp.unpaid || !ushops
+        || (otmp.spe <= 0 && objects[otmp.otyp].oc_charged))
+        return;
+    const shkp = shop_keeper(ushops);
+    if (!shkp || !inhishop(shkp))
+        return;
+    const tmp = cost_per_charge(shkp, otmp, altusage), eshkp = shkp.mextra.eshk;
+    if (tmp === 0)
+        return;
+
+    const zm = `${tmp} ${currency(tmp)}`;
+    let msg;
+    if (otmp.oclass === O.SPBOOK_CLASS) {
+        const buf = `This is no free library, ${cad(false)}!  `;
+
+        msg = `${rn2(2) ? buf : ""}You owe${
+            eshkp.debit > 0 ? " an additional" : ""} ${zm}.`;
+    } else if (otmp.otyp === O.POT_OIL) {
+        msg = `That will cost you ${zm} (Yendorian Fuel Tax).`;
+    } else if (altusage && (otmp.otyp === O.BAG_OF_TRICKS
+                            || otmp.otyp === O.HORN_OF_PLENTY)) {
+        let arg = !rn2(3) ? "Whoa!  " : "";
+
+        if (!rn2(3))
+            arg = "Watch it!  ";
+        msg = `${arg}Emptying that will cost you ${zm}.`;
+    } else {
+        const arg1 = !rn2(3) ? "Hey!  " : "", arg2 = !rn2(3) ? "Ahem.  " : "";
+
+        msg = `${arg1}${arg2}Usage fee, ${zm}.`;
+    }
+
+    if (!Deaf() && !muteshk(shkp)) {
+        await verbalize(msg);
+        await exercise(A_WIS, true); /* you just got info */
+    }
+    eshkp.debit = (eshkp.debit || 0) + tmp;
+}
+
+// C ref: shk.c replshk()
+/* called in many.c when a shopkeeper monster is replaced */
+export function replshk(mtmp, mtmp2) {
+    game.level.rooms[mtmp2.mextra.eshk.shoproom - ROOMOFFSET].resident = mtmp2;
+    if (inhishop(mtmp)
+        && ((game.u.ushops || '').charCodeAt(0) || 0) === mtmp.mextra.eshk.shoproom)
+        mtmp2.mextra.eshk.bill_p = mtmp2.mextra.eshk.bill;
 }

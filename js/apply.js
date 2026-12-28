@@ -156,7 +156,7 @@ import { zappable as zappable_bw, release_hold as release_hold_bw,
 import { explode as explode_bw } from './explode.js';
 import { makemon as makemon_bw, makemon_flush_msg } from './makemon.js';
 import { bot as bot_bw } from './display.js';
-import { pay_for_damage as pay_for_damage_bw, use_unpaid_trapobj, add_damage } from './shk.js';
+import { pay_for_damage as pay_for_damage_bw, use_unpaid_trapobj, add_damage, check_unpaid_usage } from './shk.js';
 import { litroom as litroom_bw } from './read.js';
 import { M_AP_TYPE as M_AP_TYPE_AP, M_AP_OBJECT as M_AP_OBJECT_AP,
          M_AP_MONSTER as M_AP_MONSTER_AP, M_AP_NOTHING as M_AP_NOTHING_AP,
@@ -494,7 +494,7 @@ async function use_bell(obj) {
 
     } else {
         /* charged Bell of Opening */
-        consume_obj_charge(obj, true);
+        await consume_obj_charge(obj, true);
 
         if (u.uswallow) {
             if (!obj.cursed)
@@ -843,8 +843,7 @@ export async function dorub() {
     if (uwep.otyp === MAGIC_LAMP) {
         if (uwep.spe > 0 && !rn2(3)) {
             /* check_unpaid_usage(uwep, TRUE): unusual item use */
-            if (uwep.unpaid && game.u.ushops && game.u.ushops[0])
-                throw new Error('dorub(): check_unpaid_usage() not ported yet');
+            await check_unpaid_usage(uwep, true);
             /* bones preparation:  perform the lamp transformation
                before releasing the djinni in case the latter turns out
                to be fatal (a hostile djinni has no chance to attack yet,
@@ -1416,7 +1415,7 @@ async function use_tinning_kit(obj) {
         await pline("That's too insubstantial to tin.");
         return;
     }
-    consume_obj_charge(obj, true);
+    await consume_obj_charge(obj, true);
 
     const can = mksobj(TIN, false, false);
     can.corpsenm = corpse.corpsenm;
@@ -2262,7 +2261,7 @@ async function use_lamp(obj) {
         }
     } else {
         if (lamp) { /* lamp or lantern */
-            check_unpaid_lp(obj);
+            await check_unpaid_lp(obj);
             await pline(`${Shk_Your_lp(obj)}${lamp} is now on.`);
         } else { /* candle(s) */
             await pline(`${s_suffix(Yname2(obj))} flame${plur(obj.quan)} ${
@@ -2477,7 +2476,7 @@ async function light_cocktail(obj) { /* obj is a potion of oil */
         /* Normally, we shouldn't both partially and fully charge
          * for an item, but (Yendorian Fuel) Taxes are inevitable...
          */
-        check_unpaid(obj);
+        await check_unpaid(obj);
         /* SetVoice(shkp, 0, 80, 0) */
         await verbalize("That's in addition to the cost of the potion, of course.");
         await bill_dummy_object(obj);
@@ -2672,7 +2671,7 @@ async function use_grease(obj) {
 
     if (obj.spe > 0) {
         if ((obj.cursed || Fumbling()) && !rn2(2)) {
-            consume_obj_charge(obj, true);
+            await consume_obj_charge(obj, true);
             return await slips();
         }
         const otmp = await getobj("grease", grease_ok, GETOBJ_PROMPT_ST);
@@ -2680,7 +2679,7 @@ async function use_grease(obj) {
             return ECMD_CANCEL;
         if (await inaccessible_equipment_msg(otmp, "grease", false))
             return ECMD_OK;
-        consume_obj_charge(obj, true);
+        await consume_obj_charge(obj, true);
 
         const oldglib = Glib() & TIMEOUT_AP;
         if (otmp !== hands_obj) {
@@ -4029,10 +4028,10 @@ export async function use_pole(obj, autohit) {
 }
 
 // C ref: invent.c consume_obj_charge()
-export function consume_obj_charge(obj,
+export async function consume_obj_charge(obj,
                             maybe_unpaid) { /* false if caller handles shop billing */
     if (maybe_unpaid)
-        check_unpaid_cam(obj);
+        await check_unpaid_cam(obj);
     obj.spe -= 1;
     /* if (obj->known) update_inventory(): no perm_invent */
 }
@@ -4071,7 +4070,7 @@ async function use_camera(obj) {
         await pline(nothing_happens_ap);
         return ECMD_TIME;
     }
-    consume_obj_charge(obj, true);
+    await consume_obj_charge(obj, true);
 
     if (obj.cursed && !rn2(2)) {
         await zapyourself_cam(obj, true);
@@ -4414,7 +4413,7 @@ export async function bagotricks(
         let mtmp;
         let creatcnt = 1, seecount = 0;
 
-        consume_obj_charge(bag, !tipping);
+        await consume_obj_charge(bag, !tipping);
 
         if (!rn2(23))
             creatcnt += rnd(7);
@@ -4472,7 +4471,7 @@ export async function hornoplenty(
         let obj;
         let what;
 
-        consume_obj_charge(horn, !tipping);
+        await consume_obj_charge(horn, !tipping);
         if (!rn2(13)) {
             obj = mkobj_hp(POTION_CLASS, false);
             if (O.objects[obj.otyp].oc_magic) {

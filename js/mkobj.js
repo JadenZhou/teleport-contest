@@ -12,7 +12,8 @@
 // containers (mkbox_cnts, add_to_container), egg/tin/figurine monster
 // types, mk_artifact, candy wrappers, timers, novels, weight().
 
-import { impossible } from './hack.js';
+import { simpleonames } from './iactions.js';
+import { impossible, in_rooms } from './hack.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1, rne, rnz } from './rng.js';
 import { ROLL_FROM } from './rng.js';
@@ -21,7 +22,7 @@ import * as O from './objects.js';
 import { objects, is_weptool, Is_mbag, Is_container, bimanual, is_rustprone,
          is_crackable, is_corrodeable } from './objects.js';
 import { P_NONE, P_SHURIKEN, P_BOW, FIRE_RES, G_GONE, G_GENOD,
-         Is_rogue_level } from './const.js';
+         Is_rogue_level, SHOPBASE, COST_UNCURS, COST_UNBLSS } from './const.js';
 import { rndmonst_adj } from './makemon.js';
 import { monsndx, little_to_big, big_to_little, is_human, verysmall, is_male,
          is_female, is_neuter, is_rider } from './mondata.js';
@@ -43,7 +44,7 @@ import { merged, freeinv, mergable } from './invent.js';
 import { isok } from './hacklib.js';
 import { obj_no_longer_held } from './do.js';
 import { block_point, recalc_block_point } from './vision.js';
-import { vobj_at, You, Your, You_hear } from './display.js';
+import { vobj_at, You, Your, You_hear, verbalize } from './display.js';
 import { g_at } from './vault.js';
 import { attach_egg_hatch_timeout, attach_fig_transform_timeout, start_timer, stop_timer, obj_stop_timers, obj_split_timers, obj_to_any } from './timeout.js';
 import { ROT_CORPSE, REVIVE_MON, ZOMBIFY_MON, HATCH_EGG, SHRINK_GLOB, FIG_TRANSFORM, TIMER_OBJECT, LS_OBJECT } from './const.js';
@@ -65,7 +66,7 @@ import { nartifact_exist, mk_artifact } from './artifact.js';
 import { A_NONE } from './const.js';
 import { splitbill, get_obj_location, unpaid_cost, subfrombill, shop_keeper,
          addtobill, alter_cost, oid_price_adjustment,
-         costly_spot, costly_adjacent, find_objowner, globby_bill_fixup } from './shk.js';
+         costly_spot, costly_adjacent, find_objowner, globby_bill_fixup, billable, stolen_value } from './shk.js';
 import { COST_SINGLEOBJ } from './const.js';
 import { CONTAINED_TOO, MAX_OIL_IN_FLASK } from './const.js';
 import { arti_light_radius, obj_adjust_light_radius } from './light.js';
@@ -1520,9 +1521,9 @@ export async function bill_dummy_object(otmp) {
 // C ref: mkobj.c costly_alteration()
 /* possibly bill for an object which the player has just modified;
    only the "nobody is charging for it" cases are ported */
+/* returns nothing when no shop cares, else a promise to wait for */
 export function costly_alteration(obj, alter_type) {
-    void alter_type;
-    let ox, oy;
+    let ox, oy, objroom;
 
     if (obj.where === 'OBJ_INVENT' || obj.where === 'OBJ_FREE') {
         /* OBJ_FREE catches obj_no_longer_held()'s transformation
@@ -1542,8 +1543,48 @@ export function costly_alteration(obj, alter_type) {
             [ox, oy] = loc;
         if (!costly_spot(ox, oy))
             return;
+        objroom = in_rooms(ox, oy, SHOPBASE).charCodeAt(0) || 0;
+        /* if no shop cares about it, we're done */
+        if (!billable({ v: null }, obj, objroom, false))
+            return;
     }
-    throw new Error('costly_alteration(): billing for an altered shop object not ported yet');
+    return bill_alteration(obj, alter_type, ox, oy, objroom);
+}
+
+const alteration_verbs = [
+    "cancel", "drain", "uncharge", "unbless", "uncurse", "disenchant",
+    "degrade", "dilute", "erase", "burn", "neutralize", "destroy", "splatter",
+    "bite", "open", "break the lock on", "rust", "rot", "tarnish", "crack",
+];
+
+// C ref: mkobj.c costly_alteration() -- once a shop is known to care
+async function bill_alteration(obj, alter_type, ox, oy, objroom) {
+    const one = (obj.quan === 1), them = one ? "it" : "them",
+          verb = `You ${alteration_verbs[alter_type]} ${one ? "that" : "those"}`;
+    /* when shopkeeper describes the object as being uncursed or unblessed
+       hero will know that it is now uncursed */
+    const learn_bknown = (alter_type === COST_UNCURS || alter_type === COST_UNBLSS);
+
+    switch (obj.where) {
+    case 'OBJ_FREE': /* obj_no_longer_held() */
+    case 'OBJ_INVENT':
+        if (learn_bknown)
+            obj.bknown = 1;
+        await verbalize(`${verb} ${simpleonames(obj)}, you pay for ${them}!`);
+        await bill_dummy_object(obj);
+        break;
+    case 'OBJ_FLOOR':
+        if (learn_bknown)
+            obj.bknown = 1;
+        if (costly_spot(game.u.ux, game.u.uy)
+            && objroom === ((game.u.ushops || '').charCodeAt(0) || 0)) {
+            await verbalize(`${verb}, you pay for ${them}!`);
+            await bill_dummy_object(obj);
+        } else {
+            await stolen_value(obj, ox, oy, false, false);
+        }
+        break;
+    }
 }
 
 // C ref: mkobj.c mkbox_cnts()

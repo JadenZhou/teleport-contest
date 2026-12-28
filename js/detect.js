@@ -1133,7 +1133,7 @@ export async function use_crystal_ball(optr) {
             break;
         }
         if (optr.obj)
-            consume_obj_charge(obj, true);
+            await consume_obj_charge(obj, true);
         return;
     }
 
@@ -1171,7 +1171,7 @@ export async function use_crystal_ball(optr) {
             await pline("Oh wow... like a kaleidoscope!");
             break;
         }
-        consume_obj_charge(obj, true);
+        await consume_obj_charge(obj, true);
         return;
     }
 
@@ -1202,7 +1202,7 @@ export async function use_crystal_ball(optr) {
 
     let class_, ret = 0;
     makeknown(CRYSTAL_BALL);
-    consume_obj_charge(obj, true);
+    await consume_obj_charge(obj, true);
 
     /* special case: accept ']' as synonym for mimic
      * we have to do this before the def_char_to_objclass check
