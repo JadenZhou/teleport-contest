@@ -30,7 +30,7 @@ import { isok, ROOM, CORR, STONE, SCORR, DOOR, HWALL, VWALL, TLCORNER,
          ACCESSIBLE, MM_EGD, MM_NOMSG, RLOC_MSG, RLOC_ERR, RLOC_NOMSG,
          A_LAWFUL, DEAF, STRANGLED, FCSIZ, SV0, SV1, SV2, SV3,
          SV4, SV5, SV6, SV7, IN_SIGHT, COULD_SEE, M_AP_OBJECT,
-         GD_EATGOLD, TERRAIN_FALLOUT_MASK } from './const.js';
+         GD_EATGOLD, TERRAIN_FALLOUT_MASK, GD_DESTROYGOLD, EGD } from './const.js';
 import { mons, PM_GUARD, PM_CROESUS } from './monsters.js';
 import { GOLD_PIECE, ROCK, BOULDER, TIN_WHISTLE, objects } from './objects.js';
 import { makemon, set_malign, place_monster, sobj_at, m_at, makemon_flush_msg } from './makemon.js';
@@ -54,7 +54,7 @@ import { sticks } from './engrave.js';
 import { makeplural } from './objnam.js';
 import { mon_wield_item } from './weapon.js';
 import { is_fainted } from './eat.js';
-import { mon_track_clear } from './monmove.js';
+import { mon_track_clear, m_canseeu } from './monmove.js';
 import { on_level } from './dungeon.js';
 import { Deaf, Strangled, Blind } from './youprop.js';
 import { u_at, VAULT_GUARD_TIME } from './const.js';
@@ -1263,3 +1263,12 @@ export async function gd_move(grd) {
     return 1;
 }
 
+// C ref: vault.c vault_gd_watching()
+/* the vault guard may witness hero eating or destroying gold */
+export function vault_gd_watching(activity) {
+    const guard = findgd();
+
+    if (guard && guard.mx && guard.mcansee && m_canseeu(guard)
+        && (activity === GD_EATGOLD || activity === GD_DESTROYGOLD))
+        EGD(guard).witness = activity;
+}
