@@ -47,7 +47,7 @@ import { strcmpi, strncmpi, highc, visctrl, strstri, sgn,
 import { dosearch } from './detect.js';
 import { level_tele, dotelecmd } from './teleport.js';
 import { wiz_level_change, wiz_wish, wiz_debug_cmd_bury, wiz_identify, wiz_intrinsic, wiz_map,
-         wiz_detect, wiz_polyself, wiz_where, wiz_kill, wiz_smell, wiz_migrate_mons, wiz_show_vision, wiz_show_seenv, wiz_show_wmodes, doborn, wiz_map_levltyp, wiz_levltyp_legend, wiz_timeout_queue, wiz_light_sources } from './wizcmds.js';
+         wiz_detect, wiz_polyself, wiz_where, wiz_kill, wiz_smell, wiz_migrate_mons, wiz_show_vision, wiz_show_seenv, wiz_show_wmodes, doborn, wiz_map_levltyp, wiz_levltyp_legend, wiz_timeout_queue, wiz_light_sources, wiz_makemap, wiz_flip_level, wiz_telekinesis, wiz_objprobs, wiz_mon_diff, wiz_rumor_check } from './wizcmds.js';
 import { ddoinv, dolook, doprgold, doprwep, doprarm, doprring, dopramulet,
          doprtool, doprinuse, add_menu_heading, doorganize, adjust_split,
          dotypeinv, doperminv } from './invent.js';
@@ -268,6 +268,12 @@ const cmd_funcs = {
     wiz_intrinsic: () => wiz_intrinsic(),
     wiz_map: () => wiz_map(),
     wiz_kill: () => wiz_kill(),
+    wiz_makemap: () => wiz_makemap(),
+    wiz_flip_level: () => wiz_flip_level(),
+    wiz_telekinesis: () => wiz_telekinesis(),
+    wiz_objprobs: () => wiz_objprobs(),
+    wiz_mon_diff: () => wiz_mon_diff(),
+    wiz_rumor_check: () => wiz_rumor_check(),
     wiz_timeout_queue: () => wiz_timeout_queue(),
     wiz_light_sources: () => wiz_light_sources(),
     wiz_smell: () => wiz_smell(),

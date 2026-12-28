@@ -16,7 +16,7 @@
 // display.c set_mimic_blocking(), see_objects(), see_traps(); eat.c
 // eatmupdate()).  Dipping into water (H2Opotion_dip()) is not ported yet.
 
-import { explode } from './explode.js';
+import { explode, explode_oil } from './explode.js';
 import { rider_cant_reach } from './steed.js';
 import { is_plural } from './wield.js';
 import { thesimpleoname } from './iactions.js';
@@ -43,7 +43,7 @@ import { POT_WATER as POT_WATER_PD, POT_POLYMORPH as POT_POLYMORPH_PD,
          CORPSE as CORPSE_PD, UNICORN_HORN as UNICORN_HORN_PD,
          AMETHYST as AMETHYST_PD, POTION_CLASS as POTION_CLASS_PD, ORANGE, GOLD_PIECE, WEAPON_CLASS, is_weptool, OIL_LAMP, MAGIC_LAMP, is_rustprone, is_corrodeable, is_ammo, STRANGE_OBJECT } from './objects.js';
 import { PM_LICHEN as PM_LICHEN_PD } from './monsters.js';
-import { The as The_pd, cxname as cxname_pd, otense as otense_pd, Yname2, otense, Yobjnam2 } from './objnam.js';
+import { The as The_pd, cxname as cxname_pd, otense as otense_pd, Yname2, otense, Yobjnam2, aobjnam } from './objnam.js';
 import { the as the_pd } from './iactions.js';
 import { hcolor as hcolor_pd, hcolor } from './do_name.js';
 import { is_poisonable as is_poisonable_pd,
@@ -86,7 +86,7 @@ import { newuhs, fix_petrification } from './eat.js';
 import { losehp, Maybe_Half_Phys, heal_legs, sleep_monst, fire_damage, erode_obj } from './trap.js';
 import { bcsign, splitobj } from './mkobj.js';
 import { remove_worn_item } from './steal.js';
-import { objdescr_is, discover_object, makeknown } from './o_init.js';
+import { objdescr_is, discover_object, makeknown, undiscover_object } from './o_init.js';
 import { body_part, enlightenment } from './insight.js';
 import { nomul, in_rooms } from './hack.js';
 import { fall_asleep } from './timeout.js';
@@ -95,7 +95,7 @@ import { makemon } from './makemon.js';
 import { Tobjnam, makeplural, makesingular, vtense, an, xname,
          doname } from './objnam.js';
 import { mon_nam, Monnam, x_monnam, rndmonnam } from './do_name.js';
-import { s_suffix, dist2, mungspaces, distu } from './hacklib.js';
+import { s_suffix, dist2, mungspaces, distu, upstart } from './hacklib.js';
 import { cansee } from './vision.js';
 import { healmon, wakeup, wake_nearto, killed, monkilled, mongone } from './mon.js';
 import { makewish } from './wizcmds.js';
@@ -1655,7 +1655,7 @@ export async function potionhit(mon, obj, how) {
         switch (obj.otyp) {
         case O.POT_OIL:
             if (obj.lamplit)
-                throw new Error('potionhit(): explode_oil() not ported yet');
+                await explode_oil(obj, tx, ty);
             break;
         case O.POT_POLYMORPH:
             await You_feel(`a little ${Hallucination() ? "normal" : "strange"}.`);
@@ -1672,8 +1672,14 @@ export async function potionhit(mon, obj, how) {
             break;
         }
     } else if (hit_saddle && saddle) {
-        /* H2Opotion_dip() on the saddle, "<Mon>'s saddle gets wet." */
-        throw new Error('potionhit(): a potion hitting a saddle not ported yet');
+        const useeit = !Blind() && canseemon(mon) && cansee(tx, ty);
+        const buf = upstart(s_suffix(x_monnam(mon, ARTICLE_THE, null,
+                                (SUPPRESS_IT | SUPPRESS_SADDLE), false)));
+        const affected = obj.otyp === O.POT_WATER
+            && await H2Opotion_dip(obj, saddle, useeit,
+                                   `${buf} ${aobjnam(saddle, "glow")}`);
+        if (useeit && !affected)
+            await pline(`${buf} ${aobjnam(saddle, "get")} wet.`);
     } else {
         let angermon = your_fault, cureblind = false;
 
@@ -1814,7 +1820,7 @@ export async function potionhit(mon, obj, how) {
             break;
         case O.POT_OIL:
             if (obj.lamplit)
-                throw new Error('potionhit(): explode_oil() not ported yet');
+                await explode_oil(obj, tx, ty);
             break;
         case O.POT_ACID:
             if (!resists_acid(mon) && !resist(mon, POTION_CLASS, 0, NOTELL)) {
@@ -2381,7 +2387,7 @@ export async function docall(obj) {
     buf = mungspaces(buf);
     if (!buf) {
         if (had_name) /* possibly remove from disco[]; old *uname_p is gone */
-            throw new Error('docall(): undiscover_object() not ported yet');
+            undiscover_object(obj.otyp);
     } else {
         oc.oc_uname = buf;
         discover_object(obj.otyp, false, true, true); /* possibly add to disco[] */

@@ -2264,7 +2264,14 @@ export async function u_on_rndspot(upflag) {
      * Unspecified region (.lx == 0) defaults to entire level.
      */
     if (was_in_W_tower && On_W_tower_level(g.u.uz))
-        throw new Error('u_on_rndspot(): the Wizard Tower not ported yet');
+        /* Stay inside the Wizard's tower when feasible.
+           We use the W Tower's exclusion region for the
+           destination instead of its enclosing region.
+           Note: up vs down doesn't matter in this case
+           because both specify the same exclusion area. */
+        await place_lregion(g.dndest.nlx, g.dndest.nly,
+                      g.dndest.nhx, g.dndest.nhy,
+                      0, 0, 0, 0, LR_DOWNTELE, null);
     else if (up)
         await place_lregion(g.updest.lx, g.updest.ly,
                       g.updest.hx, g.updest.hy,

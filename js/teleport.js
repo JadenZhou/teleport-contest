@@ -5,12 +5,13 @@
 // Not ported yet: teleds, safe_teleds, tele, rloc and the rest of
 // teleport.c.
 
+import { surface } from './iactions.js';
 import { ATR_NONE, NO_COLOR } from './terminal.js';
 import { In_W_tower } from './dungeon.js';
 import { makeknown } from './o_init.js';
 import { WAN_TELEPORTATION } from './objects.js';
 import { is_demon, is_covetous, is_rider, is_dlord,
-         is_dprince } from './mondata.js';
+         is_dprince, is_silent } from './mondata.js';
 import { game } from './gstate.js';
 import { make_blinded } from './potion.js';
 import { remove_worm, place_worm_tail_randomly } from './worm.js';
@@ -36,7 +37,7 @@ import { newsym, canseemon, canspotmon, sensemon, see_monsters } from './display
 import { couldsee, vision_recalc } from './vision.js';
 import { u_on_newpos, somexyspace } from './mklev.js';
 import { search_special } from './sounds.js';
-import { nomul, spoteffects, switch_terrain } from './hack.js';
+import { nomul, spoteffects, switch_terrain, invocation_message } from './hack.js';
 import { VIBRATING_SQUARE, deltrap, unconscious } from './trap.js';
 import { PASSES_WALLS, ANTIMAGIC } from './const.js';
 import { M1_FLY } from './monsters.js';
@@ -459,9 +460,7 @@ export async function teleds(nux, nuy, teleds_flags) {
     }
     /* possible shop entry message comes after guard's shrill whistle */
     await spoteffects(true);
-    /* invocation_message(): only on the vibrating square level */
-    if (game.level.flags?.is_invocation_lev)
-        throw new Error('teleds(): invocation_message() not ported yet');
+    await invocation_message();
     /* notice_mon_on(); notice_all_mons(TRUE): a11y mon_notices is off */
 }
 
@@ -1076,15 +1075,22 @@ export async function level_tele() {
         const digit = (c) => c >= '0' && c <= '9';
 
         do {
-            /* iflags.menu_requested ('m ^V') is not ported yet */
-            if (++trycnt === 2) {
+            /* wizard mode 'm ^V' skips prompting on first pass
+               (note: level Tport via menu won't have any second pass) */
+            const to_menu = game.iflags.menu_requested && wizard;
+            game.iflags.menu_requested = false;
+            if (to_menu)
+                ; /* goto levTport_menu */
+            else if (++trycnt === 2) {
                 if (wizard)
                     qbuf += " [type a number, name, or ? for a menu]";
                 else
                     qbuf += " [type a number or name]";
             }
-            buf = await tty_getlin(qbuf);
-            if (buf === "*") {
+            buf = to_menu ? "?" : await tty_getlin(qbuf);
+            if (to_menu) {
+                ;
+            } else if (buf === "*") {
                 random_levtport = true; /* goto random_levtport */
                 break;
             } else if (Confusion && rnl(5)) {
@@ -1094,7 +1100,7 @@ export async function level_tele() {
             } else if (buf === "\x1b") { /* cancelled */
                 return;
             }
-            const protolev = wizard ? find_level_substr(buf) : null;
+            const protolev = wizard && !to_menu ? find_level_substr(buf) : null;
             if (protolev) {
                 newlevel.dnum = protolev.dlevel.dnum;
                 newlevel.dlevel = protolev.dlevel.dlevel;
@@ -1135,8 +1141,23 @@ export async function level_tele() {
         else if (newlev === 0) {
             if (trycnt >= 10)
                 random_levtport = true; /* goto random_levtport */
-            else
-                throw new Error('level_tele(): "Go to Nowhere" not ported yet');
+            else {
+                const { ynq } = await import('./lock.js');
+                if (await ynq("Go to Nowhere.  Are you sure?") !== 'y')
+                    return;
+                await You(`${is_silent(g.youmonst.data) ? "writhe" : "scream"} in agony as your body begins to warp...`);
+                await tty_display_nhwindow_lt(g.WIN_MESSAGE, false);
+                await You("cease to exist.");
+                if (g.invent)
+                    await Your(`possessions land on the ${surface(u.ux, u.uy)} with a thud.`);
+                killer_lt().format = NO_KILLER_PREFIX_LT;
+                killer_lt().name = "committed suicide";
+                await done_lt(DIED_LT);
+                await pline("An energized cloud of dust begins to coalesce.");
+                await Your(`body rematerializes${g.invent
+                    ? ", and you gather up all your possessions" : ""}.`);
+                return;
+            }
         }
 
         /* if in Knox and the requested level > 0, stay put.

@@ -6,20 +6,32 @@
 // and the ^W wish (wiz_wish(), zap.c makewish(), with invent.c
 // hold_another_object()).
 
+import { rumor_check_rows } from './rumors.js';
+import { flip_level_rnd, flip_level } from './sp_lev.js';
+import { setpaid } from './shk.js';
+import { ballrelease, unplacebc, placebc } from './ball.js';
+import { maybe_reset_pick } from './lock.js';
+import { reset_utrap, set_uinwater } from './trap.js';
+import { get_freeing_nhfile } from './files.js';
+import { savelev } from './save.js';
+import { close_nhfile } from './sfbase.js';
+import { vision_reset } from './vision.js';
+import { initrack } from './track.js';
+import { deliver_splev_message } from './questpgr.js';
 import { getpos } from './getpos.js';
 import { mon_nam, x_monnam, mon_pmname, pmname, Mgender } from './do_name.js';
-import { PM_SAMURAI, AD_PHYS, NUMMONS, mons } from './monsters.js';
+import { PM_SAMURAI, AD_PHYS, NUMMONS, mons, G_UNIQ } from './monsters.js';
 import { done } from './end.js';
 import { m_at, nonliving, makemon, rndmonst } from './makemon.js';
 import { upstart, plur } from './hacklib.js';
-import { olfaction } from './mondata.js';
-import { body_part } from './insight.js';
+import { olfaction, mstrength, monsndx } from './mondata.js';
+import { body_part, remove_achievement } from './insight.js';
 import { glyph_is_monster } from './pager.js';
-import { migrate_to_level } from './dog.js';
-import { Invocation_lev } from './mklev.js';
+import { migrate_to_level, keepdogs, losedogs } from './dog.js';
+import { Invocation_lev, mklev } from './mklev.js';
 import { game } from './gstate.js';
-import { livelog_printf, unmap_invisible, There, canspotmon, You, glyph_at, map_invisible, glyph_is_invisible } from './display.js';
-import { LL_CONDUCT, LL_WISH, LL_ARTIFACT, NHW_TEXT, COLNO, ROWNO, u_at, DIED, next2u, SUPPRESS_IT, SUPPRESS_HALLUCINATION, has_mgivenname, SUPPRESS_SADDLE, ARTICLE_YOUR, ARTICLE_THE, ARTICLE_A, XKILL_NOMSG, ECMD_CANCEL, ARM, LOW_PM, G_GONE, G_EXTINCT, G_GENOD, NEUTRAL, Is_stronghold, Is_botlevel, NON_PM, MGIVENNAME, MIGR_EXACT_XY, MM_NOMSG, MIGR_RANDOM, IS_WALL, SDOOR, WM_MASK, CORR, IS_ROOM, IS_DOOR, STONE, In_endgame, COLD_RES, LS_OBJECT, LS_MONSTER } from './const.js';
+import { livelog_printf, unmap_invisible, There, canspotmon, You, glyph_at, map_invisible, glyph_is_invisible, cls, flush_screen } from './display.js';
+import { LL_CONDUCT, LL_WISH, LL_ARTIFACT, NHW_TEXT, COLNO, ROWNO, u_at, DIED, next2u, SUPPRESS_IT, SUPPRESS_HALLUCINATION, has_mgivenname, SUPPRESS_SADDLE, ARTICLE_YOUR, ARTICLE_THE, ARTICLE_A, XKILL_NOMSG, ECMD_CANCEL, ARM, LOW_PM, G_GONE, G_EXTINCT, G_GENOD, NEUTRAL, Is_stronghold, Is_botlevel, NON_PM, MGIVENNAME, MIGR_EXACT_XY, MM_NOMSG, MIGR_RANDOM, IS_WALL, SDOOR, WM_MASK, CORR, IS_ROOM, IS_DOOR, STONE, In_endgame, COLD_RES, LS_OBJECT, LS_MONSTER, MON_OFFMAP, ACH_MINE_PRIZE, ACH_SOKO_PRIZE } from './const.js';
 import { pline } from './display.js';
 import { tty_getlin, tty_putstr, tty_display_nhwindow, tty_yn_function } from './wintty.js';
 import { MAXULEV, IRONBARS, ICE, Is_airlevel, Is_waterlevel, ONAME_WISH,
@@ -28,8 +40,8 @@ import { rn1 } from './rng.js';
 import { readobjnam_async, doname, The, aobjnam } from './objnam.js';
 import { splitobj } from './mkobj.js';
 import { freeinv } from './invent.js';
-import { dropx, dropy } from './do.js';
-import { hitfloor } from './dothrow.js';
+import { dropx, dropy, u_on_rndspot, u_collide_m } from './do.js';
+import { hitfloor, mhurtle, hurtle } from './dothrow.js';
 import { can_reach_floor } from './engrave.js';
 import { observe_object } from './o_init.js';
 import { Blind, Hallucination } from './youprop.js';
@@ -40,7 +52,7 @@ import { prinv } from './invent.js';
 import * as O from './objects.js';
 import { create_particular } from './read.js';
 import { losexp, pluslvl } from './exper.js';
-import { near_capacity, inv_cnt } from './hack.js';
+import { near_capacity, inv_cnt, check_special_room } from './hack.js';
 import { encumber_msg } from './pickup.js';
 import { MOD_ENCUMBER, Upolyd } from './const.js';
 import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ANY,
@@ -61,16 +73,16 @@ import { float_vs_flight, polyself } from './polyself.js';
 import { pooleffects } from './hack.js';
 import { docrt } from './display.js';
 import { display_inventory } from './invent.js';
-import { cmd_from_func, paranoid_query } from './cmd.js';
+import { cmd_from_func, paranoid_query, getdir } from './cmd.js';
 import { uhis } from './mhitu.js';
 import { CONFUSION, POLY_CONTROLLED } from './const.js';
 import { map_trap, map_engraving } from './display.js';
 import { do_mapping, findit } from './detect.js';
-import { print_dungeon, on_level, get_level, depth, ledger_no, Is_special, On_W_tower_level } from './dungeon.js';
+import { print_dungeon, on_level, get_level, depth, ledger_no, Is_special, On_W_tower_level, In_W_tower, rm_mapseen } from './dungeon.js';
 import { setuqwep } from './wield.js';
 import { Fumbling } from './youprop.js';
 import { u_safe_from_fatal_corpse, st_all } from './pickup.js';
-import { rescham, xkilled, monkilled, dmonsfree, usmellmon } from './mon.js';
+import { rescham, xkilled, monkilled, dmonsfree, usmellmon, DEADMONSTER, mongone_async, kill_genocided_monsters } from './mon.js';
 import { level_objects_at } from './mkobj.js';
 import { bury_objs, may_dig } from './dig.js';
 
@@ -1060,5 +1072,248 @@ export async function wiz_light_sources() {
             (ls.flags || 0).toString(16).padStart(4, '0')}  ${kind}  <ptr>`);
     }
     await show_rows(rows, false, NHW_MENU);
+    return 0; /* ECMD_OK */
+}
+
+// C ref: rumors.c rumor_check() -- #wizrumorcheck
+export async function wiz_rumor_check() {
+    await show_rows(rumor_check_rows(), true);
+    return 0; /* ECMD_OK */
+}
+
+// C ref: wizcmds.c wiz_mon_diff()
+/* #wizmondiff command - display discrepancies between hardcoded and
+   calculated monster difficulty */
+export async function wiz_mon_diff() {
+    const rows = ["Review of monster difficulty ratings [index:level]:"];
+    const pad = (n, w) => String(n).padStart(w);
+
+    mons.slice(0, NUMMONS).forEach((ptr, cnt) => {
+        const mcalculated = mstrength(ptr), mdiff = ptr.difficulty - mcalculated;
+        if (mdiff)
+            rows.push(`${ptr.pmnames[NEUTRAL].padEnd(18)} [${pad(cnt, 3)}:${
+                pad(Math.min(ptr.mlevel, 50), 2)}]: calculated: ${pad(mcalculated, 2)
+                }, hardcoded: ${pad(ptr.difficulty, 2)} (${mdiff > 0 ? '+' : ''}${mdiff})`);
+    });
+    await show_rows(rows.length > 1 ? rows
+        : ["No monster difficulty discrepancies were detected."], false);
+    return 0; /* ECMD_OK */
+}
+
+// C ref: wizcmds.c wiz_objprobs() -- #wizobjprobs
+export async function wiz_objprobs() {
+    const probsum = [], rows = [];
+    let oclass = null;
+
+    for (let otyp = 1; otyp < O.NUM_OBJECTS; otyp++) {
+        const o = O.objects[otyp];
+        probsum[o.oc_class] = (probsum[o.oc_class] || 0) + (o.oc_prob || 0);
+    }
+    for (let otyp = 1; otyp < O.NUM_OBJECTS; otyp++) {
+        const o = O.objects[otyp], prob = o.oc_prob || 0;
+        /* placeholders for extra descriptions aren't generatable objects */
+        if (!O.OBJ_NAME(o))
+            continue;
+        if (oclass !== null && o.oc_class !== oclass)
+            rows.push("");
+        oclass = o.oc_class;
+        const pct = probsum[oclass] ? (prob * 100 / probsum[oclass]).toFixed(2) : "nan";
+        rows.push(`${String(prob).padStart(4)} / ${String(probsum[oclass]).padStart(4)
+            } (${pct.padStart(6)}%): ${O.OBJ_NAME(o)}`);
+    }
+    await show_rows(rows, false);
+    return 0; /* ECMD_OK */
+}
+
+// C ref: wizcmds.c wiz_telekinesis()
+/* #wiztelekinesis - send a monster or yourself flying */
+export async function wiz_telekinesis() {
+    const u = game.u;
+    const cc = { x: u.ux, y: u.uy };
+
+    await pline("Pick a monster to hurtle.");
+    do {
+        if (await getpos(cc, true, "a monster") < 0 || cc.x < 1)
+            return ECMD_CANCEL;
+
+        const mtmp = m_at(cc.x, cc.y);
+        if ((mtmp && canspotmon(mtmp)) || u_at(cc.x, cc.y)) {
+            if (!await getdir("which direction?"))
+                return ECMD_CANCEL;
+
+            if (mtmp) {
+                await mhurtle(mtmp, u.dx, u.dy, 6);
+                if (!DEADMONSTER(mtmp) && canspotmon(mtmp))
+                    cc.x = mtmp.mx, cc.y = mtmp.my;
+            } else {
+                await hurtle(u.dx, u.dy, 6, false);
+                cc.x = u.ux, cc.y = u.uy;
+            }
+        }
+    } while (!u.utotype);
+    return 0; /* ECMD_OK */
+}
+
+// C ref: wizcmds.c wiz_flip_level() -- #wizfliplevel: transpose the level
+export async function wiz_flip_level() {
+    const c = await tty_yn_function(
+        "Flip 0=randomly, 1=vertically, 2=horizontally, 3=both:", "0123", '\0');
+
+    if (c && "0123".includes(c)) {
+        if (c === '0')
+            flip_level_rnd(3, true);
+        else
+            flip_level(+c, true);
+        await docrt();
+    } else {
+        await pline("Never mind.");
+    }
+    return 0; /* ECMD_OK */
+}
+
+// C ref: cmd.c makemap_unmakemon()
+/* get rid of a monster which belongs to the level being replaced */
+async function makemap_unmakemon(mtmp, migratory) {
+    const mv = game.mvitals[monsndx(mtmp.data)];
+
+    /* uncreate any unique monster so that it is eligible to be remade
+       on the new incarnation of the level; ignores DEADMONSTER() [why?] */
+    if (mtmp.data.geno & G_UNIQ)
+        mv.mvflags &= ~G_EXTINCT;
+    if (mv.born)
+        mv.born--;
+
+    /* vault is going away; get rid of guard who might be in play or
+       be parked at <0,0>; for the latter, might already be flagged as
+       dead but is being kept around because of the 'isgd' flag */
+    if (mtmp.isgd)
+        mtmp.isgd = 0; /* after this, fall through to mongone() */
+    else if (DEADMONSTER(mtmp))
+        return; /* already set to be discarded */
+    else if (mtmp.isshk && on_level(game.u.uz, mtmp.mextra.eshk.shoplevel))
+        setpaid(mtmp);
+    if (migratory) {
+        /* caller has removed 'mtmp' from migrating_mons; put it onto fmon
+           so that dmonsfree() bookkeeping for number of dead or removed
+           monsters won't get out of sync; it is not on the map but
+           mongone() -> m_detach() -> mon_leaving_level() copes with that */
+        mtmp.mstate = MON_OFFMAP;
+        mtmp.nmon = game.fmon;
+        game.fmon = mtmp;
+    }
+    await mongone_async(mtmp);
+}
+
+// C ref: cmd.c makemap_remove_mons()
+async function makemap_remove_mons() {
+    const { uz } = game.u;
+    let mtmp, next, prev = null;
+
+    /* keep steed and other adjacent pets after releasing them
+       from traps, stopping eating, &c as if hero were ascending */
+    await keepdogs(true); /* (pets-only; normally we'd be using 'FALSE') */
+    /* get rid of all the monsters that didn't make it to 'mydogs' */
+    for (mtmp = game.fmon; mtmp; mtmp = mtmp.nmon)
+        if (!DEADMONSTER(mtmp))
+            await makemap_unmakemon(mtmp, false);
+    /* some monsters retain details of this level in mon->mextra; that
+       data becomes invalid when the level is replaced by a new one;
+       get rid of them now if migrating or already arrived elsewhere */
+    for (mtmp = game.migrating_mons; mtmp; mtmp = next) {
+        next = mtmp.nmon;
+        if ((mtmp.isshk && on_level(uz, mtmp.mextra.eshk.shoplevel))
+            || (mtmp.ispriest && on_level(uz, mtmp.epri.shrlevel))
+            || (mtmp.isgd && on_level(uz, mtmp.egd.gdlevel))) {
+            if (prev)
+                prev.nmon = next;
+            else
+                game.migrating_mons = next;
+            await makemap_unmakemon(mtmp, true);
+        } else
+            prev = mtmp;
+    }
+    dmonsfree(); /* release dead and 'unmade' monsters */
+}
+
+// C ref: wizcmds.c wiz_makemap(), cmd.c makemap_prepost()
+/* #wizmakemap - discard current dungeon level and replace with a new one */
+export async function wiz_makemap() {
+    const g = game, u = g.u, ctx = g.context;
+    const wiztower = In_W_tower(u.ux, u.uy, u.uz);
+    let mtmp;
+
+    await makemap_remove_mons();
+    rm_mapseen(ledger_no(u.uz)); /* discard overview info for level */
+    /* achievement tracking; if replacing a level that has a
+       special prize, lose credit for previously finding it and
+       reset for the new instance of that prize */
+    const proto = Is_special(u.uz)?.proto || '';
+    for (const [level, achieve, prize, oid] of [
+        ['minend', ACH_MINE_PRIZE, "Mine's-end", 'mines_prize_oid'],
+        ['soko1', ACH_SOKO_PRIZE, "Soko-prize", 'soko_prize_oid']])
+        if (proto === level) {
+            if (remove_achievement(achieve))
+                await pline(`${prize} achievement revoked.`);
+            if (ctx.achieveo)
+                ctx.achieveo[oid] = 0;
+        }
+    if (g.uball) { /* Punished */
+        await ballrelease(false);
+        unplacebc();
+    }
+    /* reset lock picking unless it's for a carried container */
+    maybe_reset_pick(null);
+    /* reset interrupted digging if it was taking place on this level */
+    if (ctx.digging?.level && on_level(ctx.digging.level, u.uz))
+        ctx.digging = { chew: false, warned: false, quiet: false, down: false,
+                        effort: 0, lastdigtime: 0,
+                        pos: { x: 0, y: 0 }, level: { dnum: 0, dlevel: 0 } };
+    /* reset cached targets */
+    g.iflags.travelcc = { x: 0, y: 0 }; /* travel destination */
+    if (ctx.polearm)
+        ctx.polearm.hitmon = null; /* polearm target */
+    await reset_utrap(false); /* escape from trap */
+    await check_special_room(true); /* room exit */
+    g.updest = { lx: 0, ly: 0, hx: 0, hy: 0, nlx: 0, nly: 0, nhx: 0, nhy: 0 };
+    g.dndest = { ...g.updest };
+    u.ustuck = null;
+    u.uswallow = u.uswldtim = 0;
+    await set_uinwater(0); /* u.uinwater = 0 */
+    u.uundetected = 0; /* not hidden, even if means are available */
+    dmonsfree(); /* purge dead monsters from 'fmon' */
+
+    /* discard current level; "saving" is used to release dynamic data */
+    const nhfp = get_freeing_nhfile();
+    savelev(nhfp, ledger_no(u.uz));
+    close_nhfile(nhfp);
+
+    /* create a new level; various things like bestowing a guardian
+       angel on Astral or setting off alarm on Ft.Ludios are handled
+       by goto_level(do.c) so won't occur for replacement levels */
+    await mklev();
+
+    vision_reset();
+    g.vision_full_recalc = 1;
+    await cls();
+    /* was using safe_teleds() but that doesn't honor arrival region
+       on levels which have such; we don't force stairs, just area */
+    await u_on_rndspot((u.uhave.amulet ? 1 : 0) /* 'going up' flag */
+                       | (wiztower ? 2 : 0));
+    await losedogs();
+    await kill_genocided_monsters();
+    /* u_on_rndspot() might pick a spot that has a monster, or losedogs()
+       might pick the hero's spot (only if there isn't already a monster
+       there), so we might have to move hero or the co-located monster */
+    if ((mtmp = m_at(u.ux, u.uy)))
+        await u_collide_m(mtmp);
+    initrack();
+    if (g.uball) { /* Punished */
+        unplacebc();
+        await placebc();
+    }
+    await docrt();
+    await flush_screen(1);
+    await deliver_splev_message(); /* level entry */
+    await check_special_room(false); /* room entry */
     return 0; /* ECMD_OK */
 }

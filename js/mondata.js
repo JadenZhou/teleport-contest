@@ -1498,8 +1498,8 @@ function mstrength_ranged_attk(ptr) {
 }
 
 // C ref: mondata.c mstrength()
-/* used to calculate a monster's difficulty (extension types only: mons[]
-   has the values makedefs worked out) */
+/* used to calculate a monster's difficulty (for extension types and
+   #wizmondiff: mons[] has the values makedefs worked out) */
 export function mstrength(ptr) {
     let tmp = ptr.mlevel;
 
@@ -1522,13 +1522,21 @@ export function mstrength(ptr) {
             n += (adtyp === M.AD_COLD || adtyp === M.AD_FIRE) ? 3
                  : (adtyp === M.AD_ELEC) ? 5 : 0;
     }
-    /* for each "special" damage type (the by-name exceptions are native
-       types, which never come here) */
+    /* for each "special" damage type */
     for (const { adtyp, damn, damd } of ptr.mattk) {
         n += [M.AD_DRLI, M.AD_STON, M.AD_DRST, M.AD_DRDX, M.AD_DRCO, M.AD_WERE]
-            .includes(adtyp) ? 2 : (adtyp !== M.AD_PHYS);
+            .includes(adtyp) ? 2 : (ptr.pmidx !== M.PM_GRID_BUG && adtyp !== M.AD_PHYS);
         n += (damd * damn > 23);
     }
+
+    /* Leprechauns are a special case.  They have many hit dice so they can
+       hit and are hard to kill, but they don't really do much damage. */
+    if (ptr.pmidx === M.PM_LEPRECHAUN)
+        n -= 2;
+    /* despite group and poison increments, soldier ants and killer bees are
+       underestimated by the formula, so have an artificial +1 difficulty */
+    if (ptr.pmidx === M.PM_KILLER_BEE || ptr.pmidx === M.PM_SOLDIER_ANT)
+        n += 2;
 
     /* finally, adjust the monster level  0 <= n <= 24 (approx.) */
     if (n === 0)

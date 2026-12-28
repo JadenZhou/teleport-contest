@@ -9,7 +9,7 @@ import { money_cnt } from './u_init.js';
 import { cansee, couldsee, vision_recalc } from './vision.js';
 import { tty_putstr, tty_display_nhwindow } from './wintty.js';
 import { regex_match } from './posixregex.js';
-import { MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP, u_at } from './const.js';
+import { MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP, u_at, IN_SIGHT, COULD_SEE } from './const.js';
 import { rank, cond_enabled, describe_level, extra_status } from './botl.js';
 import { near_capacity, is_pool_or_lava } from './hack.js';
 import { NOT_HUNGRY, UNENCUMBERED, SICK, SICK_VOMITABLE, SICK_NONVOMITABLE, TT_LAVA,
@@ -1889,6 +1889,20 @@ export async function flash_glyph_at(x, y, tg, rpt) {
         await flush_screen(1);
         await nh_delay_output();
     }
+}
+
+// C ref: display.c flash_mon()
+/* sometimes a monster can't be seen; briefly show where it is anyway */
+export async function flash_mon(mtmp) {
+    const mx = mtmp.mx, my = mtmp.my, saveviz = game.viz_array[my][mx];
+    let count = couldsee(mx, my) ? 8 : 4;
+
+    if (!game.flags.sparkle)
+        count /= 2;
+    game.viz_array[my][mx] |= (IN_SIGHT | COULD_SEE);
+    await flash_glyph_at(mx, my, mon_to_glyph(mtmp, rn2_on_display_rng), count);
+    game.viz_array[my][mx] = saveviz;
+    newsym(mx, my);
 }
 
 /* a glyph_at() glyph in the remembered-glyph form (lev->glyph = glyph) */

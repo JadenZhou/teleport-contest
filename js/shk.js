@@ -2289,7 +2289,7 @@ function clear_no_charge(shkp, list) {
 
 // C ref: shk.c setpaid()
 /* either you paid or left the shop or the shopkeeper died */
-function setpaid(shkp) {
+export function setpaid(shkp) {
     const g = game;
 
     clear_unpaid(shkp, g.invent);

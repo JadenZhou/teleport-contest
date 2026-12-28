@@ -895,7 +895,7 @@ export async function Amulet_off() {
 }
 
 // C ref: mon.c can_be_strangled() -- for the hero
-function can_be_strangled_you() {
+export function can_be_strangled_you() {
     const ptr = game.youmonst.data;
     if (!has_head(ptr))
         return false;

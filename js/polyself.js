@@ -9,7 +9,7 @@ import { is_golem, nonliving, weirdnonliving } from './makemon.js';
 import { is_pool_or_lava, rounddiv } from './hack.js';
 import { new_light_source, del_light_source } from './light.js';
 import { monst_to_any } from './timeout.js';
-import { LS_MONSTER } from './const.js';
+import { LS_MONSTER, NECK } from './const.js';
 import { game } from './gstate.js';
 import { livelog_printf, urgent_pline } from './display.js';
 import { LL_CONDUCT, LL_MINORAC } from './const.js';
@@ -101,11 +101,11 @@ import { retouch_equipment, artifact_light, sting_done } from './artifact.js';
 import { character_race } from './role.js';
 import { dropx, canletgo } from './do.js';
 import { donning, cancel_don, Armor_gone, Cloak_off, Helmet_off,
-         Gloves_off, Shield_off, Boots_off, Blindf_off } from './do_wear.js';
+         Gloves_off, Shield_off, Boots_off, Blindf_off, can_be_strangled_you } from './do_wear.js';
 import { useup } from './invent.js';
 import { setworn, racial_exception, WrappingAllowed } from './worn.js';
 import { uwepgone, uswapwepgone, untwoweapon } from './wield.js';
-import { weapon_descr } from './insight.js';
+import { weapon_descr, body_part } from './insight.js';
 import { sticks } from './engrave.js';
 import {
     Punished, Stunned, Blind, Stoned, Strangled, Slimed, Flying, Polymorph_control, Unchanging,
@@ -117,7 +117,7 @@ import { killer as killer_ps } from './topten.js';
 import { DIED as DIED_PS } from './const.js';
 import { NO_KILLER_PREFIX as NO_KILLER_PREFIX_PS, KILLED_BY as KILLED_BY_PS } from './const.js';
 import { otense as otense_ps } from './objnam.js';
-import { observe_object as observe_object_ps, makeknown as makeknown_ps } from './o_init.js';
+import { observe_object as observe_object_ps, makeknown as makeknown_ps, makeknown } from './o_init.js';
 import { Hallucination as Hallucination_ps } from './youprop.js';
 import { arti_light_radius } from './light.js';
 import { is_clinger as is_clinger_ps, digests as digests_ps } from './mondata.js';
@@ -366,12 +366,25 @@ const no_longer_petrify_resistant =
 async function check_strangling(on) {
     /* on -- maybe resume strangling */
     if (on) {
-        if (game.uamul && game.uamul.otyp === O.AMULET_OF_STRANGULATION)
-            throw new Error('check_strangling(): can_be_strangled() not ported yet');
+        const was_strangled = Strangled();
+
+        /* when Strangled is already set, polymorphing from one
+           vulnerable form into another causes the counter to be reset */
+        if (game.uamul && game.uamul.otyp === O.AMULET_OF_STRANGULATION
+            && can_be_strangled_you()) {
+            game.u.uprops[STRANGLED].intrinsic = 6;
+            game.disp_botl = true;
+            await Your(`${simpleonames(game.uamul)} ${was_strangled
+                ? "still constricts" : "begins constricting"} your ${body_part(NECK)}!`);
+            await makeknown(O.AMULET_OF_STRANGULATION);
+        }
     /* off -- maybe block strangling */
     } else {
-        if (Strangled())
-            throw new Error('check_strangling(): can_be_strangled() not ported yet');
+        if (Strangled() && !can_be_strangled_you()) {
+            game.u.uprops[STRANGLED].intrinsic = 0;
+            game.disp_botl = true;
+            await You("are no longer being strangled.");
+        }
     }
 }
 

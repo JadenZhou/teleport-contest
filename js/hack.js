@@ -12,12 +12,12 @@ import { random_teleport_level, rloco } from './teleport.js';
 import { depth, get_level } from './dungeon.js';
 import { stolen_value, addtobill, onbill, subfrombill, find_objowner } from './shk.js';
 import { add_to_migration } from './mkobj.js';
-import { seetrap } from './trap.js';
-import { MIGR_RANDOM, MOD_ENCUMBER } from './const.js';
+import { seetrap, float_down } from './trap.js';
+import { MIGR_RANDOM, MOD_ENCUMBER, P_RIDING, P_BASIC, FOOT } from './const.js';
 import { W_ARMF } from './const.js';
 import { Boots_on } from './do_wear.js';
 import { feeltrap } from './trap.js';
-import { just_an } from './objnam.js';
+import { just_an, makeplural } from './objnam.js';
 import { mintrap, Trap_Effect_Finished, Trap_Caught_Mon, Trap_Killed_Mon,
          Trap_Moved_Mon } from './trap.js';
 import { NO_TRAP_FLAGS, LL_CONDUCT, ParanoidTrap, ParanoidSwim,
@@ -28,14 +28,14 @@ import { livelog_printf, You_feel, verbalize, You_hear } from './display.js';
 import { experience, more_experienced, newexplevel } from './exper.js';
 import { monsndx, throws_rocks, amorphous, verysmall, bigmonst, hides_under,
          is_whirly, slithy, noncorporeal, is_clinger, strongmonst, tunnels,
-         needspick, is_hider, noattacks } from './mondata.js';
+         needspick, is_hider, noattacks, attacktype_fordmg } from './mondata.js';
 import { breaktest } from './dothrow.js';
 import { splitobj } from './mkobj.js';
 import { setuwep } from './wield.js';
 import { freeinv } from './invent.js';
 import { AIR } from './const.js';
 import { loot_mon } from './pickup.js';
-import { dismount_steed } from './steed.js';
+import { dismount_steed, rider_cant_reach } from './steed.js';
 import { DISMOUNT_FELL, DISMOUNT_GENERIC, BRK_BY_HERO, BRK_FROM_INV, BRK_MELEE,
          BRK_KNOWN2BREAK, BRK_KNOWN2NOTBREAK } from './const.js';
 import { hit_bars } from './mthrowu.js';
@@ -43,7 +43,7 @@ import { ansimpleoname } from './iactions.js';
 import { helpless } from './monmove.js';
 import { game } from './gstate.js';
 import { rn2, rnd, d } from './rng.js';
-import { S_PIERCER } from './monsters.js';
+import { S_PIERCER, AD_ANY } from './monsters.js';
 import { Amonnam } from './do_name.js';
 import { ceiling } from './dungeon.js';
 import { hard_helmet } from './do_wear.js';
@@ -70,7 +70,7 @@ import {
     BARRACKS, DELPHI, THRONE, STEALTH, WT_ELF, WATER, POOL, LAVAPOOL, FIRE_RES,
 } from './const.js';
 import { waterbody_name } from './pager.js';
-import { has_ceiling, record_achievement } from './insight.js';
+import { has_ceiling, record_achievement, body_part } from './insight.js';
 import { ing_suffix, visctrl, upstart, NODIAG, s_suffix } from './hacklib.js';
 import { cmd_from_func } from './cmd.js';
 import { S_NYMPH, M2_STRONG, M2_ROCKTHROW, MZ_HUMAN, AT_BOOM, M1_HIDE,
@@ -94,7 +94,7 @@ import { ROLL, LAUNCH_KNOWN, IN_SIGHT, W_NONDIGGABLE } from './const.js';
 import { glyph_at, Norep, feel_location, glyph_is_warning, pline_dir, pline_xy,
          pline_mon, set_msg_xy } from './display.js';
 import { carrying } from './invent.js';
-import { WAN_DIGGING, is_pick } from './objects.js';
+import { WAN_DIGGING, is_pick, CANDELABRUM_OF_INVOCATION } from './objects.js';
 import { u_at, Is_rogue_level, Upolyd } from './const.js';
 import { fall_asleep } from './timeout.js';
 import { t_at, VIBRATING_SQUARE, WEB, climb_pit, reset_utrap,
@@ -103,7 +103,7 @@ import { TT_BEARTRAP, TT_PIT, TT_WEB, TT_LAVA, TT_INFLOOR, TT_BURIEDBALL, TT_NON
 import { ART_STING } from './artilist.js';
 import { buried_ball, buried_ball_to_punishment } from './dig.js';
 import { surface } from './iactions.js';
-import { hliquid } from './potion.js';
+import { hliquid, incr_itimeout } from './potion.js';
 import { dist2, distmin } from './hacklib.js';
 import { selection_new, selection_free, selection_getpoint,
          selection_setpoint } from './selvar.js';
@@ -111,7 +111,7 @@ import { onscary, m_postmove_effect, can_fog } from './monmove.js';
 import { COIN_CLASS, BOULDER, PICK_AXE, DWARVISH_MATTOCK, STATUE, WEAPON_CLASS,
          TOOL_CLASS, objects, WATER_WALKING_BOOTS } from './objects.js';
 import { back_to_cmap, defsyms_explanation } from './pager.js';
-import { u_on_newpos } from './mklev.js';
+import { u_on_newpos, invocation_pos } from './mklev.js';
 import { room_discovered } from './dungeon.js';
 import { inside_room } from './sp_lev.js';
 import { boulder_hits_pool } from './do.js';
@@ -120,12 +120,12 @@ import { RUN_TPORT, RUN_LEAP, RUN_CRAWL } from './const.js';
 import { classify_terrain } from './botl.js';
 import { flush_screen as flush_screen_hk, nh_delay_output } from './display.js';
 import { doopen_indir } from './lock.js';
-import { do_attack } from './uhitm.js';
+import { do_attack, explum } from './uhitm.js';
 import { x_monnam, YMonnam, m_monnam, mon_nam, ARTICLE_NONE, ARTICLE_THE,
          ARTICLE_YOUR, SUPPRESS_SADDLE } from './do_name.js';
-import { curr_mon_load } from './dogmove.js';
-import { bad_rock, passes_bars, minliquid } from './mon.js';
-import { engr_at, wipe_engr_at, can_reach_floor } from './engrave.js';
+import { curr_mon_load, On_stairs } from './dogmove.js';
+import { bad_rock, passes_bars, minliquid, wake_nearto } from './mon.js';
+import { engr_at, wipe_engr_at, can_reach_floor, uteetering_at_seen_pit } from './engrave.js';
 import { an, xname, The } from './objnam.js';
 import { the } from './iactions.js';
 import { obj_extract_self, place_object, level_objects_at } from './mkobj.js';
@@ -138,7 +138,7 @@ import { WT_SQUEEZABLE_INV, A_STR, LANDMINE, SPIKED_PIT, PIT, HOLE, TRAPDOOR,
          LEVEL_TELEP, TELEP_TRAP, ROLLING_BOULDER_TRAP } from './const.js';
 import { CORPSE } from './objects.js';
 import { is_flyer, is_floater, likes_lava, dmgtype, digests } from './mondata.js';
-import { float_vs_flight } from './polyself.js';
+import { float_vs_flight, rehumanize } from './polyself.js';
 import { pickup } from './pickup.js';
 import { shop_keeper, u_left_shop, u_entered_shop, costly_spot, inhishop } from './shk.js';
 import { IS_THRONE, IS_GRAVE, IS_FOUNTAIN, IS_ALTAR, D_ISOPEN, STAIRS,
@@ -214,7 +214,7 @@ import { morehungry as morehungry_sc } from './eat.js';
 import { dissolve_bars as dissolve_bars_sc } from './monmove.js';
 import { b_trapped as b_trapped_sc } from './trap.js';
 import { autopick_testobj as autopick_testobj_hk } from './pickup.js';
-import { P_SKILL as P_SKILL_hk } from './weapon.js';
+import { P_SKILL as P_SKILL_hk, P_SKILL } from './weapon.js';
 import { uwep_skill_type as uwep_skill_type_fw, use_skill as use_skill_fw } from './weapon.js';
 import { P_UNSKILLED as P_UNSKILLED_fw } from './const.js';
 import { u_wield_art as u_wield_art_fw, is_blade as is_blade_fw } from './objects.js';
@@ -588,7 +588,20 @@ async function pickup_checks() {
     }
     const traphere = t_at(u.ux, u.uy);
     if (!can_reach_floor(traphere && is_pit(traphere.ttyp)))
-        throw new Error('pickup_checks(): "You cannot reach the <surface>." not ported yet');
+{
+        /* if there's a hole here, any objects here clearly aren't at
+           the bottom so only check for pits */
+        if (traphere && uteetering_at_seen_pit(traphere))
+            await You("cannot reach the bottom of the pit.");
+        else if (u.usteed && P_SKILL(P_RIDING) < P_BASIC)
+            await rider_cant_reach();
+        else if (Blind())
+            await You("cannot reach anything here.");
+        else
+            await You(`cannot reach the ${traphere?.ttyp === HOLE ? "edge of the hole"
+                : traphere?.ttyp === TRAPDOOR ? "trap door" : surface(u.ux, u.uy)}.`);
+        return 0;
+    }
     return -1; /* can do normal pickup */
 }
 
@@ -1767,7 +1780,18 @@ export async function spoteffects(pick) {
                the timeout to prevent that */
             if (trap && (HLev.intrinsic & TIMEOUT) === 1
                 && !(HLev.extrinsic || (HLev.intrinsic & ~(I_SPECIAL | TIMEOUT))))
-                throw new Error('spoteffects(): levitation timing out over a trap not ported yet');
+{
+                if (rn2(2)) { /* defer timeout */
+                    incr_itimeout(HLev, 1);
+                } else { /* timeout early */
+                    if (await float_down(I_SPECIAL | TIMEOUT, 0)) {
+                        /* levitation has ended; we've already triggered
+                           any trap and [usually] performed autopickup */
+                        trap = null;
+                        pick = false;
+                    }
+                }
+            }
             /*
              * If not a pit, pickup before triggering trap.
              * If pit, trigger trap before pickup.
@@ -3611,8 +3635,8 @@ async function domove_fight_empty(x, y) {
                    player is attempting to attack it [and boulder
                    handling below is suitable for handling that] */
                 const rg = game.level.at(x, y).remembered_glyph;
-                if (rg && rg.statue)
-                    throw new Error('domove_fight_empty(): attacking a displayed statue not ported yet');
+                if (rg && (rg.statue || (Hallucination() && rg.kind === 'mon')))
+                    boulder = sobj_at(STATUE, x, y);
 
                 /* force fight at boulder/statue or wall/door while wielding
                    pick:  start digging to break the boulder or wall
@@ -3674,7 +3698,16 @@ async function domove_fight_empty(x, y) {
 
         nomul(0);
         if (explo)
-            throw new Error('domove_fight_empty(): explum() not ported yet');
+{
+            const attk = attacktype_fordmg(game.youmonst.data, AT_EXPL, AD_ANY);
+
+            /* no monster has been attacked so we have bypassed explum() */
+            await wake_nearto(u.ux, u.uy, 7 * 7); /* same radius as explum() */
+            if (attk)
+                await explum(null, attk);
+            u.mh = -1; /* dead in the current form */
+            await rehumanize();
+        }
         return true;
     }
     return false;
@@ -4074,7 +4107,7 @@ async function domove_core() {
         newsym(u.ux0, u.uy0);
         /* Since the hero has moved, adjust what can be seen/unseen. */
         vision_recalc(1); /* Do the work now in the recover time. */
-        /* invocation_message(): only on the vibrating square level */
+        await invocation_message();
     }
 
     if (Punished()) /* put back ball and chain */
@@ -4258,4 +4291,24 @@ async function water_friction() {
     }
     if (eff)
         await pline("Water turbulence affects your movements.");
+}
+
+// C ref: hack.c invocation_message()
+/* a special clue-msg when on the Invocation position */
+export async function invocation_message() {
+    const u = game.u;
+
+    if (invocation_pos(u.ux, u.uy) && !On_stairs(u.ux, u.uy)) {
+        const otmp = carrying(CANDELABRUM_OF_INVOCATION);
+
+        nomul(0); /* stop running or travelling */
+        await You_feel(`a strange vibration ${
+            u.usteed ? `beneath ${y_monnam(u.usteed)}`
+            : (Levitation() || Flying()) ? "beneath you"
+              : `under your ${makeplural(body_part(FOOT))}`}.`);
+        u.uevent.uvibrated = 1;
+        if (otmp && otmp.spe === 7 && otmp.lamplit)
+            await pline(`${The(xname(otmp))} ${Blind() ? "throbs palpably"
+                : "glows with a strange light"}!`);
+    }
 }

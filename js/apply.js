@@ -13,7 +13,7 @@ import { game } from './gstate.js';
 import { set_ustuck as set_ustuck_jp, check_caitiff } from './uhitm.js';
 import { Conflict as Conflict_jp, Flying as Flying_jp } from './youprop.js';
 import { mon_nam as mon_nam_jp, Monnam as Monnam_jp,
-         YMonnam as YMonnam_jp, m_monnam, a_monnam } from './do_name.js';
+         YMonnam as YMonnam_jp, m_monnam, a_monnam, mon_nam } from './do_name.js';
 import { set_wounded_legs as set_wounded_legs_jp, deltrap as deltrap_jp,
          dotrap as dotrap_jp, locomotion, trapname, maketrap, feeltrap } from './trap.js';
 import { hliquid as hliquid_jp } from './potion.js';
@@ -23,13 +23,13 @@ import { make_sick as make_sick_uh, make_stunned as make_stunned_uh,
          make_deaf as make_deaf_uh } from './potion.js';
 import { vomit as vomit_uh } from './eat.js';
 import { shuffle_int_array as shuffle_int_array_uh, rnl } from './rng.js';
-import { attacktype_fordmg as attacktype_fordmg_uh, hides_under, passes_walls, throws_rocks, digests, verysmall, bigmonst, strongmonst } from './mondata.js';
+import { attacktype_fordmg as attacktype_fordmg_uh, hides_under, passes_walls, throws_rocks, digests, verysmall, bigmonst, strongmonst, little_to_big, big_to_little } from './mondata.js';
 import { Vomiting as Vomiting_uh } from './youprop.js';
 import { A_CON as A_CON_UH, SICK as SICK_UH, VOMITING as VOMITING_UH,
          CONFUSION as CONFUSION_UH, STUNNED as STUNNED_UH,
          SICK_NONVOMITABLE as SICK_NONVOMITABLE_UH,
-         SICK_ALL as SICK_ALL_UH, TIMER_OBJECT, FIG_TRANSFORM, IS_OBSTRUCTED, IS_TREE, GETOBJ_EXCLUDE_INACCESS, AIR, CLOUD, LANDMINE, BEAR_TRAP, P_RIDING, FORCEBUNGLE, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_AIR } from './const.js';
-import { AT_ENGL as AT_ENGL_UH, AD_BLND as AD_BLND_UH, S_MIMIC, S_EEL } from './monsters.js';
+         SICK_ALL as SICK_ALL_UH, TIMER_OBJECT, FIG_TRANSFORM, IS_OBSTRUCTED, IS_TREE, GETOBJ_EXCLUDE_INACCESS, AIR, CLOUD, LANDMINE, BEAR_TRAP, P_RIDING, FORCEBUNGLE, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_AIR, NO_MINVENT, MM_NOMSG } from './const.js';
+import { AT_ENGL as AT_ENGL_UH, AD_BLND as AD_BLND_UH, S_MIMIC, S_EEL, PM_HORSE } from './monsters.js';
 import { LEG as LEG_JP, FORCETRAP as FORCETRAP_JP, TOOKPLUNGE as TOOKPLUNGE_JP,
          LEFT_SIDE as LEFT_SIDE_JP, RIGHT_SIDE as RIGHT_SIDE_JP,
          KILLED_BY as KILLED_BY_JP, TT_BEARTRAP as TT_BEARTRAP_JP,
@@ -52,7 +52,7 @@ import { confdir } from './hack.js';
 import { freehand } from './wield.js';
 import { body_part, mstatusline, ustatusline } from './insight.js';
 import { rn2 } from './rng.js';
-import { m_at, may_passwall } from './makemon.js';
+import { m_at, may_passwall, makemon, mkclass } from './makemon.js';
 import { x_monnam } from './do_name.js';
 import { canspotmon, newsym, map_invisible, unmap_invisible,
          pline_The } from './display.js';
@@ -98,7 +98,7 @@ import { observe_object as observe_object_st,
          makeknown as makeknown_st } from './o_init.js';
 import { any_obj_ok as any_obj_ok_st, prinv as prinv_st,
          useup as useup_st } from './invent.js';
-import { obj_resists as obj_resists_st } from './dogmove.js';
+import { obj_resists as obj_resists_st, obj_resists } from './dogmove.js';
 import { You_feel as You_feel_st, You_see as You_see_st } from './display.js';
 import { plur as plur_st } from './hacklib.js';
 import { Race_if as Race_if_st, Role_if as Role_if_st,
@@ -110,7 +110,7 @@ import { ECMD_TIME, ECMD_FAIL, JUMPING, PASSES_WALLS, LEVITATION, WOUNDED_LEGS,
          ACCESSIBLE, isok, u_at, Is_airlevel, Is_waterlevel } from './const.js';
 import { use_container, pickup_object } from './pickup.js';
 import { do_play_instrument } from './music.js';
-import { invocation_pos as invocation_pos_bl } from './mklev.js';
+import { invocation_pos as invocation_pos_bl, mkundead } from './mklev.js';
 import { stairway_at as stairway_at_bl } from './display.js';
 import { wake_nearby as wake_nearby_bl } from './mon.js';
 import { G_GONE as G_GONE_bl } from './const.js';
@@ -132,7 +132,7 @@ import { ART_SNICKERSNEE } from './artilist.js';
 import { simpleonames as simpleonames_ap } from './iactions.js';
 import { NON_PM as NON_PM_AP } from './const.js';
 import { arti_speak, retouch_object } from './artifact.js';
-import { stucksteed, use_saddle } from './steed.js';
+import { stucksteed, use_saddle, kick_steed } from './steed.js';
 import { legs_in_no_shape } from './dokick.js';
 import { reset_utrap, fire_damage, activate_statue_trap } from './trap.js';
 import * as MM_bl from './monsters.js';
@@ -161,7 +161,7 @@ import { litroom as litroom_bw } from './read.js';
 import { M_AP_TYPE as M_AP_TYPE_AP, M_AP_OBJECT as M_AP_OBJECT_AP,
          M_AP_MONSTER as M_AP_MONSTER_AP, M_AP_NOTHING as M_AP_NOTHING_AP,
          M_AP_FURNITURE as M_AP_FURNITURE_AP } from './const.js';
-import { simple_typename } from './objnam.js';
+import { simple_typename, Tobjnam } from './objnam.js';
 import { pmname as pmname_ap, Mgender as Mgender_ap } from './do_name.js';
 import { defsyms_explanation as defsyms_explanation_ap } from './pager.js';
 import { seemimic as seemimic_ap } from './mon.js';
@@ -173,7 +173,7 @@ import { can_blnd as can_blnd_ap, is_whirly, nohands, unsolid, nolimbs,
          has_head } from './mondata.js';
 import { AT_WEAP as AT_WEAP_AP } from './monsters.js';
 import { make_blinded as make_blinded_ap } from './potion.js';
-import { setnotworn as setnotworn_ap } from './worn.js';
+import { setnotworn as setnotworn_ap, mon_adjust_speed } from './worn.js';
 import { delobj as delobj_ap } from './invent.js';
 import { FACE as FACE_AP, BLINDED as BLINDED_AP, TIMEOUT as TIMEOUT_AP,
          COST_SPLAT as COST_SPLAT_AP } from './const.js';
@@ -466,7 +466,7 @@ const hollow_str = (what) => `a hollow sound.  This must be a secret ${what}!`;
 // C ref: apply.c use_bell()
 async function use_bell(obj) {
     const u = game.u;
-    let wakem = false, learno = false;
+    let wakem = false, learno = false, mtmp;
     const ordinary = (obj.otyp !== O.BELL_OF_OPENING || !obj.spe),
         invoking = (obj.otyp === O.BELL_OF_OPENING
                     && invocation_pos_bl(u.ux, u.uy)
@@ -488,8 +488,27 @@ async function use_bell(obj) {
             /* note: once any of them are gone, we stop all of them */
             && !(game.mvitals[MM_bl.PM_WOOD_NYMPH].mvflags & G_GONE_bl)
             && !(game.mvitals[MM_bl.PM_WATER_NYMPH].mvflags & G_GONE_bl)
-            && !(game.mvitals[MM_bl.PM_MOUNTAIN_NYMPH].mvflags & G_GONE_bl))
-            throw new Error('use_bell(): summoning a nymph not ported yet');
+            && !(game.mvitals[MM_bl.PM_MOUNTAIN_NYMPH].mvflags & G_GONE_bl)
+            && (mtmp = await makemon(mkclass(S_NYMPH, 0), u.ux, u.uy,
+                                     NO_MINVENT | MM_NOMSG))) {
+            await You(`summon ${a_monnam(mtmp)}!`);
+            if (!obj_resists(obj, 93, 100)) {
+                await pline(`${Tobjnam(obj, "have")} shattered!`);
+                await useup(obj);
+            } else
+                switch (rn2(3)) {
+                default:
+                    break;
+                case 1:
+                    await mon_adjust_speed(mtmp, 2, null);
+                    break;
+                case 2: /* no explanation; it just happens... */
+                    game.nomovemsg = "";
+                    game.multi_reason = null;
+                    nomul(-rnd(2));
+                    break;
+                }
+        }
         wakem = true;
 
     } else {
@@ -503,8 +522,8 @@ async function use_bell(obj) {
                 await pline(nothing_happens_ap);
 
         } else if (obj.cursed) {
-            /* mm = u.ux,u.uy; mkundead(&mm, FALSE, NO_MINVENT) */
-            throw new Error('use_bell(): mkundead() not ported yet');
+            await mkundead({ x: u.ux, y: u.uy }, false, NO_MINVENT);
+            wakem = true;
 
         } else if (invoking) {
             await pline(`${Tobjnam_lp(obj, "issue")} an unsettling shrill sound...`);
@@ -586,12 +605,17 @@ async function use_stethoscope(obj) {
     game.bhitpos = { x: u.ux, y: u.uy }; /* tentative, reset below */
     game.notonhead = !!u.uswallow;
     if (u.usteed && u.dz > 0) {
-        throw new Error('use_stethoscope(): applying to the steed not ported yet');
+        if (interference)
+            await pline(`${Monnam(u.ustuck)} interferes.`);
+        await mstatusline(interference ? u.ustuck : u.usteed);
+        return res;
     } else if (u.uswallow && (u.dx || u.dy || u.dz)) {
         await mstatusline(u.ustuck);
         return res;
     } else if (u.uswallow && interference) {
-        throw new Error('use_stethoscope(): engulfer interference not ported yet');
+        await pline(`${Monnam(u.ustuck)} interferes.`);
+        await mstatusline(u.ustuck);
+        return res;
     } else if (u.dz) {
         if (u.uinwater) { /* Underwater */
             await You_hear("faint splashing.");
@@ -3569,8 +3593,11 @@ export async function use_whip(obj) {
         let dam;
 
         /* Sometimes you hit your steed by mistake */
-        if (u.usteed)
-            throw new Error('use_whip(): whipping while riding not ported yet');
+        if (u.usteed && !rn2(proficient + 2)) {
+            await You(`whip ${mon_nam(u.usteed)}!`);
+            await kick_steed();
+            return ECMD_TIME;
+        }
         if (is_pool_or_lava(u.ux, u.uy)
             || IS_WATERWALL(loc.typ) || loc.typ === LAVAWALL) {
             await You("cause a small splash.");
@@ -3582,7 +3609,19 @@ export async function use_whip(obj) {
             /* Have a shot at snaring something on the floor.  A flyer
                can reach the floor so could just pick an item up, but
                allow snagging by whip too. */
-            throw new Error('use_whip(): snaring an object from the air not ported yet');
+            const otmp = vobj_at(u.ux, u.uy);
+            if (otmp && otmp.otyp === O.CORPSE
+                && [PM_HORSE, little_to_big(PM_HORSE), /* warhorse */
+                    big_to_little(PM_HORSE)].includes(otmp.corpsenm)) { /* pony */
+                await pline("Why beat a dead horse?");
+                return ECMD_TIME;
+            }
+            if (otmp && proficient) {
+                await You(`wrap your bullwhip around ${an(singular(otmp, xname))} on the ${surface(u.ux, u.uy)}.`);
+                if (rnl(6) || (await pickup_object(otmp, 1, true)) < 1)
+                    await pline(msg_slipsfree);
+                return ECMD_TIME;
+            }
         }
         dam = rnd(2) + dbon() + obj.spe;
         if (dam <= 0)

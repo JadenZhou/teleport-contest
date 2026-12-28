@@ -5,6 +5,7 @@
 // room placement, corridors, doors, stairs, niches, and fill.
 // Uses the real game PRNG (not a separate layout PRNG) for bit-exact parity.
 
+import { revive } from './zap.js';
 import { game } from './gstate.js';
 import { begin_burn } from './timeout.js';
 import { GameMap } from './game.js';
@@ -75,7 +76,7 @@ import {
     IS_THRONE, THRONE, IS_ROOM, OBJ_AT, AM_SHRINE, MM_ASLEEP, A_NONE, NON_PM,
     Is_earthlevel, RLOC_NOMSG,
 } from './const.js';
-import { rloc } from './teleport.js';
+import { rloc, enexto } from './teleport.js';
 import { MACE, LUMP_OF_ROYAL_JELLY } from './objects.js';
 import { makeroguerooms, makerogueghost } from './extralev.js';
 import { add_to_buried } from './dig.js';
@@ -3517,4 +3518,21 @@ function level_finalize_topology() {
         const rm = rooms[i];
         if (rm && rm.rtype != null) rm.orig_rtype = rm.rtype;
     }
+}
+
+// C ref: mkroom.c mkundead()
+export async function mkundead(mm, revive_corpses, mm_flags) {
+    let cnt = Math.trunc((level_difficulty() + 1) / 10) + rnd(5);
+    const cc = { x: 0, y: 0 };
+
+    while (cnt--) {
+        const mdat = morguemon();
+        let otmp;
+        if (mdat && enexto(cc, mm.x, mm.y, mdat)
+            && (!revive_corpses
+                || !(otmp = sobj_at(CORPSE, cc.x, cc.y))
+                || !await revive(otmp, false)))
+            await makemon(mdat, cc.x, cc.y, mm_flags);
+    }
+    game.level.flags.graveyard = 1; /* reduced chance for undead corpse */
 }

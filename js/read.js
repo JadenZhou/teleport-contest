@@ -25,8 +25,8 @@ import { shk_your } from './shk.js';
 import { DEADMONSTER } from './mon.js';
 import { is_art, artifact_light } from './artifact.js';
 import { rn2, rnd, rn1, d } from './rng.js';
-import { livelog_printf, You_hear } from './display.js';
-import { LL_CONDUCT, Luck, POLY_REVERT, W_ARM, STOMACH } from './const.js';
+import { livelog_printf, You_hear, vobj_at, flash_mon } from './display.js';
+import { LL_CONDUCT, Luck, POLY_REVERT, W_ARM, STOMACH, NO_KILLER_PREFIX } from './const.js';
 import { CANDY_BAR, Is_dragon_scales, is_shield, greatest_erosion,
          is_weptool, NODIR } from './objects.js';
 import { game } from './gstate.js';
@@ -36,14 +36,14 @@ import {
 } from './const.js';
 import { mons, G_UNIQ, PM_GUARD, PM_SHOPKEEPER, PM_HIGH_CLERIC,
          PM_ALIGNED_CLERIC, PM_ANGEL, PM_LONG_WORM_TAIL, PM_LONG_WORM,
-         PM_HUMAN_ZOMBIE, PM_DOPPELGANGER } from './monsters.js';
+         PM_HUMAN_ZOMBIE, PM_DOPPELGANGER, S_MIMIC, S_EEL } from './monsters.js';
 import { pline } from './display.js';
 import { tty_getlin, tty_yn_function } from './wintty.js';
 import { mungspaces, strstri, strncmpi, sgn, upstart,
          distu, s_suffix } from './hacklib.js';
 import { name_to_mon, amorphous, noncorporeal, unsolid, unique_corpstat,
-         passes_walls, is_male, is_female, is_whirly, digests } from './mondata.js';
-import { makemon, makemon_flush_msg } from './makemon.js';
+         passes_walls, is_male, is_female, is_whirly, digests, is_hider, hides_under } from './mondata.js';
+import { makemon, makemon_flush_msg, is_pool } from './makemon.js';
 import { SCROLL_CLASS, SPBOOK_CLASS } from './objects.js';
 import { GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT,
          ECMD_OK, ECMD_CANCEL } from './const.js';
@@ -83,7 +83,7 @@ import { remove_worn_item } from './steal.js';
 import { Yobjnam2, Yname2, otense, an, xname, doname, makeplural,
          suit_simple_name, vtense, singular, Tobjnam } from './objnam.js';
 import { hcolor, Monnam, mon_nam, pmname } from './do_name.js';
-import { simpleonames } from './iactions.js';
+import { simpleonames, ansimpleoname, bare_artifactname } from './iactions.js';
 import { level_tele, scrolltele, enexto } from './teleport.js';
 import { resist } from './zap.js';
 import { monflee } from './monmove.js';
@@ -132,7 +132,7 @@ import { Ring_gone, Ring_off, Ring_on } from './do_wear.js';
 import { LEFT_RING, RIGHT_RING } from './const.js';
 import { restrict_name } from './artifact.js';
 import { has_oname, ONAME } from './const.js';
-import { mhim } from './mhitu.js';
+import { mhim, uhim } from './mhitu.js';
 import { move_bc } from './ball.js';
 import { monster_census } from './minion.js';
 import { mkclass, rndmonst, set_malign, put_saddle_on_mon, can_saddle } from './makemon.js';
@@ -1268,7 +1268,7 @@ async function seffect_destroy_armor(sobjp) {
 
         if (gets_choice) {
             if (!objects[sobj.otyp].oc_name_known)
-                throw new Error('seffect_destroy_armor(): actualoname() not ported yet');
+                await pline("This is a scroll of destroy armor!");
             g.known = true;
             const atmp = await getobj("destroy", any_worn_armor_ok, GETOBJ_PROMPT);
             /* check the return value, if user picked non-valid obj */
@@ -1467,8 +1467,21 @@ async function seffect_remove_curse(sobjp) {
             }
         }
         /* if riding, treat steed's saddle as if part of hero's invent */
-        if (u.usteed && (obj = which_armor(u.usteed, W_SADDLE)) != null)
-            throw new Error('seffect_remove_curse(): steed saddle not ported yet');
+        if (u.usteed && (obj = which_armor(u.usteed, W_SADDLE)) != null) {
+            if (confused) {
+                blessorcurse(obj, 2);
+                obj.bknown = 0; /* skip set_bknown() */
+            } else if (obj.cursed) {
+                uncurse(obj);
+                /* like rndcurse(sit.c), effect on regular inventory
+                   doesn't show things glowing but saddle does */
+                obj.bknown = 0; /* skip set_bknown() */
+                if (!Blind()) {
+                    await pline(`${Yobjnam2(obj, "glow")} ${hcolor("amber")}.`);
+                    obj.bknown = Hallucination() ? 0 : 1;
+                }
+            }
+        }
     }
     if (Punished() && !confused)
         await unpunish();
@@ -2205,9 +2218,27 @@ async function seffect_light(sobjp) {
 // C ref: zap.c lightdamage() -- light shining on a hero polymorphed
 // into a gremlin; a hero in normal form takes no damage
 export async function lightdamage(obj, ordinary, amt) {
-    if (game.youmonst.data === mons[PM_GREMLIN])
-        throw new Error('lightdamage(): light hurting a gremlin hero not ported yet');
-    return amt;
+    let dmg = amt;
+
+    if (dmg && game.youmonst.data === mons[PM_GREMLIN]) {
+        /* reduce high values (from destruction of wand with many charges) */
+        dmg = rnd(dmg);
+        if (dmg > 10)
+            dmg = 10 + rnd(dmg - 10);
+        if (dmg > 20)
+            dmg = 20;
+        await pline(`Ow, that light hurts${(dmg > 2 || game.u.mh <= 5) ? '!' : '.'}`);
+        /* [composing killer/reason is superfluous here; if fatal, cause
+           of death will always be "killed while stuck in creature form"] */
+        if (obj.oclass === O.SCROLL_CLASS || obj.oclass === O.SPBOOK_CLASS)
+            ordinary = false; /* say blasted rather than zapped */
+        const how = (obj.oclass === O.SPBOOK_CLASS) ? "spell of light"
+            : (!obj.oartifact) ? ansimpleoname(obj) : bare_artifactname(obj);
+        /* might rehumanize(); could be fatal, but only for Unchanging */
+        await losehp(Maybe_Half_Phys(dmg), `${ordinary ? "zapped" : "blasted"} ${
+            uhim()}self with ${how}`, NO_KILLER_PREFIX);
+    }
+    return dmg;
 }
 
 // C ref: read.c seffect_charging()
@@ -3400,15 +3431,18 @@ async function create_particular_creation(d) {
              * will create the saddle itself */
             put_saddle_on_mon(null, mtmp);
         }
-        if (d.hidden)
-            throw new Error('create_particular_creation(): hidden monsters not ported yet');
+        if (d.hidden
+            && ((is_hider(mtmp.data) && mtmp.data.mlet !== S_MIMIC)
+                || (hides_under(mtmp.data) && vobj_at(mtmp.mx, mtmp.my))
+                || (mtmp.data.mlet === S_EEL && is_pool(mtmp.mx, mtmp.my))))
+            mtmp.mundetected = 1;
         if (d.sleeping)
             mtmp.msleeping = 1;
         /* if asking for 'hidden', show location of every created monster
            that can't be seen--whether that's due to successfully hiding
            or vision issues (line-of-sight, invisibility, blindness) */
-        if (d.invisible)
-            throw new Error('create_particular_creation(): flash_mon() not ported yet');
+        if ((d.hidden || d.invisible) && !canspotmon(mtmp))
+            await flash_mon(mtmp);
 
         madeany = true;
         /* in case we got a doppelganger instead of what was asked

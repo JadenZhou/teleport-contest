@@ -919,7 +919,10 @@ export async function mattacku(mtmp) {
 
     /* make eels visible the moment they hit/miss us */
     if (mdat.mlet === M.S_EEL && mtmp.minvis && cansee(mtmp.mx, mtmp.my))
-        throw new Error('mattacku(): eel visibility not ported yet');
+{
+        mtmp.minvis = 0;
+        newsym(mtmp.mx, mtmp.my);
+    }
 
     /* when not cancelled and not in current form due to shapechange, many
        demons can summon more demons and were creatures can summon critters;

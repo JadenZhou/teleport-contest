@@ -461,3 +461,36 @@ export function _datafile_lengths() {
     const f = dlb_files();
     return Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.length]));
 }
+
+// C ref: rumors.c rumor_check(), others_check()
+/* test that the true/false rumor boundaries are valid and show the first
+   and last epitaphs, engravings, and bogus monsters; returns the rows of
+   the text window */
+export function rumor_check_rows() {
+    const g = game, rows = [];
+    const num = (n) => `${dec(n, 6)} (${hex6(n)})`;
+    const rumors = dlb_fopen(RUMORFILE);
+
+    if (!g.true_rumor_size) /* if this is 1st outrumor() */
+        init_rumors(rumors);
+    for (const [c, kind] of [['T', 'true'], ['F', 'false']])
+        rows.push(`${c} start=${num(g[kind + '_rumor_start'])}, end=${
+            num(g[kind + '_rumor_end'])}, size=${num(g[kind + '_rumor_size'])}`);
+    for (const [c, kind] of [['T', 'true'], ['F', 'false']]) {
+        const lines = rumors.data.slice(g[kind + '_rumor_start'],
+                                        g[kind + '_rumor_end']).split('\n');
+        lines.pop();
+        rows.push(`${c} ${dec(g[kind + '_rumor_start'], 6)} ${lines[0]}`,
+                  `${' '.repeat(9)}${lines[lines.length - 1]}`);
+    }
+    for (const [ftype, fname] of [["Engravings:", ENGRAVEFILE],
+             ["Epitaphs:", EPITAPHFILE], ["Bogus monsters:", BOGUSMONFILE]]) {
+        const lines = dlb_fopen(fname).data.split('\n');
+        lines.pop();
+        /* the first line is the "don't edit" comment; showing an ellipsis
+           avoids ambiguity about whether there are other lines */
+        rows.push("", ftype, lines[1], lines[2], " ...",
+                  lines[lines.length - 1]);
+    }
+    return rows;
+}
