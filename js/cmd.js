@@ -2202,7 +2202,7 @@ async function pgetchar() {
 // the key with the 8th bit set; the readchar_queue, ^A do-again and
 // mouse clicks aren't ported (an EOF/NUL is read as ESC by nhgetch)
 async function readchar_core() {
-    let sym = await nhgetch(); /* nh_poskey() */
+    let sym = await pgetchar(); /* nh_poskey() */
 
     if (sym === 0x1b && game.iflags?.altmeta
         && program_state().input_state !== otherInp) {

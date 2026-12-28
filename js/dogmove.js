@@ -49,7 +49,8 @@ import * as M from './monsters.js';
 import { mons } from './monsters.js';
 import * as O from './objects.js';
 import { objects } from './objects.js';
-import { splitobj, obj_extract_self, costly_alteration } from './mkobj.js';
+import { splitobj, obj_extract_self, costly_alteration,
+    level_objects_at } from './mkobj.js';
 import { mpickobj, relobj } from './steal.js';
 import { m_in_out_region } from './region.js';
 import { distant_name, doname, an, xname } from './objnam.js';
@@ -98,12 +99,8 @@ export function On_stairs(x, y) {
     return false;
 }
 
-/* floor objects: game.level.objects is fobj (newest first); a square's
-   pile is read from it in the same order */
+/* floor objects: game.level.objects is fobj (newest first) */
 function fobj_list() { return game.level.objects || []; }
-function objects_at(x, y) {
-    return fobj_list().filter(o => o.ox === x && o.oy === y);
-}
 
 // ── C ref: zap.c obj_resists() ──
 export function obj_resists(obj, ochance, achance) {
@@ -478,7 +475,7 @@ export function droppables(mon) {
 
 // ── C ref: dogmove.c cursed_object_at() ──
 export function cursed_object_at(x, y) {
-    for (const otmp of objects_at(x, y))
+    for (const otmp of level_objects_at(x, y))
         if (otmp.cursed)
             return true;
     return false;
@@ -732,7 +729,7 @@ async function dog_invent(mtmp, edog, udist) {
                 edog.droptime = game.moves;
             }
     } else {
-        const here = objects_at(omx, omy);
+        const here = level_objects_at(omx, omy);
         const obj = here[0];
         if (obj
             && !(obj.oclass === O.BALL_CLASS || obj.oclass === O.CHAIN_CLASS
@@ -1490,7 +1487,7 @@ export async function dog_move(mtmp, after) {
         if (edog) {
             const can_reach_food = could_reach_item(mtmp, nx, ny);
 
-            for (const obj of objects_at(nx, ny)) {
+            for (const obj of level_objects_at(nx, ny)) {
                 if (obj.cursed) {
                     cursemsg[i] = true;
                 } else {

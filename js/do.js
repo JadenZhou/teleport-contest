@@ -857,9 +857,7 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
     /* reset_utrap(FALSE); needed in level_tele */
     set_utrap(0, 0);
     await fill_pit(u.ux, u.uy);
-    /* set_ustuck((struct monst *) 0) */
-    u.ustuck = null;
-    u.uswallow = 0;
+    set_ustuck(null); /* clear u.ustuck and u.uswallow */
     /* set_uinwater(0) */
     u.uinwater = 0;
     u.uundetected = 0; /* not hidden, even if means are available */

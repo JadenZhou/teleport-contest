@@ -187,7 +187,7 @@ export async function dosave0() {
          * may mislead place_monster() on other levels
          */
         u.ustuck = null; /* set_ustuck((struct monst *) 0); also clears u.uswallow */
-        u.uswallow = 0;
+        u.uswallow = u.uswldtim = 0;
         u.usteed = null;
 
         for (ltmp = 1; ltmp <= maxledgerno(); ltmp++) {

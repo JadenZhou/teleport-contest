@@ -78,7 +78,7 @@ import { formatkiller } from './topten.js';
 import { describe_level } from './botl.js';
 import { highc, trimspaces } from './hacklib.js';
 import { add_menu_str, tty_clear_mapwindow } from './wintty.js';
-import { Blind, Levitation } from './youprop.js';
+import { Blind, Levitation, EAggravate_monster } from './youprop.js';
 import { strstri as strstri_dg } from './hacklib.js';
 import { In_V_tower as In_V_tower_dg, VISITED as VISITED_DG } from './const.js';
 import { level_info as level_info_dg } from './files.js';
@@ -1327,6 +1327,9 @@ export function level_difficulty() {
         if (builds_up(u.uz))
             res += 2 * (game.dungeons[u.uz.dnum].entry_lev - u.uz.dlevel + 1);
     }
+    /* ring of aggravate monster */
+    if (EAggravate_monster())
+        res = res > 25 ? 50 : res * 2;
     return (res << 16) >> 16; /* (xint16) res */
 }
 
