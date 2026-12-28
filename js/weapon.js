@@ -1642,6 +1642,29 @@ function finish_towel_change(obj, newspe) {
     /* if (carried(obj)) update_inventory(): no perm_invent */
 }
 
+// C ref: weapon.c wet_a_towel()
+/* increase a towel's wetness */
+export async function wet_a_towel(obj,
+                                  amt, /* positive: new val; negative: increment by -amt; zero: no-op */
+                                  verbose) {
+    const newspe = (amt <= 0) ? obj.spe - amt : amt;
+
+    /* new state is only reported if it's an increase */
+    if (newspe > obj.spe && verbose) {
+        const wetness = (newspe < 3) ? (!obj.spe ? "damp" : "damper")
+                                     : (!obj.spe ? "wet" : "wetter");
+
+        if (obj.where === 'OBJ_INVENT') /* carried(obj) */
+            await pline(`${Yobjnam2_wp(obj, null)} gets ${wetness}.`);
+        else if (obj.where === 'OBJ_MINVENT' /* mcarried(obj) */
+                 && canseemon(obj.ocarry))
+            await pline(`${s_suffix_wp(Monnam(obj.ocarry))} ${xname_wp(obj)} gets ${wetness}.`);
+    }
+
+    if (newspe !== obj.spe)
+        finish_towel_change(obj, newspe);
+}
+
 // C ref: weapon.c dry_a_towel()
 /* decrease a towel's wetness */
 export async function dry_a_towel(obj,
