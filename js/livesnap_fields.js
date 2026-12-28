@@ -84,9 +84,9 @@ const fromRegistry = (name, by = 'cIndex', none = undefined) =>
 // engine's tables.  A record names them "mod:<id>" and gives them the shape of
 // the native type they are like.
 const TABLES = { object: () => objects, monster: () => mons, artifact: artilist };
-const mod_key = type => `mod:${type.mod_id}`;
+const module_type_name = type => `mod:${type.mod_id}`;
 export const added_types = kind => TABLES[kind]().flatMap((t, i) => (t?.mod_id
-    ? [{ ...ENUMS[kind].find(e => e.cIndex === t.mod_like), key: mod_key(t), cIndex: i }] : []));
+    ? [{ ...ENUMS[kind].find(e => e.cIndex === t.mod_like), key: module_type_name(t), cIndex: i }] : []));
 // The registry's entries for a kind, then those of the added types
 export const all_types = kind => [...ENUMS[kind], ...added_types(kind)];
 function typeName(kind, none) {
@@ -94,7 +94,7 @@ function typeName(kind, none) {
     return codec(
         v => {
             const type = TABLES[kind]()[v];
-            return type?.mod_id ? mod_key(type) : native.put(v);
+            return type?.mod_id ? module_type_name(type) : native.put(v);
         },
         k => added_types(kind).find(e => e.key === k)?.cIndex ?? native.get(k));
 }

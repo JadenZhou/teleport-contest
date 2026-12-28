@@ -23,16 +23,16 @@ const boxContents = labels('ordinary', "Schrodinger's cat", 'royal coffers');
 const mailOrigin = labels('normal', 'bones or wish', 'written');
 const pickupState = labels('untouched', 'picked up');
 
-// The parts of a kind each have put(object, wire, spare), where `spare` is the
-// unmodeledState, and get(wire, object).
+// The parts of a kind each have put(object, wire, unmodeled), where
+// `unmodeled` is the unmodeledState, and get(wire, object).
 //
 // A number kept whole by its field when it lies in lo..hi; anything else is
 // written as `lo` and the true value goes to unmodeledState.
 const num = (field, key, lo, hi, codec) => ({
-    put(o, w, spare) {
+    put(o, w, unmodeled) {
         const v = o[key] || 0, fits = v >= lo && v <= hi;
         w[field] = codec ? codec.put(fits ? v : lo) : fits ? v : lo;
-        if (!fits) spare[key] = v;
+        if (!fits) unmodeled[key] = v;
     },
     get(w, o) { o[key] = codec ? codec.get(w[field]) : w[field] ?? 0; },
 });
@@ -44,11 +44,11 @@ const mon = (field, codec = species) => ({
 });
 // A body's gender, in the low two bits of spe, and whether a statue is historic
 const body = (extra = {}) => ({
-    put(o, w, spare) {
+    put(o, w, unmodeled) {
         const spe = o.spe || 0, rest = spe & ~(3 | (extra.historic || 0));
         w.gender = statueGender.put(spe & 3);
         if (extra.historic) w.historic = !!(spe & extra.historic);
-        if (rest) spare.spe = spe;
+        if (rest) unmodeled.spe = spe;
     },
     get(w, o) { o.spe = statueGender.get(w.gender) | (w.historic ? CORPSTAT_HISTORIC : 0); },
 });
@@ -63,19 +63,19 @@ const KINDS = {
     statue: [mon('species'), body({ historic: CORPSTAT_HISTORIC })],
     figurine: [mon('species'), body()],
     egg: [mon('species', speciesOrNull), {
-        put(o, w, spare) {
+        put(o, w, unmodeled) {
             w.laidByHero = o.spe === 1;
             w.royalJellyUpgraded = o.spe === 2;
-            if (o.spe && o.spe !== 1 && o.spe !== 2) spare.spe = o.spe;
+            if (o.spe && o.spe !== 1 && o.spe !== 2) unmodeled.spe = o.spe;
         },
         get(w, o) { o.spe = w.laidByHero ? 1 : w.royalJellyUpgraded ? 2 : 0; },
     }],
     tin: [mon('species', speciesOrNull), {
-        put(o, w, spare) {
+        put(o, w, unmodeled) {
             const v = o.spe || 0, filled = o.corpsenm >= 0;
             w.tinContents = v === 1 ? 'spinach' : filled ? 'monster' : 'empty';
             w.preparation = (v < 0 && filled && tinPreparation[-v - 1]) || null;
-            if (v && v !== 1 && !w.preparation) spare.spe = v;
+            if (v && v !== 1 && !w.preparation) unmodeled.spe = v;
         },
         get(w, o) {
             o.spe = w.tinContents === 'spinach' ? 1
@@ -111,23 +111,23 @@ const either = (o, names) => names.reduce((v, k) => v || Number(o[k]) || 0, 0);
 // Adds to w the fields of o's kind, its condition and its unmodeledState.
 export function state_to_wire(o, w) {
     const { stateKind, conditionSemantics: sem } = objectInfo(o.otyp);
-    const spare = {};
-    for (const part of KINDS[stateKind]) part.put(o, w, spare);
-    if (!usesSpe(stateKind) && o.spe) spare.spe = o.spe;
-    if (!['spellbook study', 'novel'].includes(stateKind) && o.usecount) spare.usecount = o.usecount;
-    if (o.wishedfor && !spare.usecount) spare.usecount = o.wishedfor;
-    if (o.bypass) spare.bypass = 1;
+    const unmodeled = {};
+    for (const part of KINDS[stateKind]) part.put(o, w, unmodeled);
+    if (!usesSpe(stateKind) && o.spe) unmodeled.spe = o.spe;
+    if (!['spellbook study', 'novel'].includes(stateKind) && o.usecount) unmodeled.usecount = o.usecount;
+    if (o.wishedfor && !unmodeled.usecount) unmodeled.usecount = o.wishedfor;
+    if (o.bypass) unmodeled.bypass = 1;
     const trapped = either(o, TRAPPED), broken = either(o, BROKEN), count = either(o, COUNTED);
-    if (trapped && sem.hazard === 'none') spare.otrapped = 1;
-    if (broken && sem.broken === 'none') spare.obroken = 1;
-    if (o.olocked && sem.broken !== 'broken lock') spare.olocked = 1;
+    if (trapped && sem.hazard === 'none') unmodeled.otrapped = 1;
+    if (broken && sem.broken === 'none') unmodeled.obroken = 1;
+    if (o.olocked && sem.broken !== 'broken lock') unmodeled.olocked = 1;
     w.condition = {
         primaryDamage: either(o, DAMAGE1), secondaryDamage: either(o, DAMAGE2), damageProof: !!o.oerodeproof,
         rechargeCount: count, onIce: sem.recharge === 'on ice' && !!count,
-        locked: !!o.olocked && !spare.olocked, broken: !!broken && !spare.obroken,
-        hazardActive: !!trapped && !spare.otrapped,
+        locked: !!o.olocked && !unmodeled.olocked, broken: !!broken && !unmodeled.obroken,
+        hazardActive: !!trapped && !unmodeled.otrapped,
     };
-    w.unmodeledState = spare;
+    w.unmodeledState = unmodeled;
 }
 
 export function state_from_wire(w, o) {

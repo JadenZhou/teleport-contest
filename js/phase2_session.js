@@ -45,7 +45,7 @@ import { resetInputState } from './input.js';
 import { InMemoryStorage } from './storage.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
 import { export_livesnap } from './livesnap_export.js';
-import { accept_record, launch_config } from './livesnap_schema.js';
+import { accept_record, config_for_import } from './livesnap_schema.js';
 import { restore_from_record } from './livesnap_import.js';
 import { History, parseHistoryCommand, countBeforeUndoKey } from './undo.js';
 import { ATTR_DARK_GRAY } from './display.js';
@@ -390,6 +390,6 @@ export async function createSession(config, context = {}) {
 // or that `config` contradicts.
 export async function importLivesnap(record, config, context = {}) {
     const complete = accept_record(record);
-    const session = new Session(launch_config(record, config), context.storage);
+    const session = new Session(config_for_import(record, config), context.storage);
     return { observation: await session.launchFrom(complete), session };
 }

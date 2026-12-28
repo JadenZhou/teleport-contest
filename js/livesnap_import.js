@@ -223,7 +223,7 @@ function build_level(part, things) {
     for (const { sx: x, sy: y, up, tolev } of F.chain(g.stairs, 'next').reverse()) // the first of a kind wins
         if (tolev.dnum === g.u.uz.dnum)
             L[up ? 'upstair' : 'dnstair'] = { x, y };
-    L.objects = floor_objects(ordering, things);
+    L.objects = floor_in_pile_order(ordering, things);
     L.buriedobjlist = things.all(ordering.buriedObjects);
     link(L.objects);
     link(L.buriedobjlist);
@@ -282,7 +282,7 @@ function remember(loc, glyph) {
 // first, while C has a chain per square that may be in another order.  A pile
 // that would come out wrong is put in its recorded order, in the places that
 // its objects have in the chain.
-function floor_objects(ordering, things) {
+function floor_in_pile_order(ordering, things) {
     const floor = things.all(ordering.floorObjects), rank = o => (o.otyp === BOULDER ? 0 : 1);
     for (const pile of ordering.piles ?? []) {
         const wanted = things.all(pile.objects), places = floor.flatMap((o, i) => (wanted.includes(o) ? [i] : []));
@@ -396,7 +396,7 @@ function build_water(w) {
 // `part` is where the object, monster or square is, or 'global'.  A level's
 // file takes along the entries of its own part; the running game has those of
 // the current level and the global ones.
-function timer_queue({ scheduler, entities }, things) {
+function timers_with_part({ scheduler, entities }, things) {
     return scheduler.timerQueue.map(id => {
         const { kind, target, deadline, action } = entities.timers[id], onLevel = kind === 'level';
         return [onLevel ? target.level : things.partOf.get(entityIdOf(target)), {
@@ -406,7 +406,7 @@ function timer_queue({ scheduler, entities }, things) {
         }];
     });
 }
-function light_queue(parts, things) {
+function lights_with_part(parts, things) {
     return parts.global.ordering.lightSources.map(ref => {
         const part = ref.$ref.split('#')[0] || 'global';
         const { heroAttached, target, radius } = parts[part].entities.lightSources[entityIdOf(ref)];
@@ -416,7 +416,7 @@ function light_queue(parts, things) {
             id: isObject ? { a_obj: source } : { a_monst: source } }];
     });
 }
-const chain_for_parts = (queue, ...parts) => link(queue.filter(([part]) => parts.includes(part)).map(([, t]) => t), 'next');
+const chain_of_parts = (queue, ...parts) => link(queue.filter(([part]) => parts.includes(part)).map(([, t]) => t), 'next');
 
 // ---- the game ----
 
@@ -631,7 +631,7 @@ async function restore_modules(extension) {
     const facts = ({ moduleState, ...lists } = {}) => JSON.stringify(Object.entries(lists).sort()
         .map(([k, list]) => [k, list.map(t => [t.id ?? t.key, t.version ?? t.like, t.namespace])]));
     if (facts(modules()[MODULES]) !== facts(extension))
-        throw new Error("importLivesnap: the record's modules or their types are not those configured");
+        throw new Error("importLivesnap: the record's modules or their types are not those enabled here");
 }
 
 // What newgame() sets up before it makes the first level, then the record's
@@ -668,15 +668,15 @@ async function build_world(G) {
 // Builds every level: those the hero has left go to their level files, and the
 // current one stays in `game`.
 function build_levels({ parts, manifest }, things) {
-    const g = game, G = parts.global, timers = timer_queue(G, things), lights = light_queue(parts, things);
+    const g = game, G = parts.global, timers = timers_with_part(G, things), lights = lights_with_part(parts, things);
     const billOf = partId => (G.ordering.billObjects ?? [])
         .filter(id => things.partOf.get(entityIdOf(things.wire.get(id).placement.shopkeeper)) === partId);
     const build_one = ({ part: { partId } }, ...queued) => {
         g.u.uz = F.level.get(parts[partId].levelId);
         g.moves = build_level(parts[partId], things);
         g.billobjs = link(things.all(billOf(partId)));
-        g.timer_base = chain_for_parts(timers, partId, ...queued);
-        g.light_base = chain_for_parts(lights, partId, ...queued);
+        g.timer_base = chain_of_parts(timers, partId, ...queued);
+        g.light_base = chain_of_parts(lights, partId, ...queued);
     };
     g.livesnap_steed = G.hero.riding.steed; // build_level() leaves it off the map
     const isCurrent = l => l.levelId === manifest.currentLevel;

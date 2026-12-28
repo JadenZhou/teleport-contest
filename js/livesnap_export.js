@@ -739,14 +739,10 @@ function descriptions(uz) {
 }
 // ---- the whole record ----
 
-export async function export_livesnap(config, historyEnabled) {
-    // only modules that are enabled in this game are recorded
-    config = { ...config, jsModules: config.jsModules?.filter(m => game.ext.enabled.includes(m.id)) };
-    const here = F.ledgerOf(game.u.uz), entities = new Entities();
-    const levels = [levelPart(entities, game.u.uz, game.moves, true)];
-    const wire = globalPart(entities, config);
-
-    const checkpoint = takeCheckpoint();
+// Every level but the current one, `here`.  Each is loaded into the running
+// game in turn, which is then put back as it was.
+async function saved_level_parts(entities, here) {
+    const levels = [], checkpoint = takeCheckpoint();
     try {
         for (let n = 1; n <= maxledgerno(); n++) {
             const at = n !== here && await load_level(n);
@@ -756,6 +752,16 @@ export async function export_livesnap(config, historyEnabled) {
     } finally {
         restoreCheckpoint(checkpoint);
     }
+    return levels;
+}
+
+export async function export_livesnap(config, historyEnabled) {
+    // only modules that are enabled in this game are recorded
+    config = { ...config, jsModules: config.jsModules?.filter(m => game.ext.enabled.includes(m.id)) };
+    const here = F.ledgerOf(game.u.uz), entities = new Entities();
+    const levels = [levelPart(entities, game.u.uz, game.moves, true)];
+    const wire = globalPart(entities, config);
+    levels.push(...await saved_level_parts(entities, here));
 
     // The timer and light queues list the current level's first, then those of
     // each other level.

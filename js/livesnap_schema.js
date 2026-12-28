@@ -5,7 +5,8 @@
 //   accept_record()   format, the three top-level members, size, the published
 //                     JSON Schema, the levels the manifest names, the
 //                     extensions it requires, the modules and their state
-//   launch_config()   seed, datetime, tzOffset, nethackrc and the like equal
+//   config_for_import()
+//                     seed, datetime, tzOffset, nethackrc and the like equal
 //                     to the record's, and every module it was played with
 //                     present, in the same order and with the same bytes
 // What needs the engine's tables is refused later, while livesnap_import.js
@@ -43,8 +44,8 @@ const resolve = ref => ref.split('/').slice(1)
     .reduce((node, k) => node[k.replace(/~1/g, '/').replace(/~0/g, '~')], schema);
 
 // Checks a record's game.  Returns [errors, game]: the game with every default
-// written out, or with `elide` left out, as a writer should.
-export function check_bundle(bundle, elide = false) {
+// written out, or left out if `omitDefaults`, as a writer should.
+export function check_bundle(bundle, omitDefaults = false) {
     const natives = stand_ins(bundle), native = k => natives.get(k) ?? k;
 
     // Checks value v against schema node s, and returns [errors, v] likewise.
@@ -111,9 +112,9 @@ export function check_bundle(bundle, elide = false) {
             const byDefault = p.default ?? (p['x-livesnap-default'] ? null : undefined);
             if (byDefault === undefined)
                 continue;
-            if (!elide && !(k in out))
+            if (!omitDefaults && !(k in out))
                 out[k] = structuredClone(byDefault);
-            else if (elide && equal(out[k], byDefault))
+            else if (omitDefaults && equal(out[k], byDefault))
                 delete out[k];
         }
         return out;
@@ -191,7 +192,7 @@ export function accept_record(record) {
 
 // The configuration to run a record with: the one given, which may add only a
 // history limit and modules that stay disabled, or else the record's own.
-export function launch_config(record, config) {
+export function config_for_import(record, config) {
     if (!config)
         return record.config;
     const ours = record_config(config), theirs = record_config(record.config);
