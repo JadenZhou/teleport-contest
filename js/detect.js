@@ -4,6 +4,7 @@
 // Ported so far: dosearch0() (not its feel_location()/unmap_invisible()
 // parts), mfind0(), warnreveal() and lock.c cvt_sdoor_to_door().
 
+import { same_glyph } from './display.js';
 import { Clairvoyant } from './youprop.js';
 import { PM_LONG_WORM_TAIL } from './monsters.js';
 import { see_monsters } from './display.js';
@@ -1236,7 +1237,6 @@ export async function do_vicinity_map(sobj) {
     const lo_y = Math.max(u.uy - 5, 0), hi_y = Math.min(u.uy + 6, ROWNO - 1),
         lo_x = Math.max(u.ux - 9, 1), hi_x = Math.min(u.ux + 10, COLNO - 1);
     const is_mon = glyph => g_kind(glyph) === 'mon';
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
     /* if hero is engulfed, show engulfer at <u.ux,u.uy> */
     const row = g.viz_array[u.uy], save_viz = row[u.ux];
@@ -1258,7 +1258,7 @@ export async function do_vicinity_map(sobj) {
                     observe_object_dt(otmp, Hallucination());
                 map_object(otmp, 1);
                 /* if otmp is underwater, we'll need to redisplay the water */
-                if (!same(glyph_at(x, y), oldglyph) && covers_objects(x, y))
+                if (!same_glyph(glyph_at(x, y), oldglyph) && covers_objects(x, y))
                     odetected = true;
             }
             /* if there is a monster here, see or detect it */
@@ -1269,7 +1269,7 @@ export async function do_vicinity_map(sobj) {
                 else
                     map_monst(mtmp, false);
                 const newglyph = glyph_at(x, y);
-                if (extended && !same(newglyph, oldglyph)
+                if (extended && !same_glyph(newglyph, oldglyph)
                     && g_kind(newglyph) !== 'invisible')
                     mdetected = true;
             }

@@ -8,6 +8,7 @@
 // spots with tmp_at()), '#', '@', 'm'/'M' &c gathering, the menu and
 // filter toggles, and the dungeon-feature symbol search.
 
+import { same_glyph } from './display.js';
 import { cmdq_pop } from './cmdq.js';
 import { is_cmap_drawbridge } from './pager.js';
 import { game } from './gstate.js';
@@ -630,9 +631,9 @@ export async function getpos(ccp, force, goal) {
                 dx = u.dx;
                 dy = u.dy;
                 while (isok(cx + dx, cy + dy)
-                       && glyph === glyph_at(cx + dx, cy + dy)
+                       && same_glyph(glyph, glyph_at(cx + dx, cy + dy))
                        && isok(cx + dx + u.dx, cy + dy + u.dy)
-                       && glyph === glyph_at(cx + dx + u.dx, cy + dy + u.dy)) {
+                       && same_glyph(glyph, glyph_at(cx + dx + u.dx, cy + dy + u.dy))) {
                     dx += u.dx;
                     dy += u.dy;
                 }

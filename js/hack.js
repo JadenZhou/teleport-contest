@@ -7,6 +7,7 @@
 // check_special_room() (its shop and special room messages aren't ported
 // yet).
 
+import { same_glyph } from './display.js';
 import { W_ARMF } from './const.js';
 import { Boots_on } from './do_wear.js';
 import { feeltrap } from './trap.js';
@@ -2899,7 +2900,7 @@ async function moverock_core(sx, sy) {
                 await There("is a boulder in your way.");
                 /* use a move if hero learns something; see test_move() for
                    how/why 'context.door_opened' is being dragged into this */
-                if (glyph_at(sx, sy) !== oldglyph)
+                if (!same_glyph(glyph_at(sx, sy), oldglyph))
                     game.context.door_opened = game.context.move = 1;
                 res = -1; /* don't move to <sx,sy>, so no soko guilt */
             }

@@ -8,6 +8,7 @@
 // common amulets, Blindf_on(), #takeoff with the X_off() routines, and
 // donning()/doffing()/cancel_don()/cancel_doff().
 
+import { BATTLE_AXE } from './objects.js';
 import { ECMD_FAIL } from './const.js';
 import { cmdq_pop } from './cmdq.js';
 import { ggetobj as ggetobj_dw } from './invent.js';
@@ -2586,7 +2587,10 @@ async function select_off(otmp) {
     /* special glove checks */
     if (otmp === g.uarmg) {
         if (welded(g.uwep)) {
-            throw new Error('select_off(): gloves under a welded weapon not ported yet');
+            await You(`are unable to take off your ${c_gloves} while wielding that ${
+                is_sword(g.uwep) ? c_sword : c_weapon}.`);
+            g.uwep.bknown = 1; /* set_bknown(uwep, 1) */
+            return 0;
         } else if (Glib()) {
             await pline(`${g.uarmg.unpaid ? "The" : "Your"} ${
                 gloves_simple_name(g.uarmg)} are too slippery to take off.`);
@@ -2602,7 +2606,9 @@ async function select_off(otmp) {
                 body_part(FOOT)} out.`);
             return 0;
         } else if (u.utrap && u.utraptype === TT_INFLOOR) {
-            throw new Error('select_off(): stuck in the floor not ported yet');
+            await You(`are stuck in the ${surface(u.ux, u.uy)}, and cannot pull your ${
+                makeplural(body_part(FOOT))} out.`);
+            return 0;
         }
     }
     /* special suit and shirt checks */
@@ -2615,7 +2621,9 @@ async function select_off(otmp) {
             buf = "remove your suit"; /* c_suit */
             why = g.uarm;
         } else if (welded(g.uwep) && bimanual(g.uwep)) {
-            throw new Error('select_off(): releasing a welded two-hander not ported yet');
+            buf = `release your ${is_sword(g.uwep) ? c_sword
+                : g.uwep.otyp === BATTLE_AXE ? c_axe : c_weapon}`;
+            why = g.uwep;
         }
         if (why) {
             await You(`cannot ${buf} to take off ${the(xname(otmp))}.`);

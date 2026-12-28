@@ -8,6 +8,7 @@
 // yet).  For enlightenment: adtyp_to_prop(), u_adtyp_resistance_obj(),
 // item_what().
 
+import { same_glyph } from './display.js';
 import { rndmonnam } from './do_name.js';
 import { adjalign } from './attrib.js';
 import { PM_ARCHEOLOGIST } from './monsters.js';
@@ -2100,7 +2101,7 @@ export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spel
         const oldtyp = lv.lastseentyp?.[x]?.[y] ?? 0;
         const oldglyph = glyph_at(x, y);
         show_map_spot(x, y, false);
-        if (oldtyp !== (lv.lastseentyp?.[x]?.[y] ?? 0) || oldglyph !== glyph_at(x, y)) {
+        if (oldtyp !== (lv.lastseentyp?.[x]?.[y] ?? 0) || !same_glyph(oldglyph, glyph_at(x, y))) {
             /* TODO: ought to give some message */
             learn_it = true;
         }

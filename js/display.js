@@ -1183,6 +1183,14 @@ export function glyph_at(x, y) {
              piletop: !!loc.disp_objpile, ...(loc.disp_gid || {}) };
 }
 
+// C compares glyph numbers; glyph_at() builds a new object each time.  A blank
+// without an identity is the unexplored glyph.
+export function same_glyph(a, b) {
+    const blank = g => g.ch === ' ' && g.cmapidx === undefined;
+    return a.kind === b.kind && a.ch === b.ch && a.color === b.color
+        && (blank(a) ? blank(b) : same_gid(a, b));
+}
+
 // C ref: defsym.h MONSYMS -- def_monsyms[].sym, indexed by mlet (S_ANT = 1)
 export const def_monsyms = " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@ '&;:~]";
 
