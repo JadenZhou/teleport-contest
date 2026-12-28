@@ -778,8 +778,10 @@ export async function vomit() {
         const mattk = attacktype_fordmg(ptr, M.AT_BREA, M.AD_ACID);
 
         /* currently, only yellow dragons can breathe acid */
-        if (mattk)
+        if (mattk) {
+            await You("breathe acid on yourself..."); /* [why?] */
             await ubreatheu(mattk);
+        }
         /* vomiting on an altar is, all things considered, rather impolite */
         if (g.level.at(u.ux, u.uy).typ === ALTAR_TYP)
             await altar_wrath_et(u.ux, u.uy);
