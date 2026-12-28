@@ -52,7 +52,7 @@ import { savefruitchn, savelev } from './save.js';
 import { getlev, trickery } from './restore.js';
 import { update_mlstmv } from './dog.js';
 import { exist_artifact, artifact_exists,
-         artifact_light } from './artifact.js';
+         artifact_light, sting_done } from './artifact.js';
 import { is_quest_artifact } from './questpgr.js';
 import { cant_revive } from './read.js';
 import { unpunish } from './read.js';
@@ -327,7 +327,7 @@ function give_to_nearby_mon(otmp, x, y) {
 
 // C ref: bones.c drop_upon_death()
 /* called by savebones(); also by finish_paybill(shk.c) */
-export function drop_upon_death(
+export async function drop_upon_death(
     mtmp, /* monster if hero rises as one (non ghost) */
     cont, /* container if hero is turned into a statue */
     x, y)
@@ -345,6 +345,7 @@ export function drop_upon_death(
        loadstones */
     while ((otmp = g.invent) !== null && otmp !== undefined) {
         obj_extract_self(otmp);
+        await sting_done();
         /* when turning into green slime, all gear remains held;
            other types "arise from the dead" do aren't holding
            equipment during their brief interval as a corpse */
@@ -543,7 +544,7 @@ export async function savebones(how, when, corpse) {
         mtmp = makemon(mons[u.ugrave_arise], u.ux, u.uy, NO_MINVENT);
         g.in_mklev = false;
         if (!mtmp) { /* arise-type might have been genocided */
-            drop_upon_death(null, null, u.ux, u.uy);
+            await drop_upon_death(null, null, u.ux, u.uy);
             u.ugrave_arise = NON_PM; /* in case caller cares */
             return;
         }
@@ -553,7 +554,7 @@ export async function savebones(how, when, corpse) {
         /* ["Your body rises from the dead as an <mname>..." used
            to be given here, but it has been moved to done() so that
            it gets delivered even when savebones() isn't called] */
-        drop_upon_death(mtmp, null, u.ux, u.uy);
+        await drop_upon_death(mtmp, null, u.ux, u.uy);
         /* 'mtmp' now has hero's inventory; if 'mtmp' is a mummy, give it
            a wrapping unless already carrying one */
         if (mtmp.data.mlet === S_MUMMY && !m_carrying(mtmp, O.MUMMY_WRAPPING))
@@ -564,13 +565,13 @@ export async function savebones(how, when, corpse) {
         const otmp = mk_named_object(O.STATUE, mons[u.umonnum], u.ux, u.uy,
                                      g.plname);
 
-        drop_upon_death(null, otmp, u.ux, u.uy);
+        await drop_upon_death(null, otmp, u.ux, u.uy);
         if (!otmp)
             return; /* couldn't make statue */
         mtmp = null;
     } else { /* u.ugrave_arise < LEAVESTATUE */
         /* drop everything */
-        drop_upon_death(null, null, u.ux, u.uy);
+        await drop_upon_death(null, null, u.ux, u.uy);
         /* trick makemon() into allowing monster creation
          * on your location
          */

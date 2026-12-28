@@ -9,18 +9,24 @@
 // grep0() conditionals). xcrypt() is omitted: it preserves line lengths and
 // get_rnd_line() decrypts again, so offsets and results are unchanged.
 
+import { tty_create_nhwindow, tty_putstr, tty_display_nhwindow, tty_destroy_nhwindow, tty_yn_function } from './wintty.js';
+import { money_cnt } from './u_init.js';
+import { ynq } from './lock.js';
+import { currency, record_achievement } from './insight.js';
+import { more_experienced, newexplevel } from './exper.js';
 import { game } from './gstate.js';
-import { rn2, rn2_fnptr } from './rng.js';
+import { rn2, rn2_fnptr, rnd } from './rng.js';
 import { RUMORS_TRU, RUMORS_FAL, ENGRAVE_TXT, EPITAPH_TXT,
          BOGUSMON_TXT } from './rumors_data.js';
-import { A_WIS, BY_ORACLE, BY_COOKIE, BY_PAPER, BLINDED, FAINTED } from './const.js';
+import { ORACLES } from './oracles_data.js';
+import { A_WIS, BY_ORACLE, BY_COOKIE, BY_PAPER, BLINDED, FAINTED, NHW_TEXT, ECMD_OK, ACH_ORCL, ECMD_TIME } from './const.js';
 import { exercise } from './attrib.js';
-import { pline, verbalize } from './display.js';
+import { pline, verbalize, There, You } from './display.js';
 import { mons, LOW_PM, NUMMONS, G_UNIQ } from './monsters.js';
 import { MALE, NUM_MGENDERS } from './const.js';
 import { the_unique_pm } from './objnam.js';
-import { bogon_codes, bogon_is_pname } from './do_name.js';
-import { says } from './shk.js';
+import { bogon_codes, bogon_is_pname, Monnam } from './do_name.js';
+import { says, money2mon } from './shk.js';
 
 const BUFSZ = 256;
 export const MD_PAD_RUMORS = 60; /* global.h */
@@ -493,4 +499,126 @@ export function rumor_check_rows() {
                   lines[lines.length - 1]);
     }
     return rows;
+}
+
+// C ref: rumors.c init_oracles() -- where each text starts in the file that
+// makedefs builds: a comment line, the count, the offsets, then the texts,
+// each ended by "---"
+function init_oracles() {
+    let pos = Dont_Edit_Data.length + "   21\n".length
+              + ORACLES.length * "00000\n".length + "---\n".length;
+
+    game.oracle_loc = ORACLES.map(text => {
+        const loc = pos;
+        pos += text.length + "\n---\n".length;
+        return loc;
+    });
+    game.oracle_cnt = ORACLES.length;
+}
+
+// C ref: rumors.c outoracle()
+async function outoracle(special, delphi) {
+    const g = game;
+
+    /* early return if all the oracularities are already exhausted */
+    if (g.oracle_flg > 0 && !g.oracle_cnt)
+        return;
+    if (!g.oracle_flg) { /* if this is the first outoracle() */
+        init_oracles();
+        g.oracle_flg = 1;
+    }
+    /* oracle_loc[0] is the special oracle;
+       oracle_loc[1..oracle_cnt-1] are normal ones */
+    if (g.oracle_cnt <= 1 && !special)
+        return; /*(shouldn't happen)*/
+    const oracle_idx = special ? 0 : rnd(g.oracle_cnt - 1);
+    const loc = Number(g.oracle_loc[oracle_idx]);
+    if (!special) /* move offset of very last one into this slot */
+        g.oracle_loc[oracle_idx] = g.oracle_loc[--g.oracle_cnt];
+
+    const tmpwin = tty_create_nhwindow(NHW_TEXT);
+    await tty_putstr(tmpwin, 0, !delphi ? "The message reads:"
+               : special ? "The Oracle scornfully takes all your gold and says:"
+                         : "The Oracle meditates for a moment and then intones:");
+    await tty_putstr(tmpwin, 0, "");
+
+    const saved = { oracle_loc: g.oracle_loc, oracle_cnt: g.oracle_cnt };
+    init_oracles();
+    const text = ORACLES[g.oracle_loc.indexOf(loc)];
+    Object.assign(g, saved);
+    for (const line of text.split('\n'))
+        await tty_putstr(tmpwin, 0, line);
+    await tty_display_nhwindow(tmpwin, true);
+    await tty_destroy_nhwindow(tmpwin);
+}
+
+// C ref: rumors.c doconsult()
+/* #chat with the Oracle */
+export async function doconsult(oracl) {
+    const g = game, u = g.u;
+    const minor_cost = 50, major_cost = 500 + 50 * u.ulevel;
+    let u_pay;
+
+    g.multi = 0;
+    const umoney = money_cnt(g.invent);
+
+    if (!oracl) {
+        await There("is no one here to consult.");
+        return ECMD_OK;
+    } else if (!oracl.mpeaceful) {
+        await pline(`${Monnam(oracl)} is in no mood for consultations.`);
+        return ECMD_OK;
+    } else if (!umoney) {
+        await You("have no gold.");
+        return ECMD_OK;
+    }
+
+    switch (await ynq(`"Wilt thou settle for a minor consultation?" (${minor_cost} ${
+                      currency(minor_cost)})`)) {
+    default:
+    case 'q':
+        return ECMD_OK;
+    case 'y':
+        if (umoney < minor_cost) {
+            await You("don't even have enough gold for that!");
+            return ECMD_OK;
+        }
+        u_pay = minor_cost;
+        break;
+    case 'n':
+        if (umoney <= minor_cost /* don't even ask */
+            || (g.oracle_cnt === 1 || g.oracle_flg < 0))
+            return ECMD_OK;
+        if (await tty_yn_function(`"Then dost thou desire a major one?" (${major_cost} ${
+                                  currency(major_cost)})`, "yn", 'n') !== 'y')
+            return ECMD_OK;
+        u_pay = Math.min(umoney, major_cost);
+        break;
+    }
+    await money2mon(oracl, u_pay);
+    g.disp_botl = true;
+    if (!u.uevent.major_oracle && !u.uevent.minor_oracle)
+        record_achievement(ACH_ORCL);
+    let add_xpts = 0; /* first oracle of each type gives experience points */
+    if (u_pay === minor_cost) {
+        await outrumor(1, BY_ORACLE);
+        if (!u.uevent.minor_oracle)
+            add_xpts = Math.trunc(u_pay / (u.uevent.major_oracle ? 25 : 10));
+        /* 5 pts if very 1st, or 2 pts if major already done */
+        u.uevent.minor_oracle = 1;
+    } else {
+        const cheapskate = u_pay < major_cost;
+
+        await outoracle(cheapskate, true);
+        if (!cheapskate && !u.uevent.major_oracle)
+            add_xpts = Math.trunc(u_pay / (u.uevent.minor_oracle ? 25 : 10));
+        /* ~100 pts if very 1st, ~40 pts if minor already done */
+        u.uevent.major_oracle = 1;
+        await exercise(A_WIS, !cheapskate);
+    }
+    if (add_xpts) {
+        more_experienced(add_xpts, Math.trunc(u_pay / 50));
+        await newexplevel();
+    }
+    return ECMD_TIME;
 }

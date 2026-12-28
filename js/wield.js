@@ -5,7 +5,7 @@
 // obj.h is_weptool()/bimanual(), and engrave.c freehand().
 
 import { retouch_object, arti_speak, undiscovered_artifact,
-         artifact_light, sting_done } from './artifact.js';
+         artifact_light, sting_done, defer_async } from './artifact.js';
 import { ART_EYES_OF_THE_OVERWORLD, ART_OGRESMASHER, ART_SNICKERSNEE } from './artilist.js';
 import { game } from './gstate.js';
 import { P_NONE, P_BOW, P_CROSSBOW, P_DART, P_BOOMERANG, P_POLEARMS, P_LANCE,
@@ -79,8 +79,8 @@ export function setuwep(obj) {
     if (olduwep && artifact_light(olduwep) && olduwep.lamplit) {
         end_burn(olduwep, false);
         if (!Blind()) {
-            const prev = game.sting_pending, msg = `${Tobjnam(olduwep, "stop")} shining.`;
-            game.sting_pending = prev ? prev.then(() => pline(msg)) : pline(msg);
+            const msg = `${Tobjnam(olduwep, "stop")} shining.`;
+            defer_async(() => pline(msg));
         }
     }
     if (obj) {

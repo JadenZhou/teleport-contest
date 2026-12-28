@@ -59,7 +59,7 @@ import { NON_PM, Is_knox_level,
 import { dunlev, depth } from './dungeon.js';
 import { is_quest_artifact } from './questpgr.js';
 import { artitouch } from './quest.js';
-import { set_artifact_intrinsic, set_artifact_intrinsic_sync } from './artifact.js';
+import { set_artifact_intrinsic, set_artifact_intrinsic_sync, defer_async } from './artifact.js';
 import { record_achievement } from './insight.js';
 import { align_str } from './insight.js';
 import { a_gname } from './pray.js';
@@ -736,24 +736,24 @@ export function freeinv_core(obj) {
         return;
     } else if (obj.otyp === O.AMULET_OF_YENDOR) {
         if (!u.uhave.amulet)
-            console.error("impossible: don't have amulet?");
+            defer_async(() => impossible_async("don't have amulet?"));
         u.uhave.amulet = 0;
     } else if (obj.otyp === O.CANDELABRUM_OF_INVOCATION) {
         if (!u.uhave.menorah)
-            console.error("impossible: don't have candelabrum?");
+            defer_async(() => impossible_async("don't have candelabrum?"));
         u.uhave.menorah = 0;
     } else if (obj.otyp === O.BELL_OF_OPENING) {
         if (!u.uhave.bell)
-            console.error("impossible: don't have silver bell?");
+            defer_async(() => impossible_async("don't have silver bell?"));
         u.uhave.bell = 0;
     } else if (obj.otyp === O.SPE_BOOK_OF_THE_DEAD) {
         if (!u.uhave.book)
-            console.error("impossible: don't have the book?");
+            defer_async(() => impossible_async("don't have the book?"));
         u.uhave.book = 0;
     } else if (obj.oartifact) {
         if (is_quest_artifact(obj)) {
             if (!u.uhave.questart)
-                console.error("impossible: don't have quest artifact?");
+                defer_async(() => impossible_async("don't have quest artifact?"));
             u.uhave.questart = 0;
         }
         set_artifact_intrinsic_sync(obj, 0, W_ART);

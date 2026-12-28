@@ -17,7 +17,7 @@ import {
     SHOPBASE, NO_ROOM, ROOMOFFSET, IS_ROOM, PL_NSIZ, EYE, HAND, BOLT_LIM,
     REPAIR_DELAY, INVIS, DISPLACED, CONFLICT, DEAF, FAST, PASSES_WALLS,
     BLINDED, TELEPAT, DETECT_MONSTERS, M_AP_NOTHING, M_AP_MONSTER, u_at,
-    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, MIGR_APPROX_XY, A_WIS } from './const.js';
+    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, MIGR_APPROX_XY, A_WIS, ARM } from './const.js';
 import { ANY_SHOP } from './const.js';
 import { IS_DOOR, SVALL, ROWNO, COLNO, RLOC_NOMSG, RLOC_MSG, NECK } from './const.js';
 import { ROLL_FROM } from './rng.js';
@@ -2619,7 +2619,7 @@ export async function finish_paybill() {
             await money2mon(shkp, umoney);
     }
     /* transfer rest of the character's inventory to the shop floor */
-    drop_upon_death(null, null, ox, oy);
+    await drop_upon_death(null, null, ox, oy);
 }
 
 // C ref: shk.c clear_no_charge_obj()
@@ -5332,6 +5332,78 @@ export async function pick_pick(obj) {
                              : "is dismayed because of"} your pick!`);
         }
         game.pickmovetime = game.moves;
+    }
+}
+
+/* C ref: shk.c Izchak_speaks[] */
+const Izchak_speaks = [
+    "%s says: 'These shopping malls give me a headache.'",
+    "%s says: 'Slow down.  Think clearly.'",
+    "%s says: 'You need to take things one at a time.'",
+    "%s says: 'I don't like poofy coffee... give me Colombian Supremo.'",
+    "%s says that getting the devteam's agreement on anything is difficult.",
+    "%s says that he has noticed those who serve their deity will prosper.",
+    "%s says: 'Don't try to steal from me - I have friends in high places!'",
+    "%s says: 'You may well need something from this shop in the future.'",
+    "%s comments about the Valley of the Dead as being a gateway."
+];
+
+// C ref: shk.c shk_chat()
+/* #chat with a shopkeeper (domonnoise() won't call this if the hero is deaf) */
+export async function shk_chat(shkp) {
+    if (!shkp.isshk) {
+        /* The monster type is shopkeeper, but this monster is
+           not actually a shk, which could happen if someone
+           wishes for a shopkeeper statue and then animates it. */
+        await pline(`${Monnam(shkp)} asks whether you've seen any untended shops recently.`);
+        return;
+    }
+
+    const eshk = shkp.mextra.eshk;
+    const speaks = !Deaf() && !muteshk(shkp);
+    const says_or = verb => `${Shknam(shkp)} ${speaks ? verb : "indicates"}`;
+    let shkmoney;
+
+    if (ANGRY(shkp)) {
+        await pline(`${says_or("mentions")} how much ${noit_mhe(shkp)} dislikes ${
+                    eshk.robbed ? "non-paying" : "rude"} customers.`);
+    } else if (eshk.following) {
+        if (eshk.customer !== game.plname) {
+            if (speaks)
+                await verbalize(`${Hello(shkp)} ${game.plname}!  I was looking for ${
+                                eshk.customer}.`);
+            eshk.following = 0;
+        } else {
+            if (speaks)
+                await verbalize(`${Hello(shkp)} ${game.plname}!  Didn't you forget to pay?`);
+            else
+                await pline(`${Shknam(shkp)} taps you on the ${body_part(ARM)}.`);
+        }
+    } else if (eshk.billct) {
+        const total = addupbill(shkp) + eshk.debit;
+
+        await pline(`${says_or("says")} that your bill comes to ${total} ${currency(total)}.`);
+    } else if (eshk.debit) {
+        await pline(`${says_or("reminds you")} that you owe ${noit_mhim(shkp)} ${eshk.debit} ${
+                    currency(eshk.debit)}.`);
+    } else if (eshk.credit) {
+        await pline(`${Shknam(shkp)} encourages you to use your ${eshk.credit} ${
+                    currency(eshk.credit)} of credit.`);
+    } else if (eshk.robbed) {
+        await pline(`${Shknam(shkp)} ${speaks ? "complains" : "indicates concern"
+                    } about a recent robbery.`);
+    } else if (eshk.surcharge) {
+        await pline(`${says_or("warns you")} that ${noit_mhe(shkp)} is watching you carefully.`);
+    } else if ((shkmoney = money_cnt(shkp.minvent)) < 50) {
+        await pline(`${says_or("complains")} that business is bad.`);
+    } else if (shkmoney > 4000) {
+        await pline(`${says_or("says")} that business is good.`);
+    } else if (is_izchak(shkp, false)) {
+        if (speaks)
+            await pline(ROLL_FROM(Izchak_speaks).replace("%s", shkname(shkp)));
+    } else {
+        if (speaks)
+            await pline(`${Shknam(shkp)} talks about the problem of shoplifters.`);
     }
 }
 

@@ -5,6 +5,7 @@
 // morgue_mon_sound(), zoo_mon_sound(), temple_priest_sound(), oracle_sound(),
 // dosounds(); domonnoise() except the cases its default: stop lists.
 
+import { doconsult } from './rumors.js';
 import { mplayer_talk } from './mplayer.js';
 import { carrying } from './invent.js';
 import { cursed } from './do_wear.js';
@@ -20,7 +21,7 @@ import { rn2, ROLL_FROM, rn1 } from './rng.js';
 import { canseemon, verbalize, You_hear, You, pline_The, glyph_at, glyph_is_invisible } from './display.js';
 import { vtense, helm_simple_name, genus } from './objnam.js';
 import { wake_nearto } from './mon.js';
-import { tended_shop, noisy_shop, shop_object, price_quote } from './shk.js';
+import { tended_shop, noisy_shop, shop_object, price_quote, shk_chat } from './shk.js';
 import { nomul } from './hack.js';
 import { pline } from './display.js';
 import {
@@ -44,7 +45,7 @@ import { m_at, accessible } from './makemon.js';
 import { Monnam, mon_nam, rndmonnam, noveltitle } from './do_name.js';
 import { night } from './calendar.js';
 import * as MM from './monsters.js';
-import { p_coaligned } from './priest.js';
+import { p_coaligned, priest_talk } from './priest.js';
 import { inhistemple, temple_occupied } from './priest.js';
 import { halu_gname } from './pray.js';
 import { letter } from './hacklib.js';
@@ -1185,6 +1186,14 @@ async function domonnoise(mtmp) {
         }
         break;
     }
+    case MM.MS_ORACLE:
+        return await doconsult(mtmp);
+    case MM.MS_PRIEST:
+        await priest_talk(mtmp);
+        break;
+    case MM.MS_SELL: /* pitch, pay, total */
+        await shk_chat(mtmp);
+        break;
     default:
         break;
     case MS_RIDER: {

@@ -1182,8 +1182,7 @@ export function set_artifact_intrinsic_sync(otmp, on, wp_mask) {
             else
                 game.u.uprops[HALLUC_RES].extrinsic &= ~mask;
         } else { /* turning off an invoked power; sting_done() waits for it */
-            const prev = game.sting_pending;
-            game.sting_pending = prev ? prev.then(() => arti_invoke(otmp)) : arti_invoke(otmp);
+            defer_async(() => arti_invoke(otmp));
         }
         r = gen.next(false);
     }
@@ -2715,6 +2714,14 @@ export async function Sting_effects(orc_count) {
         /* 'stop' message */
         await pline(`${bare_artifactname(uwep)} stops ${glow_verb(Blind() ? 0 : old, true)}.`);
     }
+}
+
+// runs an async function after what a synchronous caller already deferred;
+// sting_done() waits for it
+export function defer_async(func) {
+    const prev = game.sting_pending;
+
+    game.sting_pending = prev ? prev.then(func) : func();
 }
 
 // waits for the message of a weapon that starts or stops glowing because
