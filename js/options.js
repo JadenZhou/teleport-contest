@@ -2569,7 +2569,8 @@ async function handler_symset(rogueflag) {
         if (symset_name && !strcmpi(sl[0], symset_name))
             defindx = i + 2;
         tty_add_menu(win, null, i + 2, 0, 0, ATR_NONE, NO_COLOR,
-                     `${sl[0].padEnd(biggest + 2)} ${sl[1] || ""}`,
+                     (game.iflags.menu_tab_sep ? `${sl[0]}\t`
+                      : sl[0].padEnd(biggest + 2) + " ") + (sl[1] || ""),
                      i + 2 === defindx ? MENU_ITEMFLAGS_SELECTED
                                        : MENU_ITEMFLAGS_NONE);
     });
