@@ -697,7 +697,9 @@ async function redraw(P) {
     // a hallucinating hero's redraw would remember new pictures
     const spots = Array.from({ length: 80 * 21 }, (_, i) => g.level.at(i % 80, Math.floor(i / 80)));
     const memory = spots.map(loc => loc.remembered_glyph);
+    const { bc_felt } = g.u;
     await docrt();
+    g.u.bc_felt = bc_felt;
     spots.forEach((loc, i) => { if (memory[i]) loc.remembered_glyph = memory[i]; else delete loc.remembered_glyph; });
     if (P?.drawnGlyphs) {
         const drawn = new Map(P.drawnGlyphs.map(d => [d.y * 80 + d.x, d.glyph]));

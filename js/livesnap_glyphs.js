@@ -3,6 +3,7 @@
 // display.js keeps it ({ ch, color, decgfx, ... }).
 
 import { game } from './gstate.js';
+import { AM_SANCTUM } from './const.js';
 import { mons } from './monsters.js';
 import { objects, FIRST_OBJECT, STATUE, CORPSE } from './objects.js';
 import { NO_COLOR, CLR_BRIGHT_BLUE } from './terminal.js';
@@ -71,7 +72,7 @@ export function glyph_to_wire(g, wallSet) {
     const w = { kind: 'terrain', symbol: mapSymbol.put(g.cmapidx) };
     if (isWall(g.cmapidx)) w.wallSet = wallSet;
     if (g.cmapidx === S_altar)
-        w.altarAlignment = align.put(maskToAlign(g.altar));
+        w.altarAlignment = (g.altar & AM_SANCTUM) === AM_SANCTUM ? null : align.put(maskToAlign(g.altar));
     return w;
 }
 function object_detail(g) {
@@ -98,7 +99,7 @@ export function glyph_from_wire(w) {
         const i = mapSymbol.get(w.symbol);
         if (i === S_engroom || i === S_engrcorr)
             return { ch: i === S_engrcorr ? '#' : '`', color: CLR_BRIGHT_BLUE, decgfx: false, engr: true };
-        return terrain_picture(i, w.wallSet, w.altarAlignment ? alignToMask(align.get(w.altarAlignment)) : 0);
+        return terrain_picture(i, w.wallSet, w.altarAlignment ? alignToMask(align.get(w.altarAlignment)) : AM_SANCTUM);
     }
     case 'object': {
         const d = w.detail;
