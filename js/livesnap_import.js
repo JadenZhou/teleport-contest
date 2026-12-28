@@ -570,12 +570,13 @@ function player_from_wire(P) {
 // windows (NethackGame._start).
 export async function restore_from_record(record) {
     const g = game, { parts, manifest } = record.game, G = parts.global, H = G.hero;
-    player_from_wire(G.player);
     getlock();
+    g.ext.enabled = []; // modules the record leaves out stay disabled
     g.program_state.restoring = REST_LEVELS;
     // what newgame() sets up before it makes the first level
     g.mvitals = vitality_from_wire(G.progress.monsterVitality, G.knowledge.eggKnowledge);
     init_objects();
+    player_from_wire(G.player);
     g.flags.pantheon = F.pantheon.get(G.gameplayFlags.selectedPantheon); // a priest's gods
     await role_init();
     init_dungeons();

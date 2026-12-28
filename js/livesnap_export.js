@@ -665,6 +665,9 @@ async function load_level(n) {
 }
 
 export async function export_livesnap(config, historyEnabled) {
+    if (game.ext.modules.length)
+        throw new Error('exportLivesnap: a game with extension modules is not ported yet');
+    config = { ...config, jsModules: undefined }; // none of them is enabled
     const here = F.ledgerOf(game.u.uz), entities = new Entities();
     const current = levelPart(entities, game.u.uz, game.moves, true);
     const levels = [[here, current.wire]], global = globalPart(entities, config);

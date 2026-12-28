@@ -342,9 +342,14 @@ function readRecord(record) {
         refuse('the record lacks config, settings or game');
     if (JSON.stringify(record).length > SIZE_LIMIT)
         refuse('the record is over 32 MiB');
+    if (record.game.parts?.global?.extensions?.['ai.mazesofmenace.phase2.modules.v1'])
+        refuse('a game with extension modules is not ported yet');
     const [problems, game] = check_bundle(record.game);
     if (problems.length)
         refuse(`malformed game: ${problems.slice(0, 3).join('; ')}`);
+    const { levels, currentLevel } = game.manifest;
+    if (levels.some(l => game.parts[l.part.partId]?.levelId !== l.levelId) || !levels.some(l => l.levelId === currentLevel))
+        refuse('the manifest names a level the record lacks');
     return game;
 }
 
@@ -357,5 +362,19 @@ function launchConfig(record, config) {
     for (const k of new Set([...Object.keys(ours), ...Object.keys(theirs)]))
         if (k !== 'jsModules' && ours[k] !== theirs[k])
             throw new Error(`importLivesnap: config.${k} differs from the record's`);
+    // the modules the game was played with, in the same order and unchanged;
+    // others may stand among them
+    let from = 0;
+    for (const { id, entry, files } of theirs.jsModules ?? []) {
+        const at = (config.jsModules ?? []).findIndex((m, i) => i >= from && m.id === id);
+        const mine = config.jsModules?.[at];
+        if (at < 0 || mine.entry !== entry || !same_files(mine.files, files))
+            throw new Error(`importLivesnap: module '${id}' is missing, out of order or different in config.jsModules`);
+        from = at + 1;
+    }
     return config;
+}
+function same_files(a, b) {
+    const names = Object.keys(a);
+    return names.length === Object.keys(b).length && names.every(k => a[k] === b[k]);
 }
