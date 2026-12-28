@@ -413,7 +413,7 @@ import { set_uinwater } from './trap.js';
 import { docrt } from './display.js';
 import { ustatusline } from './insight.js';
 import { unearth_objs } from './dig.js';
-import { mksobj, set_corpsenm } from './mkobj.js';
+import { mksobj, set_corpsenm, rider_revival_time } from './mkobj.js';
 import { STATUE, FIGURINE } from './objects.js';
 import { W_ARTI, BURIED_TOO, CONTAINED_TOO } from './const.js';
 import { force_decor, encumber_msg } from './pickup.js';
@@ -5862,8 +5862,8 @@ export async function revive_mon(arg, timeout) {
         let action;
 
         if (is_rider(mptr) && rn2(99)) { /* Rider usually tries again */
-            /* action = REVIVE_MON; when = rider_revival_time(body, TRUE); */
-            throw new Error('revive_mon(): rider_revival_time() not ported yet');
+            action = REVIVE_MON_RV;
+            when = rider_revival_time(body, true);
         } else { /* rot this corpse away */
             if (!obj_has_timer_rv(body, ROT_CORPSE_RV))
                 await You_feel(`${is_rider(mptr) ? "much " : ""}less hassled.`);

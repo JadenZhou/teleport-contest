@@ -170,6 +170,20 @@ export function undead_to_corpse(mndx) {
     return mndx;
 }
 
+// C ref: mkobj.c rider_revival_time() -- when (in turns) a dead Rider's
+// corpse next tries to revive
+export function rider_revival_time(body, retry) {
+    let when;
+    const minturn = retry ? 3 : (body.corpsenm === PM_DEATH) ? 6 : 12;
+
+    /* Riders have a 1/3 chance per turn of reviving after 12, 6, or 3 turns.
+       Always revive by 67. */
+    for (when = minturn; when < 67; when++)
+        if (!rn2(3))
+            break;
+    return when;
+}
+
 // C ref: mkobj.c start_corpse_timeout()
 /*
  * Start a corpse decay or revive timer.
@@ -194,11 +208,7 @@ export function start_corpse_timeout(body) {
 
     if (is_rider(mons[body.corpsenm])) {
         action = REVIVE_MON;
-        /* rider_revival_time() */
-        const minturn = (body.corpsenm === PM_DEATH) ? 6 : 12;
-        for (when = minturn; when < 67; when++)
-            if (!rn2(3))
-                break;
+        when = rider_revival_time(body, false);
     } else if (mons[body.corpsenm].mlet === S_TROLL) {
         for (age = 2; age <= TAINT_AGE; age++)
             if (!rn2(TROLL_REVIVE_CHANCE)) { /* troll revives */
