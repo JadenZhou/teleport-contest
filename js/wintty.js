@@ -1278,6 +1278,7 @@ async function ask_yn(query, resp, def) {
     let q;
     let prompt;
 
+    game.yn_number = 0;
     const cw = wins()[game.WIN_MESSAGE];
     if (t.toplin === TOPLINE_NEED_MORE && !(cw.flags & WIN_STOP))
         await more();
@@ -1351,7 +1352,48 @@ async function ask_yn(query, resp, def) {
                 /* tty_nhbell(); */
                 q = '\0';
             } else if (q === '#' || digit_ok) {
-                throw new Error('tty_yn_function: # count responses not ported yet');
+                let n_len = 1, value = 0, z;
+
+                addtopl("#");
+                if (q !== '#') {
+                    addtopl(q);
+                    n_len++;
+                    value = +q;
+                    q = '#';
+                }
+                do { /* loop until we get a non-digit */
+                    z = await readchar();
+                    if (!preserve_case)
+                        z = lowc(z);
+                    if (z >= '0' && z <= '9') {
+                        value = value * 10 + +z; /* AppendLongDigit() */
+                        addtopl(z);
+                        n_len++;
+                    } else if (z === 'y' || quitchars.includes(z)) {
+                        if (z === '\x1b')
+                            value = -1; /* abort */
+                        z = '\n'; /* break */
+                    } else if (z === erase_char || z === '\b') {
+                        if (n_len <= 1) {
+                            value = -1;
+                            break;
+                        }
+                        value = Math.trunc(value / 10);
+                        putsyms("\b \b"); /* removetopl(1) */
+                        n_len--;
+                    } else {
+                        value = -1; /* abort */
+                        break;
+                    }
+                } while (z !== '\n');
+                if (value > 0)
+                    game.yn_number = value;
+                else if (value === 0)
+                    q = 'n'; /* 0 => "no" */
+                else { /* remove number from top line, then try again */
+                    putsyms("\b \b".repeat(n_len)); /* removetopl() */
+                    q = '\0';
+                }
             }
         } while (q === '\0');
         /* clean_up: */
@@ -1362,7 +1404,8 @@ async function ask_yn(query, resp, def) {
         q = await readchar();
     }
     /* clean_up: addtopl(rtmp); -- rewrite gt.toplines instead */
-    game.toplines = prompt + key2txt(q ? q.charCodeAt(0) : 0);
+    game.toplines = prompt + (game.yn_number ? `#${game.yn_number}`
+                                             : key2txt(q ? q.charCodeAt(0) : 0));
     t.inread--;
     t.toplin = TOPLINE_NON_EMPTY;
     if (wins()[game.WIN_MESSAGE].cury)
@@ -1916,18 +1959,12 @@ function toggle_menu_curr(window, curr, lineno, in_view, counting, count) {
 
 // C ref: wintty.c menuitem_invert_test()
 function menuitem_invert_test(mode, itemflags, is_selected) {
-    const skipinvert = (itemflags & MENU_ITEMFLAGS_SKIPINVERT) !== 0;
-
-    if ((game.iflags?.menuinvertmode === 1 || game.iflags?.menuinvertmode === 2)
-        && !mode && skipinvert && !is_selected)
-        return false;
-    else if (game.iflags?.menuinvertmode === 2
-             && !mode && skipinvert && is_selected)
+    if (!(itemflags & MENU_ITEMFLAGS_SKIPINVERT))
         return true;
-    else if (game.iflags?.menuinvertmode === 2
-             && mode === 1 && skipinvert && !is_selected)
-        return false;
-    return true;
+    /* menuinvertmode 1: don't toggle bulk entries On, allow toggling to Off;
+       menuinvertmode 2: don't toggle them when any bulk change is performed */
+    const m = game.iflags?.menuinvertmode;
+    return m === 2 ? false : m === 1 ? !!is_selected : true;
 }
 
 // C ref: wintty.c set_all_on_page() -- select all on the current page

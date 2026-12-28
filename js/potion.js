@@ -175,6 +175,7 @@ import { explode } from './explode.js';
 import { update_inventory } from './dig.js';
 import { rider_cant_reach } from './steed.js';
 import { eatmupdate, fix_petrification } from './eat.js';
+import { inaccessible_msg } from './do_wear.js';
 
 /* C ref: mondata.c defended() for &youmonst -- worn Grayswandir and the
    like aren't modeled here: only the polymorphed form's own defenses */
@@ -2410,7 +2411,7 @@ export async function dodip() {
     const obj = await getobj("dip", at_here ? dip_hands_ok : dip_ok, GETOBJ_PROMPT);
     if (!obj)
         return ECMD_CANCEL;
-    if (inaccessible_equipment(obj, "dip", false))
+    if (await inaccessible_msg(obj, "dip"))
         return ECMD_OK;
     const used = objects[obj.otyp]?.mod_id && await ext_object_used(obj, 'dip');
     if (used) {
@@ -2665,7 +2666,7 @@ export async function dip_into() {
                              dip_ok, GETOBJ_PROMPT);
     if (!obj)
         return ECMD_CANCEL;
-    if (inaccessible_equipment(obj, "dip", false))
+    if (await inaccessible_msg(obj, "dip"))
         return ECMD_OK;
     return await potion_dip(obj, potion);
 }

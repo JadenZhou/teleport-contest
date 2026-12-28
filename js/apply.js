@@ -384,6 +384,7 @@ import { S_MIMIC, S_EEL } from './monsters.js';
 import { hides_under } from './mondata.js';
 import { locomotion, use_unpaid_trapobj } from './trap.js';
 import { You_see } from './display.js';
+import { inaccessible_msg } from './do_wear.js';
 
 // C ref: apply.c its_dead() -- the stethoscope applied to a corpse or
 // statue at <rx,ry>; returns TRUE if it gave a message
@@ -4098,7 +4099,7 @@ async function use_grease(obj) {
         otmp = await getobj("grease", grease_ok, GETOBJ_PROMPT);
         if (!otmp)
             return ECMD_CANCEL;
-        if (inaccessible_equipment(otmp, "grease", false))
+        if (await inaccessible_msg(otmp, "grease"))
             return ECMD_OK;
         await consume_obj_charge(obj, true);
 

@@ -372,7 +372,10 @@ export async function pickup(what) /* should be a long */ {
                             oclasses = [obj.oclass];
                         }
                     } else if (c === '#') {
-                        throw new Error('pickup(): a count (yn_number) not ported yet');
+                        /* count was entered */
+                        if (!game.yn_number)
+                            continue; /* 0 count => No */
+                        lcount = Math.min(game.yn_number, obj.quan);
                     }
                     /* default: 'y' */
                 }
@@ -2067,7 +2070,7 @@ async function pickup_prinv(obj, count, verb) {
 }
 
 /* C ref: pickup.c u_safe_from_fatal_corpse() test bits */
-const st_gloves = 0x1, st_corpse = 0x2, st_petrifies = 0x4, st_resists = 0x8;
+export const st_gloves = 0x1, st_corpse = 0x2, st_petrifies = 0x4, st_resists = 0x8;
 export const st_all = (st_gloves | st_corpse | st_petrifies | st_resists);
 
 // C ref: pickup.c u_safe_from_fatal_corpse()
