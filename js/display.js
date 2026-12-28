@@ -170,6 +170,9 @@ export function cmap_to_glyph(sym) {
     case 16: /* S_hcdoor */
         tg = { ch: '+', color: CLR_BROWN, dec: false };
         break;
+    case 19: /* S_room */
+        tg = { ch: '~', color: NO_COLOR, dec: true };
+        break;
     case 25: /* S_upstair */
         tg = { ch: '<', color: CLR_GRAY, dec: false };
         break;
@@ -1194,6 +1197,8 @@ export function trap_to_glyph(trap) {
 
 // C ref: display.c glyph_at() -- the glyph shown at a map spot (gbuf)
 export function glyph_at(x, y) {
+    if (x < 0 || y < 0 || x >= COLNO || y >= ROWNO)
+        return { ...cmap_to_glyph(19 /* S_room */), kind: 'cmap' }; /* off the map */
     const loc = game.level.at(x, y);
     return { ch: loc.disp_ch ?? ' ', color: loc.disp_color ?? NO_COLOR,
              decgfx: !!loc.disp_decgfx, kind: loc.disp_kind ?? 'cmap',
