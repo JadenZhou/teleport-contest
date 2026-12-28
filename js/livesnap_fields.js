@@ -718,10 +718,11 @@ export const HISTORY_STATICS = [
 
 // An option that the engine keeps as one of `letters`
 const optLetter = (letters, ...keys) => keyed(keys.map((k, i) => [letters[i], k]));
-// flags.pickup_types and inv_order hold object classes as character codes
-const classList = none => codec(
-    s => (s ? [...s].map(c => c.charCodeAt(0)) : none).map(objectClass.put),
+// flags.pickup_types holds object classes as character codes
+const classCodes = codec(
+    s => [...(s ?? '')].map(c => objectClass.put(c.charCodeAt(0))),
     ks => String.fromCharCode(...(ks ?? []).map(objectClass.get)));
+const classOrder = codec(v => (v ?? def_inv_order).map(objectClass.put), ks => ks?.map(objectClass.get));
 const DISCLOSURES = ['inventory', 'attributes', 'vanquished', 'genocided', 'conduct', 'overview'];
 const disclosure = optLetter('-+yn#?', 'never', 'always', 'prompt yes', 'prompt no',
     'always choose order', 'prompt choose order');
@@ -768,8 +769,8 @@ export const GAMEPLAY_FLAGS = [
     ['suppressAlertsBefore', 'flags.suppress_alert', dottedVersion],
     ['discoverySort', 'flags.discosort', optLetter('osca', ...ENUMS.discoverySort.map(e => e.key))],
     ['lootSort', 'flags.sortloot', optLetter('nlf', 'none', 'loot', 'full')],
-    ['inventoryClassOrder', 'flags.inv_order', classList(def_inv_order)],
-    ['pickupClasses', 'flags.pickup_types', classList([])],
+    ['inventoryClassOrder', 'flags.inv_order', classOrder],
+    ['pickupClasses', 'flags.pickup_types', classCodes],
     ['menuStyle', 'flags.menu_style', fromRegistry('menuStyle')],
     ['lootLetterStyle', 'flags.lootabc', keyed(ENUMS.lootLetterStyle.map((e, i) => [!!i, e.key]))],
     ['runDisplayMode', 'flags.runmode', fromRegistry('runDisplayMode')],

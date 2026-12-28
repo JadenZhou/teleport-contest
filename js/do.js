@@ -196,6 +196,8 @@ import { yobjnam } from './objnam.js';
 import { STOMACH as STOMACH_do } from './const.js';
 import { Luck } from './const.js';
 import { is_plural } from './wield.js';
+import { reset_pick, maybe_reset_pick } from './lock.js';
+import { reset_remarm } from './do_wear.js';
 import { obj_resists } from './dogmove.js';
 import { breakobj } from './dothrow.js';
 import { gulp_blnd_check } from './mhitu.js';
@@ -752,8 +754,7 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
     if (!nhfp)
         return;
 
-    /* maybe_reset_pick(), reset_trapset(): no lock-picking or trap-setting
-       context is ported yet */
+    maybe_reset_pick(null); /* reset_trapset(): setting traps isn't ported */
     if (g.iflags?.travelcc) g.iflags.travelcc.x = g.iflags.travelcc.y = 0;
     if (g.context?.polearm) g.context.polearm.hitmon = null;
 
@@ -1672,9 +1673,11 @@ async function menu_drop(retry) {
     return (n_dropped ? ECMD_TIME : ECMD_OK);
 }
 
-/* C ref: cmd.c reset_occupations() -- reset_remarm(), reset_pick(),
-   reset_trapset(): none of their occupations is ported yet */
+// C ref: cmd.c reset_occupations() -- what the hero was in the middle of is
+// off (reset_trapset(): setting traps isn't ported)
 export function reset_occupations() {
+    reset_remarm();
+    reset_pick();
 }
 
 // C ref: do.c canletgo() -- some common tests when trying to drop or

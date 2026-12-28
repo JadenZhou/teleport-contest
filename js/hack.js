@@ -38,6 +38,7 @@ import { S_PIERCER } from './monsters.js';
 import { Amonnam } from './do_name.js';
 import { ceiling } from './dungeon.js';
 import { hard_helmet } from './do_wear.js';
+import { reset_occupations } from './do.js';
 import { helm_simple_name } from './objnam.js';
 import { ARTICLE_A, RLOC_NOMSG } from './const.js';
 import { Half_physical_damage } from './youprop.js';
@@ -3983,7 +3984,7 @@ async function domove_core() {
        do a full re-position now, possibly back to where hero started */
     await u_on_newpos(u.ux, u.uy);
 
-    /* reset_occupations(): occupations aren't ported yet */
+    reset_occupations();
     if (ctx.run) {
         if (ctx.run < 8)
             if (IS_DOOR(tmpr.typ) || IS_OBSTRUCTED(tmpr.typ)
