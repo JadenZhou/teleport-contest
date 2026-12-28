@@ -142,6 +142,8 @@ class Things {
                 const { typ, flags } = remembered_terrain.get(c.state);
                 return { fx: c.position[0], fy: c.position[1], ftyp: typ, flags: { doormask: flags, wall_info: flags } };
             });
+            while (e.fakecorr.length < 80 + 21) // FCSIZ, the unused ones blank
+                e.fakecorr.push({ fx: 0, fy: 0, ftyp: 0, flags: 0 });
         });
         const extra = {};
         if (x.givenName) m.mgivenname = x.givenName;
