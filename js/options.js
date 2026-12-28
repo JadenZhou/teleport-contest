@@ -2200,8 +2200,11 @@ async function doset_simple_menu() {
                 case CompOpt:
                 case OthrOpt: {
                     k = i;
-                    if (o.optfn === "optfn_symset" && Is_rogue_level(game.u.uz))
-                        throw new Error('doset_simple_menu(): roguesymset not ported yet');
+                    if (o.optfn === "optfn_symset" && Is_rogue_level(game.u.uz)) {
+                        k = allopt.findIndex(a => a.optfn === "optfn_roguesymset");
+                        name = allopt[k].name;
+                        any = k + 1;
+                    }
 
                     let buf2 = '';
                     reslt = optn_err;

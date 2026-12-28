@@ -263,7 +263,7 @@ function savegamestate(nhfp) {
     const ctx = g.context;
     let i;
 
-    g.program_state.saving++; /* caller should/did already set this... */
+    g.program_state.saving = (g.program_state.saving || 0) + 1; /* caller should/did already set this... */
     Sfo(nhfp, HACK_UID, "gamestate-uid"); /* getuid() */
     Sfo(nhfp, g.nhuuid || '', "nhuuid");
     Sfo(nhfp, g.moves, "gamestate-moves");
@@ -470,7 +470,7 @@ function savelev_core(nhfp, lev) {
     const g = game;
     const L = g.level;
 
-    g.program_state.saving++; /* even if current mode is FREEING */
+    g.program_state.saving = (g.program_state.saving || 0) + 1; /* even if current mode is FREEING */
 
     if (!nhfp)
         throw new Error('Save on bad file!'); /* impossible */

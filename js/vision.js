@@ -1002,6 +1002,7 @@ export function vision_recalc(control = 0) {
                 const ov = old_row[col];
                 const loc = game.level.at(col, row);
                 if (!loc) continue;
+                let not_in_sight = false;
 
                 if (nv & IN_SIGHT) {
                     const oldseenv = loc.seenv || 0;
@@ -1022,6 +1023,8 @@ export function vision_recalc(control = 0) {
                             loc.seenv = (loc.seenv || 0) | sv;
                             if (!(ov & IN_SIGHT) || oldseenv !== loc.seenv)
                                 newsym(col, row);
+                        } else {
+                            not_in_sight = true; /* we don't see it */
                         }
                     } else {
                         next_row[col] |= IN_SIGHT;
@@ -1035,13 +1038,13 @@ export function vision_recalc(control = 0) {
                     loc.waslit = 0;
                     newsym(col, row);
                 } else {
-                    if ((ov & IN_SIGHT)
-                        || ((nv & COULD_SEE) ^ (ov & COULD_SEE))) {
-                        /* C: "TEMPORARY?" -- avoid newsym() for <0,y> */
-                        if (col !== 0)
-                            newsym(col, row);
-                    }
+                    not_in_sight = true;
                 }
+                /* C: "TEMPORARY?" -- avoid newsym() for <0,y> */
+                if (not_in_sight && col !== 0
+                    && ((ov & IN_SIGHT)
+                        || ((nv & COULD_SEE) ^ (ov & COULD_SEE))))
+                    newsym(col, row);
             }
         }
         if (ux > 0) newsym(ux, uy);

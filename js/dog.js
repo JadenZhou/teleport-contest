@@ -34,7 +34,7 @@ import { rnd } from './rng.js';
 import { Hallucination } from './youprop.js';
 import { Role_if } from './const.js';
 import { uhis } from './mhitu.js';
-import { livelog_printf } from './display.js';
+import { livelog_printf, impossible_async } from './display.js';
 import { LL_CONDUCT } from './const.js';
 import { an } from './objnam.js';
 import { mon_pmname, christen_monst } from './do_name.js';
@@ -829,10 +829,14 @@ export async function mon_arrive(mtmp, when) {
         }
         break;
     case MIGR_PORTAL: {
-        if (In_endgame(u.uz))
+        if (In_endgame(u.uz)) {
             /* there is no arrival portal for endgame levels: a random
                spot in the updest region */
-            throw new Error('mon_arrive(): endgame MIGR_PORTAL arrival not ported yet');
+            const r = g.updest;
+            xlocale = rn1(r.hx - r.lx + 1, r.lx);
+            ylocale = rn1(r.hy - r.ly + 1, r.ly);
+            break;
+        }
         /* find the arrival portal */
         const t = (g.level.traps || []).find(tr => tr.ttyp === MAGIC_PORTAL);
         if (t) {
@@ -840,7 +844,7 @@ export async function mon_arrive(mtmp, when) {
             break;
         } else if (!(u.uevent?.qexpelled
                      && (Is_qstart(u.uz0) || Is_qstart(u.uz)))) {
-            throw new Error('mon_arrive(): impossible("no corresponding portal?")');
+            await impossible_async("mon_arrive: no corresponding portal?");
         }
         xlocale = ylocale = 0; /* FALLTHROUGH to MIGR_RANDOM */
         break;

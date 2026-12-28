@@ -9,7 +9,7 @@ import { lightdamage, drop_boulder_on_monster, drop_boulder_on_player } from './
 import { explode } from './explode.js';
 import { begin_burn } from './timeout.js';
 import { CLR_GREEN, CLR_BRIGHT_GREEN } from './terminal.js';
-import { DEADMONSTER, minv } from './mon.js';
+import { DEADMONSTER, minv, wakeup } from './mon.js';
 import { helpless } from './monmove.js';
 import { stairway_at, verbalize, You_hear, You } from './display.js';
 import { game } from './gstate.js';
@@ -37,10 +37,10 @@ import { find_mac, Dragon_mail_to_pm, Dragon_scales_to_pm,
 import { resists_magm, is_animal, mindless, nohands, verysmall, throws_rocks,
          likes_gems, noncorporeal, amorphous, unsolid, is_mercenary, acidic,
          is_unicorn, touch_petrifies, resists_ston, resists_acid, slimeproof,
-         attacktype, can_blow } from './mondata.js';
+         attacktype, can_blow, is_undead } from './mondata.js';
 import { hit, miss, exclam, buzz, dobuzz, bhito,
          find_drawbridge, resist_async, unturn_you, unturn_dead, zhitm } from './zap.js';
-import { TELL, BLINDED, TIMEOUT, IS_OBSTRUCTED, IS_AIR, EXPL_FIERY } from './const.js';
+import { TELL, BLINDED, TIMEOUT, IS_OBSTRUCTED, IS_AIR, EXPL_FIERY, NOTELL } from './const.js';
 import { attacktype_fordmg } from './mondata.js';
 import { AT_BREA as AT_BREA_US, AD_FIRE as AD_FIRE_US } from './monsters.js';
 import { FIRE_TRAP as FIRE_TRAP_US } from './const.js';
@@ -2493,10 +2493,30 @@ async function mbhitm(mtmp, otmp) {
         await cancel_monst(mtmp, otmp, false, true, false);
         break;
     case WAN_UNDEAD_TURNING:
-        if (hits_you)
+        if (hits_you) {
             await unturn_you();
-        else
-            await unturn_dead(mtmp);
+            learnit = game.zap_oseen;
+        } else {
+            let wake = false;
+
+            if (await unturn_dead(mtmp)) /* affects mtmp's invent, not mtmp */
+                wake = true;
+            if (is_undead(mtmp.data) || is_vampshifter(mtmp)) {
+                wake = reveal_invis = true;
+                /* if resist() happens to be fatal, make_corpse() will set
+                   obj.bypass on the new corpse so that mbhito() will skip
+                   it instead of reviving it */
+                game.context.bypasses = true;
+                await resist_async(mtmp, WAND_CLASS, rnd(8), NOTELL);
+            }
+            if (wake) {
+                if (!(mtmp.mhp < 1))
+                    await wakeup(mtmp, false);
+                learnit = game.zap_oseen;
+            }
+        }
+        if (learnit)
+            makeknown(WAN_UNDEAD_TURNING);
         break;
     default:
         break;
