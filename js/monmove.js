@@ -127,8 +127,7 @@ import {
     NO_TRAP_FLAGS, D_ISOPEN, D_NODOOR, D_BROKEN, DEAF, W_ARMG, STONE_RES,
     MON_OFFMAP, MON_DETACH, MON_MIGRATING, MON_LIMBO,
     NEED_WEAPON, NEED_HTH_WEAPON, P_PICK_AXE, P_POLEARMS, P_LANCE,
-    MON_POLE_DIST,
-} from './const.js';
+    MON_POLE_DIST, MON_OFF_MAP_BITS } from './const.js';
 import { STRANGE_OBJECT, WAN_STRIKING } from './objects.js';
 import { ART_EXCALIBUR, ART_SNICKERSNEE } from './artilist.js';
 import { In_hell } from './dungeon.js';
@@ -186,7 +185,7 @@ import { money_cnt } from './u_init.js';
 /* C ref: monst.h mon_offmap() */
 export function mon_offmap(mon) {
     return ((mon.mstate || 0)
-            & (MON_DETACH | MON_MIGRATING | MON_LIMBO | MON_OFFMAP)) !== 0;
+            & MON_OFF_MAP_BITS) !== 0;
 }
 
 /* mondata.h */
@@ -1417,7 +1416,10 @@ async function meatobj(mtmp) /* for gelatinous cubes */ {
        svl.level.objects[x][y], with otmp2 = otmp->nexthere taken first */
     const pile = (game.level.objects || []).filter(
         o => o.where === 'OBJ_FLOOR' && o.ox === mtmp.mx && o.oy === mtmp.my);
+    let stop = false;
     for (const otmp of pile) {
+        if (stop)
+            break;
         /* avoid special items; once hero picks them up, they'll cease
            being special, becoming eligible for engulf and devore if
            dropped again */
@@ -1480,6 +1482,9 @@ async function meatobj(mtmp) /* for gelatinous cubes */ {
         /* lastly, edible items; yum! */
         } else {
             /* devour */
+            const pyroegg = (otmp.otyp === OBJ.EGG
+                             && otmp.corpsenm === M.PM_PYROLISK);
+
             ++count;
             if (cansee(mtmp.mx, mtmp.my)) {
                 /* (see above; distant_name() sometimes has side-effects */
@@ -1500,6 +1505,9 @@ async function meatobj(mtmp) /* for gelatinous cubes */ {
             ptr = mtmp.data;
             if (ptr !== original_ptr)
                 return !ptr ? 2 : 1;
+            /* a pyrolisk egg's explosion can burn up otmp2, so stop */
+            if (pyroegg)
+                stop = true;
         }
 
         /* Engulf & devour is instant, so don't set meating */

@@ -962,6 +962,14 @@ export function noit_mon_nam(mtmp) {
                     false);
 }
 
+// C ref: do_name.c noit_or_your_mon_nam()
+export function noit_or_your_mon_nam(mtmp) {
+    return x_monnam(mtmp, ARTICLE_THE, null,
+                    has_mgivenname(mtmp) ? (SUPPRESS_SADDLE | SUPPRESS_IT)
+                                         : SUPPRESS_IT,
+                    false);
+}
+
 // C ref: do_name.c noit_Monnam()
 export function noit_Monnam(mtmp) {
     const bp = noit_mon_nam(mtmp);

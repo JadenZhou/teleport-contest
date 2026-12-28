@@ -924,6 +924,11 @@ export function food_disappears(obj) {
     if (obj === game.context.victual?.piece)
         clear_victual(); /* victual.piece = 0, .o_id = 0 */
 
+    if (game.context.tin && obj === game.context.tin.tin) {
+        game.context.tin.tin = null;
+        game.context.tin.o_id = 0;
+    }
+
     if (obj.timed)
         obj_stop_timers(obj);
 }

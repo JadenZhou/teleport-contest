@@ -22,8 +22,7 @@ import {
     CROSSWALL, TUWALL, TDWALL, TLWALL, TRWALL,
     D_NODOOR, D_ISOPEN, D_CLOSED, D_LOCKED, SEE_INVIS, INVIS,
     BLINDED, INFRAVISION, TELEPAT, WARN_OF_MON, DETECT_MONSTERS, WARNING,
-    NO_TRAP, BEAR_TRAP, PIT, SPIKED_PIT, WEB,
-} from './const.js';
+    NO_TRAP, BEAR_TRAP, PIT, SPIKED_PIT, WEB, PARKEDMONSTER } from './const.js';
 import { HALLUC, Is_waterlevel, isok, IS_STWALL, DB_UNDER, DB_ICE, DB_LAVA, DB_MOAT, DB_FLOOR,
          M_AP_FURNITURE, WARNCOUNT, def_warnsyms, In_mines, In_sokoban,
          Is_knox_level, M_AP_NOTHING, M_AP_OBJECT, M_AP_MONSTER, M_AP_TYPE,
@@ -2092,10 +2091,15 @@ export async function tmp_at(x, y) {
             for (const p of tglyph.saved)
                 newsym(p.x, p.y);
         } else if (tglyph.style === DISP_TETHER) {
+            /* 'shown' is C's shown_on_map[]: only spots in view get drawn */
             if (y === BACKTRACK && tglyph.saved.length > 1) {
                 /* backtrack */
                 for (let i = tglyph.saved.length - 1; i > 0; i--) {
-                    newsym(tglyph.saved[i].x, tglyph.saved[i].y);
+                    if (tglyph.saved[i].shown)
+                        newsym(tglyph.saved[i].x, tglyph.saved[i].y);
+                    if (!cansee(tglyph.saved[i - 1].x, tglyph.saved[i - 1].y))
+                        continue;
+                    tglyph.saved[i - 1].shown = true;
                     show_glyph(tglyph.saved[i - 1].x, tglyph.saved[i - 1].y,
                                tglyph.glyph);
                     await flush_screen(0); /* make sure it shows up */
@@ -2104,7 +2108,8 @@ export async function tmp_at(x, y) {
                 tglyph.saved.length = 1; /* tglyph->sidx = 1 */
             }
             for (const p of tglyph.saved)
-                newsym(p.x, p.y);
+                if (p.shown)
+                    newsym(p.x, p.y);
         } else { /* DISP_FLASH or DISP_ALWAYS */
             if (tglyph.saved.length) /* been called at least once */
                 newsym(tglyph.saved[0].x, tglyph.saved[0].y);
@@ -2129,15 +2134,20 @@ export async function tmp_at(x, y) {
         } else if (tglyph.style === DISP_TETHER) {
             if (tglyph.saved.length >= TMP_AT_MAX_GLYPHS)
                 break; /* too many locations */
+            let show = cansee(x, y);
             if (tglyph.saved.length) {
                 const px = tglyph.saved[tglyph.saved.length - 1].x;
                 const py = tglyph.saved[tglyph.saved.length - 1].y;
 
-                show_glyph(px, py, tether_glyph(px, py));
+                if ((tglyph.saved[tglyph.saved.length - 1].shown = cansee(px, py)))
+                    show_glyph(px, py, tether_glyph(px, py));
+                else
+                    show = false; /* suppress_show */
             }
             /* save pos for later use or erasure */
-            tglyph.saved.push({ x, y });
-            show_glyph(x, y, tglyph.glyph); /* show it */
+            tglyph.saved.push({ x, y, shown: cansee(x, y) });
+            if (show)
+                show_glyph(x, y, tglyph.glyph); /* show it */
             await flush_screen(0); /* make sure it shows up */
         } else { /* DISP_FLASH/ALWAYS */
             if (tglyph.saved.length) { /* not first call, so reset previous pos */
@@ -2679,7 +2689,7 @@ export function see_monsters() {
 
     /* loop through level.monsters (aka fmon), in fmon order */
     for (let mon = game.fmon; mon; mon = mon.nmon) {
-        if (mon.dead || mon.mhp < 1) /* DEADMONSTER(mon) */
+        if (mon.dead || mon.mhp < 1 /* DEADMONSTER(mon) */ || PARKEDMONSTER(mon))
             continue;
         if (((mon.mstate || 0) & MON_STILL_ARRIVING) !== 0)
             continue;

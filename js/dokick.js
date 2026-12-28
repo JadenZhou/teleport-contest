@@ -565,7 +565,8 @@ async function kick_nondoor(x, y, avrg_attrib) {
 
         /* nothing, fruit or trouble? 75:23.5:1.5% */
         if (rn2(3)) {
-            if (!rn2(6) && !(game.mvitals[PM_KILLER_BEE].mvflags & G_GONE))
+            if (!rn2(6) && !(game.mvitals[PM_KILLER_BEE].mvflags & G_GONE)
+                && !(maploc.flags & TREE_SWARM))
                 await You_hear("a low buzzing."); /* a warning */
             await kick_ouch(x, y, "");
             return ECMD_TIME;

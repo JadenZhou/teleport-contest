@@ -238,7 +238,7 @@ export async function pluslvl(
     if (u.umonnum !== u.umonster) { /* Upolyd */
         hpinc = monhp_per_lvl(game.youmonst);
         u.mh += hpinc;
-        setuhpmax(u.mhmax, false); /* acts as setmhmax() when Upolyd */
+        setuhpmax(u.mhmax + hpinc, false); /* acts as setmhmax() */
     }
     hpinc = newhp();
     u.uhp += hpinc;

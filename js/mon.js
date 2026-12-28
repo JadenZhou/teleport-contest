@@ -38,7 +38,7 @@ import {
     NOTONL, OPENDOOR, UNLOCKDOOR, BUSTDOOR, NOGARLIC,
     M_AP_MONSTER, MON_DETACH, MON_MIGRATING, MON_OFFMAP, W_AMUL, NON_PM, NATTK, Is_rogue_level,
     G_GENOD, STRAT_WAITMASK, STRAT_WAITFORU, BOLT_LIM, W_ARM,
-} from './const.js';
+    TERRAIN_FALLOUT_MASK, W_ARMG, IS_FOUNTAIN, nonflyer_vs_liquid, candrown_vs_liquid } from './const.js';
 import { dist2 } from './hacklib.js';
 import { vision_recalc, cansee } from './vision.js';
 import { newsym, pline, glyph_is_invisible, unmap_object, shieldeff } from './display.js';
@@ -229,7 +229,7 @@ import { digests } from './mondata.js';
 import { You, swallowed } from './display.js';
 import { sticks } from './engrave.js';
 import { unsolid } from './mondata.js';
-import { u_locomotion } from './trap.js';
+import { u_locomotion, mselftouch } from './trap.js';
 import { STATUE, ROCK, GLOB_OF_BLACK_PUDDING } from './objects.js';
 import { obj_nexto } from './mkobj.js';
 import { MZ_TINY, PM_STONE_GOLEM, S_GOLEM, MR_STONE } from './monsters.js';
@@ -240,9 +240,10 @@ import { impossible } from './hack.js';
 import { POTION_CLASS } from './objects.js';
 import { pline_mon, set_msg_xy } from './display.js';
 /* see_monster_closeup() */
-import { Blind, Blind_telepat } from './youprop.js';
+import { Blind, Blind_telepat, Flying, Levitation } from './youprop.js';
 import { M_AP_TYPE, Role_if } from './const.js';
 import { PM_LONG_WORM, PM_LONG_WORM_TAIL, PM_TOURIST } from './monsters.js';
+import { cant_drown } from './do_wear.js';
 
 /* monster inventory: makemon.js keeps mon->minvent as an array in pickup
    order; C prepends, so walk it newest first */
@@ -457,7 +458,8 @@ export async function mnearto(
         newsym(ox, oy);
         if (game.context?.polearm && othermon === game.context.polearm.hitmon)
             game.context.polearm.hitmon = null;
-        othermon.mstate = (othermon.mstate || 0) | MON_OFFMAP;
+        othermon.mstate = ((othermon.mstate || 0) & ~TERRAIN_FALLOUT_MASK)
+                          | MON_OFFMAP;
     }
 
     newx = x;
@@ -488,8 +490,6 @@ export async function mnearto(
         /* 'move_other'==FALSE this time; fail rather than recurse */
         if (!(await mnearto(othermon, x, y, false, rlocflags)))
             await deal_with_overcrowding(othermon);
-        else /* place_monster() sets mstate = MON_FLOOR */
-            othermon.mstate &= ~MON_OFFMAP;
     }
 
     return res;
@@ -594,7 +594,8 @@ export async function elemental_clog(mon) {
         if (mtmp) {
             const mx = mtmp.mx, my = mtmp.my;
 
-            mtmp.mstate = (mtmp.mstate || 0) | MON_OBLITERATE_MN;
+            mtmp.mstate = ((mtmp.mstate || 0) & ~TERRAIN_FALLOUT_MASK)
+                          | MON_OBLITERATE_MN;
             await mongone_async(mtmp);
             /* places in the code might still reference mtmp->mx, mtmp->my */
             /* mtmp->mx = mtmp->my = 0; */
@@ -739,7 +740,7 @@ function m_detach(mtmp, mptr, due_to_death) {
             wormgone(mtmp);
         /* In_endgame(&u.uz): MON_ENDGAME_FREE -- the endgame isn't reached */
 
-        mtmp.mstate = (mtmp.mstate || 0) | MON_DETACH;
+        mtmp.mstate = ((mtmp.mstate || 0) & ~TERRAIN_FALLOUT_MASK) | MON_DETACH;
         game.purge_monsters = (game.purge_monsters || 0) + 1;
     };
 
@@ -2200,14 +2201,19 @@ async function movemon_singlemon(mtmp) {
             await gd_move(mtmp);
             mtmp.mlstmv = game.moves;
         }
+        mtmp.movement = 0;
         return false;
     }
-    if (DEADMONSTER(mtmp))
+    if (DEADMONSTER(mtmp)) {
+        mtmp.movement = 0;
         return false;
+    }
 
     /* monster isn't on this map anymore */
-    if (mtmp.mstate) /* mon_offmap(): mstate != MON_FLOOR */
+    if (mon_offmap(mtmp)) {
+        mtmp.movement = 0;
         return false;
+    }
 
     await m_everyturn_effect(mtmp);
 
@@ -2706,6 +2712,9 @@ export async function normal_shape(mon) {
         const mcan = mon.mcan;
 
         await newcham(mon, mons[mcham], NC_SHOW_MSG);
+        /* reverting might have killed it */
+        if (DEADMONSTER(mon))
+            return;
         mon.cham = NON_PM;
         /* newcham() may uncancel a polymorphing monster; override that */
         if (mcan)
@@ -2979,8 +2988,16 @@ const newcham_g = ({ *newcham(mtmp, mdat, ncflags) {
         yield { newcham_async: () => possibly_unwield(mtmp, polyspot), /* might lose use of weapon */
                 what: 'possibly_unwield()' };
     yield* mon_break_armor_g(mtmp, polyspot);
-    /* mselftouch(): only matters for a monster wielding a cockatrice
-       corpse (no weapon here) */
+    /* mselftouch() only matters for a monster wielding a cockatrice corpse */
+    if (mtmp.mw && !((mtmp.misc_worn_check || 0) & W_ARMG)) {
+        yield { newcham_async: () => mselftouch(mtmp, "No longer petrify-resistant, ",
+                                                !game.context.mon_moving),
+                what: 'mselftouch()' };
+        /* a wielded cockatrice corpse petrifies the new form outright */
+        if (DEADMONSTER(mtmp))
+            return 1; /* polymorph itself succeeded */
+    }
+    maybe_set_terrain_effects(mtmp, olddata);
     check_gear_next_turn(mtmp);
 
     /* former giants can't continue carrying boulders */
@@ -3014,6 +3031,58 @@ const newcham_g = ({ *newcham(mtmp, mdat, ncflags) {
 
     return 1;
 } }).newcham;
+
+// C ref: mon.c maybe_set_terrain_effects()
+export function maybe_set_terrain_effects(mtmp, oldmdat) {
+    const u = game.u;
+    const mdat = mtmp.data;
+    const above = (ptr) => (is_flyer(ptr) || is_floater(ptr))
+                           && !(mtmp === u.usteed && (Flying() || Levitation()));
+    let changed = false;
+
+    /* mtmp is in liquid */
+    if (is_pool(mtmp.mx, mtmp.my) || Is_waterlevel(u.uz)
+        || is_lava(mtmp.mx, mtmp.my)
+        || IS_FOUNTAIN(game.level.at(mtmp.mx, mtmp.my)?.typ)) {
+        /* mtmp is a non-flyer/floater/levitator */
+        if (!above(mdat)) {
+            changed = !oldmdat || !!above(oldmdat);
+            game.pending_terrain_effects |= nonflyer_vs_liquid;
+            mtmp.mstate |= nonflyer_vs_liquid;
+        }
+        /* swimmer/amphibious/breathless to something that is not */
+        if (!cant_drown(mdat)) {
+            if (!changed)
+                changed = !oldmdat || cant_drown(oldmdat);
+            game.pending_terrain_effects |= candrown_vs_liquid;
+            mtmp.mstate |= candrown_vs_liquid;
+        }
+    }
+    return changed;
+}
+
+// C ref: mon.c terrain_effects()
+/*
+ * The terrain is what it is, but the monster changed
+ * in some way (polymorphed or newly revived), and has
+ * been flagged as problematic with the terrain.
+ */
+export async function terrain_effects() {
+    let mtmp2;
+
+    for (let mtmp = game.fmon; mtmp; mtmp = mtmp2) {
+        mtmp2 = mtmp.nmon;
+        if (((mtmp.mstate || 0) & TERRAIN_FALLOUT_MASK) !== 0) {
+            if (!DEADMONSTER(mtmp)
+                && (mtmp.mstate & (nonflyer_vs_liquid | candrown_vs_liquid)) !== 0)
+                await minliquid(mtmp);
+
+            /* always clear these bits, even if DEADMONSTER */
+            mtmp.mstate &= ~TERRAIN_FALLOUT_MASK;
+        }
+    }
+}
+
 // C ref: mon.c usmellmon()
 export async function usmellmon(mdat) {
     const gen = usmellmon_g(mdat);
@@ -3867,12 +3936,13 @@ export async function m_consume_obj(mtmp, otmp) {
                                || corpsenm === MM.PM_LARGE_MIMIC
                                || corpsenm === MM.PM_GIANT_MIMIC));
         const slimer = (otmp.otyp === GLOB_OF_GREEN_SLIME);
+        /* not 'corpsenm', which is only set for corpses */
+        const pyroegg = (otmp.otyp === EGG && otmp.corpsenm === MM.PM_PYROLISK);
         const poly = polyfood(otmp);
         const grow = mlevelgain(otmp);
         const heal = mhealup(otmp);
         const eyes = (otmp.otyp === CARROT);
         const mstone = mstoning(otmp);
-        const otyp = otmp.otyp;
         delobj(otmp); /* munch */
         if (poly || slimer) {
             const ptr = slimer ? mons[MM.PM_GREEN_SLIME] : null;
@@ -3892,7 +3962,7 @@ export async function m_consume_obj(mtmp, otmp) {
             await mcureblindness(mtmp, canseemon(mtmp));
         if (ispet && deadmimic)
             throw new Error('m_consume_obj(): quickmimic() not ported yet');
-        if (otyp === EGG && corpsenm === MM.PM_PYROLISK)
+        if (pyroegg)
             await explode(mtmp.mx, mtmp.my, -11, d(3, 6), 0, EXPL_FIERY);
         if (corpsenm !== NON_PM)
             await mon_givit(mtmp, mons[corpsenm]);

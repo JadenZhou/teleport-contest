@@ -45,8 +45,7 @@ import { t_at, STATUE_TRAP, trapname as trapname_ft } from './trap.js';
 import { an as an_ft } from './objnam.js';
 import {
     A_WIS, SDOOR, SCORR, DOOR, CORR, WM_MASK, D_NODOOR, D_CLOSED, D_LOCKED,
-    BLINDED, isok, Is_rogue_level,
-} from './const.js';
+    BLINDED, isok, Is_rogue_level, PARKEDMONSTER } from './const.js';
 import { LENSES } from './objects.js';
 import { ARTICLE_YOUR as ARTICLE_YOUR_DT, ARTICLE_THE as ARTICLE_THE_DT,
          SUPPRESS_SADDLE as SUPPRESS_SADDLE_DT } from './const.js';
@@ -731,7 +730,7 @@ export async function gold_detect(sobj) {
 
     /* look for gold carried by monsters (might be in a container) */
     for (mtmp = g.fmon; mtmp && !outgoldmap; mtmp = mtmp.nmon) {
-        if (DEADMONSTER_dt(mtmp) || (mtmp.isgd && !mtmp.mx))
+        if (DEADMONSTER_dt(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         if (findgold(mtmp.minvent) || mtmp.data === mons_dt[PM_GOLD_GOLEM_DT]) {
             if (mtmp === u.usteed) {
@@ -823,7 +822,7 @@ export async function gold_detect(sobj) {
             ugold = true;
     }
     for (mtmp = g.fmon; mtmp; mtmp = mtmp.nmon) {
-        if (DEADMONSTER_dt(mtmp) || (mtmp.isgd && !mtmp.mx))
+        if (DEADMONSTER_dt(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         temp = null;
         if (findgold(mtmp.minvent) || mtmp.data === mons_dt[PM_GOLD_GOLEM_DT]) {
@@ -909,7 +908,7 @@ export async function food_detect(sobj) {
                 ct++;
         }
     for (let mtmp = g.fmon; mtmp && (!ct || !ctu); mtmp = mtmp.nmon) {
-        if (mtmp.mhp < 1 || (mtmp.isgd && !mtmp.mx))
+        if (mtmp.mhp < 1 || PARKEDMONSTER(mtmp))
             continue;
         for (const obj of minvent_dt(mtmp))
             if (o_in(obj, oclass)) {
@@ -969,7 +968,7 @@ export async function food_detect(sobj) {
                 map_object(temp, 1);
             }
         for (let mtmp = g.fmon; mtmp; mtmp = mtmp.nmon) {
-            if (mtmp.mhp < 1 || (mtmp.isgd && !mtmp.mx))
+            if (mtmp.mhp < 1 || PARKEDMONSTER(mtmp))
                 continue;
             for (const obj of minvent_dt(mtmp))
                 if ((temp = o_in(obj, oclass)) != null) {
@@ -1076,7 +1075,7 @@ export async function object_detect(detector, /* object doing the detecting */
         u.usteed.mx = u.ux, u.usteed.my = u.uy;
 
     for (mtmp = g.fmon; mtmp; mtmp = mtmp.nmon) {
-        if (DEADMONSTER_dt(mtmp) || (mtmp.isgd && !mtmp.mx))
+        if (DEADMONSTER_dt(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         for (obj of minvent_dt(mtmp)) {
             if ((!oclass && !boulder) || o_in(obj, oclass)
@@ -1146,7 +1145,7 @@ export async function object_detect(detector, /* object doing the detecting */
 
     /* Objects in the monster's inventory override floor objects. */
     for (mtmp = g.fmon; mtmp; mtmp = mtmp.nmon) {
-        if (DEADMONSTER_dt(mtmp) || (mtmp.isgd && !mtmp.mx))
+        if (DEADMONSTER_dt(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         for (obj of minvent_dt(mtmp))
             if ((!oclass && !boulder) || (otmp = o_in(obj, oclass)) != null
@@ -1242,7 +1241,7 @@ export async function monster_detect(otmp, /* detecting object (if any) */
      * with positive hit-points to know for sure.
      */
     for (mtmp = g.fmon; mtmp; mtmp = mtmp.nmon) {
-        if (mtmp.mhp < 1 || (mtmp.isgd && !mtmp.mx))
+        if (mtmp.mhp < 1 || PARKEDMONSTER(mtmp))
             continue;
         ++mcnt;
         break; /* no need for full count, just 1 or more vs 0 */
@@ -1261,7 +1260,7 @@ export async function monster_detect(otmp, /* detecting object (if any) */
         await cls_dt();
         const unconstrained = unconstrain_map();
         for (mtmp = g.fmon; mtmp; mtmp = mtmp.nmon) {
-            if (mtmp.mhp < 1 || (mtmp.isgd && !mtmp.mx))
+            if (mtmp.mhp < 1 || PARKEDMONSTER(mtmp))
                 continue;
             if (!mclass || mtmp.data.mlet === mclass
                 || (mtmp.data === mons_dt[PM_LONG_WORM_DT]
@@ -1404,7 +1403,7 @@ async function display_trap_map(cursed_src) {
     await detect_obj_traps(g.level.buriedobjlist || [], true, cursed_src, null);
     await detect_obj_traps(fobj_dt(), true, cursed_src, null);
     for (let mon = g.fmon; mon; mon = mon.nmon) {
-        if (DEADMONSTER_dt(mon) || (mon.isgd && !mon.mx))
+        if (DEADMONSTER_dt(mon) || PARKEDMONSTER(mon))
             continue;
         await detect_obj_traps(mon.minvent, true, cursed_src, null);
     }
@@ -1478,7 +1477,7 @@ export async function trap_detect(sobj) { /* Null if crystal ball, scroll if gol
         found = true;
     }
     for (let mon = g.fmon; mon; mon = mon.nmon) {
-        if (DEADMONSTER_dt(mon) || (mon.isgd && !mon.mx))
+        if (DEADMONSTER_dt(mon) || PARKEDMONSTER(mon))
             continue;
         if ((tr = await detect_obj_traps(mon.minvent, false, 0, null))
             !== OTRAP_NONE) {
@@ -1620,7 +1619,7 @@ async function findone(zx, zy, found_p) {
     const ttmp = t_at(zx, zy);
     let mtmp = m_at(zx, zy);
 
-    if (mtmp && (DEADMONSTER_dt(mtmp) || (mtmp.isgd && !mtmp.mx)))
+    if (mtmp && (DEADMONSTER_dt(mtmp) || PARKEDMONSTER(mtmp)))
         mtmp = null;
     found_p.ft_cc.x = zx; /* needed by detect_obj_traps() */
     found_p.ft_cc.y = zy;

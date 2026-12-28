@@ -3620,7 +3620,7 @@ async function domove_swap_with_pet(mtmp, x, y) {
         newsym(u.ux0, u.uy0);
 
         await You(`${mtmp.mpeaceful ? "swap places with" : "frighten"} ${x_monnam(mtmp,
-                     mtmp.mtame ? ARTICLE_YOUR
+                     mtmp.mtame && !Hallucination() ? ARTICLE_YOUR
                      : (!mtmp.mgivenname
                         && !(mtmp.data.mflags2 & M2_PNAME)) ? ARTICLE_THE
                      : ARTICLE_NONE,
@@ -3888,6 +3888,7 @@ async function domove_core() {
                    && !(is_hider(mtmp.data) && mtmp.mundetected)) {
             if (!await domove_swap_with_pet(mtmp, x, y)) {
                 u.ux = u.ux0, u.uy = u.uy0; /* didn't move after all */
+                nomul(0);
             }
         }
     }  /* mtmp != NULL */

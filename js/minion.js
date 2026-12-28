@@ -26,7 +26,7 @@ import { is_demon, is_dprince, is_dlord, msummon_environ } from './mondata.js';
 import { PM_WIZARD_OF_YENDOR, PM_BONE_DEVIL, PM_SKELETON, PM_ORCUS,
          PM_DEMOGORGON, PM_JUIBLEX, PM_YEENOGHU, PM_ARCHON,
          G_UNIQ } from './monsters.js';
-import { G_GONE, In_endgame } from './const.js';
+import { G_GONE, In_endgame, PARKEDMONSTER } from './const.js';
 import { u_wield_art } from './objects.js';
 import { ART_DEMONBANE } from './artilist.js';
 import { Blind } from './youprop.js';
@@ -450,7 +450,7 @@ export function monster_census(spotted) /* seen|sensed vs all */
     for (let mtmp = game.fmon; mtmp; mtmp = mtmp.nmon) {
         if (mtmp.mhp < 1) /* DEADMONSTER() */
             continue;
-        if (mtmp.isgd && mtmp.mx === 0)
+        if (PARKEDMONSTER(mtmp))
             continue;
         if (spotted && !canspotmon(mtmp))
             continue;

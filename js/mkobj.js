@@ -93,7 +93,7 @@ export const CORPSTAT_INIT = 0x08; /* pass init flag to mkcorpstat */
 const CORPSTAT_FEMALE = 1;
 const CORPSTAT_MALE = 2;
 const CORPSTAT_NEUTER = 3;
-const TAINT_AGE = 50;           /* age when corpses go bad */
+const TAINT_AGE = 100;          /* age when corpse becomes tainted */
 const TROLL_REVIVE_CHANCE = 37; /* 1/37 chance for 50 turns ~ 75% chance */
 const ROT_AGE = 250;            /* age when corpses rot away */
 

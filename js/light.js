@@ -16,7 +16,7 @@ import { game } from './gstate.js';
 import { Sfo, Sfi } from './sfbase.js';
 import { LS_OBJECT, LS_MONSTER, RANGE_LEVEL, COUNTING, WRITING, FREEING,
          TEMP_LIT, COLNO, ROWNO, MAX_RADIUS, FM_YOU, FM_FMON, FM_MIGRATE,
-         FM_MYDOGS } from './const.js';
+         FM_MYDOGS, PARKEDMONSTER } from './const.js';
 import { objects, CANDELABRUM_OF_INVOCATION, TALLOW_CANDLE, WAX_CANDLE,
          POT_OIL, BRASS_LANTERN, OIL_LAMP, MAGIC_LAMP } from './objects.js';
 import { obj_is_local, end_burn } from './timeout.js';
@@ -168,7 +168,7 @@ export async function show_transient_light(obj, x, y) {
 
     radius_squared = ls.range * ls.range;
     for (let mon = game.fmon; mon; mon = mon.nmon) {
-        if (mon.mhp < 1 /* DEADMONSTER */ || (mon.isgd && !mon.mx))
+        if (mon.mhp < 1 /* DEADMONSTER */ || PARKEDMONSTER(mon))
             continue;
         /* light range is the radius of a circle and we're limiting
            canseemon() to a square enclosing that circle, but setting
