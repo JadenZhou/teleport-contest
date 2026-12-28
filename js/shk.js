@@ -818,7 +818,7 @@ export function add_damage(x, y, cost) {
         place: { x, y },
         cost,
         typ: lev.at(x, y).typ,
-        flags: lev.at(x, y).flags,
+        flags: lev.at(x, y).flags | lev.at(x, y).wall_info, /* one field in C */
         next: lev.damagelist || null,
     };
     lev.damagelist = tmp_dam;
@@ -1147,7 +1147,7 @@ async function repair_damage(
     if (IS_DOOR(tmp_dam.typ))
         lev.at(x, y).doormask = D_CLOSED_SK; /* arbitrary */
     else /* not a door; set rm.wall_info or whatever old flags are relevant */
-        lev.at(x, y).flags = tmp_dam.flags;
+        lev.at(x, y).flags = lev.at(x, y).wall_info = tmp_dam.flags;
 
     if (litter_getpos(litter, x, y, shkp))
         await litter_scatter(litter, x, y, shkp);

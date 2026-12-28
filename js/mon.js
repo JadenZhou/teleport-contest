@@ -4306,6 +4306,34 @@ export async function shieldeff_mon(mtmp) {
         await pline_mon(mtmp, `${Monnam(mtmp)} resists!`);
 }
 
+// C ref: mon.c see_nearby_monsters() -- mark a monster type as seen close-up
+// when we see it next to us
+export async function see_nearby_monsters() {
+    const g = game, u = g.u;
+
+    if (Hallucination() || (Blind() && !Blind_telepat()))
+        return;
+
+    for (let x = u.ux - 1; x <= u.ux + 1; x++)
+        for (let y = u.uy - 1; y <= u.uy + 1; y++) {
+            const mtmp = isok(x, y) ? m_at(x, y) : null;
+            if (!mtmp)
+                continue;
+            let mndx = monsndx(mtmp.data);
+            if (M_AP_TYPE(mtmp) === M_AP_MONSTER)
+                mndx = mtmp.mappearance;
+            /* skip closeup handling if this mon type has already been done */
+            if (g.mvitals[mndx].seen_close)
+                continue;
+            /* disguised mimics pass canseemon(); undetected hiders don't */
+            if (canseemon(mtmp) || (mtmp.mundetected && sensemon(mtmp))) {
+                g.bhitpos = { x, y };
+                g.notonhead = (x !== mtmp.mx || y !== mtmp.my);
+                await see_monster_closeup(mtmp, false);
+            }
+        }
+}
+
 // C ref: mon.c see_monster_closeup()
 /* mark a monster type as having been seen up close; for photos taken
    with the expensive camera, also mark it as photographed */

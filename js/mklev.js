@@ -1779,6 +1779,8 @@ function sort_rooms() {
     for (let i = 0; i < n; i++) {
         if (g.level.rooms[i]) {
             oldToNew[g.level.rooms[i].roomnoidx] = i;
+            /* C leaves croom->roomnoidx at the number the room was made with */
+            g.level.rooms[i].made_as = g.level.rooms[i].roomnoidx;
             g.level.rooms[i].roomnoidx = i;
         }
     }

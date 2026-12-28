@@ -18,7 +18,7 @@ import { schedule_goto } from './do.js';
 import { observe_quantum_cat } from './pickup.js';
 import { game } from './gstate.js';
 import { livelog_printf } from './display.js';
-import { LL_LIFESAVE } from './const.js';
+import { LL_LIFESAVE, PLNMSG_OK_DONT_DIE } from './const.js';
 import { pline, You, Your, bot, canspotmon, You_feel, pline_The } from './display.js';
 import { accessible } from './makemon.js';
 import {
@@ -777,7 +777,7 @@ export async function done(how) {
         && !(await paranoid_query((g.flags.paranoia_bits & PARANOID_DIE) !== 0,
                                   "Die?"))) {
         await pline(`OK, so you don't ${(how === CHOKING) ? "choke" : "die"}.`);
-        g.iflags.last_msg = 'PLNMSG_OK_DONT_DIE';
+        g.iflags.last_msg = PLNMSG_OK_DONT_DIE;
         await savelife(how);
         survive = true;
     }

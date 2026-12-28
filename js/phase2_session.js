@@ -12,6 +12,9 @@ import { getRngLog } from './rng.js';
 import { resetInputState } from './input.js';
 import { InMemoryStorage } from './storage.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
+import { export_livesnap, recordConfig } from './livesnap_export.js';
+import { check_bundle } from './livesnap_schema.js';
+import { restore_from_record } from './livesnap_import.js';
 import { History, parseHistoryCommand, countBeforeUndoKey } from './undo.js';
 import { ATTR_DARK_GRAY } from './display.js';
 
@@ -116,6 +119,21 @@ class InteractiveGame extends NethackGame {
 
     // Run again a game whose state was put back at a command boundary.  The
     // interrupted one stays parked forever.
+    // Starts from a Livesnap record.
+    launchFrom(record) {
+        resetInputState();
+        return this._run(async () => {
+            await this._start(() => restore_from_record(record));
+            await this.resume_play();
+        });
+    }
+    resume_play() {
+        this._commandsSeen = -1;
+        this._rngSeen = getRngLog().length;
+        this._frames = [];
+        return resume_at_command();
+    }
+
     resume() {
         this.historyRequest = null;
         this._commandsSeen = -1;
@@ -179,6 +197,14 @@ class Session {
     async launch() {
         this.engine = new InteractiveGame(this.config, this.storage);
         return this._arrive(await this.engine.launch());
+    }
+
+    async launchFrom(record) {
+        this.engine = new InteractiveGame(this.config, this.storage);
+        const first = atRest(await this.engine.launchFrom(record));
+        if (this.engine.stopError)
+            throw this.engine.stopError;
+        return this._arrive(first);
     }
 
     // Why the game is stuck, for development tools; null while it runs.
@@ -273,7 +299,9 @@ class Session {
     }
 
     async exportLivesnap() {
-        throw new Error('exportLivesnap() not ported yet');
+        if (this.current.phase !== 'command' || this.typed)
+            throw new Error('exportLivesnap() works only when the game waits for a command');
+        return export_livesnap(this.config, undoEnabled());
     }
 
     async close() {
@@ -297,6 +325,56 @@ export async function createSession(config, context = {}) {
     return { observation: await session.launch(), session };
 }
 
-export async function importLivesnap() {
-    throw new Error('importLivesnap() not ported yet');
+export async function importLivesnap(record, config, context = {}) {
+    const game = readRecord(record);
+    const session = new Session(launchConfig(record, config), context.storage);
+    return { observation: await session.launchFrom({ ...record, game }), session };
+}
+
+// The record's game with its defaults written out, once the record has been
+// found well formed.
+const SIZE_LIMIT = 32 * 1024 * 1024;
+function readRecord(record) {
+    const refuse = why => { throw new Error(`importLivesnap: ${why}`); };
+    if (record?.format !== 'mazes-phase2-session-3')
+        refuse('not a mazes-phase2-session-3 record');
+    if (!record.config || !record.game || typeof record.settings?.historyEnabled !== 'boolean')
+        refuse('the record lacks config, settings or game');
+    if (JSON.stringify(record).length > SIZE_LIMIT)
+        refuse('the record is over 32 MiB');
+    if (record.game.parts?.global?.extensions?.['ai.mazesofmenace.phase2.modules.v1'])
+        refuse('a game with extension modules is not ported yet');
+    const [problems, game] = check_bundle(record.game);
+    if (problems.length)
+        refuse(`malformed game: ${problems.slice(0, 3).join('; ')}`);
+    const { levels, currentLevel } = game.manifest;
+    if (levels.some(l => game.parts[l.part.partId]?.levelId !== l.levelId) || !levels.some(l => l.levelId === currentLevel))
+        refuse('the manifest names a level the record lacks');
+    return game;
+}
+
+// The configuration to run a record with: its own, plus the host's history
+// limit.  A configuration that differs in anything else is refused.
+function launchConfig(record, config) {
+    if (!config)
+        return record.config;
+    const ours = recordConfig(config), theirs = recordConfig(record.config);
+    for (const k of new Set([...Object.keys(ours), ...Object.keys(theirs)]))
+        if (k !== 'jsModules' && ours[k] !== theirs[k])
+            throw new Error(`importLivesnap: config.${k} differs from the record's`);
+    // the modules the game was played with, in the same order and unchanged;
+    // others may stand among them
+    let from = 0;
+    for (const { id, entry, files } of theirs.jsModules ?? []) {
+        const at = (config.jsModules ?? []).findIndex((m, i) => i >= from && m.id === id);
+        const mine = config.jsModules?.[at];
+        if (at < 0 || mine.entry !== entry || !same_files(mine.files, files))
+            throw new Error(`importLivesnap: module '${id}' is missing, out of order or different in config.jsModules`);
+        from = at + 1;
+    }
+    return config;
+}
+function same_files(a, b) {
+    const names = Object.keys(a);
+    return names.length === Object.keys(b).length && names.every(k => a[k] === b[k]);
 }

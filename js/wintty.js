@@ -803,8 +803,28 @@ function remember_topl() {
         return;
     cw.data ??= [];
     cw.data[cw.maxrow] = game.toplines;
+    /* the move each line was started on (null for a prompt's line) */
+    (cw.moves ??= [])[cw.maxrow] = game.toplines_move ?? null;
     game.toplines = '';
+    game.toplines_move = null;
     cw.maxcol = cw.maxrow = (cw.maxrow + 1) % cw.rows;
+}
+
+// Show the message window as an imported game left it: its rows, and
+// whether they still wait to be acknowledged (Livesnap).
+export function resume_message_window(shown, unread) {
+    const t = tty(), cw = wins()[game.WIN_MESSAGE];
+    cw.curx = cw.cury = 0;
+    if (shown) {
+        home();
+        for (const [i, row] of shown.split('\n').entries()) {
+            if (i) putsyms('\n');
+            putsyms(row);
+            cl_end();
+        }
+        cw.cury = t.cury;
+    }
+    t.toplin = !shown ? TOPLINE_EMPTY : unread ? TOPLINE_NEED_MORE : TOPLINE_NON_EMPTY;
 }
 
 // the remembered messages, oldest first
@@ -1069,6 +1089,7 @@ async function update_topl(bp) {
         n0 = tl.length - pos;
     }
     game.toplines = tl;
+    game.toplines_move = game.moves;
     if (!notdied) { /* double negative => "You die"; avoid suppressing mesg */
         cw.flags &= ~WIN_STOP;
         skip = false;

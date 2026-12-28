@@ -64,7 +64,8 @@ export function takeCheckpoint() {
     const saved = [];
     const visit = v => { if (isObject(v)) found.add(v); };
     for (const o of found) {        // the set grows while it is walked
-        if (isComputed(o))
+        // The caller's storage is not ours to copy; undo keeps its files apart.
+        if (o === game.mockStorage || isComputed(o))
             continue;
         const contents = contentsOf(o);
         saved.push(o, contents);

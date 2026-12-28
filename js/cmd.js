@@ -683,7 +683,7 @@ function glyph_is_hero_glyph(glyph) {
     const herosym = game.flags.showrace
         ? (def_monsyms[mons[game.urace.mnum].mlet] ?? '?') : '@';
     return glyph.kind === 'mon' && glyph.ch === herosym
-        && glyph.color === CLR_WHITE && glyph.mndx === undefined;
+        && glyph.color === CLR_WHITE && glyph.mndx === (game.flags.showrace ? game.urace.mnum : game.u.umonnum);
 }
 
 // C ref: cmd.c there_cmd_menu_common()

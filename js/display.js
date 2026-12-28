@@ -50,6 +50,7 @@ import { IS_OBSTRUCTED, IS_DOOR, IS_ROOM, IS_POOL } from './const.js';
 import { t_at } from './trap.js';
 import { engr_at, sticks, can_reach_floor } from './engrave.js';
 import { ENGRAVE, BURN, HEADSTONE } from './const.js';
+import { CORPSTAT_GENDER, CORPSTAT_FEMALE } from './const.js';
 import { AM_MASK, AM_SANCTUM, AM_LAWFUL, AM_NEUTRAL, AM_CHAOTIC } from './const.js';
 import {
     Blind, Hallucination, See_invisible, Unblind_telepat, Warning, Warn_of_mon, Infravision,
@@ -65,7 +66,7 @@ import { cmap_index } from './symbols.js';
 
 // C ref: display.h altar_to_glyph(), enum altar_colors (without
 // USE_GENERAL_ALTAR_COLORS); display.c altarcolors[]
-function altar_color(amsk) {
+export function altar_color(amsk) {
     if ((amsk & AM_SANCTUM) === AM_SANCTUM)
         return CLR_BRIGHT_MAGENTA; /* altar_color_other */
     switch (amsk & AM_MASK) {
@@ -114,7 +115,7 @@ const DEF_CMAP_FOR_DEC = {
 // C ref: symbols.c assign_graphics() -- gc.currentgraphics; the DECgraphics
 // symset is the primary one, while the Rogue level shows the rogue symset
 // (symbols.c init_rogue_symbols(): no DEC line drawing)
-function dec_symset() {
+export function dec_symset() {
     return /^decgraphics$/i.test(game.symset_name || '')
            && game.currentgraphics !== ROGUESET;
 }
@@ -161,9 +162,9 @@ function terrain_glyph(loc, x, y) {
         /* the default symset doesn't color the branch wall variants */
         return { ch: tg.asc ?? DEF_CMAP_FOR_DEC[tg.ch] ?? tg.ch,
                  color: tg.wall ? NO_COLOR : tg.color, dec: false,
-                 cmap: tg.cmap, cmapidx: tg.cmapidx };
+                 cmap: tg.cmap, cmapidx: tg.cmapidx, altar: tg.altar };
     return { ch: tg.ch, color: tg.color, dec: tg.dec, cmap: tg.cmap,
-             cmapidx: tg.cmapidx };
+             cmapidx: tg.cmapidx, altar: tg.altar };
 }
 
 // C ref: display.h cmap_to_glyph() -- for the S_* symbols set_mimic_sym()
@@ -828,7 +829,8 @@ function terrain_glyph_dec(loc, x, y) {
     case FOUNTAIN:  return { ch: '{', color: CLR_BRIGHT_BLUE, dec: false, cmapidx: 37 };
     case SINK:      return { ch: '{', color: CLR_WHITE, dec: false, cmapidx: 36 };
     case ALTAR:     /* bypass_glyph = altar_to_glyph(ptr->altarmask) */
-        return { ch: '{', color: altar_color(loc.altarmask), dec: true, asc: '_', cmapidx: 33 };  /* S_altar */
+        return { ch: '{', color: altar_color(loc.altarmask), dec: true, asc: '_', cmapidx: 33,
+                         altar: loc.altarmask };  /* S_altar */
     case GRAVE:     return { ch: '|', color: CLR_WHITE, dec: false, cmapidx: 34 };
     case THRONE:    return { ch: '\\', color: CLR_YELLOW, dec: false, cmapidx: 35 };
     case LAVAPOOL:  return { ch: '`', color: CLR_RED, dec: true, asc: '}', cmapidx: 40 };
@@ -1072,10 +1074,12 @@ function glyph_gid(glyph) {
     if (glyph.nothing) /* GLYPH_NOTHING */
         return { nothing: true };
     if (glyph.otyp === undefined && glyph.cmapidx === undefined
-        && glyph.mndx === undefined)
+        && glyph.mndx === undefined && glyph.ttyp === undefined && glyph.swallower === undefined)
         return null;
     return { otyp: glyph.otyp, corpsenm: glyph.corpsenm,
-             cmapidx: glyph.cmapidx, mndx: glyph.mndx };
+             cmapidx: glyph.cmapidx, mndx: glyph.mndx,
+             ttyp: glyph.ttyp, female: glyph.female, altar: glyph.altar,
+             swallower: glyph.swallower, part: glyph.part };
 }
 
 // C ref: wintty.c tty_print_glyph() -- the video attribute a map cell is
@@ -1191,7 +1195,7 @@ export function back_to_glyph(x, y) {
 // C ref: display.h trap_to_glyph() -- in the remembered-glyph form
 export function trap_to_glyph(trap) {
     const [ch, color] = TRAP_DEFSYMS[trap.ttyp - 1];
-    return { ch, color, decgfx: false, trap: true };
+    return { ch, color, decgfx: false, trap: true, ttyp: trap.ttyp };
 }
 
 // C ref: display.c glyph_at() -- the glyph shown at a map spot (gbuf)
@@ -1203,7 +1207,7 @@ export function glyph_at(x, y) {
 }
 
 // C ref: defsym.h MONSYMS -- def_monsyms[].sym, indexed by mlet (S_ANT = 1)
-const def_monsyms = " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@ '&;:~]";
+export const def_monsyms = " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@ '&;:~]";
 
 // C ref: display.h m_at() via level.monsters[][] (a ridden steed isn't
 // on the grid)
@@ -1336,7 +1340,8 @@ function display_warning(mon) {
         const ptr = Hallucination() ? mons[rn2_on_display_rng(NUMMONS)]
                                     : mon.data;
         show_mon_or_warn(x, y, def_monsyms[ptr.mlet] ?? '?',
-                         ptr.mcolor ?? NO_COLOR, 'mon');
+                         ptr.mcolor ?? NO_COLOR, 'mon', 0,
+                         { mndx: ptr.pmidx, female: !!mon.female });
     } else {
         console.error('impossible: display_warning did not match warning type?');
         return;
@@ -1428,7 +1433,7 @@ function display_monster(
             /* show_glyph(x, y, monnum_to_glyph(mndx, mgendercode)) */
             show_glyph_cell(x, y, def_monsyms[ptr.mlet] ?? '?',
                             ptr.mcolor ?? NO_COLOR, false, 0, 'mon', false,
-                            { mndx });
+                            { mndx, female: !!mon.female });
             break;
         } /* case M_AP_MONSTER */
         } /* switch M_AP_TYPE() */
@@ -1463,7 +1468,9 @@ function display_monster(
         const attr = (mon.mtame && !Hallucination() && game.iflags?.wc_hilite_pet)
                      ? game.iflags.wc2_petattr : 0;
         show_mon_or_warn(x, y, ch, ptr.mcolor ?? NO_COLOR, 'mon', attr,
-                         { mndx });
+                         { mndx, female: !!mon.female,
+                           form: (mon.mtame && !Hallucination()) ? 'pet'
+                                 : (sightflags === DETECTED) ? 'detected' : undefined });
         mon.meverseen = 1;
     }
 }
@@ -1579,7 +1586,8 @@ function statue_to_glyph(obj, rng) {
     return { ch: def_monsyms[mons[obj.corpsenm].mlet] ?? '?',
              color: objects[STATUE].oc_color, decgfx: false, obj: true,
              piletop: obj_is_piletop(obj), otyp: STATUE,
-             corpsenm: obj.corpsenm };
+             corpsenm: obj.corpsenm,
+             female: (obj.spe & CORPSTAT_GENDER) === CORPSTAT_FEMALE };
 }
 
 // C ref: display.h obj_is_piletop() -- the object is on the floor and its
@@ -1822,7 +1830,7 @@ export function mon_to_glyph(mon, rng) {
                                  : mon.data.pmidx;
     const ptr = mons[mndx];
     return { ch: def_monsyms[ptr.mlet] ?? '?', color: ptr.mcolor ?? NO_COLOR,
-             decgfx: false, kind: 'mon', mndx };
+             decgfx: false, kind: 'mon', mndx, female: !!mon.female };
 }
 
 // C ref: display.h hero_glyph -- how the hero looks in a mirror; a random
@@ -1909,9 +1917,11 @@ export function glyph_at_to_remembered(glyph) {
         rg.generic = glyph.otyp > 0 && glyph.otyp < FIRST_OBJECT - 1;
         if (glyph.corpsenm !== undefined)
             rg.corpsenm = glyph.corpsenm;
+        rg.female = glyph.female;
         break;
     case 'trap':
         rg.trap = true;
+        rg.ttyp = glyph.ttyp;
         break;
     case 'invisible':
         rg.invisible = true;
@@ -1922,6 +1932,7 @@ export function glyph_at_to_remembered(glyph) {
     default:
         if (glyph.cmapidx !== undefined)
             rg.cmapidx = glyph.cmapidx;
+        rg.altar = glyph.altar;
         break;
     }
     return rg;
@@ -1933,10 +1944,10 @@ export function map_background(x, y, show) {
     const tg = terrain_glyph(loc, x, y);
     if (game.level.flags?.hero_memory)
         loc.remembered_glyph = { ch: tg.ch, color: tg.color, decgfx: tg.dec,
-                                 cmap: tg.cmap, cmapidx: tg.cmapidx };
+                                 cmap: tg.cmap, cmapidx: tg.cmapidx, altar: tg.altar };
     if (show)
         show_glyph_cell(x, y, tg.ch, tg.color, tg.dec, 0, 'cmap', false,
-                        tg.cmapidx !== undefined ? { cmapidx: tg.cmapidx } : null);
+                        tg.cmapidx !== undefined ? { cmapidx: tg.cmapidx, altar: tg.altar } : null);
 }
 
 // C ref: defsym.h trap PCHAR()s, S_arrow_trap .. S_trapped_chest: the
@@ -1979,12 +1990,13 @@ const TRAP_DEFSYMS = [
 export function map_trap(trap, show) {
     const x = trap.tx, y = trap.ty;
     const [ch, color] = TRAP_DEFSYMS[trap.ttyp - 1]; /* trap_to_glyph(trap) */
-    const glyph = { ch, color, decgfx: false, trap: true };
+    const glyph = { ch, color, decgfx: false, trap: true, ttyp: trap.ttyp };
 
     if (game.level.flags?.hero_memory)
         game.level.at(x, y).remembered_glyph = glyph;
     if (show)
-        show_glyph_cell(x, y, glyph.ch, glyph.color, glyph.decgfx, 0, 'trap');
+        show_glyph_cell(x, y, glyph.ch, glyph.color, glyph.decgfx, 0, 'trap',
+                        false, { ttyp: trap.ttyp });
 }
 
 // C ref: engrave.h spot_shows_engravings()
@@ -2596,7 +2608,7 @@ export function feel_location(x, y) {
 // form, made from the remembered S_room spot.  display.c reglyph_darkroom()
 // sets gs.showsyms[S_darkroom] to showsyms[S_room] when flags.dark_room and
 // color are on (drawn like the S_room spot), else to the SYM_NOTHING blank.
-function darkroom_glyph(roomg) {
+export function darkroom_glyph(roomg) {
     if (game.flags.dark_room !== false && game.iflags.wc_color !== false)
         return { ...roomg, color: CLR_BLACK, cmap: 'S_darkroom', cmapidx: 20 /* S_darkroom */ };
     return { ch: ' ', color: NO_COLOR, decgfx: false,
@@ -2605,7 +2617,7 @@ function darkroom_glyph(roomg) {
 
 // C ref: display.h cmap_to_glyph(S_stone / S_room / S_darkroom) -- in the
 // remembered-glyph form. S_darkroom is drawn like S_room (see newsym()).
-function room_cmap_glyph(idx) {
+export function room_cmap_glyph(idx) {
     if (idx === 0) /* S_stone */
         return { ch: ' ', color: NO_COLOR, decgfx: false, cmap: 'S_stone', cmapidx: 0 };
     const dec = dec_symset();
@@ -2655,7 +2667,7 @@ export function reglyph_darkroom() {
 /* a terrain glyph in the remembered-glyph form (lev->glyph) */
 function rememb_glyph(tg) {
     return { ch: tg.ch, color: tg.color, decgfx: tg.dec, cmap: tg.cmap,
-             cmapidx: tg.cmapidx };
+             cmapidx: tg.cmapidx, altar: tg.altar };
 }
 
 // C ref: display.h enum docrt_flags_bits
@@ -3077,6 +3089,7 @@ function _statusLine2(timeonly = false) {
     if (!u) return [''];
     if (timeonly && game.tty_st2_fields) {
         const f = game.tty_st2_fields;
+        game.status_moves = game.moves; /* blstats[now][BL_TIME] */
         const tmmv = game.flags?.time ? ` T:${game.moves}` : '';
         if (StatusRows() === 3)
             return threeline_rows(f, tmmv);
@@ -3089,6 +3102,7 @@ function _statusLine2(timeonly = false) {
     const expr = Upolyd ? `HD:${mons[u.umonnum].mlevel}`
                  : game.flags?.showexp ? `Xp:${u.ulevel || 1}/${u.uexp || 0}`
                                        : `Xp:${u.ulevel || 1}`;
+    game.status_moves = game.moves;
     const tmmv = game.flags?.time ? ` T:${game.moves}` : '';
     /* BL_HUNGER and BL_CAP (wintty.c status_fieldfmt " %s", with the
        hunger text's trailing blanks suppressed), then BL_CONDITION */
@@ -3569,6 +3583,12 @@ export function gbuf_keep(oldlev) {
         }
 }
 
+/* C ref: you.h Ugender -- poly_gender() of the hero's current form */
+function Ugender_female() {
+    const u = game.u;
+    return !!((u.umonnum !== u.umonster) ? u.mfemale : game.flags.female);
+}
+
 // C ref: display.h display_self() -- the hero's glyph at <u.ux,u.uy>
 export function display_self() {
     const u = game.u;
@@ -3580,7 +3600,7 @@ export function display_self() {
         const ptr = mons[mndx];
         show_glyph_cell(u.ux, u.uy, def_monsyms[ptr.mlet] ?? '?',
                         ptr.mcolor ?? NO_COLOR, false, 0, 'mon', false,
-                        { mndx });
+                        { mndx, female: !!u.usteed.female, form: 'ridden' });
         return;
     }
     /* U_AP_TYPE == M_AP_MONSTER: monnum_to_glyph(youmonst.mappearance,
@@ -3589,7 +3609,8 @@ export function display_self() {
     if (game.youmonst?.m_ap_type === 3 /* M_AP_MONSTER */) {
         const ptr = mons[game.youmonst.mappearance];
         show_glyph_cell(u.ux, u.uy, def_monsyms[ptr.mlet] ?? '?',
-                        ptr.mcolor ?? NO_COLOR, false, 0, 'mon');
+                        ptr.mcolor ?? NO_COLOR, false, 0, 'mon', false,
+                        { mndx: ptr.pmidx, female: Ugender_female() });
         return;
     }
     /* hero_glyph: monnum_to_glyph((Upolyd || !flags.showrace) ? u.umonnum
@@ -3597,7 +3618,8 @@ export function display_self() {
     if (u.umonnum !== u.umonster) { /* Upolyd */
         const ptr = mons[u.umonnum];
         show_glyph_cell(u.ux, u.uy, def_monsyms[ptr.mlet] ?? '?',
-                        ptr.mcolor ?? NO_COLOR, false, 0, 'mon');
+                        ptr.mcolor ?? NO_COLOR, false, 0, 'mon', false,
+                        { mndx: ptr.pmidx, female: Ugender_female() });
         return;
     }
     /* showrace: a non-human hero is shown by the symbol of the race's
@@ -3606,7 +3628,9 @@ export function display_self() {
     show_glyph_cell(u.ux, u.uy,
                     game.flags.showrace
                         ? (def_monsyms[mons[game.urace.mnum].mlet] ?? '?') : '@',
-                    CLR_WHITE, false, 0, 'mon', false, null,
+                    CLR_WHITE, false, 0, 'mon', false,
+                    { mndx: game.flags.showrace ? game.urace.mnum : u.umonnum,
+                      female: Ugender_female() },
                     /* map_glyphinfo(): is_you, use_color, !Upolyd and
                        glyph == hero_glyph: HI_DOMESTIC for showrace */
                     !!game.flags.showrace && game.iflags.wc_color !== false);
@@ -3625,6 +3649,19 @@ function swallow_to_glyph(mnum, loc) {
     if (loc < 0 || 7 < loc)
         throw new Error('swallow_to_glyph: bad swallow location');
     return m_3;
+}
+
+// The picture of part `idx` of the stomach of monster type mnum.
+export function swallow_glyph(mnum, idx) {
+    /* [S_sw_tl, S_sw_tc, S_sw_tr, S_sw_ml, S_sw_mr, S_sw_bl, S_sw_bc,
+       S_sw_br]: { ch, dec } */
+    const sym = dec_symset()
+        ? [['/', false], ['o', true], ['\\', false], ['x', true], ['x', true],
+           ['\\', false], ['s', true], ['/', false]]
+        : [['/', false], ['-', false], ['\\', false], ['|', false], ['|', false],
+           ['\\', false], ['-', false], ['/', false]];
+    /* reset_glyphmap(): mon_color(offset >> 3) */
+    return { ch: sym[idx][0], color: mons[mnum].mcolor, decgfx: sym[idx][1], kind: 'cmap', swallower: mnum, part: idx };
 }
 
 // C ref: display.c swallowed()
@@ -3652,19 +3689,12 @@ export async function swallowed(first) {
     }
 
     const swallower = u.ustuck.data.pmidx; /* monsndx(u.ustuck->data) */
-    const dec = dec_symset();
-    /* [S_sw_tl, S_sw_tc, S_sw_tr, S_sw_ml, S_sw_mr, S_sw_bl, S_sw_bc,
-       S_sw_br]: { ch, dec } */
-    const sym = dec
-        ? [['/', false], ['o', true], ['\\', false], ['x', true], ['x', true],
-           ['\\', false], ['s', true], ['/', false]]
-        : [['/', false], ['-', false], ['\\', false], ['|', false], ['|', false],
-           ['\\', false], ['-', false], ['/', false]];
     /* show_glyph(x, y, swallow_to_glyph(swallower, S_sw_tl + idx)) */
     const show_sw = (x, y, idx) => {
         const mnum = swallow_to_glyph(swallower, idx);
-        /* reset_glyphmap(): mon_color(offset >> 3) */
-        show_glyph_cell(x, y, sym[idx][0], mons[mnum].mcolor, sym[idx][1]);
+        const g = swallow_glyph(mnum, idx);
+        show_glyph_cell(x, y, g.ch, g.color, g.decgfx, 0, 'cmap',
+                        false, { swallower: mnum, part: idx });
     };
 
     /* assume isok(u.ux,u.uy) */

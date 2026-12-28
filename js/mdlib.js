@@ -315,7 +315,7 @@ function getversionstring() {
 }
 
 // C ref: nhlua.c get_lua_version()
-function get_lua_version() {
+export function get_lua_version() {
     if (!game.lua_ver) {
         game.lua_ver = LUA_RELEASE.slice(4);
         game.lua_copyright = LUA_COPYRIGHT;

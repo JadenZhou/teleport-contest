@@ -1094,7 +1094,7 @@ export async function cnv_trap_obj(otyp, cnt, ttmp, bury_it) {
     otmp.owt = weight(otmp);
     /* Only dart traps are capable of being poisonous */
     if (otyp !== DART)
-        otmp.opoisoned = 0;
+        otmp.otrapped /* opoisoned */ = 0;
     place_object(otmp, ttmp.tx, ttmp.ty);
     if (bury_it) {
         /* magical digging first disarms this trap, then will unearth it */

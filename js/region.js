@@ -225,6 +225,8 @@ export function free_region(reg) {
 export function add_region(reg) {
     const regions = level_regions();
 
+    if ((game.level.max_regions ?? 0) <= regions.length)
+        game.level.max_regions = (game.level.max_regions ?? 0) + 10;
     regions.push(reg); /* gr.regions[svn.n_regions++] = reg */
     /* Check for monsters inside the region */
     for (let i = reg.bounding_box.lx; i <= reg.bounding_box.hx; i++)
@@ -313,11 +315,12 @@ export function clear_regions() {
     for (const reg of level_regions())
         free_region(reg);
     game.level.regions = [];
+    game.level.max_regions = 0;
 }
 
 /* C ref: region.c callbacks[] -- INSIDE_GAS_CLOUD 0, EXPIRE_GAS_CLOUD 1 */
-const INSIDE_GAS_CLOUD = 0;
-const EXPIRE_GAS_CLOUD = 1;
+export const INSIDE_GAS_CLOUD = 0;
+export const EXPIRE_GAS_CLOUD = 1;
 async function call_region_callback(f_indx, p1, p2) {
     switch (f_indx) {
     case INSIDE_GAS_CLOUD:
@@ -573,10 +576,12 @@ export function visible_region_at(x, y) {
 export function show_region(reg, x, y) {
     switch (reg.glyph) {
     case S_poisoncloud:
-        show_glyph_cell(x, y, '#', CLR_BRIGHT_GREEN, false, 0, 'cmap');
+        show_glyph_cell(x, y, '#', CLR_BRIGHT_GREEN, false, 0, 'cmap', false,
+                        { cmapidx: reg.glyph });
         break;
     case S_cloud:
-        show_glyph_cell(x, y, '#', CLR_GRAY, false, 0, 'cmap');
+        show_glyph_cell(x, y, '#', CLR_GRAY, false, 0, 'cmap', false,
+                        { cmapidx: reg.glyph });
         break;
     default:
         throw new Error(`show_region(): region glyph ${reg.glyph} not ported yet`);
@@ -608,6 +613,7 @@ export function rest_regions_data(data, ghostly) {
         }
         r.max_monst = r.n_monst;
         regions.push(r);
+        game.level.max_regions = regions.length;
     }
     /* remove expired regions, do not trigger the expire_f callback (yet!);
        also update monster lists if this data is coming from a bones file */
