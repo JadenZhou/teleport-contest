@@ -25,7 +25,7 @@ import { l_nhcore_init, nhl_init, nhl_loadlua, nhl_callback } from './nhlua.js';
 import { set_uasmon } from './polyself.js';
 import { adj_erinys } from './attrib.js';
 import { max_rank_sz } from './botl.js';
-import { vision_reset } from './vision.js';
+import { vision_reset, vision_recalc } from './vision.js';
 import { docrt, bot, flush_screen, show_glyph, show_glyph_cell, glyph_at } from './display.js';
 import { extcmdlist } from './func_tab.js';
 import { resume_message_window } from './wintty.js';
@@ -715,6 +715,7 @@ async function redraw(P) {
     const memory = spots.map(loc => loc.remembered_glyph);
     const { bc_felt } = g.u;
     await docrt();
+    if (g.u.uswallow) vision_recalc(2); // docrt() leaves the last view of a swallowed hero
     g.u.bc_felt = bc_felt;
     spots.forEach((loc, i) => { if (memory[i]) loc.remembered_glyph = memory[i]; else delete loc.remembered_glyph; });
     if (P?.drawnGlyphs) {
