@@ -1443,7 +1443,7 @@ async function meatobj(mtmp) /* for gelatinous cubes */ {
         /* avoid special items; once hero picks them up, they'll cease
            being special, becoming eligible for engulf and devore if
            dropped again */
-        if (is_mines_prize(otmp) || is_soko_prize(otmp) || O.objects[otmp.otyp].mod_fixed)
+        if (is_mines_prize(otmp) || is_soko_prize(otmp) || objects[otmp.otyp].mod_fixed)
             continue;
 
         /* touch sensitive items */
@@ -1930,7 +1930,7 @@ function searches_for_item(mon, obj) {
                     && mon.data !== mons[M.PM_KI_RIN]);
         if (typ === O.FROST_HORN || typ === O.FIRE_HORN)
             return (obj.spe > 0 && can_blow(mon));
-        if (O.Is_container(obj)
+        if (OBJ.Is_container(obj)
             && !((typ === O.BAG_OF_HOLDING || typ === O.BAG_OF_TRICKS) /* Is_mbag */
                  && obj.cursed)
             && !obj.olocked)
