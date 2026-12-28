@@ -75,6 +75,8 @@ function cmov(x, y) {
 // shadow (here: the Terminal grid) in step with what putchar() shows
 function xputc(ch) {
     const t = tty();
+    if (ch === '\t')
+        return; /* menu_tab_sep: the capture stores no control characters */
     term()?.setCell(t.curx, t.cury, ch, t.color ?? NO_COLOR, t.attrs);
 }
 
