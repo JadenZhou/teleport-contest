@@ -14,6 +14,9 @@
 // resolve_saved_ids() points at the restored objects and monsters, the
 // way C re-links them by id.
 
+import { set_levelfile_name } from './files.js';
+import { new_nhfile } from './sfbase.js';
+import { objchain_items } from './invent.js';
 import { age_is_relative } from './pickup.js';
 import { edog_of } from './save.js';
 import { game } from './gstate.js';
@@ -296,6 +299,20 @@ function restobjchn(nhfp, frozen) {
         }
     }
     return make_chain(shape, list, 'nobj');
+}
+
+// All object chains of a level file, for a look without going there
+export function saved_level_objects(lev) {
+    const recs = game.levelfiles?.get(set_levelfile_name(game.lock || '1lock', ledger_no(lev)));
+    const nhfp = { ...new_nhfile(), recs: recs ?? [] };
+    const found = [];
+
+    while (!Sf_eof(nhfp))
+        if (nhfp.recs[nhfp.rpos][0] === "obj-chain_shape")
+            found.push(...objchain_items(restobjchn(nhfp, false)));
+        else
+            nhfp.rpos++;
+    return found;
 }
 
 // C ref: restore.c restmon()

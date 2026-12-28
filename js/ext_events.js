@@ -8,6 +8,8 @@
 // game.extension_host, out of the checkpoints' way.  With no module enabled
 // every function here answers as plain NetHack would.
 
+import { saved_level_objects } from './restore.js';
+import { Is_container } from './objects.js';
 import { game } from './gstate.js';
 import { objects, OBJ_NAME } from './objects.js';
 import { def_oc_syms } from './drawing.js';
@@ -163,6 +165,23 @@ export function ext_find_level(name) {
 // A value the branch's module keeps in its saved state
 export function branch_state(key) {
     return key && branch() ? game.ext.state[branch().id][key] : undefined;
+}
+
+// The containers that count as the hero's own when the game ends
+// (level.stashState holds the object id of each), on whichever level of the
+// branch they stand.  Those of a level file are copies, so call this once.
+export function end_of_game_stashes() {
+    return (branch()?.definition.levels ?? []).flatMap(level => {
+        const oid = branch_state(level.stashState);
+        if (!Number.isSafeInteger(oid) || oid < 1)
+            return [];
+        const at = ext_find_level(level.id);
+        const here = game.u.uz.dnum === at.dnum && game.u.uz.dlevel === at.dlevel;
+        const found = here
+            ? [...(game.level.objects || []), ...(game.level.buriedobjlist || [])]
+            : saved_level_objects(at);
+        return found.filter(o => o.o_id === oid && Is_container(o)).slice(0, 1);
+    });
 }
 
 // The branch as shown to the player; `native` when nothing replaces it.
