@@ -180,6 +180,7 @@ import { corpse_xname, CXN_SINGULAR, CXN_ARTICLE } from './objnam.js';
 import { killer_xname } from './mthrowu.js';
 import { obj_is_burning } from './light.js';
 import { ext_notify, ext_object_used, object_view } from './ext_events.js';
+import { rider_cant_reach } from './steed.js';
 
 /* C ref: invent.c invlet_basic */
 const invlet_basic = 52;
@@ -2717,7 +2718,7 @@ async function able_to_loot(x, y, looting) { /* loot vs tip */
 
     if (!can_reach_floor(!!(t && is_pit(t.ttyp)))) {
         if (game.u.usteed && P_SKILL(P_RIDING) < P_BASIC)
-            throw new Error('able_to_loot(): rider_cant_reach() not ported yet');
+            await rider_cant_reach();
         else
             await cant_reach_floor(x, y, false, true, false);
         return false;

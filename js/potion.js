@@ -173,6 +173,7 @@ import { alter_cost } from './shk.js';
 import { fingers_or_gloves } from './do_wear.js';
 import { explode } from './explode.js';
 import { update_inventory } from './dig.js';
+import { rider_cant_reach } from './steed.js';
 
 /* C ref: mondata.c defended() for &youmonst -- worn Grayswandir and the
    like aren't modeled here: only the polymorphed form's own defenses */
@@ -2481,7 +2482,7 @@ export async function dodip() {
                     await floating_above(pooltype);
                 } else if (u.usteed && !is_swimmer(u.usteed.data)
                            && P_SKILL(P_RIDING) < P_BASIC) {
-                    throw new Error('dodip(): rider_cant_reach() not ported yet');
+                    await rider_cant_reach();
                 } else if (is_hands || obj === game.uarmg) {
                     if (!is_hands)
                         obj.pickup_prev = 0;
