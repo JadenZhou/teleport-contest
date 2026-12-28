@@ -2085,6 +2085,7 @@ async function parse() {
     let bind;
 
     game.iflags.in_parse = true;
+    game.parse_calls = (game.parse_calls || 0) + 1;
     game.command_count = 0;
     game.context.move = 1; /* assume next command will take game time */
     await flush_screen(1); /* Flush screen buffer. Put the cursor on the hero. */

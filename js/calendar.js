@@ -21,6 +21,11 @@ function fixed_datetime() {
     return (dt && /^\d{14}$/.test(dt)) ? dt : null;
 }
 
+/* the game's own clock: tzOffset minutes west of UTC (Phase II config) */
+function has_tz_offset() {
+    return fixed_datetime() && Number.isInteger(game.tzOffset);
+}
+
 /* struct tm fields of a time_t in an IANA time zone (host zone if none) */
 function tm_of(date, tz) {
     const fmt = new Intl.DateTimeFormat('en-US', {
@@ -48,7 +53,7 @@ function getlt() {
     /* the clock is frozen, so the struct tm is the same all game */
     if (game.getlt_datetime !== dt) {
         game.getlt_datetime = dt;
-        game.getlt_tm = tm_of(getnow(), RECORDER_TZ);
+        game.getlt_tm = localtime_of(getnow());
     }
     return { ...game.getlt_tm };
 }
@@ -95,12 +100,14 @@ export function getnow() {
         return Math.trunc(Date.UTC(+dt.slice(0, 4), +dt.slice(4, 6) - 1,
                                    +dt.slice(6, 8), +dt.slice(8, 10),
                                    +dt.slice(10, 12), +dt.slice(12, 14)) / 1000)
-               + RECORDER_UTC_OFFSET_S;
+               + (has_tz_offset() ? game.tzOffset * 60 : RECORDER_UTC_OFFSET_S);
     return Math.trunc(Date.now() / 1000);
 }
 
 /* localtime() of a time_t from getnow() */
 function localtime_of(date) {
+    if (has_tz_offset())
+        return tm_of(date - game.tzOffset * 60, 'UTC');
     return tm_of(date, fixed_datetime() ? RECORDER_TZ : undefined);
 }
 

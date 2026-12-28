@@ -79,6 +79,8 @@ export class NethackGame {
         this._seed = opts.seed || 0;
         this._datetime = opts.datetime || null;
         this._nethackrc = opts.nethackrc || '';
+        this._tzOffset = opts.tzOffset;
+        this._configfile = opts.configfile_path || '/home/rodney/.nethackrc';
         // Cross-segment persistence handle. The judge sandbox passes a
         // shared Web-Storage-shaped object here so save / record /
         // bones survive across segments of a session; the browser
@@ -189,6 +191,7 @@ export class NethackGame {
         g.pl_character = opts.pl_character || '';
         /* the fixed clock calendar.c getlt() reads */
         g.datetime = this._datetime;
+        g.tzOffset = this._tzOffset;
         /* symset option (options.c optfn_symset); the default is the
            plain ASCII symbol set */
         g.symset_name = opts.symset || null;
@@ -226,16 +229,8 @@ export class NethackGame {
         /* C ref: options.c initoptions_finish() -- update_rest_on_space()
            after the key bindings */
         update_rest_on_space();
-        /* C ref: files.c configfile -- the unix default ".nethackrc" in the
-           home directory, which C reports as a full path. Owner decision H
-           (2026-11-28) models the reference recorder's environment here, as
-           decision G does for its clock: the recorder's config file lives
-           under the organizer's c-harness results directory. Only its first
-           79 characters are ever visible (option_help's tty line is cut at
-           the window edge); the tail is a placeholder ending in .nethackrc
-           so nh_basename() still gives ".nethackrc" for ask_do_tutorial(). */
-        g.configfile = '/Users/davidbau/git/mazesofmenace/teleport/maud/test/'
-                     + 'comparison/c-harness/results/home/.nethackrc';
+        /* C ref: files.c configfile -- the options file's pathname */
+        g.configfile = this._configfile;
 
         // Initialize hero struct (zeroed again by u_init_misc()); C's u is a
         // zeroed static, so the property table reads as all zero until then
