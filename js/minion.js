@@ -4,20 +4,23 @@
 //
 // demon_talk(), bribe().
 //
-// Not ported yet: the rest of minion.c (lose_guardian_angel(),
-// gain_guardian_angel()).
 
+import { mk_roamer } from './priest.js';
+import { select_hwep } from './weapon.js';
+import { mksobj, bless } from './mkobj.js';
+import { mpickobj } from './steal.js';
+import { which_armor, m_dowear } from './worn.js';
 import { game } from './gstate.js';
 import { canspotmon, canseemon, pline, You_feel, verbalize } from './display.js';
-import { ROLL_FROM, rn2, rn1 } from './rng.js';
-import { makemon, mkclass, ndemon } from './makemon.js';
+import { ROLL_FROM, rn2, rn1, d } from './rng.js';
+import { makemon, mkclass, ndemon, mongets } from './makemon.js';
 import { monsndx, is_lord } from './mondata.js';
 import { mons, S_ANGEL, PM_ANGEL, PM_SHOPKEEPER, PM_GUARD,
          PM_ALIGNED_CLERIC, PM_HIGH_CLERIC, PM_AIR_ELEMENTAL,
          PM_FIRE_ELEMENTAL, PM_EARTH_ELEMENTAL,
          PM_WATER_ELEMENTAL } from './monsters.js';
 import { A_NONE, A_LAWFUL, A_NEUTRAL, A_CHAOTIC, NON_PM, MM_EMIN, MM_NOMSG,
-         STRAT_APPEARMSG, DEAF } from './const.js';
+         STRAT_APPEARMSG, DEAF, W_ARMS } from './const.js';
 import { Amonnam, Monnam } from './do_name.js';
 import { s_suffix, sgn } from './hacklib.js';
 import { align_gname } from './pray.js';
@@ -27,17 +30,17 @@ import { PM_WIZARD_OF_YENDOR, PM_BONE_DEVIL, PM_SKELETON, PM_ORCUS,
          PM_DEMOGORGON, PM_JUIBLEX, PM_YEENOGHU, PM_ARCHON,
          G_UNIQ } from './monsters.js';
 import { G_GONE, In_endgame, PARKEDMONSTER } from './const.js';
-import { u_wield_art } from './objects.js';
+import { u_wield_art, SILVER_SABER, SHIELD_OF_REFLECTION, AMULET_OF_REFLECTION } from './objects.js';
 import { ART_DEMONBANE } from './artilist.js';
-import { Blind } from './youprop.js';
+import { Blind, Conflict } from './youprop.js';
 import { show_transient_light, transient_light_cleanup } from './light.js';
 import { newsym, You } from './display.js';
 import { rnd } from './rng.js';
 import { set_malign } from './makemon.js';
-import { is_fainted, reset_faint } from './eat.js';
+import { is_fainted, reset_faint, Hear_again } from './eat.js';
 import { stop_occupation, unmul } from './allmain.js';
 import { nomul } from './hack.js';
-import { tele_restrict, rloc } from './teleport.js';
+import { tele_restrict, rloc, enexto } from './teleport.js';
 import { RLOC_MSG, A_CHA, LL_UMONST } from './const.js';
 import { S_DEMON } from './monsters.js';
 import { Deaf } from './youprop.js';
@@ -47,7 +50,7 @@ import { currency } from './insight.js';
 import { ACURR } from './attrib.js';
 import { livelog_printf } from './display.js';
 import { x_monnam, mon_nam, ARTICLE_A, EXACT_NAME } from './do_name.js';
-import { mongone } from './mon.js';
+import { mongone, mongone_async } from './mon.js';
 import { money2mon, says } from './shk.js';
 import { tty_getlin } from './wintty.js';
 import { In_hell } from './dungeon.js';
@@ -457,4 +460,89 @@ export function monster_census(spotted) /* seen|sensed vs all */
         ++count;
     }
     return count;
+}
+
+// C ref: minion.c lose_guardian_angel()
+/* guardian angel has been affected by conflict so is abandoning hero */
+export async function lose_guardian_angel(mon) { /* null: not created yet */
+    const u = game.u;
+
+    if (mon) {
+        if (canspotmon(mon)) {
+            if (!Deaf()) {
+                await pline(`${Monnam(mon)} rebukes you, saying:`);
+                await verbalize("Since you desire conflict, have some more!");
+            } else {
+                await pline(`${Monnam(mon)} vanishes!`);
+            }
+        }
+        await mongone_async(mon);
+    }
+    /* create 2 to 4 hostile angels to replace the lost guardian */
+    for (let i = rn1(3, 2); i > 0; --i) {
+        const mm = { x: u.ux, y: u.uy };
+        if (enexto(mm, mm.x, mm.y, mons[PM_ANGEL]))
+            mk_roamer(mons[PM_ANGEL], u.ualign.type, mm.x, mm.y, false);
+    }
+}
+
+// C ref: minion.c gain_guardian_angel()
+/* just entered the Astral Plane; receive tame guardian angel if worthy */
+export async function gain_guardian_angel() {
+    const u = game.u;
+
+    await Hear_again(); /* attempt to cure any deafness now (divine
+                           message will be heard even if that fails) */
+    if (Conflict()) {
+        if (!Deaf())
+            await pline("A voice booms:");
+        else
+            await You_feel("a booming voice:");
+        await verbalize("Thy desire for conflict shall be fulfilled!");
+        /* send in some hostile angels instead */
+        await lose_guardian_angel(null);
+    } else if (u.ualign.record > 8) { /* fervent */
+        if (!Deaf())
+            await pline("A voice whispers:");
+        else
+            await You_feel("a soft voice:");
+        await verbalize("Thou hast been worthy of me!");
+        const mm = { x: u.ux, y: u.uy };
+        const mtmp = enexto(mm, mm.x, mm.y, mons[PM_ANGEL])
+            && mk_roamer(mons[PM_ANGEL], u.ualign.type, mm.x, mm.y, true);
+        if (!mtmp)
+            return;
+        mtmp.mstrategy &= ~STRAT_APPEARMSG;
+        /* guardian angel -- the one case mtame doesn't imply an
+         * edog structure, so we don't want to call tamedog().
+         * Too nasty for the game to unexpectedly break petless conduct on
+         * the final level of the game. The angel will still appear, but
+         * won't be tamed. */
+        if (u.uconduct.pets) {
+            mtmp.mtame = 10;
+            u.uconduct.pets++;
+        }
+        /* for 'hilite_pet'; after making tame, before next message */
+        newsym(mtmp.mx, mtmp.my);
+        if (!Blind())
+            await pline("An angel appears near you.");
+        else
+            await You_feel("the presence of a friendly angel near you.");
+        /* make him strong enough vs. endgame foes */
+        mtmp.m_lev = rn1(8, 15);
+        mtmp.mhp = mtmp.mhpmax = d(mtmp.m_lev, 10) + 30 + rnd(30);
+        let otmp = select_hwep(mtmp);
+        if (!otmp) {
+            otmp = mksobj(SILVER_SABER, false, false);
+            mpickobj(mtmp, otmp);
+        }
+        bless(otmp);
+        if (otmp.spe < 4)
+            otmp.spe += rnd(4);
+        otmp = which_armor(mtmp, W_ARMS);
+        if (!otmp || otmp.otyp !== SHIELD_OF_REFLECTION) {
+            mongets(mtmp, AMULET_OF_REFLECTION);
+            await m_dowear(mtmp, true);
+        }
+    }
 }

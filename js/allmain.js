@@ -730,7 +730,7 @@ async function moveloop_core() {
                 }
                 /* vision will be updated as bubbles move */
                 if (Is_waterlevel(u.uz) || Is_airlevel(u.uz))
-                    movebubbles();
+                    await movebubbles();
                 else if (g.level.flags.fumaroles)
                     await fumaroles();
 

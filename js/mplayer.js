@@ -6,9 +6,10 @@
 // Not ported yet: create_mplayers() (the Astral Plane's endgame players)
 // and mplayer_talk().
 
+import { verbalize } from './display.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1, d } from './rng.js';
-import { In_endgame, MM_NOMSG, NO_MM_FLAGS, A_NONE } from './const.js';
+import { In_endgame, MM_NOMSG, NO_MM_FLAGS, A_NONE, COLNO, ROWNO } from './const.js';
 import { objects, STRANGE_OBJECT, LONG_SWORD, SPEAR, BULLWHIP,
          GRAY_DRAGON_SCALE_MAIL, YELLOW_DRAGON_SCALE_MAIL, OILSKIN_CLOAK,
          CLOAK_OF_DISPLACEMENT, ELVEN_LEATHER_HELM, HELM_OF_TELEPATHY,
@@ -23,11 +24,10 @@ import { objects, STRANGE_OBJECT, LONG_SWORD, SPEAR, BULLWHIP,
          is_spear } from './objects.js';
 import {
     PM_ARCHEOLOGIST, PM_BARBARIAN, PM_CAVE_DWELLER, PM_HEALER, PM_KNIGHT, PM_MONK,
-    PM_CLERIC, PM_RANGER, PM_ROGUE, PM_SAMURAI, PM_TOURIST, PM_VALKYRIE, PM_WIZARD,
-} from './monsters.js';
+    PM_CLERIC, PM_RANGER, PM_ROGUE, PM_SAMURAI, PM_TOURIST, PM_VALKYRIE, PM_WIZARD, mons } from './monsters.js';
 import { ART_MAGICBANE } from './artilist.js';
 import { makemon, mongets, set_malign, mkmonmoney, rnd_offensive_item,
-         rnd_defensive_item, rnd_misc_item, m_at } from './makemon.js';
+         rnd_defensive_item, rnd_misc_item, m_at, goodpos } from './makemon.js';
 import { mksobj, rnd_class, weight, curse, bless, mkobj } from './mkobj.js';
 import { mpickobj } from './steal.js';
 import { christen_monst } from './do_name.js';
@@ -339,4 +339,47 @@ export function mk_mplayer(ptr, x, y, special) {
     }
 
     return mtmp;
+}
+
+// C ref: mplayer.c create_mplayers()
+/* create the indicated number (num) of monster-players, randomly chosen,
+   and in randomly chosen (free) locations on the level */
+export function create_mplayers(num, special) {
+    while (num--) {
+        let tryct = 0, x, y;
+
+        /* roll for character class */
+        const ptr = mons[rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)];
+
+        /* roll for an available location */
+        do {
+            x = rn1(COLNO - 4, 2);
+            y = rnd(ROWNO - 2);
+        } while (!goodpos(x, y, { data: ptr }, 0) && tryct++ <= 50);
+
+        /* if pos not found in 50 tries, don't bother to continue */
+        if (tryct > 50)
+            return;
+
+        mk_mplayer(ptr, x, y, special);
+    }
+}
+
+// C ref: mplayer.c mplayer_talk()
+export async function mplayer_talk(mtmp) {
+    const same_class_msg = [
+        "I can't win, and neither will you!",
+        "You don't deserve to win!",
+        "Mine should be the honor, not yours!",
+    ], other_class_msg = [
+        "The low-life wants to talk, eh?",
+        "Fight, scum!",
+        "Here is what I have to say!",
+    ];
+
+    if (mtmp.mpeaceful)
+        return; /* will drop to humanoid talk */
+
+    await verbalize(`Talk? -- ${(mtmp.data === mons[game.urole.mnum]
+        ? same_class_msg : other_class_msg)[rn2(3)]}`);
 }

@@ -6,6 +6,7 @@
 // and the ^W wish (wiz_wish(), zap.c makewish(), with invent.c
 // hold_another_object()).
 
+import { level_key } from './ext_events.js';
 import { rumor_check_rows } from './rumors.js';
 import { flip_level_rnd, flip_level } from './sp_lev.js';
 import { setpaid } from './shk.js';
@@ -1286,6 +1287,9 @@ export async function wiz_makemap() {
     const nhfp = get_freeing_nhfile();
     savelev(nhfp, ledger_no(u.uz));
     close_nhfile(nhfp);
+
+    if (g.ext)
+        delete g.ext.descriptions[level_key()];
 
     /* create a new level; various things like bestowing a guardian
        angel on Astral or setting off alarm on Ft.Ludios are handled

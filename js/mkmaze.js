@@ -7,12 +7,15 @@
 // Not ported yet: the water/air levels (setup_waterlevel, movebubbles),
 // baalz_fixup, stolen_booty (orc-town loot), fumaroles. (mklev.js has place_lregion and put_lregion_here.)
 
+import { unplacebc_and_covet_placebc, lift_covet_and_placebc } from './ball.js';
+import { remove_worm } from './worm.js';
+import { stackobj } from './invent.js';
 import { is_ice } from './dig.js';
 import { pm_resistance } from './makemon.js';
 import { game } from './gstate.js';
 import { spot_stop_timers } from './timeout.js';
-import { MELT_ICE_AWAY } from './const.js';
-import { obj_ice_effects } from './mkobj.js';
+import { MELT_ICE_AWAY, MON_BUBBLEMOVE, u_at, WATER } from './const.js';
+import { obj_ice_effects, level_objects_at, obj_extract_self, place_object } from './mkobj.js';
 import { rn2, rnd, rn1 } from './rng.js';
 import {
     STONE, MAX_TYPE, SDOOR, AIR, LADDER, STAIRS, ICE, isok, IS_LAVA,
@@ -27,23 +30,22 @@ import { Is_special, dunlevs_in_dungeon, dunlev, Is_branchlev, on_level,
 import { load_special } from './sp_lev.js';
 import {
     place_lregion, mkstairs, wallification, mktrap, Invocation_lev, place_branch,
-    somex, somey, stairway_find_dir, occupied, count_level_features,
-} from './mklev.js';
+    somex, somey, stairway_find_dir, occupied, count_level_features, u_on_newpos } from './mklev.js';
 import { distmin, upstart } from './hacklib.js';
-import { maketrap } from './trap.js';
+import { maketrap, t_at } from './trap.js';
 import { mkobj_at, mksobj_at, mkgold, mk_tt_object, mkcorpstat, set_corpsenm,
          rndmonnum } from './mkobj.js';
 import { makemon, goodpos } from './makemon.js';
 import { poly_when_stoned } from './mondata.js';
 import { mons, PM_MINOTAUR, PM_CLERIC, MR_STONE } from './monsters.js';
 import { GEM_CLASS, RANDOM_CLASS, BOULDER, STATUE } from './objects.js';
-import { dmonsfree } from './mon.js';
+import { dmonsfree, mnearto, elemental_clog } from './mon.js';
 import { bughack } from './mklev.js';
 import { COLNO, ROWNO, W_NONDIGGABLE, POOL, IRONBARS, TLWALL, TRWALL, TUWALL,
          TDWALL, BRCORNER, BLCORNER, TRCORNER, TLCORNER, RLOC_ERR,
          RLOC_NOMSG } from './const.js';
 import { m_at } from './makemon.js';
-import { rloc_mklev } from './teleport.js';
+import { rloc_mklev, mnexto } from './teleport.js';
 import { ROLL_FROM } from './rng.js';
 import { MIGR_LEFTOVERS, MIGR_RANDOM, MM_NONAME, has_mgivenname } from './const.js';
 import { depth, get_level, ledger_no } from './dungeon.js';
@@ -65,7 +67,7 @@ import { Is_firelevel as Is_firelevel_fm, LAVAPOOL as LAVAPOOL_FM,
 import { create_gas_cloud as create_gas_cloud_fm,
          clear_heros_fault as clear_heros_fault_fm } from './region.js';
 import { dist2 as dist2_fm } from './hacklib.js';
-import { Norep as Norep_fm } from './display.js';
+import { Norep as Norep_fm, newsym } from './display.js';
 import { Is_airlevel as Is_airlevel_wl, Is_waterlevel as Is_waterlevel_wl,
          AIR as AIR_WL, CLOUD as CLOUD_WL, WATER as WATER_WL, STONE as STONE_WL,
          MAGIC_PORTAL as MAGIC_PORTAL_WL, COLNO as COLNO_WL,
@@ -1000,10 +1002,26 @@ function gbymax() { return game.wl_ymax - 1; }
 // C ref: mkmaze.c movebubbles()
 /* augment the Planes of Water (for bubbles) and Air (for clouds); called
    from goto_level() when arriving and moveloop_core() when on the level */
-export function movebubbles() {
+export async function movebubbles() {
     const g = game;
     let b;
-    let x, y;
+    let x, y, bcpin = 0;
+
+    /* levl[x][y] = air_pos or water_pos */
+    const refill = (x, y, typ, shown, lit) => {
+        const lev = g.level.at(x, y);
+        lev.remembered_glyph = waterlevel_glyph_wl(shown);
+        lev.typ = typ;
+        lev.seenv = 0;
+        lev.flags = 0;
+        lev.wall_info = 0; /* wall_info is flags in C */
+        lev.horizontal = false;
+        lev.lit = lit;
+        lev.waslit = false;
+        lev.roomno = 0;
+        lev.edge = false; /* candig: not kept */
+        return lev;
+    };
 
     /* set up the portal the first time bubbles are moved */
     if (!g.wportal)
@@ -1014,27 +1032,59 @@ export function movebubbles() {
     g.hero_bubble = null;
 
     if (Is_waterlevel_wl(g.u.uz)) {
-        /* keep attached ball&chain separate from bubble objects; pick up
-           everything inside of a bubble then fill all bubble locations
-           with water */
-        throw new Error('movebubbles(): moving the Plane of Water bubbles and their contents not ported yet');
+        /* keep attached ball&chain separate from bubble objects */
+        if (g.uball)
+            bcpin = unplacebc_and_covet_placebc();
+
+        /*
+         * Pick up everything inside of a bubble then fill all bubble
+         * locations.
+         */
+        for (b = g.bubbles_up ? g.bbubbles : g.ebubbles; b;
+             b = g.bubbles_up ? b.next : b.prev) {
+            b.cons = [];
+            for (let i = 0; i < b.bm[0]; i++)
+                for (let j = 0; j < b.bm[1]; j++) {
+                    if (!(b.bm[j + 2] & (1 << i)))
+                        continue;
+                    x = b.x + i, y = b.y + j;
+                    /* pick up objects, monsters, hero, and traps; b.cons is
+                       kept newest first, like C's list */
+                    const olist = level_objects_at(x, y).reverse();
+                    if (olist.length) {
+                        for (const otmp of olist) {
+                            obj_extract_self(otmp);
+                            otmp.ox = otmp.oy = 0;
+                        }
+                        b.cons.unshift({ x, y, olist });
+                    }
+                    const mon = m_at(x, y);
+                    if (mon) {
+                        b.cons.unshift({ x, y, mon });
+                        if (mon.wormno)
+                            remove_worm(mon);
+                        mon.mx = mon.my = 0;
+                        newsym(x, y); /* clean up old position */
+                        mon.mstate = (mon.mstate || 0) | MON_BUBBLEMOVE;
+                    }
+                    if (!g.u.uswallow && u_at(x, y)) {
+                        b.cons.unshift({ x, y, hero: true });
+                        g.hero_bubble = b;
+                    }
+                    const trap = t_at(x, y);
+                    if (trap)
+                        b.cons.unshift({ x, y, trap });
+
+                    refill(x, y, WATER, WATER, false);
+                    block_point_wl(x, y);
+                }
+        }
     } else if (Is_airlevel_wl(g.u.uz)) {
         let xedge, yedge;
 
         for (x = 1; x <= (COLNO_WL - 1); x++)
             for (y = 0; y <= (ROWNO_WL - 1); y++) {
-                /* levl[x][y] = air_pos */
-                const lev = g.level.at(x, y);
-                lev.remembered_glyph = waterlevel_glyph_wl(CLOUD_WL);
-                lev.typ = AIR_WL;
-                lev.seenv = 0;
-                lev.flags = 0;
-                lev.wall_info = 0; /* wall_info is flags in C */
-                lev.horizontal = false;
-                lev.lit = true;
-                lev.waslit = false;
-                lev.roomno = 0;
-                lev.edge = false; /* candig: not kept */
+                const lev = refill(x, y, AIR_WL, CLOUD_WL, true);
                 recalc_block_point_wl(x, y);
                 /* all air or all cloud around the perimeter of the Air
                    level tends to look strange; break up the pattern */
@@ -1059,11 +1109,13 @@ export function movebubbles() {
     for (b = up ? g.bbubbles : g.ebubbles; b; b = up ? b.next : b.prev) {
         const rx = rn2(3), ry = rn2(3);
 
-        mv_bubble(b, b.dx + 1 - (!b.dx ? rx : (rx ? 1 : 0)),
+        await mv_bubble(b, b.dx + 1 - (!b.dx ? rx : (rx ? 1 : 0)),
                   b.dy + 1 - (!b.dy ? ry : (ry ? 1 : 0)), false);
     }
 
-    /* put attached ball&chain back: Plane of Water only */
+    /* put attached ball&chain back */
+    if (Is_waterlevel_wl(g.u.uz) && g.uball)
+        await lift_covet_and_placebc(bcpin);
     g.vision_full_recalc = 1;
 }
 
@@ -1272,7 +1324,8 @@ export function maybe_adjust_hero_bubble() {
  * This property also makes leaving a bubble slightly difficult.
  */
 // C ref: mkmaze.c mv_bubble()
-function mv_bubble(b, dx, dy, ini) {
+/* runs without a pause when the bubble is empty (as at level creation) */
+async function mv_bubble(b, dx, dy, ini) {
     const g = game;
     let i, j, colli = 0;
     let x, y;
@@ -1337,8 +1390,33 @@ function mv_bubble(b, dx, dy, ini) {
 
     if (Is_waterlevel_wl(g.u.uz)) {
         /* replace contents of bubble */
-        if (b.cons)
-            throw new Error('mv_bubble(): moving bubble contents not ported yet');
+        for (const cons of b.cons || []) {
+            const u = g.u, nx = cons.x + dx, ny = cons.y + dy;
+
+            if (cons.olist) {
+                for (const obj of cons.olist) {
+                    place_object(obj, nx, ny);
+                    stackobj(obj);
+                }
+            } else if (cons.mon) {
+                /* mnearto() might fail. We can jump right to elemental_clog
+                   from here rather than deal_with_overcrowding() */
+                if (!await mnearto(cons.mon, nx, ny, true, RLOC_NOMSG))
+                    await elemental_clog(cons.mon);
+            } else if (cons.hero) {
+                const mtmp = m_at(nx, ny);
+                const ux0 = u.ux, uy0 = u.uy;
+
+                await u_on_newpos(nx, ny);
+                newsym(ux0, uy0); /* clean up old position */
+
+                if (mtmp)
+                    await mnexto(mtmp, RLOC_NOMSG);
+            } else {
+                cons.trap.tx = nx;
+                cons.trap.ty = ny;
+            }
+        }
         b.cons = null;
     }
 

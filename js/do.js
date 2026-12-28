@@ -7,9 +7,12 @@
 // messages.  Portal/falling arrival and returning to a saved level are not
 // ported yet.
 
+import { reset_hostility } from './priest.js';
+import { create_mplayers } from './mplayer.js';
+import { gain_guardian_angel } from './minion.js';
 import { costly_alteration, pudding_merge_message, obj_meld, level_objects_at } from './mkobj.js';
 import { dismount_steed } from './steed.js';
-import { DISMOUNT_FELL, COST_DEGRD, TELEDS_NO_FLAGS, COLNO, ROWNO, SINK, FOUNTAIN, F_LOOTED, THRONE, T_LOOTED, ALTAR, AM_NONE, Align2amask } from './const.js';
+import { DISMOUNT_FELL, COST_DEGRD, TELEDS_NO_FLAGS, COLNO, ROWNO, SINK, FOUNTAIN, F_LOOTED, THRONE, T_LOOTED, ALTAR, AM_NONE, Align2amask, ACH_ASTR } from './const.js';
 import { buried_ball_to_punishment, add_to_buried } from './dig.js';
 import { fill_pit } from './muse.js';
 import { switch_terrain, pooleffects } from './hack.js';
@@ -137,7 +140,7 @@ import { can_reach_floor, engr_at, make_grave } from './engrave.js';
 import { doname } from './objnam.js';
 import { place_object } from './mkobj.js';
 import { encumber_msg } from './pickup.js';
-import { rn2, rnd, d, rnz } from './rng.js';
+import { rn2, rnd, d, rnz, rn1 } from './rng.js';
 import { You_cant, Your } from './display.js';
 import { BLINDED, TIMEOUT, FACE } from './const.js';
 import { incr_itimeout, set_itimeout, make_blinded, trycall, fruitname } from './potion.js';
@@ -1081,7 +1084,7 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
 
     /* initial movement of bubbles just before vision_recalc */
     if (Is_waterlevel(u.uz) || Is_airlevel(u.uz))
-        movebubbles();
+        await movebubbles();
     else if (g.level.flags?.fumaroles)
         await fumaroles();
 
@@ -1133,8 +1136,8 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
         if (newdungeon)
             record_achievement(ACH_ENDG); /* reached endgame */
         if (new_ && on_level(u.uz, topo.d_astral_level)) {
-            /* final_level(); record_achievement(ACH_ASTR) */
-            throw new Error('goto_level(): final_level() not ported yet');
+            await final_level();
+            record_achievement(ACH_ASTR); /* reached Astral level */
         } else if (newdungeon && u.uhave?.amulet) {
             await resurrect(); /* force confrontation with Wizard */
         }
@@ -2564,4 +2567,19 @@ function assign_rnd_level(dest, src, range) {
     dest.dnum = src.dnum;
     dest.dlevel = src.dlevel + ((range > 0) ? rnd(range) : -rnd(-range));
     dest.dlevel = Math.max(Math.min(dest.dlevel, dunlevs_in_dungeon(dest)), 1);
+}
+
+// C ref: do.c final_level()
+/* special arrival handling for the Astral Plane */
+async function final_level() {
+    /* reset monster hostility relative to player */
+    for (let mtmp = game.fmon; mtmp; mtmp = mtmp.nmon)
+        if (mtmp.mhp > 0)
+            reset_hostility(mtmp);
+
+    /* create some player-monsters */
+    create_mplayers(rn1(4, 3), true);
+
+    /* create a guardian angel next to player, if worthy */
+    await gain_guardian_angel();
 }

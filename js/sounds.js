@@ -5,18 +5,20 @@
 // morgue_mon_sound(), zoo_mon_sound(), temple_priest_sound(), oracle_sound(),
 // dosounds(); domonnoise() except the cases its default: stop lists.
 
+import { mplayer_talk } from './mplayer.js';
+import { carrying } from './invent.js';
 import { cursed } from './do_wear.js';
 import { glyph_is_statue } from './pager.js';
 import { which_armor } from './worn.js';
 import { HAIR, NECK, HEAD, BOLT_LIM, IRONBARS, nothing_happens, W_ARMH, next2u } from './const.js';
-import { carnivorous, herbivorous, humanoid, haseyes, perceives } from './mondata.js';
+import { carnivorous, herbivorous, humanoid, haseyes, perceives, monsndx } from './mondata.js';
 import { DEADMONSTER } from './mon.js';
 import { g_at, vault_occupied, findgd } from './vault.js';
 import { helpless } from './monmove.js';
 import { game } from './gstate.js';
 import { rn2, ROLL_FROM, rn1 } from './rng.js';
 import { canseemon, verbalize, You_hear, You, pline_The, glyph_at, glyph_is_invisible } from './display.js';
-import { vtense, helm_simple_name } from './objnam.js';
+import { vtense, helm_simple_name, genus } from './objnam.js';
 import { wake_nearto } from './mon.js';
 import { tended_shop, noisy_shop, shop_object, price_quote } from './shk.js';
 import { nomul } from './hack.js';
@@ -34,12 +36,12 @@ import { M1_ANIMAL, M2_LORD, M2_PRINCE, M2_MERC, S_ANT, PM_ORACLE,
          MS_SQAWK, MS_CHIRP, MS_HISS, MS_BUZZ, MS_GRUNT, MS_NEIGH, MS_MOO,
          MS_WAIL, MS_GURGLE, MS_BURBLE, MS_ANIMAL, MS_LAUGH, MS_MUMBLE,
          MS_IMITATE, MS_ORC, MS_LEADER, MS_NEMESIS, MS_GUARDIAN, MS_SELL,
-         MS_GROAN } from './monsters.js';
+         MS_GROAN, MS_RIDER } from './monsters.js';
 import { quest_chat } from './quest.js';
-import { GOLD_PIECE, STATUE } from './objects.js';
+import { GOLD_PIECE, STATUE, SPE_NOVEL } from './objects.js';
 import { canspotmon, vobj_at, map_invisible } from './display.js';
 import { m_at, accessible } from './makemon.js';
-import { Monnam, mon_nam, rndmonnam } from './do_name.js';
+import { Monnam, mon_nam, rndmonnam, noveltitle } from './do_name.js';
 import { night } from './calendar.js';
 import * as MM from './monsters.js';
 import { p_coaligned } from './priest.js';
@@ -751,7 +753,7 @@ async function domonnoise(mtmp) {
         msound = MS_LEADER;
     /* make sure it's your role's quest guardian; adjust if not */
     else if (msound === MS_GUARDIAN && ptr !== mons[game.urole.guardnum])
-        throw new Error('domonnoise(): genus() for a foreign guardian not ported yet');
+        msound = mons[genus(monsndx(ptr), 1)].msound;
     /* even polymorphed, shopkeepers retain their minds and capitalist bent */
     else if (mtmp.isshk)
         msound = MS_SELL;
@@ -1023,7 +1025,7 @@ async function domonnoise(mtmp) {
         /* FALLTHRU (MS_BOAST, peaceful) */
         if (!mtmp.mpeaceful) {
             if (In_endgame_sn(game.u.uz) && is_mplayer_sn(ptr))
-                throw new Error('domonnoise(): mplayer_talk() not ported yet');
+                await mplayer_talk(mtmp);
             else
                 pline_msg = "threatens you.";
             break;
@@ -1184,9 +1186,29 @@ async function domonnoise(mtmp) {
         break;
     }
     default:
-        /* MS_ORACLE, MS_PRIEST, MS_SELL (shopkeepers) and MS_RIDER
-           aren't ported yet */
-        throw new Error(`domonnoise(): msound ${msound} not ported yet`);
+        break;
+    case MS_RIDER: {
+        const tribute = (game.context.tribute ??= {});
+        let book = null;
+
+        /* 3.6 tribute */
+        if (ptr === mons[PM_DEATH] && !tribute.Deathnotice
+            && (book = carrying(SPE_NOVEL))) {
+            const tribtitle = noveltitle({ v: book.novelidx ?? -1 });
+            if (tribtitle)
+                verbl_msg = `Ah, so you have a copy of /${tribtitle}/.${
+                    /* no Death featured in these two, so exclude them */
+                    /^(Snuff|The Wee Free Men)$/i.test(tribtitle) ? ""
+                    : "  I may have been misquoted there."}`;
+            tribute.Deathnotice = 1;
+        } else if (ptr === mons[PM_DEATH] && rn2(3)) {
+            throw new Error('domonnoise(): Death_quote() not ported yet');
+        } else if (ptr === mons[PM_DEATH] && !rn2(10)) {
+            pline_msg = "is busy reading a copy of Sandman #8.";
+        } else
+            verbl_msg = "Who do you think you are, War?";
+        break;
+    }
     }
 
     if (pline_msg) {
@@ -1194,9 +1216,11 @@ async function domonnoise(mtmp) {
     } else if (mtmp.mcan && verbl_msg_mcan) {
         await verbalize(verbl_msg_mcan); /* verbalize1() */
     } else if (verbl_msg) {
-        if (ptr === mons[PM_DEATH])
-            throw new Error('domonnoise(): Death speech not ported yet');
-        await verbalize(verbl_msg); /* verbalize1() */
+        if (ptr === mons[PM_DEATH]) /* Death talks in CAPITAL LETTERS and
+                                       without quotation marks */
+            await pline(verbl_msg.toUpperCase());
+        else
+            await verbalize(verbl_msg); /* verbalize1() */
     }
     return ECMD_TIME;
 }

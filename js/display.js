@@ -836,7 +836,7 @@ function terrain_glyph_dec(loc, x, y) {
             /* impossible("Strange db-under: %d", ...) */
             return S_room; /* something is better than nothing */
         }
-    case DRAWBRIDGE_DOWN: return { ch: '~', color: CLR_BROWN, dec: true, asc: '#',
+    case DRAWBRIDGE_DOWN: return { ch: '~', color: CLR_BROWN, dec: true, asc: '.',
                                    cmapidx: loc.horizontal ? 43 : 42 };
     default:        return S_room;
     }
@@ -1078,7 +1078,7 @@ function tty_glyph_inverse(loc) {
         return loc.disp_attr;
     if (((loc.disp_objpile && game.iflags?.hilite_pile)
          || loc.disp_gid?.form === 'detected' /* MG_DETECT */
-         || glyph_bw_engr(loc))
+         || glyph_bw_engr(loc) || glyph_bw_terrain(loc))
         && game.iflags?.wc_inverse !== false)
         return ATR_INVERSE;
     return 0;
@@ -1091,6 +1091,19 @@ function tty_glyph_inverse(loc) {
 // is '`'.
 function glyph_bw_engr(loc) {
     return loc.disp_kind === 'engr' && loc.disp_ch === '#';
+}
+
+// C ref: display.c map_glyphinfo() -- MG_BW_LAVA, MG_BW_ICE, MG_BW_SINK:
+// without color, tell lava from water, ice from floor and a sink from a
+// fountain when they use the same symbol
+function glyph_bw_terrain(loc) {
+    if (game.iflags?.wc_color !== false || loc.disp_kind !== 'cmap')
+        return false;
+    const cmap = loc.disp_gid?.cmapidx, sym = loc.disp_ch;
+    return cmap === 40 /* S_lava */ || cmap === 41 /* S_lavawall */
+        ? sym === '}' || sym === '`'
+        : cmap === 39 /* S_ice */ ? sym === '.' || sym === '~'
+        : cmap === 36 /* S_sink */ && sym === '{';
 }
 
 /* the glyph range of a remembered glyph (lev->glyph): map_object(),

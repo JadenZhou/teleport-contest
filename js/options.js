@@ -776,6 +776,16 @@ function set_letter_option(result, key, negated, val) {
         if (negated || one_of("ncfms"))
             iflags.getpos_coords = negated ? 'n' : c;
         return true;
+    case "menu_objsyms": {
+        /* a prefix of the name; "one-or-the-other" is an alternate for 5 */
+        const osyms = /^\d/.test(val) ? parseInt(val, 10)
+            : objsymvals.findIndex((nam, i) =>
+                nam.startsWith(val.toLowerCase().slice(0, val.length >= 4 ? undefined : nam.length))
+                || i === 5 && "one-or-the-other".startsWith(val.toLowerCase()));
+        iflags.menuobjsyms = negated || osyms < 0 ? 0 : osyms;
+        iflags.menu_head_objsym = (iflags.menuobjsyms & 1) !== 0;
+        return true;
+    }
     case "whatis_filter":
         if (negated || one_of("nva"))
             iflags.getloc_filter = negated ? 0 : "nva".indexOf(c);

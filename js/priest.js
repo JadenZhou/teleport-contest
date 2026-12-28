@@ -8,7 +8,7 @@
 import { helpless, m_break_boulder } from './monmove.js';
 import { game } from './gstate.js';
 import { rn2, rn1 } from './rng.js';
-import { mons, PM_HIGH_CLERIC, PM_ALIGNED_CLERIC } from './monsters.js';
+import { mons, PM_HIGH_CLERIC, PM_ALIGNED_CLERIC, PM_ANGEL } from './monsters.js';
 import { AMULET_OF_YENDOR } from './objects.js';
 import {
     A_NONE, A_LAWFUL, A_CHAOTIC, A_NEUTRAL, N_DIRS, ROOMOFFSET, ALL_TRAPS,
@@ -657,4 +657,18 @@ export function restpriest(mtmp, ghostly) {
         if (ghostly)
             assign_level(mtmp.epri.shrlevel, game.u.uz);
     }
+}
+
+// C ref: priest.c reset_hostility()
+export function reset_hostility(roamer) {
+    if (!roamer.isminion)
+        return;
+    if (roamer.data !== mons[PM_ALIGNED_CLERIC] && roamer.data !== mons[PM_ANGEL])
+        return;
+
+    if (roamer.emin.min_align !== game.u.ualign.type) {
+        roamer.mpeaceful = roamer.mtame = 0;
+        set_malign(roamer);
+    }
+    newsym(roamer.mx, roamer.my);
 }

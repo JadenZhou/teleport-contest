@@ -7,6 +7,7 @@
 // check_special_room() (its shop and special room messages aren't ported
 // yet).
 
+import { maybe_adjust_hero_bubble } from './mkmaze.js';
 import { same_glyph } from './display.js';
 import { random_teleport_level, rloco } from './teleport.js';
 import { depth, get_level } from './dungeon.js';
@@ -3634,8 +3635,9 @@ async function domove_fight_empty(x, y) {
                 /* if a statue is displayed at the target location,
                    player is attempting to attack it [and boulder
                    handling below is suitable for handling that] */
-                const rg = game.level.at(x, y).remembered_glyph;
-                if (rg && (rg.statue || (Hallucination() && rg.kind === 'mon')))
+                const shown = glyph_at(x, y);
+                if (shown.kind === 'obj' && shown.otyp === STATUE
+                    || Hallucination() && shown.kind === 'mon')
                     boulder = sobj_at(STATUE, x, y);
 
                 /* force fight at boulder/statue or wall/door while wielding
@@ -4158,7 +4160,7 @@ export async function domove() {
     /* domove_succeeded is available to make assessments now */
     if ((game.domove_succeeded & (DOMOVE_RUSH | DOMOVE_WALK)) !== 0) {
         maybe_smudge_engr(ux1, uy1, u.ux, u.uy);
-        /* maybe_adjust_hero_bubble(): Plane of Water only */
+        maybe_adjust_hero_bubble();
     }
     game.domove_attempting = 0;
 

@@ -5,6 +5,7 @@
 // Branches that need code no session reaches yet throw a
 // 'not ported yet' error instead of skipping their rolls.
 
+import { lose_guardian_angel } from './minion.js';
 import { tty_display_map_nhwindow } from './wintty.js';
 import { dismount_steed } from './steed.js';
 import { DISMOUNT_THROWN, COST_DEGRD, M_AP_MONSTER, M_AP_FURNITURE, M_AP_OBJECT, PROT_FROM_SHAPE_CHANGERS, DISMOUNT_POLY } from './const.js';
@@ -1336,7 +1337,7 @@ export async function dog_move(mtmp, after) {
 
     if (Conflict() && !resist_conflict(mtmp)) {
         if (!edog)
-            throw new Error('dog_move(): lose_guardian_angel() not ported yet');
+            await lose_guardian_angel(mtmp);
     }
 
     const allowflags = mon_allowflags(mtmp);

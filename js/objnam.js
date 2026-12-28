@@ -123,7 +123,7 @@ function not_ported(what) {
  * Return associated character class monster, rather than species
  * if mode is 1.
  */
-function genus(mndx, mode) {
+export function genus(mndx, mode) {
     switch (mndx) {
     /* Quest guardians */
     case M.PM_STUDENT:
