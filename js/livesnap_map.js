@@ -3,6 +3,10 @@
 // C keeps every terrain's own state in one five-bit word, rm.flags; the port
 // spreads that word over a few fields.  Livesnap names the bits that mean
 // something for the current terrain and keeps the rest as a residue.
+//
+// So a square is written in two steps: rm_flags() puts the word together from
+// the port's fields, flags_to_wire() names its bits.  Reading goes the other
+// way, with flags_from_wire() and set_rm_flags().
 
 import * as F from './livesnap_fields.js';
 import { STONE, DBWALL, TREE, SDOOR, SCORR, IRONBARS, DOOR, DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, SINK, FOUNTAIN,
@@ -24,7 +28,8 @@ define(Array.from({ length: DBWALL }, (_, i) => i + 1), SOLID, [[7, 'wallMode', 
 define([TREE], [[1, 'treeLooted'], [2, 'treeSwarmReleased'], ...SOLID]);
 define([SDOOR], [[16, 'doorTrapped']], [[7, 'wallMode', F.int], [8, 'doorState', F.keyed([[0, null], [8, 'locked']])]]);
 define([DOOR], [[16, 'doorTrapped']], [[15, 'doorState', doorState]]);
-define([DRAWBRIDGE_UP, DRAWBRIDGE_DOWN], [], [[3, 'drawbridgeDirection', bridgeWay], [28, 'drawbridgeSubstrate', bridgeUnder]]);
+define([DRAWBRIDGE_UP, DRAWBRIDGE_DOWN], [], [[3, 'drawbridgeDirection', bridgeWay],
+    [28, 'drawbridgeSubstrate', bridgeUnder]]);
 define([SINK], [[1, 'sinkLootedPudding'], [2, 'sinkLootedDishwasher'], [4, 'sinkLootedRing']]);
 define([FOUNTAIN], [[1, 'fountainLooted'], [2, 'fountainWarned']]);
 define([THRONE], [[1, 'throneLooted']]);
@@ -34,6 +39,7 @@ define([ICE], [], [[24, 'iceOrigin', iceOrigin]]);
 define([ALTAR], [[8, 'altarShrine'], [16, 'altarSanctum']], [[7, 'altarAlignment', F.alignMask]]);
 const none = { bits: [], fields: [] };
 
+// Adds the flags word of a square of terrain `typ` to its wire form w.
 function flags_to_wire(typ, word, w) {
     const { bits, fields } = kinds.get(typ) ?? none;
     let named = 0;
@@ -48,6 +54,7 @@ function flags_to_wire(typ, word, w) {
     if (word & ~named) w.terrainTransitionResidue = word & ~named;
     return w;
 }
+// `at(field)` reads a field of the wire form.
 function flags_from_wire(typ, at) {
     const { bits, fields } = kinds.get(typ) ?? none;
     let word = at('terrainTransitionResidue') ?? 0;
@@ -63,12 +70,14 @@ const HOLDER = new Map([[ALTAR, 'altarmask'], [LADDER, 'ladder'], [STAIRS, 'ladd
     [SINK, 'looted'], [FOUNTAIN, 'looted'], [THRONE, 'looted'], [TREE, 'looted']]);
 const isWallLike = typ => typ <= DBWALL || typ === SDOOR || typ === SCORR || typ === TREE || typ === IRONBARS;
 
-export function rm_flags(loc) {
+// C's rm.flags for a square
+function rm_flags(loc) {
     const own = loc[HOLDER.get(loc.typ)]; // C has one field: a door's state replaced what was there
     if (loc.typ === DOOR) return own ?? (loc.flags | 0);
     return (loc.typ === SDOOR ? loc.flags & 24 : loc.flags | 0) | (loc.wall_info | 0) | (own | 0);
 }
 
+// roomno: none, or a square shared by rooms; higher numbers name one room
 const NO_ROOM = 0, SHARED = 1, SHARED_PLUS = 2;
 export function cell_to_wire(loc) {
     const typ = loc.typ;
@@ -105,7 +114,8 @@ export function cell_from_wire(at, loc) {
     loc.edge = at('roomEdge') ? 1 : 0;
     loc.seenv = at('seenDirections') ?? 0;
     const search = at('roomMembershipSearch'), room = at('room');
-    loc.roomno = room ? F.biasedRoom.get(room) : search === 'diagonal neighbors' ? SHARED : search ? SHARED_PLUS : NO_ROOM;
+    loc.roomno = room ? F.biasedRoom.get(room)
+        : search === 'diagonal neighbors' ? SHARED : search ? SHARED_PLUS : NO_ROOM;
 }
 function set_rm_flags(loc, word) {
     loc.flags = 0;
@@ -119,19 +129,23 @@ function set_rm_flags(loc, word) {
     } else loc[HOLDER.get(loc.typ) ?? (isWallLike(loc.typ) ? 'wall_info' : 'flags')] = word;
 }
 
-// A square remembered elsewhere: { typ, flags }
-export const remembered_terrain = {
-    put: (typ, word) => flags_to_wire(typ, word, { terrain: F.terrain.put(typ) }),
+// A square as remembered elsewhere: [terrain, flags word]
+const remembered = {
+    put: ([typ, word]) => flags_to_wire(typ, word || 0, { terrain: F.terrain.put(typ) }),
     get: w => {
         const typ = F.terrain.get(w.terrain);
-        return { typ, flags: flags_from_wire(typ, k => w[k]) };
+        return [typ, flags_from_wire(typ, field => w[field])];
     },
 };
-export const shop_damage_to_wire = d => ({
-    createdMove: String(d.when), repairCost: String(d.cost), position: F.point.put(d.place),
-    originalTerrain: remembered_terrain.put(d.typ, d.flags || 0),
-});
-export const corridor_to_wire = c => ({
-    position: [c.fx, c.fy],
-    state: remembered_terrain.put(c.ftyp, typeof c.flags === 'object' ? (c.flags.doormask | 0) | (c.flags.wall_info | 0) : c.flags | 0),
-});
+// What the shopkeepers of a level will repair
+export const shopDamage = F.linked([...F.rows(F.long, 'createdMove=when repairCost=cost'),
+    ['position', 'place', F.point], ['originalTerrain', 'typ,flags', remembered]]);
+// What was where a vault guard has dug a corridor.  Its flags word is spread
+// over two fields, like a square's.
+export const FAKE_CORRIDOR = [['position', 'fx,fy', F.xy], ['state', 'ftyp,flags', {
+    put: ([typ, flags]) => remembered.put([typ, typeof flags === 'object' ? flags.doormask | flags.wall_info : flags]),
+    get: w => {
+        const [typ, word] = remembered.get(w);
+        return [typ, { doormask: word, wall_info: word }];
+    },
+}]];

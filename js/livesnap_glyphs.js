@@ -1,25 +1,35 @@
 // livesnap_glyphs.js -- the picture remembered or drawn on a map square, as
 // Livesnap names it (FIELDS.md 8.2 RememberedGlyph, DrawnGlyph) and as
 // display.js keeps it ({ ch, color, decgfx, ... }).
+//
+// C keeps one glyph number per square, and Livesnap says what it stands for.
+// The port keeps the character and color that were drawn, plus what was drawn
+// there: `mndx` for a monster, `otyp` for an object, `ttyp` for a trap,
+// `cmapidx` (defsym.h's S_xxx) for terrain.  glyph_to_wire() goes by those;
+// glyph_from_wire() finds the character and color again.
 
 import { game } from './gstate.js';
-import { AM_SANCTUM } from './const.js';
+import { AM_SANCTUM, def_warnsyms } from './const.js';
 import { mons } from './monsters.js';
 import { objects, FIRST_OBJECT, STATUE, CORPSE } from './objects.js';
 import { NO_COLOR, CLR_BRIGHT_BLUE } from './terminal.js';
 import { def_oc_syms } from './drawing.js';
-import { def_warnsyms } from "./const.js";
-import { def_monsyms, trap_to_glyph, altar_color, dec_symset, darkroom_glyph, room_cmap_glyph, swallow_glyph } from './display.js';
-import { align, alignToMask, maskToAlign, mapSymbol, objectType, objectRow, objectClass, species, trapType } from './livesnap_fields.js';
+import { def_monsyms, trap_to_glyph, altar_color, dec_symset, darkroom_glyph, room_cmap_glyph,
+         swallow_glyph } from './display.js';
+import { align, alignToMask, maskToAlign, mapSymbol, objectType, objectRow, objectClass, species,
+         trapType } from './livesnap_fields.js';
 
 const WALL_SETS = ['main', 'Mines', 'Gehennom', 'Fort Ludios', 'Sokoban'];
 const WALL_COLORS = [NO_COLOR, 3, 1, 11, 4];    // as dec_wall_color()
+// The branches whose walls have a color of their own under DECgraphics
 export const wall_set = (uz) => {
     const t = game.dungeon_topology;
     return WALL_SETS[uz.dnum === t.d_mines_dnum ? 1 : game.dungeons[uz.dnum].flags?.hellish ? 2
         : (uz.dnum === t.d_knox_level.dnum && uz.dlevel === t.d_knox_level.dlevel) ? 3
             : uz.dnum === t.d_sokoban_dnum ? 4 : 0];
 };
+// defsym.h symbols: engravings, an altar, and the first of the eight that
+// surround a swallowed hero
 const S_engroom = 21, S_engrcorr = 24, S_altar = 33;
 const S_sw_tl = mapSymbol.get('swallow top left');
 
@@ -38,6 +48,7 @@ const isWall = i => i >= 1 && i <= 11;
 // the symbols display.js knows by name
 const NAMED = { 0: 'S_stone', 19: 'S_room', 20: 'S_darkroom', 22: 'S_corr', 23: 'S_litcorr' };
 
+// The picture of map symbol i; `altar` is an altar's alignment mask.
 function terrain_picture(i, wallSet, altar) {
     if (i === 20)
         return darkroom_glyph(room_cmap_glyph(19));
@@ -75,6 +86,8 @@ export function glyph_to_wire(g, wallSet) {
         w.altarAlignment = (g.altar & AM_SANCTUM) === AM_SANCTUM ? null : align.put(maskToAlign(g.altar));
     return w;
 }
+// Which object, without telling more than the hero has seen: an unidentified
+// type goes by its class or by an appearance.
 function object_detail(g) {
     if (g.otyp === CORPSE) return { kind: 'corpse', species: species.put(g.corpsenm) };
     if (g.otyp === STATUE)

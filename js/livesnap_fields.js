@@ -1,11 +1,21 @@
 // livesnap_fields.js -- how each piece of the game's state is written in a
 // Livesnap record (phase2/state/FIELDS.md), for both directions.
 //
-// A record type is a table of rows [wire field, engine path, codec].
-// toWire() reads the engine's field and `put`s it on the wire; fromWire()
-// `get`s the wire value (undefined when a default was left out) and writes
-// the engine's field.  livesnap_export.js and livesnap_import.js walk these
-// tables and handle what a table can't say: chains, ownership, maps.
+// A codec translates one value: put() from the engine's form to the record's
+// ("the wire"), get() back.  A table lists the fields of one record type as
+// rows [wire field, engine path, codec].  toWire() and fromWire() walk a table
+// in the two directions, so that a field is described once and the export and
+// the import cannot disagree about it.  What a table can't say -- who owns an
+// object, how a map is laid out, fields that depend on each other -- is in
+// livesnap_export.js and livesnap_import.js.
+//
+// The object fields that depend on the object's type are in
+// livesnap_objects.js, map squares in livesnap_map.js, drawn pictures in
+// livesnap_glyphs.js.
+//
+// In this file: codecs, enums, identities and references, the table walkers,
+// then the tables (hero, monsters, objects, levels, dungeon, knowledge, turn
+// and command state, options and display).
 
 import { format } from './livesnap_format.js';
 import { game } from './gstate.js';
@@ -13,13 +23,24 @@ import { def_inv_order } from './invent.js';
 import { objects } from './objects.js';
 import { mons } from './monsters.js';
 import { artilist } from './artifact.js';
+import { extcmdlist } from './func_tab.js';
+import { ROOMOFFSET, SHOPBASE, G_GENOD, G_EXTINCT, MIGR_NOBREAK, MIGR_NOSCATTER, MIGR_TO_SPECIES, MIGR_LEFTOVERS,
+         MON_FLOOR, MON_OFFMAP, MON_DETACH, MON_MIGRATING, MON_LIMBO, MON_BUBBLEMOVE, MON_ENDGAME_FREE,
+         MON_ENDGAME_MIGR, MON_OBLITERATE } from './const.js';
+
+// The keys of two extensions to the format
+export const DESCRIPTIONS = 'ai.mazesofmenace.phase2.map-descriptions.v1';
+export const SADDLE_HISTORY = 'org.nethack.saddle-carrier-history';
 
 // The ruleset registry names every object, monster, trap, ... by a key.
 const { registry } = format;
 export const ENUMS = registry.enums;
 
-// ---- codecs: { put(engine value) -> wire, get(wire) -> engine value } ----
+// ---- codecs ----
 
+// put(engine value, refs) -> wire; get(wire, refs) -> engine value, also for
+// the undefined of a field left out.  Only references use `refs`: it is the
+// Entities of an export or the Things of an import.
 const codec = (put, get) => ({ put, get });
 export const raw = codec(v => v ?? null, v => v ?? null);
 export const int = codec(v => Number(v) || 0, v => v ?? 0);
@@ -35,8 +56,9 @@ export const pointOrNull = codec(p => (p?.x ? [p.x, p.y] : null), v => (v ? { x:
 export const track = codec(t => Array.from({ length: 4 }, (_, i) => point.put(t?.[i])),
                            t => (t?.length ? t : [[0, 0], [0, 0], [0, 0], [0, 0]]).map(point.get));
 
-// An enum given by a list of [engine value, key]; `none` is the engine value
-// written as null.
+// An enum given by a list of [engine value, key].  `none`, if given, is the
+// engine value written as null.  A value without a name throws: a record must
+// not hold a guess.
 export function keyed(pairs, none) {
     const key = new Map(pairs), value = new Map(pairs.map(([v, k]) => [k, v]));
     return codec(
@@ -52,7 +74,9 @@ export function keyed(pairs, none) {
             return value.get(k);
         });
 }
+// An enum whose engine values are 0, 1, 2...
 export const labels = (...keys) => keyed(keys.map((k, i) => [i, k]));
+// An enum of the ruleset registry
 const fromRegistry = (name, by = 'cIndex', none = undefined) =>
     keyed(ENUMS[name].filter(e => e[by] !== undefined).map(e => [e[by], e.key]), none);
 
@@ -63,10 +87,15 @@ const TABLES = { object: () => objects, monster: () => mons, artifact: artilist 
 const mod_key = type => `mod:${type.mod_id}`;
 export const added_types = kind => TABLES[kind]().flatMap((t, i) => (t?.mod_id
     ? [{ ...ENUMS[kind].find(e => e.cIndex === t.mod_like), key: mod_key(t), cIndex: i }] : []));
+// The registry's entries for a kind, then those of the added types
 export const all_types = kind => [...ENUMS[kind], ...added_types(kind)];
 function typeName(kind, none) {
-    const native = fromRegistry(kind, 'cIndex', none), added = v => TABLES[kind]()[v]?.mod_id;
-    return codec(v => (added(v) ? mod_key(TABLES[kind]()[v]) : native.put(v)),
+    const native = fromRegistry(kind, 'cIndex', none);
+    return codec(
+        v => {
+            const type = TABLES[kind]()[v];
+            return type?.mod_id ? mod_key(type) : native.put(v);
+        },
         k => added_types(kind).find(e => e.key === k)?.cIndex ?? native.get(k));
 }
 
@@ -91,11 +120,14 @@ export const achievement = fromRegistry('achievement');
 export const role = fromRegistry('role');
 export const race = fromRegistry('race');
 export const pantheon = fromRegistry('pantheon');
+export const property = fromRegistry('property');
 const appearance = fromRegistry('objectAppearance');
 const appearanceIndex = new Set(ENUMS.objectAppearance.map(e => e.cIndex));
 // Every row of objects[]: a named type, or an appearance no type owns.
 export const objectRow = codec(i => (appearanceIndex.has(i) ? appearance : objectType).put(i),
     k => (k.includes(' appearance: ') ? appearance : objectType).get(k));
+// The registry's entry for an object type; an added type has that of the native
+// one it is like.
 const nativeObjects = new Map(ENUMS.object.map(e => [e.cIndex, e]));
 export const objectInfo = otyp => nativeObjects.get(objects[otyp].mod_like ?? otyp);
 
@@ -106,6 +138,11 @@ export const bits = pairs => codec(
 export const migrationTraits = bits(ENUMS.migrationTrait.map(e => [e.cValue, e.key]));
 export const logAttributes = bits(ENUMS.gameLogAttribute.map(e => [e.cValue, e.key]));
 
+// A mask as a record of booleans: [[bit, key], ...]
+export const switches = pairs => codec(
+    v => Object.fromEntries(pairs.map(([b, k]) => [k, (v & b) !== 0])),
+    w => pairs.reduce((v, [b, k]) => (w[k] ? v | b : v), 0));
+
 // AM_NONE, AM_CHAOTIC, AM_NEUTRAL, AM_LAWFUL
 export const alignMask = keyed([[0, 'unaligned'], [1, 'chaotic'], [2, 'neutral'], [4, 'lawful']]);
 // ... and the alignment values -128, -1, 0, 1
@@ -113,6 +150,26 @@ export const maskToAlign = m => ((m & 7) === 0 ? -128 : (m & 7) === 4 ? 1 : (m &
 export const alignToMask = a => (a < -1 ? 0 : a === 1 ? 4 : a + 2);
 export const MSA = keyed([[0, null], [3, 'chaotic'], [2, 'neutral'], [1, 'lawful']]);
 
+// ---- identities and references ----
+
+// The number in "kind:<n>"
+export const idNumber = id => Number(id.slice(id.lastIndexOf(':') + 1));
+const idOf = kind => codec(n => `${kind}:${n}`, idNumber);
+// The same, but null for 0
+export const history = kind => codec(n => (n ? `${kind}:${n}` : null), id => (id ? idNumber(id) : 0));
+
+// References { $ref } to monsters and objects, for which the engine has
+// pointers: see Entities (export) and Things (import).
+const monsterRef = codec((m, refs) => refs.monster(m), (w, refs) => refs.ref(w));
+const objectRef = codec((o, refs) => refs.object(o), (w, refs) => refs.ref(w));
+// An occupation's object: a pointer, and an id in case that was cleared
+const heldObject = codec(([o, id], refs) => refs.object(o) ?? refs.known(id && `object:${id}`),
+    (w, refs) => { const o = refs.ref(w); return [o, o?.o_id ?? 0]; });
+// The monster last hit with a polearm, unless it has left the game
+const poleTarget = codec(([m], refs) => refs.known(m && `monster:${m.m_id}`),
+    (w, refs) => { const m = refs.ref(w); return [m, m?.m_id ?? 0]; });
+
+const NO_LEVEL = { dnum: 0, dlevel: 0 };
 // A level: d_level { dnum, dlevel } <-> "level:<ledger number>"
 export const ledgerOf = lev => game.dungeons[lev.dnum].ledger_start + lev.dlevel;
 export function levelAt(ledger) {
@@ -126,23 +183,39 @@ export const level = codec(l => `level:${ledgerOf(l)}`, id => levelAt(idNumber(i
 export const levelOrNull = none => codec(l => (hasLevel(l) ? level.put(l) : null),
     id => (id ? level.get(id) : { ...none }));
 
-// The number in "kind:<n>"
-export const idNumber = id => Number(id.slice(id.lastIndexOf(':') + 1));
-// A historical identity: an id number, or null for 0
-export const history = kind => codec(n => (n ? `${kind}:${n}` : null), id => (id ? idNumber(id) : 0));
 // u.urooms and friends: characters biased by ROOMOFFSET
-const ROOMOFFSET = 3;
 export const roomList = codec(
     s => [...(s || '')].map(c => `room:${c.charCodeAt(0) - ROOMOFFSET}`),
     ids => (ids ?? []).map(id => String.fromCharCode(idNumber(id) + ROOMOFFSET)).join(''));
 export const biasedRoom = codec(n => `room:${n - ROOMOFFSET}`, id => idNumber(id) + ROOMOFFSET);
-export const room = codec(n => `room:${n}`, idNumber);
 
-export const list = item => codec(a => (a ?? []).map(item.put), a => (a ?? []).map(item.get));
-export const record = rows => codec(o => toWire(rows, o ?? {}), w => fromWire(rows, w ?? {}, {}));
+// ---- the table walkers ----
 
-// ---- tables ----
+export const list = item => codec((a, refs) => (a ?? []).map(v => item.put(v, refs)),
+    (a, refs) => (a ?? []).map(v => item.get(v, refs)));
+export const record = rows => codec((o, refs) => toWire(rows, o ?? {}, refs),
+    (w, refs) => fromWire(rows, w ?? {}, {}, refs));
 
+// The engine's linked lists, as arrays and back.  The port keeps a few of them
+// as arrays already.
+export function chain(head, next = 'nobj') {
+    if (Array.isArray(head))
+        return head;
+    const all = [];
+    for (let p = head; p; p = p[next])
+        all.push(p);
+    return all;
+}
+export function link(things, next = 'nobj') {
+    things.forEach((o, i) => { o[next] = things[i + 1] ?? null; });
+    return things[0] ?? null;
+}
+// A linked list of records
+export const linked = (rows, next = 'next') => codec(head => chain(head, next).map(o => toWire(rows, o)),
+    w => link((w ?? []).map(v => fromWire(rows, v, {})), next));
+
+// An engine path is "a.b.c" within the engine's structure, or several of them
+// ("ux,uy") for a codec that takes their values as an array.
 const read = (o, path) => (path.includes(',') ? path.split(',').map(p => read(o, p))
     : path.split('.').reduce((v, k) => v?.[k], o));
 function write(o, path, v) {
@@ -155,17 +228,15 @@ function write(o, path, v) {
         o = (o[k] ??= {});
     o[last] = v;
 }
-export function toWire(rows, o, out = {}) {
-    for (const [wire, path, c] of rows)
-        out[wire] = c.put(read(o, path));
-    return out;
+export function toWire(rows, o, refs) {
+    return Object.fromEntries(rows.map(([field, path, c]) => [field, c.put(read(o, path), refs)]));
 }
-export function fromWire(rows, w, o) {
-    for (const [wire, path, c] of rows)
-        write(o, path, c.get(w[wire]));
+export function fromWire(rows, w, o, refs) {
+    for (const [field, path, c] of rows)
+        write(o, path, c.get(w[field], refs));
     return o;
 }
-// Rows whose wire and engine names are given as "wire=path wire=path ..."
+// Rows that share a codec, their wire and engine names given as "wire=path wire=path ..."
 export const rows = (c, spec) => spec.trim().split(/\s+/).map(s => {
     const [wire, path = wire] = s.split('=');
     return [wire, path, c];
@@ -173,6 +244,7 @@ export const rows = (c, spec) => spec.trim().split(/\s+/).map(s => {
 
 const RECT = rows(int, 'lowX=lx highX=hx lowY=ly highY=hy');
 export const rect = record(RECT);
+const bounds = codec(([lx, hx, ly, hy]) => rect.put({ lx, hx, ly, hy }), w => [w.lowX, w.highX, w.lowY, w.highY]);
 export const arrivalRegion = codec(
     d => ({ area: rect.put(d), exclusionArea: rect.put({ lx: d?.nlx, hx: d?.nhx, ly: d?.nly, hy: d?.nhy }) }),
     w => {
@@ -180,18 +252,62 @@ export const arrivalRegion = codec(
         return { ...rect.get(w?.area), nlx: e.lx, nly: e.ly, nhx: e.hx, nhy: e.hy };
     });
 
+// ---- the hero ----
+
+export const IDENTITY = [       // the next number each kind of thing will get
+    ...rows(long, 'nextEntity=context.ident nextDungeonBranch=add_branch_id heroSequence=hero_seq'),
+    ['nextTimer', 'timer_id', codec(n => String(n || 1), Number)],
+];
+export const PLAYER = [
+    ['role', 'flags.initrole', role], ['race', 'flags.initrace', race], ['initialGender', 'flags.initgend', gender],
+    ['gender', 'flags.female', codec(female => gender.put(female ? 1 : 0), gender.get)],
+    ...rows(str, `name=plname characterCode=pl_character dogName=dogname catName=catname
+        horseName=horsename fruitName=pl_fruit`),
+];
+// One of the game's random number generators (js/isaac64.js), 64-bit words as hex
+const word = codec(v => BigInt.asUintN(64, BigInt(v)).toString(16).padStart(16, '0'), w => BigInt(`0x${w}`));
+export const GENERATOR = [
+    ...rows(word, 'accumulator=a lastResult=b counter=c'), ['remaining', 'n', int],
+    ...rows(codec(words => Array.from(words, word.put), w => w.map(word.get)), 'memory=m results=r'),
+];
+
 export const ATTRIBUTES = ['strength', 'intelligence', 'wisdom', 'dexterity', 'constitution', 'charisma'];
 export const attributeSet = codec(
     s => Object.fromEntries(ATTRIBUTES.map((k, i) => [k, s?.a?.[i] || 0])),
     w => ({ a: ATTRIBUTES.map(k => w[k]) }));
 
-const KILLER_FORMATS = labels('killed by an', 'killed by', 'no prefix');
-export const KILLER = [['format', 'format', KILLER_FORMATS], ['name', 'name', str]];
+// What is known of each attribute -> the engine's six numbers of that sort
+export const ATTRIBUTE_SETS = { current: 'acurr', maximum: 'amax', bonus: 'abon', exercise: 'aexe',
+    temporary: 'atemp', temporaryTimeout: 'atime' };
+
+// How the hero is about to leave for another level (UTOTYPE_xxx)
+const MECHANISM = keyed([[0, 'ordinary'], [1, 'stairs'], [2, 'falling'], [4, 'portal']]);
+const DEPARTURE = switches([[0x10, 'removePortal'], [0x20, 'deferred']]);
+const departure = codec(v => ({ mechanism: MECHANISM.put(v & 7), ...DEPARTURE.put(v) }),
+    w => MECHANISM.get(w.mechanism) | DEPARTURE.get(w));
+
+// u.weapon_skills[], by the skills' names
+const SKILL = rows(int, 'current=skill maximum=max_skill advance');
+const skills = codec(
+    all => Object.fromEntries(ENUMS.skill.filter(e => all[e.cIndex]).map(e => [e.key, toWire(SKILL, all[e.cIndex])])),
+    w => {
+        const all = [];
+        for (const { key, cIndex } of ENUMS.skill)
+            if (w[key])
+                all[cIndex] = fromWire(SKILL, w[key], {});
+        return all;
+    });
+// A rank title (achievements 23 to 30) reached as a woman is kept negative.
+const isRank = a => Math.abs(a) >= 23 && Math.abs(a) <= 30;
+const achievements = codec(
+    all => (all ?? []).filter(a => a).map(a => ({ achievement: achievement.put(Math.abs(a)),
+        gender: !isRank(a) ? null : a < 0 ? 'female' : 'male' })),
+    w => (w ?? []).map(a => achievement.get(a.achievement) * (a.gender === 'female' ? -1 : 1)));
 
 export const HERO = [
     ...rows(xy, 'position=ux,uy previousPosition=ux0,uy0'),
     ...rows(level, 'level=uz previousLevel=uz0'),
-    ['cameFromLevel', 'ucamefrom', levelOrNull({ dnum: 0, dlevel: 0 })],
+    ['cameFromLevel', 'ucamefrom', levelOrNull(NO_LEVEL)],
     ...rows(flag, `moved=umoved inWater=uinwater canSenseUnsafeFood=uedibility
         buried=uburied undetected=uundetected`),
     ...rows(int, `corridorTurnBias=last_str_turn movementPoints=umovement mortality=umortality
@@ -200,6 +316,7 @@ export const HERO = [
     ...rows(speciesOrNull, 'graveAriseSpecies=ugrave_arise lycanthropeSpecies=ulycn'),
     ['sicknessKinds', 'usick_type', bits([[1, 'food poisoning'], [2, 'illness']])],
     ['handedness', 'uhandedness', labels('right-handed', 'left-handed')],
+    ['destinationType', 'utotype', departure], ['achievements', 'uachieved', achievements],
 ];
 
 // Parts of struct you that are records of their own on the wire
@@ -252,6 +369,11 @@ export const HERO_PARTS = {
         ...rows(int, 'castleTuneKnowledge=uevent.uheard_tune handOfElbereth=uevent.uhand_of_elbereth')],
     possessions: rows(flag, `amulet=uhave.amulet bell=uhave.bell book=uhave.book
         candelabrum=uhave.menorah questArtifact=uhave.questart`),
+    swallowing: [['active', 'uswallow', flag], ['swallowedTurns', 'uswldtim', int], ['stuckTo', 'ustuck', monsterRef]],
+    riding: [['steed', 'usteed', monsterRef], ['gallopTurns', 'ugallop', int],
+        ['totalRidingTurns', 'urideturns', long]],
+    skills: [['slots', 'weapon_slots', int], ['advances', 'skills_advanced', int], ['twoWeaponing', 'twoweap', flag],
+        ['advancementHistory', 'skill_record', list(skill)], ['skills', 'weapon_skills', skills]],
 };
 export const PROPERTY = rows(long, 'intrinsic extrinsic blocked');
 export const EQUIPMENT = {  // wire slot -> engine pointer
@@ -260,6 +382,21 @@ export const EQUIPMENT = {  // wire slot -> engine pointer
     shirt: 'uarmu', amulet: 'uamul', leftRing: 'uleft', rightRing: 'uright',
     facewear: 'ublindf', skin: 'uskin',
 };
+
+export const SPELL = [['spell', 'sp_id', objectType], ...rows(int, 'level=sp_lev knowledge=sp_know')];
+
+// ---- monsters ----
+
+// Where a monster is -> its mstate, apart from the bits TRANSIT names
+export const PLACEMENTS = { floor: MON_FLOOR, following: MON_FLOOR, detached: MON_OFFMAP, deleted: MON_DETACH,
+    migrating: MON_MIGRATING, limbo: MON_LIMBO | MON_MIGRATING };
+export const TRANSIT = switches([[MON_BUBBLEMOVE, 'bubbleMoving'], [MON_ENDGAME_FREE, 'endgameFree'],
+    [MON_ENDGAME_MIGR, 'endgameMigrating'], [MON_OBLITERATE, 'obliterate'], [0x100, 'stillArriving']]);
+export const TRANSIT_BITS = 0x1f0;
+// How a migrating monster left its level
+export const ORIGIN = switches([[1, 'arrivingFromDeeperLevel'], [2, 'originWasWizardTower']]);
+// What a hidden monster is taken for, by m_ap_type
+export const DISGUISES = [['self', null], ['map feature', mapSymbol], ['object', objectType], ['monster', species]];
 
 export const MONSTER = [
     ['originalShapechangerSpecies', 'cham', speciesOrNull],
@@ -274,6 +411,7 @@ export const MONSTER = [
         intrinsicResistances=mintrinsics extrinsicResistances=mextrinsics
         observedHeroResistances=seen_resistance`),
     ['weaponPreference', 'weapon_check', fromRegistry('weaponCheck')],
+    ['speciesLeftovers', 'migflags', codec(v => (v & MIGR_LEFTOVERS) !== 0, v => (v ? MIGR_LEFTOVERS : 0))],
 ];
 export const MONSTER_STATUS = [
     ...rows(flag, `female invisible=minvis invisibilityBlocked=invis_blkd intrinsicallyInvisible=perminvis
@@ -296,15 +434,14 @@ export const PRIEST = [
     ...rows(long, `lastIntoneMove=intone_time lastEnterMove=enter_time lastHostileMove=hostile_time
         lastPeacefulMove=peaceful_time`),
 ];
-const NO_LEVEL = { dnum: 0, dlevel: 0 };
 export const GUARD = [
     ...rows(int, `restoreCursor=fcbeg constructedLength=fcend warningCount=warncnt
         dropGoldDemandCount=dropgoldcnt`), ['witnessFlags', 'witness', long],
-    ['vaultRoom', 'vroom', room], ['released', 'gddone', flag],
+    ['vaultRoom', 'vroom', idOf('room')], ['released', 'gddone', flag],
     ['goal', 'gdx,gdy', xy], ['previousPosition', 'ogx,ogy', xy],
     ['homeLevel', 'gdlevel', level],
 ];
-const BILL = [['objectId', 'bo_id', codec(n => `object:${n}`, idNumber)],
+const BILL = [['objectId', 'bo_id', idOf('object')],
     ['usedUp', 'useup', flag], ...rows(long, 'unitPrice=price usedQuantity=bquan')];
 export const SHOPKEEPER = [
     ...rows(long, 'robbed credit debit loan'),
@@ -324,6 +461,12 @@ export const BONES = [
     ['species', 'mnum', species], ...rows(flag, 'female demigod crowned'),
 ];
 
+// What a shopkeeper, pet, ... has besides: wire field -> [engine field, table]
+export const MONSTER_EXTRAS = { vaultGuard: ['egd', GUARD], shopkeeper: ['eshk', SHOPKEEPER], priest: ['epri', PRIEST],
+    minion: ['emin', MINION], pet: ['edog', PET], bones: ['ebones', BONES] };
+
+// ---- objects ----
+
 export const OBJECT = [
     ['type', 'otyp', objectType],
     ['quantity', 'quan', long], ['weight', 'owt', int], ['inventoryLetter', 'invlet', str],
@@ -334,6 +477,12 @@ export const OBJECT = [
         noCharge=no_charge lit=lamplit greased globby pickedUpPreviously=pickup_prev ghostly`),
     ['lossReason', 'how_lost', labels('none', 'other', 'dropped', 'stolen', 'destroyed')],
 ];
+
+// The bits of a migrating object's owornmask above its way of arrival
+export const MIGRATION = switches([[MIGR_NOBREAK, 'doNotBreak'], [MIGR_NOSCATTER, 'doNotScatter'],
+    [MIGR_TO_SPECIES, 'toSpecies'], [MIGR_LEFTOVERS, 'leftovers']]);
+
+// ---- levels ----
 
 export const TRAP = [
     ['type', 'ttyp', trapType], ['position', 'tx,ty', xy],
@@ -355,8 +504,7 @@ export const STAIRWAY = [
     ['destinationLevel', 'tolev', level],
 ];
 export const ROOM = [
-    ['bounds', 'lx,hx,ly,hy', codec(([lx, hx, ly, hy]) => rect.put({ lx, hx, ly, hy }),
-        w => [w.lowX, w.highX, w.lowY, w.highY])],
+    ['bounds', 'lx,hx,ly,hy', bounds],
     ...rows(roomType, 'type=rtype originalType=orig_rtype'),
     ['lit', 'rlit', flag], ['needsJoining', 'needjoining', flag], ['irregular', 'irregular', bool],
     ...rows(int, 'firstDoorIndex=fdoor doorCount=doorct roomNumberIndex=made_as'),
@@ -372,10 +520,18 @@ export const LEVEL_FLAGS = [
         corridorMaze=corrmaze randomMonsterGeneration=rndmongen deathDrops=deathdrops
         noAutoSearch=noautosearch fumaroles stormy`),
 ];
-export const EXCLUSION = labels('down stair', 'up stair', 'portal', 'branch', 'teleport',
+export const REGION = [
+    ...rows(text, 'enterMessage=enter_msg leaveMessage=leave_msg'), ['visible', 'visible', bool],
+    ['damage', 'arg.a_int', int],
+];
+const EXCLUSION = labels('down stair', 'up stair', 'portal', 'branch', 'teleport',
     'up teleport', 'down teleport', 'monster generation');
-export const CEMETERY = [['who', 'who', str], ['deathReason', 'how', str],
-    ['deathDatetime', 'when', str], ['position', 'frpx,frpy', xy], ['known', 'bonesknown', bool]];
+export const exclusions = linked([['type', 'zonetype', EXCLUSION], ['rectangle', 'lx,hx,ly,hy', bounds]]);
+// Bones: who died where
+export const cemetery = linked([['who', 'who', str], ['deathReason', 'how', str],
+    ['deathDatetime', 'when', str], ['position', 'frpx,frpy', xy], ['known', 'bonesknown', bool]]);
+
+// ---- the dungeon ----
 
 const LEVEL_KIND = rows(bool, `town hellish mazeLike=maze_like rogueLike=rogue_like unconnected`);
 export const DUNGEON = [
@@ -385,6 +541,8 @@ export const DUNGEON = [
     ['alignment', 'flags.align', alignMask],
     ...LEVEL_KIND.slice(1).map(([w, p, c]) => [w, `flags.${p}`, c]),
 ];
+// The order in which a themed-rooms script has shuffled the alignments
+export const themeAlignments = list(keyed([['law', 'lawful'], ['neutral', 'neutral'], ['chaos', 'chaotic']]));
 export const SPECIAL_LEVEL = [
     ['key', 'proto', str], ['level', 'dlevel', level], ['bonesKey', 'boneid', str],
     ['variantCount', 'rndlevs', int],
@@ -400,19 +558,41 @@ export const LEVEL_ANCHORS = Object.fromEntries(`oracle medusa castle=stronghold
 }));
 export const DUNGEON_ROLES = { minesDungeon: 'd_mines_dnum', questDungeon: 'd_quest_dnum',
     sokobanDungeon: 'd_sokoban_dnum', tutorialDungeon: 'd_tutorial_dnum', towerDungeon: 'd_tower_dnum' };
-export const BRANCH_TYPE = labels('stairs', 'no endpoint A', 'no endpoint B', 'portal');
+// A branch end that has no level has a dungeon number past the last dungeon's.
+const endpoint = codec(
+    lev => (lev.dnum >= game.n_dgns ? { kind: 'unplaced' } : { kind: 'level', level: level.put(lev), position: null }),
+    w => (w.kind === 'unplaced' ? { dnum: game.n_dgns, dlevel: 0 } : level.get(w.level)));
+const upward = labels('endpoint B upward', 'endpoint A upward');
+export const BRANCH = [
+    ['id', 'id', idOf('branch')], ['type', 'type', labels('stairs', 'no endpoint A', 'no endpoint B', 'portal')],
+    ...rows(endpoint, 'endpointA=end1 endpointB=end2'),
+    ['endOrientation', 'end1_up', codec(up => upward.put(up ? 1 : 0), upward.get)],
+];
 
-export const OVERVIEW_FEATURES = [
+// ---- what the hero knows and has done ----
+
+const UNTENDED = SHOPBASE - 1;    // a shop without its keeper
+const OVERVIEW_FEATURES = [
     ...rows(int, `fountains=nfount sinks=nsink altars=naltar thrones=nthrone graves=ngrave trees=ntree
         water lava ice shops=nshop temples=ntemple`),
     ['altarAlignment', 'msalign', MSA],
-    ['shopType', 'shoptype', codec(n => (!n ? null : n === 13 ? 'untended' : roomType.put(n)),
-        k => (!k ? 0 : k === 'untended' ? 13 : roomType.get(k)))], // SHOPBASE - 1
+    ['shopType', 'shoptype', codec(n => (!n ? null : n === UNTENDED ? 'untended' : roomType.put(n)),
+        k => (!k ? 0 : k === 'untended' ? UNTENDED : roomType.get(k)))],
 ];
-export const OVERVIEW_FLAGS = rows(flag, `notReachable=notreachable forgotten=forgot
+const OVERVIEW_FLAGS = rows(flag, `notReachable=notreachable forgotten=forgot
     knownBones=knownbones oracle sokobanSolved=sokosolved bigRoom=bigroom castle castleTuneKnown=castletune
     valley sanctum=msanctum ludios rogueLevel=roguelevel questSummons=quest_summons questing
     vibratingSquare=vibrating_square`);
+export const OVERVIEW = [
+    ['level', 'lev', level], ['features', 'feat', record(OVERVIEW_FEATURES)],
+    ['flags', 'flags', record(OVERVIEW_FLAGS)],
+    ['customName', 'custom', text], ['finalRestingPlaces', 'final_resting_place', cemetery],
+];
+export const OBJECT_KNOWLEDGE = [...rows(flag, 'nameKnown=oc_name_known encountered=oc_encountered'),
+    ['userName', 'oc_uname', text]];
+// What this game has made of an object type or an appearance
+export const OBJECT_DEFINITION = [['color', 'oc_color', color], ['material', 'oc_material', material],
+    ['tough', 'oc_tough', flag]];
 export const ARTIFACT = rows(flag, `exists found gift wish named viaDip=viadip levelDefined=lvldef bones
     randomlyGenerated=rndm`);
 export const QUEST = [
@@ -427,10 +607,17 @@ export const QUEST = [
     ['leader', 'leader_m_id', history('monster')],
 ];
 export const vitality = codec(
-    m => ({ born: m.born || 0, died: m.died || 0, genocided: !!(m.mvflags & 2), extinct: !!(m.mvflags & 1),
+    m => ({ born: m.born || 0, died: m.died || 0,
+            genocided: !!(m.mvflags & G_GENOD), extinct: !!(m.mvflags & G_EXTINCT),
             seenClose: !!m.seen_close, photographed: !!m.photographed }),
-    w => ({ born: w.born, died: w.died, mvflags: (w.genocided ? 2 : 0) | (w.extinct ? 1 : 0),
+    w => ({ born: w.born, died: w.died, mvflags: (w.genocided ? G_GENOD : 0) | (w.extinct ? G_EXTINCT : 0),
             ...(w.seenClose && { seen_close: 1 }), ...(w.photographed && { photographed: 1 }) }));
+
+export const KILLER = [['format', 'format', labels('killed by an', 'killed by', 'no prefix')], ['name', 'name', str]];
+export const delayedKillers = linked([['property', 'id', property], ...KILLER]);
+export const fruits = linked([['id', 'fid', idOf('fruit')], ['name', 'fname', raw]], 'nextf');
+
+// ---- turn and command state ----
 
 const objectId = history('object'), runModes = fromRegistry('commandRunMode', 'cValue');
 export const CONTEXT = [   // struct context_info, and statics kept in `game`
@@ -460,11 +647,48 @@ export const CONTEXT = [   // struct context_info, and statics kept in `game`
         ...rows(fromRegistry('object', 'cIndex', 0), `minesPrizeType=mines_prize_otyp
             sokobanPrizeType=soko_prize_otyp castlePrizeType=castle_prize_otyp`),
         ['minetownReached', 'minetn_reached', flag]])],
+    // what the hero was busy with, and may take up again
+    ['digging', 'digging', record([['level', 'level', levelOrNull(NO_LEVEL)], ['position', 'pos', point],
+        ['effort', 'effort', int], ['lastDigMove', 'lastdigtime', long],
+        ...rows(bool, 'down chewing=chew warned quiet')])],
+    ['meal', 'victual', record([['object', 'piece,o_id', heldObject],
+        ...rows(int, 'usedTurns=usedtime requiredTurns=reqtime nutritionPerTurnCode=nmod'),
+        ...rows(flag, 'couldChoke=canchoke fullWarningGiven=fullwarn eating resetAtTurnEnd=doreset')])],
+    ['tin', 'tin', record([['object', 'tin,o_id', heldObject],
+        ...rows(int, 'usedTurns=usedtime requiredTurns=reqtime')])],
+    ['spellbook', 'spbook', record([['object', 'book,o_id', heldObject], ['remainingDelay', 'delay', int]])],
+    ['engraving', 'engraving', record([['text', 'text', str], ['stylus', 'stylus', objectRef],
+        ['type', 'type', engravingType], ['position', 'pos', point],
+        ...rows(int, 'nextCharacterIndex=nextc actionCount=actionct')])],
+    ['polearm', 'polearm', record([['lastTarget', 'hitmon,m_id', poleTarget]])],
+    ['warningTarget', 'warntype', record([...rows(migrationTraits, 'objectTraits=obj polymorphedTraits=polyd'),
+        ['species', 'speciesidx', speciesOrNull]])],
     ['lifeLists', 'lifelist', record(rows(long, 'seenUpClose=total_seen_upclose photographed=total_photographed'))],
 ];
+// The queue of keys and commands that ^A repeats: [engine typ, wire kind, table]
+const QUEUED = [
+    ['key', 'key', [['character', 'key', codec(k => (typeof k === 'number' ? String.fromCharCode(k) : k), k => k)]]],
+    ['ec', 'command', [['command', 'fn', codec(fn => extcmdlist.find(c => c.ef_funct === fn)?.ef_txt ?? fn,
+        name => extcmdlist.find(c => c.ef_txt === name)?.ef_funct)]]],
+    ['dir', 'direction', [['direction', 'dirx,diry,dirz',
+        codec(([dx, dy, dz]) => ({ dx, dy, dz }), w => [w.dx, w.dy, w.dz])]]],
+    ['userinput', 'user input', []],
+    ['int', 'integer', [['value', 'intval', raw]]],
+];
+const queued = codec(
+    q => {
+        const [, kind, table] = QUEUED.find(([typ]) => typ === q.typ);
+        return { kind, ...toWire(table, q) };
+    },
+    w => {
+        const [typ, , table] = QUEUED.find(([, kind]) => kind === w.kind);
+        return fromWire(table, w, { typ });
+    });
 export const STATICS = [
+    ['repeatCommand', 'cmdq_repeat', list(queued)],
     ['lastPushedBoulder', 'bldrpush_oid', objectId],
-    ...rows(long, `lastMonsterCombatNoiseMove=noisetime lastWarningWailMove=wailmsg lastBoulderPushMessageMove=bldrpushtime
+    ...rows(long, `lastMonsterCombatNoiseMove=noisetime lastWarningWailMove=wailmsg
+        lastBoulderPushMessageMove=bldrpushtime
         lastShopkeeperFollowMessageMove=followmsg lastShopkeeperPickComplaintMove=pickmsgmove`),
     ['lastMonsterCombatNoiseWasFar', 'far_noise', bool],
     ['lastHitPosition', 'bhitpos', point],
@@ -474,6 +698,7 @@ export const STATICS = [
     ...rows(int, `inventoryLetterCursor=lastinvnr unsafeWaitWarningCount=did_nothing_flag
         unsafeSearchWarningCount=already_found_flag`),
 ];
+export const gameLog = linked([['move', 'turn', long], ['text', 'text', raw], ['attributes', 'flags', logAttributes]]);
 export const HISTORY_STATICS = [
     ['lastHidingMonster', 'last_hider', history('monster')],
     ...rows(bool, `whatDoesIntroShown=whatdoes_once simpleOptionsHelpEnabled=simple_options_help`),
@@ -489,6 +714,9 @@ export const HISTORY_STATICS = [
         'back on ground', 'growl', 'hide under')],
 ];
 
+// ---- options and display ----
+
+// An option that the engine keeps as one of `letters`
 const optLetter = (letters, ...keys) => keyed(keys.map((k, i) => [letters[i], k]));
 // flags.pickup_types and inv_order hold object classes as character codes
 const classList = none => codec(

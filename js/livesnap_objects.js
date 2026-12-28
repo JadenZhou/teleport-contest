@@ -1,9 +1,18 @@
 // livesnap_objects.js -- the object fields whose meaning depends on the
-// object's type (FIELDS.md 7): the registry's `stateKind` says what
-// obj->spe, corpsenm and the shared bits stand for.
+// object's type (FIELDS.md 7).
+//
+// C uses obj->spe, corpsenm and a few bits for different things: spe is a
+// ring's enchantment, a tin's preparation, a box's special contents.  For each
+// object type the registry gives a `stateKind`, which says what spe and
+// corpsenm stand for, and `conditionSemantics`, which says it of the bits for
+// damage, locks and traps.  KINDS below has the codecs of each stateKind.
+//
+// A value with no meaning for its type (a leftover, or a wizard-mode wish) is
+// kept as it is in `unmodeledState`.
+
+import { ENUMS, keyed, labels, objectInfo, speciesOrNull, species } from './livesnap_fields.js';
 
 const NON_PM = -1;
-import { ENUMS, keyed, labels, objectInfo, speciesOrNull, species } from './livesnap_fields.js';
 
 const candy = keyed(ENUMS.candyWrapper.map(e => [e.cIndex, e.key]));
 const tinPreparation = ENUMS.tinPreparation.map(e => e.key);
@@ -14,6 +23,9 @@ const boxContents = labels('ordinary', "Schrodinger's cat", 'royal coffers');
 const mailOrigin = labels('normal', 'bones or wish', 'written');
 const pickupState = labels('untouched', 'picked up');
 
+// The parts of a kind each have put(object, wire, spare), where `spare` is the
+// unmodeledState, and get(wire, object).
+//
 // A number kept whole by its field when it lies in lo..hi; anything else is
 // written as `lo` and the true value goes to unmodeledState.
 const num = (field, key, lo, hi, codec) => ({
@@ -25,10 +37,12 @@ const num = (field, key, lo, hi, codec) => ({
     get(w, o) { o[key] = codec ? codec.get(w[field]) : w[field] ?? 0; },
 });
 const yes = { put: v => !!v, get: v => (v ? 1 : 0) }, no = { put: v => !v, get: v => (v ? 0 : 1) };
+// The species in corpsenm
 const mon = (field, codec = species) => ({
     put(o, w) { w[field] = codec.put(o.corpsenm ?? NON_PM); },
     get(w, o) { o.corpsenm = codec.get(w[field]); },
 });
+// A body's gender, in the low two bits of spe, and whether a statue is historic
 const body = (extra = {}) => ({
     put(o, w, spare) {
         const spe = o.spe || 0, rest = spe & ~(3 | (extra.historic || 0));
@@ -85,13 +99,16 @@ const KINDS = {
     'stack variant': [spe('stackVariant', 0, 7)],
 };
 function candyLast() { return ENUMS.candyWrapper.at(-1).cIndex; }
+// The kinds whose parts take care of obj->spe
 const usesSpe = kind => !['none', 'potion origin', 'spellbook study', 'novel', 'leash'].includes(kind);
 
 // JS keeps C's aliases of one bit-field under their own names.
 const COUNTED = ['recharged', 'on_ice'], DAMAGE1 = ['oeroded', 'odiluted', 'orotten'],
     DAMAGE2 = ['oeroded2', 'norevive'], TRAPPED = ['otrapped'], BROKEN = ['obroken', 'degraded_horn'];
+// The value of a bit-field, whichever of its names was used
 const either = (o, names) => names.reduce((v, k) => v || Number(o[k]) || 0, 0);
 
+// Adds to w the fields of o's kind, its condition and its unmodeledState.
 export function state_to_wire(o, w) {
     const { stateKind, conditionSemantics: sem } = objectInfo(o.otyp);
     const spare = {};
