@@ -522,10 +522,10 @@ async function regen_hp(wtcap) {
 // that exit becomes the stop signal here instead of escaping as an error.
 // Nothing runs after nh_terminate(), so no roll or screen changes. The body
 // keeps the name moveloop_core: rng.js credits rolls by the JS stack.
-async function moveloop_core_entry() {
+async function moveloop_core_entry(core = moveloop_core) {
     if (!game.program_state?.exiting) {
         try {
-            await moveloop_core();
+            await core();
             return;
         } catch (e) {
             if (!e?.nhexit)
@@ -535,6 +535,15 @@ async function moveloop_core_entry() {
     game.program_state.gameover = 1;
 }
 export { moveloop_core_entry as moveloop_core };
+
+// Phase II: finish the turn of a game that was put back at a command
+// boundary (undo): read the command and do what follows it.
+export async function resume_at_command() {
+    await moveloop_core_entry(async () => {
+        await rhack(0);
+        await after_command();
+    });
+}
 
 // C ref: allmain.c moveloop_core()
 async function moveloop_core() {
@@ -839,7 +848,13 @@ async function moveloop_core() {
         /* ckmailstatus(): MAIL isn't ported */
         await rhack(0);
     }
-    // C ref: allmain.c moveloop_core()
+    await after_command();
+}
+
+// C ref: allmain.c moveloop_core(), the part after the command
+async function after_command() {
+    const g = game;
+
     if (g.u.utotype)       /* change dungeon level */
         await deferred_goto(); /* after rhack() */
 

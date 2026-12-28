@@ -7,10 +7,11 @@
 import { game } from './gstate.js';
 import { NethackGame } from './jsmain.js';
 import { GameDisplay } from './game_display.js';
-import { moveloop_core } from './allmain.js';
+import { moveloop_core, resume_at_command } from './allmain.js';
 import { getRngLog } from './rng.js';
 import { resetInputState } from './input.js';
 import { InMemoryStorage } from './storage.js';
+import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
 import { History, parseHistoryCommand, countBeforeUndoKey } from './undo.js';
 
 const NO_COLOR = 8;                 // the terminal grid's "default" color
@@ -106,16 +107,31 @@ class InteractiveGame extends NethackGame {
     // Start the game; resolves at its first wait for a key.
     launch() {
         resetInputState();
+        return this._run(() => this.start());
+    }
+
+    // Run again a game whose state was put back at a command boundary.  The
+    // interrupted one stays parked forever.
+    resume() {
+        this.historyRequest = null;
+        this._commandsSeen = -1;
+        this._rngSeen = getRngLog().length;
+        this._frames = [];
+        return this._run(resume_at_command);
+    }
+
+    // Play from `begin` to the end of the game; resolves at the first wait.
+    _run(begin) {
         const first = this._nextObservation();
-        this._play().then(() => this._settle('terminal'), (e) => {
+        this._play(begin).then(() => this._settle('terminal'), (e) => {
             this.stopError = e;
             this._settle('prompt');
         });
         return first;
     }
 
-    async _play() {
-        await this.start();
+    async _play(begin) {
+        await begin();
         while (!game.program_state.gameover && !game.program_state.exiting)
             await moveloop_core();
     }
@@ -134,8 +150,8 @@ function atRest(observation) {
     return { ...observation, rng: [], animationFrames: [] };
 }
 
-// Everything in a storage, and putting it back (undo replays a game from the
-// files it started with, such as a save file it has since deleted).
+// Everything in a storage, and putting it back: undo also takes back what the
+// undone moves did to the game's files.
 function readStorage(storage) {
     return Array.from({ length: storage.length }, (_, i) => storage.key(i))
         .map(key => [key, storage.getItem(key)]);
@@ -151,7 +167,6 @@ class Session {
     constructor(config, storage = new InMemoryStorage()) {
         this.config = config;
         this.storage = storage;
-        this.initialFiles = readStorage(storage);
         this.history = new History(config.historyLimit);
         this.typed = '';            // keys of the move being entered
         this.branching = false;     // that move discards waiting redo moves
@@ -209,6 +224,8 @@ class Session {
             history.extendCurrent(typed, observation);
         else
             history.record(typed, branching, observation);
+        if (history.needsCheckpoint || history.current.checkpoint)
+            this._keepCheckpoint();
         this._beginMove();
         return observation;
     }
@@ -224,22 +241,31 @@ class Session {
         const from = this.history.at;
         const target = this.history.go(count);
         if (this.typed || this.history.at !== from)
-            await this._replay();
+            await this._restore();
         this._beginMove();
         return (this.current = atRest(target.observation));
     }
 
-    // Rebuild the current boundary: a fresh game, then every move again.
-    async _replay() {
-        writeStorage(this.storage, this.initialFiles);
-        this.engine = new InteractiveGame(this.config, this.storage);
-        await this.engine.launch();
-        for (const { keys, branch } of this.history.path()) {
+    // Bring the game to the history's current boundary.  It then keeps a
+    // checkpoint there, since players tend to return to the same place.
+    async _restore() {
+        const { checkpoint, moves } = this.history.route();
+        restoreCheckpoint(checkpoint.state);
+        writeStorage(this.storage, checkpoint.files);
+        await this.engine.resume();
+        for (const { keys, branch } of moves) {
             if (branch)
                 markBranch();
             for (const key of keys)
                 await this.engine.feed(key);
         }
+        if (moves.length)
+            this._keepCheckpoint();
+    }
+
+    _keepCheckpoint() {
+        this.history.current.checkpoint =
+            { state: takeCheckpoint(), files: readStorage(this.storage) };
     }
 
     async exportLivesnap() {

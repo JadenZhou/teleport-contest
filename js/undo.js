@@ -1,17 +1,19 @@
-// undo.js -- undo and redo by deterministic replay (phase2/UNDO.md).
+// undo.js -- which moves can be undone and redone (phase2/UNDO.md).
 //
-// The game is a pure function of its config and the keys typed, so a past
-// position is never patched back together: undo builds a fresh engine and
-// types the keys of the moves that are kept.  That rewinds the PRNG, levels,
-// message history and everything else by construction.
+// The game is a pure function of its state and the keys typed.  Undo puts
+// back the nearest checkpoint at or before the position wanted and types the
+// remaining keys again, so the PRNG, levels, message history and everything
+// else come out exactly as they were.
 //
 // Terms:
 //   boundary  a moment when the game waits for a new command
 //   move      all keys typed between two boundaries
 //   branch    a move played while undone moves were waiting to be redone; it
 //             discards them and raises the hero's undo conduct by one
+//   checkpoint  a boundary whose whole game state is kept (checkpoint.js)
 
 const DEFAULT_LIMIT = 100;
+const CHECKPOINT_EVERY = 25;    // moves replayed at most, to restore quickly
 const NO_COUNT = 1;             // a bare ^Z, #undo or #redo means one move
 
 // What a typed extended command asks of the history: "undo" and "redo", alone
@@ -34,13 +36,12 @@ export function countBeforeUndoKey(keys, numberPad) {
 export class History {
     constructor(limit = DEFAULT_LIMIT) {
         this.limit = limit;
-        // Moves older than the retained window: replayed, never undone.
-        this.prefix = [];
-        // boundaries[0] is the oldest position undo can reach.  Each one is
-        // { keys, branch, observation }: the move that led there and what
-        // was shown on arrival.  Those after `at` are waiting to be redone.
+        // Boundaries in order, each { keys, branch, observation, checkpoint }:
+        // the move that led there, what was shown on arrival, and for some of
+        // them the state.  boundaries[0] always has a checkpoint.
         this.boundaries = [];
-        this.at = -1;
+        this.at = -1;               // where the game is now
+        this.oldest = 0;            // the furthest undo can reach
     }
 
     get current() { return this.boundaries[this.at]; }
@@ -49,29 +50,51 @@ export class History {
     // A completed move: it replaces any moves waiting to be redone.
     record(keys, branch, observation) {
         this.boundaries.length = this.at + 1;
-        this.boundaries.push({ keys, branch, observation });
+        this.boundaries.push({ keys, branch, observation, checkpoint: null });
         this.at++;
-        if (this.at > this.limit) {
-            this.prefix.push(this.boundaries.shift());
-            this.at--;
+        this.oldest = Math.max(this.oldest, this.at - this.limit);
+        this._forgetUnreachable();
+    }
+
+    // Keep only what replaying from a checkpoint to `oldest` needs.
+    _forgetUnreachable() {
+        const base = this._checkpointBefore(this.oldest);
+        if (base > 0) {
+            this.boundaries.splice(0, base);
+            this.at -= base;
+            this.oldest -= base;
         }
+    }
+
+    _checkpointBefore(i) {
+        while (i > 0 && !this.boundaries[i].checkpoint) i--;
+        return i;
+    }
+
+    get needsCheckpoint() {
+        return this.at - this._checkpointBefore(this.at) >= CHECKPOINT_EVERY
+            || !this.boundaries[0].checkpoint;
     }
 
     // Keys that changed only the screen (a cancelled # prompt) belong to the
     // move before them, so that redoing it ends on the same screen.
     extendCurrent(keys, observation) {
         const { current } = this;
-        this.boundaries[this.at] = { ...current, keys: current.keys + keys, observation };
+        current.keys += keys;
+        current.observation = observation;
     }
 
     // Move `count` boundaries back (negative) or forward, as far as possible.
     go(count) {
-        this.at = Math.min(Math.max(this.at + count, 0), this.boundaries.length - 1);
+        const last = this.boundaries.length - 1;
+        this.at = Math.min(Math.max(this.at + count, this.oldest), last);
         return this.current;
     }
 
-    // The moves that lead from the start of the game to the current boundary.
-    path() {
-        return [...this.prefix, ...this.boundaries.slice(0, this.at + 1)];
+    // How to reach the current boundary: a checkpoint, then these moves.
+    route() {
+        const from = this._checkpointBefore(this.at);
+        return { checkpoint: this.boundaries[from].checkpoint,
+                 moves: this.boundaries.slice(from + 1, this.at + 1) };
     }
 }
