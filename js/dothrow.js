@@ -511,6 +511,7 @@ async function throw_obj(obj, shotlimit) {
                 obj = null;
             }
             freeinv(otmp);
+            await sting_done();
             await throwit(otmp, wep_mask, twoweap, oldslot);
             await encumber_msg();
         }

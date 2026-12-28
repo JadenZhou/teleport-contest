@@ -30,7 +30,7 @@ import { some_mon_nam as some_mon_nam_fg } from './do_name.js';
 import { split_mon } from './potion.js';
 import { You, verbalize, You_hear } from './display.js';
 import { DEADMONSTER } from './mon.js';
-import { is_art } from './artifact.js';
+import { is_art, sting_done } from './artifact.js';
 import { poly_gender, rehumanize, polymon } from './polyself.js';
 import { done } from './end.js';
 import { STONING } from './const.js';
@@ -2286,6 +2286,7 @@ export async function doseduce(mon) {
             if (ring.owornmask)
                 await remove_worn_item(ring, false);
             freeinv(ring);
+            await sting_done();
             mpickobj(mon, ring);
         } else {
             if (game.uleft && game.uright && game.uleft.otyp === RIN_ADORNMENT

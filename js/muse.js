@@ -116,7 +116,7 @@ import { ARTICLE_A, SUPPRESS_INVISIBLE, SUPPRESS_SADDLE, SUPPRESS_IT,
 import { AMULET_OF_YENDOR, BELL_OF_OPENING, CANDELABRUM_OF_INVOCATION,
          SPE_BOOK_OF_THE_DEAD} from './objects.js';
 import { ART_ORB_OF_DETECTION } from './artilist.js';
-import { arti_reflects } from './artifact.js';
+import { arti_reflects, sting_done } from './artifact.js';
 import { Can_rise_up, ceiling } from './dungeon.js';
 import { is_drawbridge_wall, destroy_drawbridge } from './dbridge.js';
 import { flooreffects } from './do.js';
@@ -2041,6 +2041,7 @@ export async function use_misc(mtmp) {
             }
             await remove_worn_item(obj, false);
             freeinv(obj);
+            await sting_done();
             switch (where_to) {
             case 1: /* onto floor beneath mon */
                 await pline_mon(mtmp, `${Monnam(mtmp)} yanks ${the_weapon} from your ${

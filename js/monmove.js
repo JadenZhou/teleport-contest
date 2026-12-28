@@ -8,7 +8,7 @@
 
 import { In_endgame } from './const.js';
 import { fracture_rock } from './zap.js';
-import { pline_The, verbalize, You_see, You_hear, You } from './display.js';
+import { pline_The, verbalize, You_see, You_hear, You, swallowed } from './display.js';
 import { rn1 } from './rng.js';
 import { minv } from './mon.js';
 import { m_lined_up, m_carrying } from './mthrowu.js';
@@ -44,7 +44,7 @@ import { mwelded } from './weapon.js';
 import { maketrap } from './trap.js';
 import { y_monnam } from './do_name.js';
 import { stairway_at } from './display.js';
-import { stairway_find_dir } from './mklev.js';
+import { stairway_find_dir, u_on_newpos } from './mklev.js';
 import { hideunder_async } from './makemon.js';
 import { Is_candle } from './mkobj.js';
 import { STAIRS, LADDER, WEB, IS_WATERWALL, LAVAWALL } from './const.js';
@@ -2777,8 +2777,13 @@ async function postmov(mtmp, ptr, omx, omy, mmoved, seenflgs,
             return MMOVE_DIED; /* mon died (position already updated) */
 
         /* set also in domove(), hack.c */
-        if (game.u.uswallow && mtmp === game.u.ustuck) {
-            throw new Error('postmov(): engulfer movement not ported yet');
+        if (game.u.uswallow && mtmp === game.u.ustuck
+            && (mtmp.mx !== omx || mtmp.my !== omy)) {
+            /* If the monster moved, then update */
+            game.u.ux0 = game.u.ux;
+            game.u.uy0 = game.u.uy;
+            await u_on_newpos(mtmp.mx, mtmp.my);
+            await swallowed(0);
         } else {
             /* only call newsym() when not a vault guard moving to <0,0> */
             if (mtmp.mx)

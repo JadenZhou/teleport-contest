@@ -129,7 +129,7 @@ import { remove_worn_item } from './steal.js';
 import { stackobj } from './invent.js';
 import { SELL_NORMAL, SELL_DONTSELL } from './const.js';
 import { touch_artifact, retouch_equipment,
-         retouch_object } from './artifact.js';
+         retouch_object, sting_done } from './artifact.js';
 import { wield_tool } from './wield.js';
 
 import { COST_OPEN, GLIB, A_DEX } from './const.js';
@@ -912,6 +912,7 @@ async function touchfood(otmp) {
 
     if (carried(otmp)) {
         freeinv(otmp);
+        await sting_done();
         if (inv_cnt(false) >= invlet_basic) {
             sellobj_state(SELL_DONTSELL);
             await dropy(otmp);
@@ -2923,6 +2924,7 @@ export async function doeat() {
                 if (otmp.owornmask)
                     await remove_worn_item(otmp, false);
                 freeinv(otmp);
+                await sting_done();
                 await dropy(otmp);
             }
             stackobj(otmp);

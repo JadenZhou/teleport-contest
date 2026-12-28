@@ -167,6 +167,7 @@ export async function stealgold(mtmp) {
         else
             setnotworn(ygold);
         freeinv(ygold);
+        await sting_done();
         add_to_minv_core(mtmp, ygold);
         await pline("Your purse feels lighter."); /* Your() */
         if (!await tele_restrict(mtmp))
@@ -245,6 +246,7 @@ async function stealarm() {
                     if (otmp.unpaid)
                         subfrombill(otmp, ushops_keeper());
                     freeinv(otmp);
+                    await sting_done();
                     await pline(`${Monnam(mtmp)} steals ${doname(otmp)}!`);
                     mpickobj(mtmp, otmp); /* may free otmp */
                     /* Implies seduction, "you gladly hand over ..."
@@ -627,6 +629,7 @@ export async function steal(mtmp, objnambuf) {
             if (otmp.unpaid)
                 subfrombill(otmp, ushops_keeper());
             freeinv(otmp);
+            await sting_done();
 
             /* if we just gave a message about removing a worn item and there have
                been no intervening messages, shorten '<mon> stole <item>' message */
@@ -752,6 +755,7 @@ export async function stealamulet(mtmp) {
         if (otmp.unpaid)
             subfrombill(otmp, ushops_keeper());
         freeinv(otmp);
+        await sting_done();
         buf = doname(otmp);
         mpickobj(mtmp, otmp); /* could merge and free otmp but won't */
         await pline(`${Some_Monnam(mtmp)} steals ${buf}!`);

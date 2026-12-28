@@ -2555,6 +2555,7 @@ async function dosinkring(obj) {
         await dropx(obj);
     } else if (!rn2(5)) {
         freeinv(obj);
+        await sting_done();
         obj.in_use = false;
         obj.ox = ux;
         obj.oy = uy;

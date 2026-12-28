@@ -1880,6 +1880,7 @@ export async function retouch_object(obj,
     if (loseit && obj) {
         if (Levitation()) {
             freeinv(obj);
+            await sting_done();
             await hitfloor(obj, true);
         } else {
             /* dropx gives a message if a dropped item lands on an altar;

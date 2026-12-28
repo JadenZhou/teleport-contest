@@ -11,7 +11,7 @@ import { helpless } from './monmove.js';
 import { online2, plur, distu, mdistu, onlineu, strncmpi } from './hacklib.js';
 import { game } from './gstate.js';
 import { obj_stop_timers } from './timeout.js';
-import { arti_cost } from './artifact.js';
+import { arti_cost, sting_done } from './artifact.js';
 import { rn2, rn2_on_display_rng } from './rng.js';
 import {
     SHOPBASE, NO_ROOM, ROOMOFFSET, IS_ROOM, PL_NSIZ, EYE, HAND, BOLT_LIM,
@@ -1409,6 +1409,7 @@ export async function shopdig(fall) {
                 continue;
             setnotworn_sd(obj);
             freeinv(obj);
+            await sting_done();
             subfrombill(obj, shkp);
             add_to_minv(shkp, obj); /* may free obj */
         }
@@ -2073,6 +2074,7 @@ export async function money2mon(mon, amount) {
     else if (ygold.owornmask)
         await remove_worn_item(ygold, false); /* quiver */
     freeinv(ygold);
+    await sting_done();
     add_to_minv(mon, ygold);
     game.disp_botl = true;
     return amount;

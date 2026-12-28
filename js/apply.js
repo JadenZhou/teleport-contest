@@ -131,7 +131,7 @@ import { Confusion, Stunned } from './youprop.js';
 import { ART_SNICKERSNEE } from './artilist.js';
 import { simpleonames as simpleonames_ap } from './iactions.js';
 import { NON_PM as NON_PM_AP } from './const.js';
-import { arti_speak, retouch_object } from './artifact.js';
+import { arti_speak, retouch_object, sting_done } from './artifact.js';
 import { stucksteed, use_saddle, kick_steed } from './steed.js';
 import { legs_in_no_shape } from './dokick.js';
 import { reset_utrap, fire_damage, activate_statue_trap } from './trap.js';
@@ -2485,6 +2485,7 @@ async function light_cocktail(obj) { /* obj is a potion of oil */
          */
         if (!obj.owornmask) {
             freeinv(obj);
+            await sting_done();
             obj = await addinv(obj);
         }
         return obj;
@@ -2869,6 +2870,7 @@ async function use_royal_jelly(optr) {
     /* remove from inventory so that it won't be offered as a choice
        to rub on itself */
     freeinv(obj);
+    await sting_done();
 
     /* right now you can rub one royal jelly on an entire stack of eggs */
     const eobj = await getobj("rub the royal jelly on", jelly_ok,

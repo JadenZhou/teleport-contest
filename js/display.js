@@ -3727,7 +3727,8 @@ export function bot() {
 function render_status(timeonly) {
     const display = game?.nhDisplay;
     if (game.u && game.u.uhp !== -1) {
-        const before = game.status_shown !== false && !game.disp_botlx && game._status_lines?.[0];
+        const before = game._status_lines?.[0];
+        const redraw_all = game.status_shown === false || !!game.disp_botlx;
         const st1 = (timeonly && game._status_lines) ? game._status_lines[0]
                                                      : _statusLine1();
         game._status_lines = [st1, ..._statusLine2(timeonly && !!game._status_lines)];
@@ -3736,15 +3737,15 @@ function render_status(timeonly) {
             const shared = status_shares_row();
             put_status_lines(display, shared ? 1 : 0);
             if (shared)
-                put_changed_fields(display, before || null, game._status_lines[0]);
+                put_changed_fields(display, before, game._status_lines[0], redraw_all);
         }
     }
 }
 
 // C ref: wintty.c check_fields(), render_status() -- on the row it shares
 // with the map, the status prints only the fields that are new or have moved
-// (before is null after a clear) and leaves the map's characters elsewhere.
-function put_changed_fields(display, before, line) {
+// (all of them after a clear) and leaves the map's characters elsewhere.
+function put_changed_fields(display, before, line, redraw_all) {
     const plain = l => l.replace(/\x1b\[(\d+)C/g, (m, n) => ' '.repeat(+n));
     const fields = l => plain(l).split(/(?= (?:St|Dx|Co|In|Wi|Ch):)/);
     const row = display.rows - StatusRows();
@@ -3753,7 +3754,7 @@ function put_changed_fields(display, before, line) {
 
     fields(line).forEach((text, i) => {
         const moved = x !== oldx || text.length !== old[i]?.length;
-        if (moved || text !== old[i])
+        if (redraw_all || moved || text !== old[i])
             [...text].forEach((ch, c) => display.setCell(x + c, row, ch, NO_COLOR, 0));
         x += text.length;
         oldx += old[i]?.length ?? 0;

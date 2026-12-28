@@ -75,6 +75,7 @@ export async function ballrelease(showmsg) {
         /* [this used to test 'if (uwep != uball)' but that always passes
            after the setuwep() above] */
         freeinv(g.uball); /* remove from inventory but don't place on floor */
+        await sting_done();
         await encumber_msg();
     }
 }
@@ -852,6 +853,7 @@ async function litter() {
                 await You(`drop ${yname(otmp)} and ${(otmp.quan === 1) ? "it" : "they"} ${otense(otmp, "fall")} down the stairs with you.`);
                 setnotworn(otmp);
                 freeinv(otmp);
+                await sting_done();
                 await hitfloor(otmp, false);
             }
         }

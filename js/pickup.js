@@ -2950,6 +2950,7 @@ async function reverse_loot() {
             /* SetVoice((struct monst *) 0, 0, 80, 0): no voice interface */
             await verbalize("Thank you for your contribution to reduce the debt.");
             freeinv(goldob);
+            await sting_done();
             add_to_container(coffers, goldob);
             coffers.owt = weight(coffers);
             coffers.cknown = 0;
@@ -2960,6 +2961,7 @@ async function reverse_loot() {
         } else if (game.level.at(x, y).flags !== T_LOOTED
                    && (mon = await makemon_msg(courtmon(), x, y, NO_MM_FLAGS)) != null) {
             freeinv(goldob);
+            await sting_done();
             add_to_minv(mon, goldob);
             await pline("The exchequer accepts your contribution.");
             if (!rn2(10))
