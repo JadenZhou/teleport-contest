@@ -439,7 +439,7 @@ export async function prev_level(at_stairs) {
         /* KMH -- Upwards branches are okay if not level 1 */
         /* (Just make sure it doesn't go above depth 1) */
         if (!u.uz.dnum && u.uz.dlevel === 1 && !u.uhave?.amulet)
-            throw new Error('prev_level(): done(ESCAPED) not ported yet');
+            await done_do(ESCAPED_DO);
         else {
             newlevel.dnum = stway.tolev.dnum;
             newlevel.dlevel = stway.tolev.dlevel;

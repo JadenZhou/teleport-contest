@@ -719,12 +719,12 @@ export async function doopen_indir(x, y) {
     const portcullis = (is_drawbridge_wall(cc.x, cc.y) >= 0);
     /* this used to be 'if (Blind)' but using a key skips that so we do too */
     {
-        /* oldglyph: newsym() redraws what the hero already sees next to
-           her, so the remembered glyph doesn't change for a door in view */
+        const oldglyph = door.remembered_glyph; /* door->glyph */
         const oldlastseentyp = update_mapseen_for(cc.x, cc.y);
 
         newsym(cc.x, cc.y);
-        if ((game.level.lastseentyp?.[cc.x]?.[cc.y] ?? 0) !== oldlastseentyp)
+        if (!same_glyph(door.remembered_glyph, oldglyph)
+            || (game.level.lastseentyp?.[cc.x]?.[cc.y] ?? 0) !== oldlastseentyp)
             res = ECMD_TIME; /* learned something */
     }
 

@@ -33,7 +33,7 @@ import { LEG as LEG_JP, FORCETRAP as FORCETRAP_JP, TOOKPLUNGE as TOOKPLUNGE_JP,
          TT_WEB as TT_WEB_JP, TT_LAVA as TT_LAVA_JP,
          TT_INFLOOR as TT_INFLOOR_JP } from './const.js';
 import { You, You_hear, pline_mon } from './display.js';
-import { getobj, useup } from './invent.js';
+import { getobj, useup, useupf } from './invent.js';
 import { check_capacity } from './hack.js';
 import { pick_lock } from './lock.js';
 import * as O from './objects.js';
@@ -77,7 +77,7 @@ import { M1_NOHANDS, M1_NOLIMBS, M1_SLITHY, M2_ROCKTHROW } from './monsters.js';
 import { pline, You_cant, There, canseemon } from './display.js';
 import { near_capacity, nomul } from './hack.js';
 import { teleds } from './teleport.js';
-import { morehungry, use_tin_opener } from './eat.js';
+import { floorfood, morehungry, use_tin_opener } from './eat.js';
 import { rnd } from './rng.js';
 import { TELEDS_NO_FLAGS } from './const.js';
 import { getpos, getpos_sethilite } from './getpos.js';
@@ -233,7 +233,7 @@ import { growl, yelp, whimper } from './sounds.js';
 import { an, singular, xname } from './objnam.js';
 import { Glib, Fumbling, Underwater } from './youprop.js';
 import { A_DEX, NOSE } from './const.js';
-import { splitobj } from './mkobj.js';
+import { mksobj, set_tin_variety, splitobj, weight } from './mkobj.js';
 import { fingers_or_gloves } from './do_wear.js';
 import { Yname2, otense } from './objnam.js';
 import { end_burn } from './timeout.js';
@@ -329,7 +329,10 @@ import { stumble_onto_mimic, force_attack } from './uhitm.js';
 import { wakeup } from './mon.js';
 import { Amonnam } from './do_name.js';
 import { instapetrify } from './trap.js';
-import { touch_petrifies, poly_when_stoned } from './mondata.js';
+import { is_rider, touch_petrifies, poly_when_stoned } from './mondata.js';
+import { revive_corpse } from './zap.js';
+import { TIN } from './objects.js';
+import { HOMEMADE_TIN } from './const.js';
 import { polymon } from './polyself.js';
 import { Stone_resistance, Protection_from_shape_changers } from './youprop.js';
 import { is_flyer, is_floater } from './mondata.js';
@@ -1372,6 +1375,66 @@ async function magic_whistled(obj) {
         await pline(`${buf}.`);
 }
 
+// C ref: apply.c use_tinning_kit()
+async function use_tinning_kit(obj) {
+    const u = game.u;
+
+    if (obj.spe <= 0) {
+        await You("seem to be out of tins.");
+        return;
+    }
+    const corpse = await floorfood("tin", 2);
+    if (!corpse)
+        return;
+    if (corpse.oeaten) {
+        await You("cannot tin something which is partly eaten.");
+        return;
+    }
+    const mptr = mons[corpse.corpsenm];
+    if (touch_petrifies(mptr) && !Stone_resistance() && !game.uarmg) {
+        const corpse_name = an(cxname(corpse));
+
+        if (poly_when_stoned(game.youmonst.data)) {
+            await You(`tin ${corpse_name} without wearing gloves.`);
+            await instapetrify("");
+        } else {
+            await pline(`Tinning ${corpse_name} without wearing gloves is a fatal mistake...`);
+            await instapetrify(`trying to tin ${corpse_name} without gloves`);
+        }
+    }
+    if (is_rider(mptr)) {
+        if (await revive_corpse(corpse))
+            await verbalize("Yes...  But War does not preserve its enemies...");
+        else
+            await pline("The corpse evades your grasp.");
+        return;
+    }
+    if (mptr.cnutrit === 0) {
+        await pline("That's too insubstantial to tin.");
+        return;
+    }
+    consume_obj_charge(obj, true);
+
+    const can = mksobj(TIN, false, false);
+    can.corpsenm = corpse.corpsenm;
+    can.cursed = obj.cursed;
+    can.blessed = obj.blessed;
+    can.owt = weight(can);
+    can.known = 1;
+    /* Mark tinned tins. No spinach allowed... */
+    set_tin_variety(can, HOMEMADE_TIN);
+    const held = carried_hp(corpse);
+    if (held ? corpse.unpaid
+             : (costly_spot(corpse.ox, corpse.oy) && !corpse.no_charge))
+        await verbalize("You tin it, you bought it!");
+    if (held)
+        useup(corpse);
+    else
+        await useupf(corpse, 1);
+    await hold_another_object(can, "You make, but cannot pick up, %s.",
+                              doname(can), null);
+}
+
 // C ref: apply.c doapply() -- the #apply command
 export async function doapply() {
     if (nohands(game.youmonst.data)) {
@@ -1460,7 +1523,8 @@ export async function doapply() {
         res = await use_pick_axe(obj);
         break;
     case O.TINNING_KIT:
-        throw new Error('doapply(): use_tinning_kit() not ported yet');
+        await use_tinning_kit(obj);
+        break;
     case O.LEASH:
         res = await use_leash(obj);
         break;

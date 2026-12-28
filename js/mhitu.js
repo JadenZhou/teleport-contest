@@ -1302,7 +1302,7 @@ async function hitmu(mtmp, mattk) {
 }
 
 // C ref: hack.c showdamage()
-async function showdamage(dmg) {
+export async function showdamage(dmg) {
     if (!game.iflags?.showdamage || !dmg)
         return;
 

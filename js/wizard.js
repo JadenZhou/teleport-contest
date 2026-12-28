@@ -1,20 +1,18 @@
 // wizard.js — the Wizard of Yendor's tricks and the nasty monsters.
 // C ref: wizard.c — nasties[], pick_nasty(), has_aggravatables(),
-// clonewiz(), nasty().
-//
-// Also cuss(). Not ported yet: the rest of wizard.c (the Wizard's AI, amulet(),
-// resurrect(), intervene()).
+// clonewiz(), nasty(), the Wizard's AI, amulet(), resurrect() (a new Wizard
+// only), intervene() and cuss(). aggravate() is in potion.js.
 
 import { DEADMONSTER } from './mon.js';
 import { helpless } from './monmove.js';
 import { monsym, is_lminion } from './makemon.js';
 import { game } from './gstate.js';
-import { ROLL_FROM, rn2, rnd } from './rng.js';
+import { ROLL_FROM, rn1, rn2, rnd } from './rng.js';
 import * as MM from './monsters.js';
 import { mons, G_HELL, G_NOHELL } from './monsters.js';
 import { NEUTRAL, G_GENOD, Is_rogue_level, STRAT_WAITFORU, MM_NOWAIT,
          MM_NOMSG, NO_MM_FLAGS, M_AP_MONSTER, PROT_FROM_SHAPE_CHANGERS,
-         In_endgame } from './const.js';
+         In_endgame, Is_astralevel } from './const.js';
 import { In_hell, In_W_tower } from './dungeon.js';
 import { makemon, set_malign, m_at } from './makemon.js';
 import { enexto } from './teleport.js';
@@ -50,7 +48,11 @@ import { dist2, isok, sgn, distu } from './hacklib.js';
 import { Deaf } from './youprop.js';
 import { MAGIC_PORTAL as MAGIC_PORTAL_WZ, STRAT_WAITMASK as STRAT_WAITMASK_WZ } from './const.js';
 import { Tobjnam as Tobjnam_wz } from './objnam.js';
-import { You as You_wz } from './display.js';
+import { You as You_wz, You_feel } from './display.js';
+import { Blind } from './youprop.js';
+import { hcolor } from './do_name.js';
+import { rndcurse } from './sit.js';
+import { aggravate } from './potion.js';
 import { makemon_flush_msg as makemon_flush_msg_wz } from './makemon.js';
 
 // C ref: wizard.c nasties[]
@@ -803,5 +805,45 @@ export async function resurrect() {
             /* SetVoice(mtmp, 0, 80, 0): speech output only */
             await verbalize(`So thou thought thou couldst ${verb} me, fool.`);
         }
+    }
+}
+
+// C ref: wizard.c intervene()
+/* Here, we make trouble for the poor shmuck who actually
+   managed to do in the Wizard. */
+export async function intervene() {
+    const which = Is_astralevel(game.u.uz) ? rnd(4) : rn2(6);
+
+    /* cases 0 and 5 don't apply on the Astral level */
+    switch (which) {
+    case 0:
+    case 1:
+        await You_feel("vaguely nervous.");
+        break;
+    case 2:
+        if (!Blind())
+            await You_wz(`notice a ${hcolor("black")} glow surrounding you.`);
+        await rndcurse();
+        break;
+    case 3:
+        aggravate();
+        break;
+    case 4:
+        await nasty(null);
+        break;
+    case 5:
+        await resurrect();
+        break;
+    }
+}
+
+// C ref: wizard.c wizdeadorgone() -- the Wizard has died or left
+export function wizdeadorgone() {
+    const u = game.u;
+
+    game.context.no_of_wizards--;
+    if (!u.uevent.udemigod) {
+        u.uevent.udemigod = true;
+        u.udg_cnt = rn1(250, 50);
     }
 }

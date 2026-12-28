@@ -26,7 +26,7 @@ import { clear_bypasses, bypass_obj } from './worn.js';
 import { rn2, rn1 } from './rng.js';
 import * as MM from './monsters.js';
 import { SPECIAL_PM, NUMMONS } from './monsters.js';
-import { pick_nasty } from './wizard.js';
+import { pick_nasty, wizdeadorgone } from './wizard.js';
 import { tt_doppel } from './topten.js';
 import { were_change, new_were } from './were.js';
 import {
@@ -732,7 +732,7 @@ function m_detach(mtmp, mptr, due_to_death) {
     const after_leaving = () => {
         mtmp.mhp = 0; /* simplify some tests: force mhp to 0 */
         if (mtmp.iswiz)
-            throw new Error('m_detach(): wizdeadorgone() not ported yet');
+            wizdeadorgone();
     };
 
     const after_relobj = () => {

@@ -48,7 +48,7 @@ import { set_apparxy, mon_track_clear, dochugw, onscary, mon_offmap } from './mo
 import { mintrap, seetrap, t_at, HOLE, TRAPDOOR, TELEP_TRAP,
          LEVEL_TELEP, MAGIC_PORTAL, NO_TRAP, Trap_Effect_Finished,
          Trap_Moved_Mon, clamp_hole_destination } from './trap.js';
-import { migrate_to_level } from './dog.js';
+import { migrate_to_level, mon_has_amulet } from './dog.js';
 import { MIGR_RANDOM, MIGR_PORTAL, is_xport } from './const.js';
 import { within_bounded_area } from './rect.js';
 import { obj_extract_self, place_object } from './mkobj.js';
@@ -74,7 +74,7 @@ import { u_locomotion } from './trap.js';
 import { can_teleport } from './mondata.js';
 import { known_spell, spe_Fresh, spe_Unknown } from './spell.js';
 import { objects, SPE_TELEPORT_AWAY } from './objects.js';
-import { PM_WIZARD, PM_GRID_BUG } from './monsters.js';
+import { PM_WIZARD, PM_GRID_BUG, S_ELEMENTAL } from './monsters.js';
 import { ACURR } from './attrib.js';
 import { check_capacity } from './hack.js';
 import { morehungry } from './eat.js';
@@ -100,7 +100,7 @@ import { in_rooms as in_rooms_utm } from './hack.js';
 import { vault_occupied, findgd, uleftvault } from './vault.js';
 import { unstuck as unstuck_utm } from './mhitu.js';
 import { TEMPLE as TEMPLE_UTM, engulfing_u as engulfing_u_utm } from './const.js';
-import { hideunder } from './makemon.js';
+import { hideunder, is_home_elemental } from './makemon.js';
 import { buried_ball_to_punishment } from './dig.js';
 import { M_AP_NOTHING } from './const.js';
 import { spelleffects } from './spell.js';
@@ -1788,10 +1788,14 @@ export async function mlevel_tele_trap(mtmp, trap, force_it, in_sight) {
                 clamp_hole_destination(tolevel);
             }
         } else if (tt === MAGIC_PORTAL) {
-            if (In_endgame(u.uz))
-                /* mon_has_amulet() || is_home_elemental() || rn2(7):
-                   "seems to shimmer for a moment" */
-                throw new Error('mlevel_tele_trap(): endgame magic portal not ported yet');
+            if (In_endgame(u.uz) && (mon_has_amulet(mtmp)
+                                     || is_home_elemental(mtmp.data) || rn2(7))) {
+                if (in_sight && mtmp.data.mlet !== S_ELEMENTAL) {
+                    await pline_mon(mtmp, `${Monnam(mtmp)} seems to shimmer for a moment.`);
+                    seetrap(trap);
+                }
+                return Trap_Effect_Finished;
+            }
             tolevel.dnum = trap.dst.dnum; /* assign_level(&tolevel, &trap->dst) */
             tolevel.dlevel = trap.dst.dlevel;
             migrate_typ = MIGR_PORTAL;

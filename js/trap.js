@@ -6,6 +6,7 @@
 // Not ported yet: shop damage,
 // set_levltyp()'s object/timer side effects, Sokoban bookkeeping.
 
+import { showdamage } from './mhitu.js';
 import { TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY } from './const.js';
 import { add_damage } from './shk.js';
 import { obj_ice_effects } from './mkobj.js';
@@ -519,7 +520,7 @@ export async function losehp(n, knam, k_format) {
     end_running(true);
     if (Upolyd()) {
         u.mh -= n;
-        /* showdamage(n): the showdamage option isn't ported (default off) */
+        await showdamage(n);
         if (u.mhmax < u.mh)
             u.mhmax = u.mh;
         if (u.mh < 1)
@@ -532,7 +533,7 @@ export async function losehp(n, knam, k_format) {
     }
 
     u.uhp -= n;
-    /* showdamage(n): the showdamage option isn't ported (default off) */
+    await showdamage(n);
     if (u.uhp > u.uhpmax)
         u.uhpmax = u.uhp; /* perhaps n was negative */
     if (u.uhp < 1) {

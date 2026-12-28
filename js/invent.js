@@ -3741,6 +3741,23 @@ function worn_wield_only(obj) {
     return !!obj.owornmask;
 }
 
+// C ref: invent.c display_cinventory()
+/*
+ * Display the contents of a container in inventory style.
+ * Currently, this is only used for statues, via wand of probing.
+ * [No longer true; also used for boxes when #force and #tip...]
+ */
+export async function display_cinventory(obj) {
+    const qbuf = safe_qbuf_gg("Contents of ", ":", obj, doname, "that");
+
+    if (obj.cobj?.length)
+        await query_objlist_iv(qbuf, obj.cobj, INVORDER_SORT, [], PICK_NONE,
+                            allow_all_iv);
+    else
+        await invdisp_nothing(qbuf, "(empty)");
+    obj.cknown = 1;
+}
+
 // C ref: invent.c display_minventory()
 /*
  * Display a monster's inventory.

@@ -2565,9 +2565,32 @@ function eat_ok(obj) {
     return GETOBJ_EXCLUDE_SELECTABLE;
 }
 
-// C ref: eat.c floorfood() -- returns an object to eat; for #eat only so
-// far (sacrifice and tinning stop the game)
-async function floorfood(verb, corpsecheck) {
+// C ref: eat.c tin_ok()
+function tin_ok(obj) {
+    if (!obj)
+        return getobj_else ? GETOBJ_EXCLUDE_NONINVENT : GETOBJ_EXCLUDE;
+
+    if (obj.oclass !== FOOD_CLASS)
+        return GETOBJ_EXCLUDE;
+
+    if (obj.otyp !== CORPSE || !tinnable(obj))
+        return GETOBJ_EXCLUDE_SELECTABLE;
+
+    return GETOBJ_SUGGEST;
+}
+
+// C ref: apply.c tinnable()
+function tinnable(corpse) {
+    if (corpse.oeaten)
+        return 0;
+    if (!mons[corpse.corpsenm].cnutrit)
+        return 0;
+    return 1;
+}
+
+// C ref: eat.c floorfood() -- returns an object to eat or tin
+// (corpsecheck: 0, no check, 1, corpses, 2, tinnable corpses)
+export async function floorfood(verb, corpsecheck) {
     const uptr = game.youmonst.data;
     const feeding = (verb === "eat");
     let otmp;
@@ -2661,8 +2684,7 @@ async function floorfood(verb, corpsecheck) {
                 continue;
             if (corpsecheck
                     ? (o.otyp === CORPSE
-                       && (corpsecheck === 1
-                           || (() => { throw new Error('floorfood(): tinnable() not ported yet'); })()))
+                       && (corpsecheck === 1 || tinnable(o)))
                     : feeding ? (o.oclass !== COIN_CLASS && is_edible(o))
                               : o.oclass === FOOD_CLASS) {
                 const one = (o.quan === 1);
@@ -2697,7 +2719,12 @@ async function floorfood(verb, corpsecheck) {
     if (feeding) {
         otmp = await getobj("eat", eat_ok, GETOBJ_NOFLAGS);
     } else {
-        throw new Error('floorfood(): sacrifice/tinning not ported yet');
+        /* "tin"; #offer stops before it gets here */
+        otmp = await getobj(verb, tin_ok, GETOBJ_NOFLAGS);
+        if (otmp && (otmp.otyp !== CORPSE || !tinnable(otmp))) {
+            await You_cant(`${verb} that!`);
+            otmp = null;
+        }
     }
     /* resetting 'getobj_else' here isn't essential; it will be cleared the
        next time it needs to be used */

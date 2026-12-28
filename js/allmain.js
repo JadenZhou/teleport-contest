@@ -17,7 +17,7 @@ import { mklev, u_on_upstairs } from './mklev.js';
 import { l_nhcore_init, nhcb_counts, nhcb_name } from './nhlua.js';
 import { NHCB_END_TURN } from './const.js';
 import { fumaroles, movebubbles } from './mkmaze.js';
-import { amulet } from './wizard.js';
+import { amulet, intervene } from './wizard.js';
 import { makewish } from './wizcmds.js';
 import { urgent_pline } from './display.js';
 import { tty_display_nhwindow } from './wintty.js';
@@ -716,8 +716,12 @@ async function moveloop_core() {
                 if (!rn2(40 + (ACURR(A_DEX) * 3)))
                     u_wipe_engr(rnd(3));
                 if (u.uevent.udemigod && !u.uinvulnerable) {
-                    /* intervene(): not ported yet */
-                    throw new Error('moveloop_core(): intervene() not ported yet');
+                    if (u.udg_cnt)
+                        u.udg_cnt--;
+                    if (!u.udg_cnt) {
+                        await intervene();
+                        u.udg_cnt = rn1(200, 50);
+                    }
                 }
                 /* vision will be updated as bubbles move */
                 if (Is_waterlevel(u.uz) || Is_airlevel(u.uz))

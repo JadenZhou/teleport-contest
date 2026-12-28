@@ -25,7 +25,7 @@ import { livelog_printf, urgent_pline, You_hear as You_hear_zp,
          You_hear } from './display.js';
 import { LL_CONDUCT } from './const.js';
 import { You, Your, pline, pline_The, pline_dir, pline_mon } from './display.js';
-import { getobj, useupall } from './invent.js';
+import { getobj, useupall, display_cinventory, set_cknown_lknown } from './invent.js';
 import { check_capacity } from './hack.js';
 import { xytodir } from './hack.js';
 import { rn2, rnd, rn1, d } from './rng.js';
@@ -1275,6 +1275,53 @@ export async function bhito(obj, otmp) {
             maybe_unhide_at(ox, oy);
             break;
         }
+        case WAN_PROBING:
+            res = !obj.dknown;
+            /* target object has now been "seen (up close)" */
+            observe_object(obj, Hallucination());
+            if (Is_container_bm(obj) || obj.otyp === STATUE_ZB) {
+                obj.cknown = obj.lknown = 1;
+                if (Is_box(obj) && !obj.tknown) {
+                    /* obj->tknown applies to boxes and chests, not bags or
+                       statues; plural handling here and the "empty" case
+                       below are superfluous because containers don't stack */
+                    if (obj.otrapped)
+                        await pline(`${Tobjnam(obj, "are")} trapped!`);
+                    obj.tknown = 1;
+                }
+
+                if (!obj.cobj?.length) {
+                    await pline(`${Tobjnam(obj, "are")} empty.`);
+                } else if (SchroedingersBox(obj)) {
+                    /* we don't want to force alive vs dead
+                       determination for Schroedinger's Cat here,
+                       so just make probing be inconclusive for it */
+                    await You(`aren't sure whether ${the(xname(obj))} has ${an(Hallucination() ? rndmonnam(null) : "cat")} or its corpse inside.`);
+                    obj.cknown = 0;
+                } else {
+                    /* view contents (not recursively) */
+                    for (const o of obj.cobj)
+                        observe_object(o, Hallucination()); /* "seen", even if blind */
+                    await display_cinventory(obj);
+                }
+                res = 1;
+            } else if (obj.otyp === TIN_BM) {
+                /* don't learn wand if tin is already known */
+                if (!obj.known || !obj.cknown)
+                    res = 1;
+                obj.known = 1;
+                set_cknown_lknown(obj); /* if TIN obj->cknown = 1 */
+            } else if (obj.otyp === EGG) {
+                /* if egg is unhatchable, probing it won't learn wand
+                   because even when flagged as known, it's just "an egg" */
+                if (!obj.known && obj.corpsenm !== NON_PM_ZP)
+                    res = 1;
+                obj.known = 1;
+                /* [should this call learn_egg_type()?] */
+            }
+            if (res)
+                learn_it = true;
+            break;
         default:
             throw new Error(`bhito(): wand/spell ${otmp.otyp} hitting an object not ported yet`);
         }
