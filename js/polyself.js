@@ -263,7 +263,8 @@ export function set_uasmon() {
         float_vs_flight(); /* maybe toggle (BFlying & I_SPECIAL) */
     polysense();
 
-    /* STATUS_HILITES status_initialize(REASSESS_ONLY): no window port yet */
+    /* status_initialize(REASSESS_ONLY): the next bot() redraws every field */
+    g.disp_botlx = true;
     /* we can reset this now, having just done what it is meant to trigger */
     g.were_changes = 0;
     /* note_uasmon_install(): every completed installation of a hero

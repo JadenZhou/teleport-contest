@@ -3752,9 +3752,9 @@ async function optfn_boolean(o, req, negated, opts, op) {
     case "showvers":
     case "showexp":
     case "time":
-        /* status_initialize(REASSESS_ONLY): the tty status lines are
-           composed afresh by bot() */
-        game.disp_botl = true;
+        /* status_initialize(REASSESS_ONLY): the next bot() composes the
+           status lines afresh and redraws every field */
+        game.disp_botl = game.disp_botlx = true;
         break;
     case "fixinv":
     case "price_quotes":
@@ -3790,7 +3790,7 @@ async function optfn_boolean(o, req, negated, opts, op) {
         game.opt_need_glyph_reset = true;
         break;
     case "hitpointbar":
-        /* VIA_WINDOWPORT(): status_initialize(REASSESS_ONLY) */
+        game.disp_botlx = true; /* status_initialize(REASSESS_ONLY) */
         game.opt_need_redraw = true;
         break;
     case "color":
