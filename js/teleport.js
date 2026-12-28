@@ -5,6 +5,7 @@
 // Not ported yet: teleds, safe_teleds, tele, rloc and the rest of
 // teleport.c.
 
+import { In_W_tower } from './dungeon.js';
 import { makeknown } from './o_init.js';
 import { WAN_TELEPORTATION } from './objects.js';
 import { is_demon, is_covetous, is_rider, is_dlord,
@@ -1528,8 +1529,29 @@ export async function rloc(mtmp, /* mtmp->mx==0 implies migrating monster arriva
         return true;
     }
 
-    if (mtmp.iswiz && mtmp.mx)
-        throw new Error('rloc(): Wizard of Yendor stairway_find_forwiz() not ported yet');
+    if (mtmp.iswiz && mtmp.mx) { /* Wizard, not just arriving */
+        let stway;
+        const find = (isladder, up) => { /* stairway_find_forwiz() */
+            for (stway = game.stairs; stway; stway = stway.next)
+                if (!!stway.isladder === isladder && !!stway.up === up
+                    && stway.tolev.dnum === u.uz.dnum)
+                    return true;
+            return false;
+        };
+        if (!In_W_tower(u.ux, u.uy, u.uz))
+            find(false, true);
+        else if (!find(true, false)) /* bottom of tower */
+            find(true, true);
+        x = stway ? stway.sx : 0;
+        y = stway ? stway.sy : 0;
+        /* if the wiz teleports away to heal, try the up staircase,
+           to block the player's escaping before he's healed
+           (deliberately use `goodpos' rather than `rloc_pos_ok' here) */
+        if (goodpos(x, y, mtmp, NO_MM_FLAGS)) {
+            await rloc_to_core(mtmp, x, y, rlocflags);
+            return true;
+        }
+    }
 
     /* wizard-mode player can choose destination by setting 'montelecontrol'
        option (iflags.mon_telecontrol): not ported, off by default */

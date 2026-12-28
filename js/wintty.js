@@ -11,6 +11,7 @@
 // the contest Terminal (game.nhDisplay) cell by cell; termcap
 // (term_start_attr() &c) is reduced to the inverse-video attribute.
 
+import { nh_terminate } from './save.js';
 import { select_extensions } from './ext_host.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { game } from './gstate.js';
@@ -1222,8 +1223,9 @@ export async function tty_player_selection() {
     if (await genl_player_setup(tty().rows))
         return;
 
-    /* bail((char *) 0); */
-    throw new Error('tty_player_selection: player quit during role selection');
+    /* bail((char *) 0) */
+    tty_exit_nhwindows(null);
+    await nh_terminate(0 /* EXIT_SUCCESS */);
 }
 
 // C ref: cmd.c readchar() -- the core's readchar() (altmeta), as a char

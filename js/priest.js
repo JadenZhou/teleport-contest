@@ -5,7 +5,7 @@
 // of priests and shopkeepers (move_special(), pri_move()), and temple
 // entry (findpriest(), intemple()). Donations are not ported yet.
 
-import { helpless } from './monmove.js';
+import { helpless, m_break_boulder } from './monmove.js';
 import { game } from './gstate.js';
 import { rn2, rn1 } from './rng.js';
 import { mons, PM_HIGH_CLERIC, PM_ALIGNED_CLERIC } from './monsters.js';
@@ -235,7 +235,8 @@ export async function move_special(mtmp, in_his_shop, appr, uondoor, avoid,
     if (nix !== omx || niy !== omy) {
 
         if (ninfo & ALLOW_ROCK) {
-            throw new Error('move_special(): m_break_boulder() not ported yet');
+            await m_break_boulder(mtmp, nix, niy);
+            return 1;
         } else if (ninfo & ALLOW_M) {
             /* mtmp is deciding it would like to attack this turn.
              * Returns from m_move_aggress don't correspond to the same things

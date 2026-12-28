@@ -7,6 +7,9 @@
 // spelleffects(), dospellmenu(), spellsortmenu(), sortspells(),
 // percent_success() and spellretention().
 
+import { BClairvoyant } from './youprop.js';
+import { do_vicinity_map } from './detect.js';
+import { HEAD } from './const.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { check_unpaid } from './zap.js';
 import { impossible } from './hack.js';
@@ -1089,7 +1092,15 @@ export async function spelleffects(spell_otyp, atme, force) {
     case O.SPE_CREATE_FAMILIAR:
         throw new Error('spelleffects(): make_familiar() not ported yet');
     case O.SPE_CLAIRVOYANCE:
-        throw new Error('spelleffects(): do_vicinity_map() not ported yet');
+        if (!BClairvoyant()) {
+            if (role_skill >= P_SKILLED)
+                pseudo.blessed = 1; /* detect monsters as well as map */
+            await do_vicinity_map(pseudo);
+        } else if (game.uarmh?.otyp === O.CORNUTHAUM) {
+            /* at present, only one thing blocks clairvoyance */
+            await You(`sense a pointy hat on top of your ${body_part(HEAD)}.`);
+        }
+        break;
     case O.SPE_PROTECTION:
         await cast_protection();
         break;

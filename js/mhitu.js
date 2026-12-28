@@ -9,7 +9,7 @@ import { is_hider as is_hider_mu, likes_gold as likes_gold_mu } from './mondata.
 import { ceiling as ceiling_mu } from './dungeon.js';
 import { remove_monster_at as remove_monster_at_mu, worm_move as worm_move_mu } from './worm.js';
 import { enexto as enexto_mu, teleds as teleds_mu } from './teleport.js';
-import { m_at as m_at_mu } from './makemon.js';
+import { m_at as m_at_mu, is_home_elemental } from './makemon.js';
 import { set_apparxy as set_apparxy_mu } from './monmove.js';
 import { which_armor as which_armor_mu, find_mac as find_mac_mu } from './worn.js';
 import { hard_helmet as hard_helmet_mu } from './do_wear.js';
@@ -582,8 +582,9 @@ export function getmattk(magr, mdef, indx, prev_result) {
             attk.damd = 6;
     }
 
-    /* elementals on their home plane do double damage:
-       is_home_elemental() needs the elemental planes */
+    /* elementals on their home plane do double damage */
+    if (attk === mptr.mattk[indx] && is_home_elemental(mptr))
+        attk = { ...attk, damn: attk.damn * 2 };
     return attk;
 }
 

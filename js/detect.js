@@ -4,6 +4,9 @@
 // Ported so far: dosearch0() (not its feel_location()/unmap_invisible()
 // parts), mfind0(), warnreveal() and lock.c cvt_sdoor_to_door().
 
+import { Clairvoyant } from './youprop.js';
+import { PM_LONG_WORM_TAIL } from './monsters.js';
+import { see_monsters } from './display.js';
 import { expels } from './mhitu.js';
 import { dmgtype_fromattack, hides_under, is_hider } from './mondata.js';
 import { Monnam } from './do_name.js';
@@ -1220,6 +1223,86 @@ function map_monst(mtmp, showtail) {
 
     if (showtail && mtmp.data === mons_dt[PM_LONG_WORM_DT])
         detect_wsegs(mtmp, false);
+}
+
+// C ref: detect.c do_vicinity_map()
+/* clairvoyance; sobj: the fake spellbook of the spell, or null when it comes
+   by itself (moveloop_core()) */
+export async function do_vicinity_map(sobj) {
+    const g = game, u = g.u;
+    /* skilled casting, or casting while already clairvoyant */
+    const extended = !!sobj && !!(sobj.blessed || Clairvoyant());
+    let mdetected = false, odetected = false, mtmp;
+    const lo_y = Math.max(u.uy - 5, 0), hi_y = Math.min(u.uy + 6, ROWNO - 1),
+        lo_x = Math.max(u.ux - 9, 1), hi_x = Math.min(u.ux + 10, COLNO - 1);
+    const is_mon = glyph => g_kind(glyph) === 'mon';
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    /* if hero is engulfed, show engulfer at <u.ux,u.uy> */
+    const row = g.viz_array[u.uy], save_viz = row[u.ux];
+    if (u.uswallow)
+        row[u.ux] |= IN_SIGHT_DT;
+    const detect = u.uprops[DETECT_MONSTERS_DT], save_EDetect = detect.extrinsic;
+    detect.extrinsic |= I_SPECIAL_DT;
+    const unconstrained = unconstrain_map();
+    const remembers = g.level.flags.hero_memory;
+    for (let x = lo_x; x <= hi_x; x++)
+        for (let y = lo_y; y <= hi_y; y++) {
+            const oldglyph = glyph_at(x, y);
+            /* this will remove 'remembered, unseen mon' (and objects) */
+            show_map_spot(x, y, Confusion());
+            /* if there are any objects here, see the top one */
+            const otmp = level_objects_at(x, y)[0];
+            if (otmp) {
+                if (extended)
+                    observe_object_dt(otmp, Hallucination());
+                map_object(otmp, 1);
+                /* if otmp is underwater, we'll need to redisplay the water */
+                if (!same(glyph_at(x, y), oldglyph) && covers_objects(x, y))
+                    odetected = true;
+            }
+            /* if there is a monster here, see or detect it */
+            if ((mtmp = m_at(x, y)) && mtmp.mx === x && mtmp.my === y) {
+                if ((unconstrained || !remembers) && !extended
+                    && (x !== u.ux || y !== u.uy) && !is_mon(oldglyph))
+                    map_invisible(x, y);
+                else
+                    map_monst(mtmp, false);
+                const newglyph = glyph_at(x, y);
+                if (extended && !same(newglyph, oldglyph)
+                    && g_kind(newglyph) !== 'invisible')
+                    mdetected = true;
+            }
+        }
+
+    if (!sobj && g.flags.quick_farsight)
+        mdetected = odetected = false;
+    const browse = !remembers || unconstrained || mdetected || odetected;
+    if (browse) {
+        await flush_screen(1); /* flush temp screen */
+        await pline("You sense your surroundings.");
+        await browse_map(TER_DETECT_DT | TER_MAP | TER_TRP | TER_OBJ
+                         | (extended || is_mon(glyph_at(u.ux, u.uy)) ? TER_MON : 0),
+                         "anything of interest");
+    }
+    reconstrain_map();
+    detect.extrinsic = save_EDetect;
+    row[u.ux] = save_viz;
+
+    /* replace monsters with remembered,unseen monster, then run
+       see_monsters() to update visible ones and warned-of ones */
+    for (let x = lo_x; x <= hi_x; x++)
+        for (let y = lo_y; y <= hi_y; y++) {
+            const glyph = glyph_at(x, y);
+            if ((x !== u.ux || y !== u.uy) && is_mon(glyph)
+                && glyph.mndx !== PM_LONG_WORM_TAIL
+                && (!(mtmp = m_at(x, y)) || !canspotmon(mtmp)))
+                map_invisible(x, y);
+        }
+    see_monsters();
+
+    if (browse)
+        await docrt();
 }
 
 // C ref: detect.c monster_detect()

@@ -73,7 +73,7 @@ import { gethungry, reset_eat, maybe_finished_meal, maybe_finished_meal_sync } f
 import { pline_deferred } from './display.js';
 import { age_spells } from './spell.js';
 import { u_wipe_engr } from './engrave.js';
-import { dosearch0, warnreveal } from './detect.js';
+import { dosearch0, warnreveal, do_vicinity_map } from './detect.js';
 import { set_uasmon, rehumanize, polyself } from './polyself.js';
 import { POLY_NOFLAGS } from './const.js';
 import { is_pool } from './makemon.js';
@@ -752,8 +752,7 @@ async function moveloop_core() {
             const HC = P[CLAIRVOYANT];
             if ((u.uhave.amulet || ((HC.intrinsic || HC.extrinsic) && !HC.blocked))
                 && !In_endgame(u.uz))
-                /* do_vicinity_map(): not ported yet */
-                throw new Error('moveloop_core(): do_vicinity_map() not ported yet');
+                await do_vicinity_map(null);
             /* we maintain this counter even when clairvoyance isn't
                taking place; on average, go again 30 turns from now */
             g.context.seer_turn = g.moves + rn1(31, 15); /*15..45*/

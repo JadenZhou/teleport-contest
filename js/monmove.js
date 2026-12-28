@@ -2500,8 +2500,10 @@ export async function m_move(mtmp, after) {
         if (!(await m_in_out_region(mtmp, nix, niy)))
             return MMOVE_DONE;
 
-        if ((mfp.info[chi] & ALLOW_ROCK) && m_can_break_boulder(mtmp))
+        if ((mfp.info[chi] & ALLOW_ROCK) && m_can_break_boulder(mtmp)) {
             await m_break_boulder(mtmp, nix, niy);
+            return MMOVE_DONE;
+        }
 
         await m_postmove_effect(mtmp);
 
@@ -2536,7 +2538,7 @@ export async function m_move(mtmp, after) {
 
 // C ref: monmove.c m_break_boulder()
 /* monster mtmp breaks boulder at x,y */
-async function m_break_boulder(mtmp, x, y) {
+export async function m_break_boulder(mtmp, x, y) {
     let otmp;
 
     if (m_can_break_boulder(mtmp) && ((otmp = sobj_at(BOULDER, x, y)) !== null)) {
