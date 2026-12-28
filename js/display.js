@@ -79,29 +79,6 @@ export function altar_color(amsk) {
     }
 }
 
-// ── ANSI color codes ──
-// Maps CLR_* constants (0-15) to ANSI SGR color codes.
-// C ref: wintty.c term_start_color
-const ANSI_DEFAULT = 39;
-const ANSI_COLOR = [
-    30,  // CLR_BLACK     0
-    31,  // CLR_RED       1
-    32,  // CLR_GREEN     2
-    33,  // CLR_BROWN     3
-    34,  // CLR_BLUE      4
-    35,  // CLR_MAGENTA   5
-    36,  // CLR_CYAN      6
-    37,  // CLR_GRAY      7
-    39,  // NO_COLOR      8 → default
-    91,  // CLR_ORANGE    9
-    92,  // CLR_BRIGHT_GREEN  10
-    93,  // CLR_YELLOW    11
-    94,  // CLR_BRIGHT_BLUE   12
-    95,  // CLR_BRIGHT_MAGENTA 13
-    96,  // CLR_BRIGHT_CYAN   14
-    97,  // CLR_WHITE     15
-];
-
 // C ref: defsym.h PCHAR() default symbols for the DEC line-drawing
 // symbols the DECgraphics symset (dat/symbols) substitutes
 const DEF_CMAP_FOR_DEC = {
@@ -2965,65 +2942,6 @@ export function decode_mixed(str) {
     return put;
 }
 
-// ── Serialize a map row with DEC line-drawing and ANSI colors ──
-function render_map_row(y) {
-    if (!game.level) return '';
-    let firstCol = -1, lastCol = -1;
-    for (let x = 1; x < COLNO; x++) {
-        const loc = game.level.at(x, y);
-        if (loc?.disp_ch && loc.disp_ch !== ' ') {
-            if (firstCol < 0) firstCol = x;
-            lastCol = x;
-        }
-    }
-    if (firstCol < 0) return '';
-
-    let output = '';
-    let activeColor = ANSI_DEFAULT;  // default
-    let activeDec = false;
-
-    // Leading gap
-    const gap = firstCol - 1;
-    if (gap > 4) output += `\x1b[${gap}C`;
-    else if (gap > 0) output += ' '.repeat(gap);
-
-    for (let x = firstCol; x <= lastCol; x++) {
-        const loc = game.level.at(x, y);
-        const ch = loc?.disp_ch ?? ' ';
-        const color = loc?.disp_color ?? NO_COLOR;
-        const dec = !!loc?.disp_decgfx;
-
-        if (ch === ' ') {
-            // Space runs
-            let run = 1;
-            while (x + run <= lastCol && (game.level.at(x + run, y)?.disp_ch ?? ' ') === ' ') run++;
-            if (activeDec) { output += '\x0f'; activeDec = false; }
-            if (run > 4) output += `\x1b[${run}C`;
-            else output += ' '.repeat(run);
-            x += run - 1;
-            continue;
-        }
-
-        let wantAnsi = ANSI_COLOR[color] ?? ANSI_DEFAULT;
-        if (wantAnsi !== activeColor) {
-            output += `\x1b[${wantAnsi}m`;
-            activeColor = wantAnsi;
-        }
-
-        // DEC mode switching
-        if (dec && !activeDec) { output += '\x0e'; activeDec = true; }
-        else if (!dec && activeDec) { output += '\x0f'; activeDec = false; }
-
-        output += ch;
-    }
-
-    // Reset state at end of row (C does per-row SO/SI)
-    if (activeColor !== ANSI_DEFAULT) output += `\x1b[${ANSI_DEFAULT}m`;
-    if (activeDec) output += '\x0f';
-
-    return output;
-}
-
 // ── Status lines ──
 // C ref: attrib.h A_STR .. A_CHA
 const A_STR = 0, A_INT = 1, A_WIS = 2, A_DEX = 3, A_CON = 4, A_CHA = 5;
@@ -3390,22 +3308,7 @@ export function serialize_terminal_grid(display) {
 // message is using belong to the tty message window (wintty.js topl).
 function _buildScreenOutput(cursor_on_u, printed = null) {
     const display = game?.nhDisplay;
-    if (!display) return;
-
-    let output = '';
-    // Rows 1-21: map (rendered with DEC + ANSI, per-row SO/SI)
-    output += '\n';
-    for (let y = 0; y < ROWNO; y++) {
-        output += render_map_row(y) + '\n';
-    }
-
-    // Row 22-23: status, as long as no screen clear has erased them
-    // since bot() last drew them
-    output += ((game.status_shown !== false && game._status_lines) || ['', '']).join('\n');
-
-    game._screen_output = output;
-
-    if (display.grid) {
+    if (display?.grid) {
         const msgw = game.tty_wins?.[game.WIN_MESSAGE];
         const msgrows = (game.ttyDisplay?.toplin && msgw) ? msgw.cury + 1 : 1;
         /* C's flush_screen() print_glyph()s only the spots that changed

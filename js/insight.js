@@ -3083,8 +3083,10 @@ export function record_achievement(achidx) {
         /* note: OBJ_NAME() works here because both "bag of holding" and
            "amulet of reflection" are fully named in their objects[] entry
            but that's not true in the general case */
+        const item = OBJ_NAME(objects[otyp]), branch = sokoban_name(null);
         livelog_printf(achieve_msg[achidx].llflag,
-                       `${achieve_msg[achidx].msg} ${OBJ_NAME(objects[otyp])}`);
+                       (branch && achidx === ACH_SOKO_PRIZE) ? `acquired the ${item} of ${branch}`
+                           : `${achieve_msg[achidx].msg} ${item}`);
     } else {
         livelog_printf(achieve_msg[absidx].llflag,
                        (absidx === ACH_SOKO) ? `entered ${sokoban_name()}`

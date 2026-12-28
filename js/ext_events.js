@@ -2,6 +2,18 @@
 // (phase2/extensions/API.md): the hooks it fires at its call sites and what
 // the enabled modules declared about their types, levels and squares.
 //
+// How an event flows: a module's install() registers listeners with api.on()
+// (ext_api.js), kept in game.extension_host.listeners.  At the place API.md
+// names, NetHack's own function calls one of the helpers below with a payload:
+//   ext_admits()  may this go on?       the first false says no
+//   ext_takes()   will a module do it?  the first true (or 'used_up') says yes
+//   ext_notify()  this has happened     everyone hears, answers are ignored
+//   ext_command(), ext_object_used(), ext_attack(), door_says()
+//                 the same three, with an event's own rules around them
+// and then acts on the answer itself, so each hook's effect is to be read at
+// its call site: hack.js domove_core() for hero_step and hero_bump, cmd.js
+// can_do_extcmd() for cmd_before, allmain.js after_command() for end_turn, ...
+//
 // Per-game extension state is plain data in game.ext, where undo, saves and
 // Livesnap find it.  The loaded modules themselves (callbacks, builders and
 // declarations) never change during a game; they sit in the non-enumerable
@@ -9,13 +21,14 @@
 // every function here answers as plain NetHack would.
 
 import { saved_level_objects } from './restore.js';
-import { Is_container } from './objects.js';
+import { obj_extract_self, add_to_migration } from './mkobj.js';
+import { obj_stop_timers } from './timeout.js';
 import { game } from './gstate.js';
-import { objects, OBJ_NAME } from './objects.js';
+import { objects, OBJ_NAME, Is_container } from './objects.js';
 import { def_oc_syms } from './drawing.js';
 import { materialnm } from './nhlobj.js';
 import { artilist } from './artifact.js';
-import { NEUTRAL, MALE, ONAME, MGIVENNAME } from './const.js';
+import { NEUTRAL, MALE, ONAME, MGIVENNAME, MIGR_RANDOM } from './const.js';
 
 export function extensions_enabled() { return !!game.ext?.modules.length; }
 
@@ -36,7 +49,8 @@ export function object_view(obj) {
 }
 
 export function monster_view(mon) {
-    const name = mon.data.pmnames[NEUTRAL] ?? mon.data.pmnames[MALE];
+    /* the male form where a species has several; a module's has just one */
+    const name = mon.data.pmnames[MALE] ?? mon.data.pmnames[NEUTRAL];
     return {
         mid: mon.m_id, name, type: type_id(mon.data, name),
         called: MGIVENNAME(mon) || null, x: mon.mx, y: mon.my,
@@ -169,7 +183,8 @@ export function branch_state(key) {
 
 // The containers that count as the hero's own when the game ends
 // (level.stashState holds the object id of each), on whichever level of the
-// branch they stand.  Those of a level file are copies, so call this once.
+// branch they stand.  Those of a level file are copies read from it, so the
+// caller keeps them rather than asking twice.
 export function end_of_game_stashes() {
     return (branch()?.definition.levels ?? []).flatMap(level => {
         const oid = branch_state(level.stashState);
@@ -180,7 +195,34 @@ export function end_of_game_stashes() {
         const found = here
             ? [...(game.level.objects || []), ...(game.level.buriedobjlist || [])]
             : saved_level_objects(at);
+        for (let obj = game.migrating_objs; obj; obj = obj.nobj)
+            found.push(obj); /* kept by take_stashes() */
         return found.filter(o => o.o_id === oid && Is_container(o)).slice(0, 1);
+    });
+}
+
+// The hero enters the endgame and every other level is thrown away: take the
+// stashes out first.  The function returned puts them among the migrating
+// objects, bound for their own level, where they wait for the game to end.
+export function take_stashes() {
+    const stashes = end_of_game_stashes().map(box => {
+        const level = branch().definition.levels.find(l => branch_state(l.stashState) === box.o_id);
+        return { box, at: ext_find_level(level.id) };
+    });
+    const stop_timers = obj => {
+        if (obj.timed)
+            obj_stop_timers(obj);
+        obj.timed = 0;
+        (obj.cobj ?? []).forEach(stop_timers);
+    };
+    for (const { box } of stashes) {
+        stop_timers(box);
+        obj_extract_self(box);
+    }
+    return () => stashes.forEach(({ box, at }) => {
+        add_to_migration(box);
+        [box.ox, box.oy] = [box.omigr_from_dnum, box.omigr_from_dlevel] = [at.dnum, at.dlevel];
+        box.owornmask = MIGR_RANDOM;
     });
 }
 

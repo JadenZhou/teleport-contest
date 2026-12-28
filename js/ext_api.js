@@ -2,6 +2,19 @@
 // builders get (phase2/extensions/API.md sections 1, 4 and 5).  Each operation
 // finds the real object or monster by its id, does the work with NetHack's own
 // functions, and answers with plain copies.  Map operations are in ext_map.js.
+//
+// How an operation flows: ext_host.js calls make_api(id) once for each enabled
+// module and hands the result to install(api).  Later the engine reaches a hook
+// (ext_events.js) or a level builder (sp_lev.js load_special()), the module's
+// code calls, say, api.consume(oid), and the function here acts on the live
+// game at once.  An id that names nothing answers false or null; only a
+// malformed argument throws.  The two exceptions to "at once" are
+// api.transfer(), which do.js deferred_goto() carries out when the command is
+// over (land_transfer() is its last step), and reflections, repainted by
+// display.js.
+//
+// No state lives in this file: a module's own is in game.ext.state[id], a
+// pending transfer in game.ext.transfer.
 
 import { game } from './gstate.js';
 import {
@@ -310,6 +323,9 @@ async function create_object(spec, x, y) {
 const ORIGINS = ['wish', 'gift', 'viadip', 'named', 'lvldef', 'bones', 'rndm'];
 const is_kept_artifact = a => !!a.exists && !ORIGINS.some(from => a[from]);
 
+// Use up one of an object.  A module artifact so used is "kept": it still
+// exists for wishes, and create_object() may make it again (an egg that
+// unfolds into a bird and later folds up).
 async function consume(oid) {
     const carried = on_hero(oid), obj = carried ?? on_floor(oid);
     if (!obj || (obj.where === 'OBJ_INVENT' && worn_by_hero(obj)))
@@ -352,6 +368,8 @@ async function move_object(oid, x, y) {
     return true;
 }
 
+// As if through a trap door: it waits on game.migrating_objs, where ox, oy and
+// owornmask say to which level and how, until the hero arrives there.
 async function send_object(oid, name) {
     const lev = ext_find_level(name);
     if (!lev || !ext_level(lev))
@@ -388,6 +406,8 @@ function set_lock(owner, oid, lock, known) {
     return true;
 }
 
+// Taking the marked object into the pack is then Sokoban's prize achievement
+// (invent.js addinv_core1()).  One prize a game.
 function mark_prize(owner, oid) {
     let obj = on_hero(oid) ?? on_floor(oid) ?? find_in(game.level.buriedobjlist, oid);
     for (let mon = game.fmon; mon && !obj; mon = mon.nmon)
@@ -405,10 +425,12 @@ function mark_prize(owner, oid) {
 
 // --- Monsters ---
 
-// Can the machinery move this monster?
+// Can step() and shove() move this monster?
 const is_movable = mon => mon && !mon.wormno && !mon.mtrapped
     && mon !== game.u.usteed && mon !== game.u.ustuck;
 
+// One step nearer to (x, y), or none.  Of equally good squares the first in
+// this scanning order wins, as modules rely on.
 async function step(mid, x, y) {
     const mon = find_monster(mid);
     if (!is_movable(mon))
@@ -487,7 +509,6 @@ function monster_api(owner) {
             }
             for (const item of inventory)
                 mpickobj(mon, make_object(item));
-            newsym(x, y);
             return monster_view(mon);
         },
         remove: async (mid, drop) => with_own(mid, async mon => {
@@ -562,7 +583,8 @@ function monster_api(owner) {
     };
 }
 
-// The interface one module gets
+// The interface one module gets.  `id` tells whose state, types and listeners
+// the operations are about; the ones that need no owner are shared as they are.
 export function make_api(id) {
     const L = { globals: {} };
     l_selection_register(L);
