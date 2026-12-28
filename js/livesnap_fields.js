@@ -7,13 +7,12 @@
 // the engine's field.  livesnap_export.js and livesnap_import.js walk these
 // tables and handle what a table can't say: chains, ownership, maps.
 
-import { readFileSync } from 'node:fs';
+import { format } from './livesnap_format.js';
 import { game } from './gstate.js';
 import { def_inv_order } from './invent.js';
 
 // The ruleset registry names every object, monster, trap, ... by a key.
-const registry = JSON.parse(readFileSync(
-    new URL('../phase2/state/nethack-5.0.0.json', import.meta.url), 'utf8'));
+const { registry } = format;
 export const ENUMS = registry.enums;
 
 // ---- codecs: { put(engine value) -> wire, get(wire) -> engine value } ----
@@ -282,7 +281,7 @@ export const PRIEST = [
 const NO_LEVEL = { dnum: 0, dlevel: 0 };
 export const GUARD = [
     ...rows(int, `restoreCursor=fcbeg constructedLength=fcend warningCount=warncnt
-        dropGoldDemandCount=dropgoldcnt witnessFlags=witness`),
+        dropGoldDemandCount=dropgoldcnt`), ['witnessFlags', 'witness', long],
     ['vaultRoom', 'vroom', room], ['released', 'gddone', flag],
     ['goal', 'gdx,gdy', xy], ['previousPosition', 'ogx,ogy', xy],
     ['homeLevel', 'gdlevel', level],

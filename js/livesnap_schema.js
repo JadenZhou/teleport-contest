@@ -1,8 +1,8 @@
 // livesnap_schema.js -- checks a Livesnap record's game against the published
 // schema and fills in the defaults its writer left out.
-import { readFileSync } from 'node:fs';
+import { format } from './livesnap_format.js';
 
-const schema = JSON.parse(readFileSync(new URL('../phase2/state/livesnap.schema.json', import.meta.url), 'utf8'));
+const { schema } = format;
 const typeOf = v => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 

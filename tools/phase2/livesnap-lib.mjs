@@ -1,6 +1,7 @@
 // livesnap-lib.mjs -- checks a Livesnap record against the schema and
 // compares two records by FIELDS.md's rules.
-import { check_bundle } from '../../js/livesnap_schema.js';
+import '../../phase2-adapter.mjs'; // reads the schema
+const { check_bundle } = await import( '../../js/livesnap_schema.js');
 export const validate = bundle => check_bundle(bundle)[0];
 
 const IGNORED = new Set(['generation', 'gameId', 'producer', 'integrity', 'meta', 'inputSequence', 'turnSequence']);
