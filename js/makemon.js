@@ -1737,6 +1737,18 @@ function makemon_appears(mtmp, x, y, mmflags) {
 // for an occupied hero, run by the caller once makemon() returns (see the
 // Norep() comment in makemon()); kept in C's order, so the members of a
 // group (m_initgrp()'s nested makemon() calls) come before their leader
+/* makemon() from an async caller, with its message shown right away */
+export async function makemon_msg(ptr, x, y, mmflags) {
+    let mtmp;
+    game.makemon_want_msg = true;
+    try {
+        mtmp = makemon(ptr, x, y, mmflags);
+    } finally {
+        game.makemon_want_msg = false;
+    }
+    await makemon_flush_msg();
+    return mtmp;
+}
 export async function makemon_flush_msg() {
     const pending = game.makemon_pending || [];
     game.makemon_pending = [];

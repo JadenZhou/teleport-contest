@@ -989,8 +989,7 @@ export async function level_tele_trap(trap, trflags) {
 }
 
 // C ref: teleport.c level_tele() -- the prompt for the destination and
-// the wizard-mode level menu; random_levtport and lev_by_name() are not
-// ported yet
+// the wizard-mode level menu
 export async function level_tele() {
     const g = game;
     const u = g.u;

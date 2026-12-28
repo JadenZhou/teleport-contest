@@ -7,6 +7,9 @@
 // messages.  Portal/falling arrival and returning to a saved level are not
 // ported yet.
 
+import { costly_alteration } from './mkobj.js';
+import { dismount_steed } from './steed.js';
+import { DISMOUNT_FELL, COST_DEGRD } from './const.js';
 import { buried_ball_to_punishment } from './dig.js';
 import { fill_pit } from './muse.js';
 import { switch_terrain } from './hack.js';
@@ -760,7 +763,7 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
     if (!nhfp)
         return;
 
-    maybe_reset_pick(null); /* reset_trapset(): setting traps isn't ported */
+    maybe_reset_pick(null); /* reset_trapset(): use_trap() stops the game before it sets game.trapinfo */
     if (g.iflags?.travelcc) g.iflags.travelcc.x = g.iflags.travelcc.y = 0;
     if (g.context?.polearm) g.context.polearm.hitmon = null;
 
@@ -961,7 +964,7 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
                 }
                 /* falling off steed has its own losehp() call */
                 if (u.usteed)
-                    throw new Error('goto_level(): dismount_steed(DISMOUNT_FELL) not ported yet');
+                    await dismount_steed(DISMOUNT_FELL);
                 else
                     await losehp(Maybe_Half_Phys(rnd(3)),
                                  g.at_ladder ? "falling off a ladder"
@@ -1680,7 +1683,7 @@ async function menu_drop(retry) {
 }
 
 // C ref: cmd.c reset_occupations() -- what the hero was in the middle of is
-// off (reset_trapset(): setting traps isn't ported)
+// off (reset_trapset(): use_trap() stops the game before there is any trapinfo)
 export function reset_occupations() {
     reset_remarm();
     reset_pick();
@@ -2138,7 +2141,13 @@ export function obj_no_longer_held(obj) {
     case O.CRYSKNIFE:
         /* Normal crysknife reverts to worm tooth when not held by hero
          * or monster; fixed crysknife has only 10% chance of reverting. */
-        throw new Error('obj_no_longer_held(): crysknife reverting not ported yet');
+        if (!obj.oerodeproof || !rn2(10)) {
+            /* if monsters aren't moving, assume player is responsible */
+            if (!game.context.mon_moving && !game.program_state?.gameover)
+                costly_alteration(obj, COST_DEGRD);
+            obj.otyp = O.WORM_TOOTH;
+            obj.oerodeproof = 0;
+        }
     }
 }
 

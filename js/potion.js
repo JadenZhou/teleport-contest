@@ -157,8 +157,6 @@ import { spoteffects as spoteffects_po } from './hack.js';
 import { cloneu } from './mhitu.js';
 import { ext_object_used } from './ext_events.js';
 
-/* C ref: mondata.c defended() for &youmonst -- worn Grayswandir and the
-   like aren't modeled here: only the polymorphed form's own defenses */
 /* C ref: monst.h ismnum() */
 function ismnum(x) { return x >= LOW_PM && x < M.NUMMONS; }
 /* C ref: monst.h mon_perma_blind(), DEADMONSTER() */

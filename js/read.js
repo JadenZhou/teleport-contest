@@ -15,6 +15,7 @@
 // and wield.c chwepon().  do_class_genocide()/do_genocide() and
 // wand_explode() are not ported yet.
 
+import { alter_cost } from './shk.js';
 import { sokoban_guilt } from './trap.js';
 import { shk_your } from './shk.js';
 import { DEADMONSTER } from './mon.js';
@@ -675,7 +676,7 @@ export async function recharge(obj, curse_bless) {
                ever created the above will need to be revised  */
             /* update shop bill to reflect new higher price */
             if (s > 0 && obj.unpaid)
-                throw new Error('recharge(): alter_cost() not ported yet');
+                alter_cost(obj, 0);
         }
     } else if (obj.oclass === WAND_CLASS || obj.oclass === TOOL_CLASS) {
         if (is_cursed) {
@@ -926,7 +927,7 @@ async function seffect_enchant_armor(sobjp) {
         g.known = !!otmp.known;
         /* update shop bill to reflect new higher price */
         if (s > 0 && otmp.unpaid)
-            throw new Error('seffect_enchant_armor(): alter_cost() not ported yet');
+            alter_cost(otmp, 0);
     }
 
     if ((otmp.spe > (special_armor ? 5 : 3))
@@ -1197,7 +1198,7 @@ async function seffect_remove_curse(sobjp) {
                        so no need to worry about price of water
                        going down (hence no costly_alteration) */
                     if (shop_h2o && (obj.cursed || obj.blessed))
-                        throw new Error('seffect_remove_curse(): alter_cost() not ported yet');
+                        alter_cost(obj, 0);
                 } else if (obj.cursed) {
                     if (shop_h2o)
                         costly_alteration(obj, COST_UNCURS);
@@ -1410,7 +1411,7 @@ export async function chwepon(otmp, amount) {
             uncurse(uwep);
         /* update shop bill to reflect new higher price */
         if (uwep.unpaid)
-            throw new Error('chwepon(): alter_cost() not ported yet');
+            alter_cost(uwep, 0);
     }
 
     /*

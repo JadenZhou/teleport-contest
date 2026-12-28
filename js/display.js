@@ -2001,8 +2001,7 @@ export function map_engraving(ep, show) {
         show_glyph_cell(x, y, glyph.ch, glyph.color, glyph.decgfx, 0, 'engr');
 }
 
-// C ref: display.c _map_location() -- gas
-// regions (show_region()) are not ported yet
+// C ref: display.c _map_location()
 // C ref: display.h map_location()
 export function map_location(x, y, show) {
     _map_location(x, y, show);

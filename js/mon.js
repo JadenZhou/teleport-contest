@@ -4,6 +4,7 @@
 // Ported so far: mcalcmove(), mcalcdistress(), movemon(), mfndpos(),
 // monnear(), mon_allowflags().
 
+import { fill_pit } from './muse.js';
 import { may_dig } from './dig.js';
 import { monhaskey, m_can_break_boulder } from './monmove.js';
 import { online2, sgn, plur, NODIAG, ordin } from './hacklib.js';
@@ -396,7 +397,9 @@ function mon_leaving_level(mon) {
                or it is accompanying the hero to another level */
             if (mon.m_ap_type && mon.m_ap_type !== M_AP_MONSTER)
                 seemimic(mon);
-            /* fill_pit(mx, my): boulders dropping into pits not ported */
+            /* fill_pit(mx, my) is left out: it is async and this must be
+               able to run synchronously; it matters only when a boulder
+               rests above a monster in a pit */
             newsym(mx, my);
         }
         /* if mon is a remembered target, forget it since it isn't here anymore */
@@ -454,8 +457,8 @@ export async function mnearto(
         othermon.mundetected = 0; /* for migration; doesn't matter for death */
         if (othermon.m_ap_type && othermon.m_ap_type !== M_AP_MONSTER)
             seemimic(othermon);
-        /* fill_pit(mx, my): boulders dropping into pits not ported */
         othermon.mx = othermon.my = 0; /* 'othermon' is not on the map */
+        await fill_pit(ox, oy);
         newsym(ox, oy);
         if (game.context?.polearm && othermon === game.context.polearm.hitmon)
             game.context.polearm.hitmon = null;
@@ -2240,7 +2243,7 @@ async function movemon_singlemon(mtmp) {
     /* reset obj bypasses before next monster moves */
     if (game.context.bypasses)
         clear_bypasses();
-    /* clear_splitobjs(): not ported yet */
+    /* clear_splitobjs(): no split-object context is kept */
     if (await minliquid(mtmp))
         return false;
 
@@ -2317,7 +2320,7 @@ export async function movemon() {
     /* reset obj bypasses after last monster has moved */
     if (game.context.bypasses)
         clear_bypasses();
-    /* clear_splitobjs(): not ported yet */
+    /* clear_splitobjs(): no split-object context is kept */
     /* remove dead monsters */
     dmonsfree();
 

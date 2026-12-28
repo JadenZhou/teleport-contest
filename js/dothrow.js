@@ -1965,8 +1965,7 @@ export function breaktest(obj) {
 }
 
 // C ref: zap.c bhit() -- thrown (THROWN_WEAPON) and kicked (KICKED_WEAPON)
-// objects and IMMEDIATE wands (ZAPPED_WAND); flashed light and invisible
-// beams are not ported yet
+// objects, IMMEDIATE wands (ZAPPED_WAND), flashed light and mirrors
 /*
  *  Called for the following distance effects:
  *      when a weapon is thrown (weapon == THROWN_WEAPON)

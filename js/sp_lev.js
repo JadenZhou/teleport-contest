@@ -2231,7 +2231,7 @@ function create_monster(m, croom) {
                     if (i === BOULDER && m.x < 0
                         && m_bad_boulder_spot(x, y)) {
                         /* remove_monster() + get_location() retry loop:
-                           not ported yet */
+                           never reached, m.x was set to mtmp.mx above */
                         nhl_error(null, 'create_monster: mimic boulder relocation is not ported yet');
                     }
                 }

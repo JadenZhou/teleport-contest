@@ -1714,7 +1714,7 @@ function reset_cmd_vars(reset_cmdq) {
     game.multi = 0;
     game.iflags.menu_requested = false;
     ctx.travel = ctx.travel1 = 0;
-    /* travelmap: travel isn't ported */
+    /* iflags.travelmap: the travel debugging map isn't kept */
     if (reset_cmdq)
         cmdq_clear_both();
 }

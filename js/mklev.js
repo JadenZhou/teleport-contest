@@ -399,7 +399,7 @@ export async function u_on_dnstairs() {
 
 // C ref: mkobj.c place_object() -- the level's floor object chain (fobj)
 // is game.level.objects, newest first; per-square piles are read from it
-// in the same order (boulder-first pile ordering isn't ported yet).
+// in the same order (level_objects_at() and vobj_at() put boulders first).
 function place_object(otmp, x, y) {
     otmp.ox = x;
     otmp.oy = y;

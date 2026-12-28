@@ -7,6 +7,12 @@
 // check_special_room() (its shop and special room messages aren't ported
 // yet).
 
+import { random_teleport_level, rloco } from './teleport.js';
+import { depth, get_level } from './dungeon.js';
+import { stolen_value } from './shk.js';
+import { add_to_migration } from './mkobj.js';
+import { seetrap } from './trap.js';
+import { MIGR_RANDOM } from './const.js';
 import { W_ARMF } from './const.js';
 import { Boots_on } from './do_wear.js';
 import { feeltrap } from './trap.js';
@@ -1290,8 +1296,7 @@ export function in_town(x, y) {
 }
 
 // C ref: hack.c check_special_room()
-/* possibly deliver a one-time room entry message; the special room
-   messages other than shops aren't ported yet */
+/* possibly deliver a one-time room entry message */
 export async function check_special_room(newlev) {
     const u = game.u;
     const rooms = game.level.rooms;
@@ -2849,8 +2854,14 @@ async function moverock() {
     return ret;
 }
 
-// C ref: hack.c moverock_core() -- pushing into teleport traps is not
-// ported yet
+// C ref: hack.c rock_disappear_msg()
+async function rock_disappear_msg(otmp) {
+    const { usteed } = game.u;
+    await pline(`${usteed ? `${upstart(y_monnam(usteed))} pushes` : "You push"} ${
+        the(xname(otmp))} and suddenly it disappears!`);
+}
+
+// C ref: hack.c moverock_core()
 async function moverock_core(sx, sy) {
     let rx, ry;
     let otmp, ttmp, mtmp;
@@ -3042,8 +3053,36 @@ async function moverock_core(sx, sy) {
                     return sobj_at(BOULDER, sx, sy) ? -1 : 0;
                 }
                 case LEVEL_TELEP:
-                case TELEP_TRAP:
-                    throw new Error('moverock_core(): pushing a boulder into a teleport trap not ported yet');
+                case TELEP_TRAP: {
+                    let newlev;
+                    if (ttmp.ttyp === LEVEL_TELEP) {
+                        /* 20% chance of picking current level; 100% chance for
+                           that if in single-level branch (Knox) or in endgame */
+                        newlev = random_teleport_level();
+                        /* if trap doesn't work, skip "disappears" message */
+                        if (newlev === depth(game.u.uz)) {
+                            await dopush(sx, sy, rx, ry, otmp, costly);
+                            continue;
+                        }
+                    }
+                    await rock_disappear_msg(otmp);
+                    otmp.next_boulder = 0; /* reset before moving it */
+                    if (ttmp.ttyp === TELEP_TRAP) {
+                        await rloco(otmp);
+                    } else {
+                        const dest = {};
+                        if (costly)
+                            await stolen_value(otmp, rx, ry, !ttmp.tseen, false);
+                        obj_extract_self(otmp);
+                        add_to_migration(otmp);
+                        get_level(dest, newlev);
+                        otmp.ox = dest.dnum;
+                        otmp.oy = dest.dlevel;
+                        otmp.owornmask = MIGR_RANDOM;
+                    }
+                    seetrap(ttmp);
+                    return sobj_at(BOULDER, sx, sy) ? -1 : 0;
+                }
                 case ROLLING_BOULDER_TRAP: {
                     let tox = rx;
                     let toy = ry;

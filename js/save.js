@@ -229,8 +229,7 @@ export async function dosave0() {
     return res;
 }
 
-/* C ref: display.h BALL_IN_MON, CHAIN_IN_MON -- punishment isn't ported,
-   so there is no ball or chain to be loose */
+/* C ref: display.h BALL_IN_MON, CHAIN_IN_MON */
 function BALL_IN_MON() { return !!(game.uball && game.uball.where === 'OBJ_MINVENT'); }
 function CHAIN_IN_MON() { return !!(game.uchain && game.uchain.where === 'OBJ_MINVENT'); }
 

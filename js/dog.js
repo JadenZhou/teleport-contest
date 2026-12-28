@@ -4,6 +4,8 @@
 // Not ported yet: make_familiar, pick_familiar_pm, dog movement/food
 // (dogmove.c), keepdogs/losedogs, tamedog and the rest of dog.c.
 
+import { ESHK } from './const.js';
+import { make_happy_shoppers } from './shk.js';
 import { mdrop_special_objs } from './steal.js';
 import { picked_container } from './shk.js';
 import { expels, unstuck } from './mhitu.js';
@@ -355,7 +357,7 @@ function keep_mon_accessible(mon) {
 
 // C ref: dog.c keepdogs()
 // Followers that come along are moved from fmon to game.mydogs (a leashed
-// pet keeps its leash).  The steed is not ported yet.
+// pet keeps its leash).
 export async function keepdogs(pets_only) /* true for ascension or final escape */ {
     const g = game;
     const u = g.u;
@@ -516,7 +518,6 @@ const With_you = 0, After_you = 1, Before_you = 2; /* mon_arrive() 'when' */
 const MON_STILL_ARRIVING = 0x100;
 
 // C ref: dog.c losedogs()
-// Shopkeepers dismissing Kops (make_happy_shoppers()) are not ported yet.
 export async function losedogs() {
     const g = game;
     const u = g.u;
@@ -529,8 +530,18 @@ export async function losedogs() {
     for (mtmp = g.migrating_mons; mtmp; mtmp = mtmp.nmon) {
         if (mtmp.mux !== u.uz.dnum || mtmp.muy !== u.uz.dlevel)
             continue;
-        if (mtmp.isshk)
-            throw new Error('losedogs(): returning shopkeeper not ported yet');
+        if (mtmp.isshk) {
+            const eshkp = ESHK(mtmp);
+            if (eshkp.dismiss_kops) {
+                if (dismissKops === 0)
+                    dismissKops = 1;
+                eshkp.dismiss_kops = false; /* reset */
+            } else if (!mtmp.mpeaceful) {
+                /* an unpacified shk is returning; don't dismiss kops
+                   even if another pacified one is willing to do so */
+                dismissKops = -1;
+            }
+        }
     }
     /* make the same check for gm.mydogs */
     for (mtmp = g.mydogs; mtmp && dismissKops >= 0; mtmp = mtmp.nmon) {
@@ -542,7 +553,7 @@ export async function losedogs() {
     }
 
     if (dismissKops > 0)
-        throw new Error('losedogs(): make_happy_shoppers() not ported yet');
+        await make_happy_shoppers(true);
 
     /* put monsters who went onto migrating_mons in order to be accessible
        when other levels are active back to their positions on this level */
@@ -598,7 +609,6 @@ export async function losedogs() {
 }
 
 // C ref: dog.c mon_arrive()
-// Portal arrivals are not ported yet.
 export async function mon_arrive(mtmp, when) {
     const g = game;
     const u = g.u;
@@ -660,7 +670,7 @@ export async function mon_arrive(mtmp, when) {
         mtmp.mstate &= ~MON_STILL_ARRIVING;
         return;
     }
-    /* (when == Wiz_arrive: the Wizard's resurrect() isn't ported) */
+    /* (wizard.js resurrect() doesn't call this with C's Wiz_arrive) */
     /*
      * The monster arrived on this level independently of the player.
      * Its coordinate fields were overloaded for use as flags that

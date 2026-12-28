@@ -503,7 +503,7 @@ async function mcast_death_touch(mtmp) {
 async function mcast_clone_wiz(mtmp) {
     if (mtmp.iswiz && game.context.no_of_wizards === 1) {
         await pline("Double Trouble...");
-        clonewiz();
+        await clonewiz();
     } /* else impossible("bad wizard cloning?") */
 }
 

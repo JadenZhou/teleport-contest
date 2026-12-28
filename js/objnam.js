@@ -15,6 +15,9 @@
 // ported yet (wizard-mode terrain wishes, artifacts by name, fruit names,
 // tins of a monster, lit light sources, novels, ...) raise not_ported().
 
+import { Blind } from './youprop.js';
+import { artifact_light } from './artifact.js';
+import { arti_light_description } from './light.js';
 import { shk_your, get_obj_location } from './shk.js';
 import { M_AP_OBJECT as M_AP_OBJECT_ON } from './const.js';
 import { letter, strsubst } from './hacklib.js';
@@ -2283,7 +2286,7 @@ function readobjnam_postparse1(d) {
         d.otmp = mksobj(O.GOLD_PIECE, false, false);
         d.otmp.quan = d.cnt;
         d.otmp.owt = weight(d.otmp);
-        /* disp.botl = TRUE: status line flags are not ported yet */
+        game.disp_botl = true;
         return 3; /*return otmp;*/
     }
 
@@ -4246,7 +4249,10 @@ function doname_base(obj, doname_flags) {
             bp += ` (${tethered ? "tethered to"
                       : twoweap_primary ? "wielded in"
                         : "weapon in"} ${hand_s})`;
-            /* Sting's warning glow and artifact light are not ported */
+            /* (Sting_effects() isn't ported, so warn_obj_cnt stays 0 and
+               there is no ", glowing blue" here) */
+            if (!Blind() && obj.lamplit && artifact_light(obj))
+                bp = `${bp.slice(0, -1)}, ${arti_light_description(obj)} lit)`;
         }
     }
     if (obj.owornmask & W_SWAPWEP) {

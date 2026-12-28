@@ -289,8 +289,7 @@ export function somegold(lmoney) {
     return igold;
 }
 
-// C ref: steal.c remove_worn_item() -- rings (Ring_gone()), the ball and
-// chain and setnotworn() aren't ported yet
+// C ref: steal.c remove_worn_item()
 export async function remove_worn_item(obj,
                                        unchain_ball) /* whether to unpunish or just unwield */ {
     const g = game;
@@ -823,8 +822,7 @@ export function mpickobj(mtmp, otmp) {
     return freed_otmp;
 }
 
-// C ref: worn.c extract_from_minvent() -- removing worn or wielded gear
-// (update_mon_extrinsics(), mwepgone()) is not ported yet
+// C ref: worn.c extract_from_minvent()
 /* Remove an object from a monster's inventory. */
 export function extract_from_minvent(
     mon,

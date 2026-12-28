@@ -5,6 +5,8 @@
 // prayer_done(), angrygods(), gods_upset(), godvoice(), and pleased() up
 // to its trouble fixing and boons.
 
+import { attacktype_fordmg } from './mondata.js';
+import { AT_ENGL, AD_BLND } from './monsters.js';
 import { Inhell } from './mklev.js';
 import { game } from './gstate.js';
 import { you_unwere } from './were.js';
@@ -596,9 +598,9 @@ function in_trouble() {
     }
 
     if ((HProp(BLINDED) & TIMEOUT) > 1 && !(HProp(BLINDED) & ~TIMEOUT)
-        && !u.uswallow)
-        return TROUBLE_BLIND; /* attacktype_fordmg(u.ustuck AT_ENGL AD_BLND):
-                                 engulfing isn't ported */
+        && (!u.uswallow
+            || !attacktype_fordmg(u.ustuck.data, AT_ENGL, AD_BLND)))
+        return TROUBLE_BLIND;
     /* deafness isn't its own trouble; healing magic cures deafness
        when it cures blindness, so do the same with trouble repair */
     if ((HProp(DEAF) & TIMEOUT) > 1)
@@ -1881,10 +1883,10 @@ async function prayer_done() {
 
 // C ref: pray.c dosacrifice() -- the #offer command (M-o), sacrifice
 // something to the gods; offering an object (floorfood() and the rest)
-// isn't ported
+// stops the game
 export async function dosacrifice() {
     const u = game.u;
-    /* C ref: youprop.h Levitation, Flying (BFlying isn't ported),
+    /* C ref: youprop.h Levitation, Flying ,
        Confusion, Stunned */
 
     if (!on_altar() || u.uswallow) {

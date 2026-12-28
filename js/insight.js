@@ -912,9 +912,8 @@ function fmt_elapsed_time(final) {
     let outbuf;
 
     if (!final)
-        /* allmain.c sets urealtime.start_timing = getnow() when play
-           starts; that isn't ported yet, and the clock is frozen, so
-           an unset start time is the same moment as now */
+        /* the clock is frozen, so an unset start time (0) is the same
+           moment as now */
         etim += timet_delta(getnow(), urealtime.start_timing || getnow());
     eseconds = etim % 60, etim = Math.trunc(etim / 60);
     eminutes = etim % 60, etim = Math.trunc(etim / 60);
@@ -3422,7 +3421,7 @@ export async function list_vanquished(defquery, ask) {
 }
 
 // C ref: insight.c list_genocided() -- the #genocided command case
-// and the end-of-game question; the species list itself isn't ported
+// and the end-of-game question
 export async function list_genocided(defquery, ask) {
     const G_GENOD = 0x02, G_EXTINCT = 0x01; /* C ref: monflag.h */
     let both = !!(game.program_state?.gameover || game.flags.debug

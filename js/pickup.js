@@ -5,6 +5,7 @@
 // when there's nothing at the hero's spot.  autopick(), query_objlist(),
 // check_here() and the rest of pickup.c are not ported yet.
 
+import { makemon_msg } from './makemon.js';
 import { ansimpleoname, simpleonames } from './iactions.js';
 import { short_oname } from './objnam.js';
 import { impossible } from './hack.js';
@@ -2878,7 +2879,7 @@ async function reverse_loot() {
                 await boxlock(coffers, boxdummy);
             }
         } else if (game.level.at(x, y).flags !== T_LOOTED
-                   && (mon = makemon(courtmon(), x, y, NO_MM_FLAGS)) != null) {
+                   && (mon = await makemon_msg(courtmon(), x, y, NO_MM_FLAGS)) != null) {
             freeinv(goldob);
             add_to_minv(mon, goldob);
             await pline("The exchequer accepts your contribution.");

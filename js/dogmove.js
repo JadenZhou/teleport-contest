@@ -5,6 +5,8 @@
 // Branches that need code no session reaches yet throw a
 // 'not ported yet' error instead of skipping their rolls.
 
+import { dismount_steed } from './steed.js';
+import { DISMOUNT_THROWN } from './const.js';
 import { beg } from './sounds.js';
 import { y_monnam } from './do_name.js';
 import { stop_occupation } from './allmain.js';
@@ -1275,8 +1277,10 @@ export async function dog_move(mtmp, after) {
     udist = distu(omx, omy);
     /* Let steeds eat and maybe throw rider during Conflict */
     if (mtmp === u.usteed) {
-        if (Conflict() && !resist_conflict(mtmp))
-            throw new Error('dog_move(): dismount_steed(DISMOUNT_THROWN) not ported yet');
+        if (Conflict() && !resist_conflict(mtmp)) {
+            await dismount_steed(DISMOUNT_THROWN);
+            return MMOVE_MOVED;
+        }
         udist = 1;
     } else if (!udist) {
         /* maybe we tamed him while being swallowed --jgm */

@@ -5,6 +5,7 @@
 // Also cuss(). Not ported yet: the rest of wizard.c (the Wizard's AI, amulet(),
 // resurrect(), intervene()).
 
+import { makemon_msg } from './makemon.js';
 import { DEADMONSTER } from './mon.js';
 import { helpless } from './monmove.js';
 import { monsym, is_lminion } from './makemon.js';
@@ -156,11 +157,11 @@ export function has_aggravatables(mon) {
 /* "Double Trouble" spell cast by the Wizard; caller is responsible for
    only casting this when there is currently one wizard in existence;
    the clone can't use it unless/until its creator has been killed off */
-export function clonewiz() {
+export async function clonewiz() {
     const u = game.u;
     let mtmp2;
 
-    if ((mtmp2 = makemon(mons[MM.PM_WIZARD_OF_YENDOR], u.ux, u.uy, MM_NOWAIT))
+    if ((mtmp2 = await makemon_msg(mons[MM.PM_WIZARD_OF_YENDOR], u.ux, u.uy, MM_NOWAIT))
         !== null) {
         mtmp2.msleeping = mtmp2.mtame = mtmp2.mpeaceful = 0;
         if (!u.uhave.amulet && rn2(2)) { /* give clone a fake */

@@ -2566,7 +2566,7 @@ function eat_ok(obj) {
 }
 
 // C ref: eat.c floorfood() -- returns an object to eat; for #eat only so
-// far (sacrifice and tinning aren't ported)
+// far (sacrifice and tinning stop the game)
 async function floorfood(verb, corpsecheck) {
     const uptr = game.youmonst.data;
     const feeding = (verb === "eat");

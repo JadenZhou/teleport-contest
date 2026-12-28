@@ -14,6 +14,7 @@
 // resolve_saved_ids() points at the restored objects and monsters, the
 // way C re-links them by id.
 
+import { Is_rogue_level, ROGUESET } from './const.js';
 import { set_levelfile_name } from './files.js';
 import { new_nhfile } from './sfbase.js';
 import { objchain_items } from './invent.js';
@@ -782,8 +783,8 @@ export async function dorecover(nhfp) {
 
     if (!g.flags.debug && !g.flags.explore)
         delete_savefile();
-    /* Is_rogue_level(&u.uz): assign_graphics(ROGUESET) -- the Rogue
-       level tribute isn't ported */
+    if (Is_rogue_level(g.u.uz))
+        g.currentgraphics = ROGUESET; /* assign_graphics() */
     /* reset_glyphmap(gm_levelchange): the glyph map isn't modelled */
     max_rank_sz(); /* to recompute gm.mrank_sz (botl.c) */
 
