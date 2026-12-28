@@ -20,7 +20,7 @@ import { Levitation, Deaf, Invis } from './youprop.js';
 import { melt_ice } from './zap.js';
 import { were_beastie, you_unwere, set_ulycn } from './were.js';
 import { polyself } from './polyself.js';
-import { POLY_NOFLAGS, EXPL_FIERY, M_AP_NOTHING, DISMOUNT_FELL, M_AP_OBJECT, SEE_INVIS, GD_EATGOLD } from './const.js';
+import { POLY_NOFLAGS, EXPL_FIERY, M_AP_NOTHING, DISMOUNT_FELL, M_AP_OBJECT, SEE_INVIS, GD_EATGOLD, A_CHA } from './const.js';
 import { attrcurse } from './sit.js';
 import { yobjnam, obj_is_pname } from './objnam.js';
 import { explode } from './explode.js';
@@ -32,7 +32,7 @@ import { olfaction, type_is_pname, humanoid, noncorporeal, carnivorous,
 import { rounddiv } from './hack.js';
 import { game } from './gstate.js';
 import { obj_stop_timers } from './timeout.js';
-import { livelog_printf, verbalize, You_feel, You_hear, newsym } from './display.js';
+import { livelog_printf, verbalize, You_feel, You_hear, newsym, flush_screen } from './display.js';
 import { LL_CONDUCT } from './const.js';
 import { rn2 } from './rng.js';
 import { pline } from './display.js';
@@ -1241,7 +1241,7 @@ async function cprefx(pm) {
         break;
     case M.PM_LIZARD:
         if (Stoned())
-            throw new Error('cprefx(): fix_petrification() not ported yet');
+            await fix_petrification();
         break;
     case M.PM_DEATH:
     case M.PM_PESTILENCE:
@@ -1271,7 +1271,7 @@ async function cprefx(pm) {
         /* FALLTHRU */
     default:
         if (acidic(mons[pm]) && Stoned())
-            throw new Error('cprefx(): fix_petrification() not ported yet');
+            await fix_petrification();
         break;
     }
 }
@@ -1396,6 +1396,14 @@ async function eye_of_newt_buzz() {
     }
 }
 
+// C ref: eat.c fix_petrification()
+export async function fix_petrification() {
+    await make_stoned(0, Hallucination()
+        ? `What a pity--you just ruined a future piece of ${
+            ACURR(A_CHA) > 15 ? "fine " : ""}art!`
+        : "You feel limber!", 0, null);
+}
+
 // C ref: eat.c eatmdone()
 /* called after mimicking is over */
 function eatmdone() {
@@ -1437,6 +1445,7 @@ async function mimic_gold(tmp) {
     g.youmonst.m_ap_type = M_AP_OBJECT;
     g.youmonst.mappearance = Hallucination() ? ORANGE : GOLD_PIECE;
     newsym(u.ux, u.uy);
+    await flush_screen(1); /* curs_on_u() */
     /* make gold symbol show up now */
     await tty_display_map_nhwindow(true);
 }

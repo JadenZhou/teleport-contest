@@ -82,7 +82,7 @@ import { mons, PM_GHOST, PM_DJINNI, PM_PESTILENCE, PM_GREMLIN,
          PM_IRON_GOLEM, PM_HEALER, AD_DISE, AD_PEST, AD_ACID } from './monsters.js';
 import { exercise, adjattrib, ACURR, poisontell } from './attrib.js';
 import { pluslvl, more_experienced, newuexp } from './exper.js';
-import { newuhs } from './eat.js';
+import { newuhs, fix_petrification } from './eat.js';
 import { losehp, Maybe_Half_Phys, heal_legs, sleep_monst, fire_damage, erode_obj } from './trap.js';
 import { bcsign, splitobj } from './mkobj.js';
 import { remove_worn_item } from './steal.js';
@@ -1402,7 +1402,7 @@ async function peffect_acid(otmp) {
         await exercise(A_CON, false);
     }
     if (Stoned())
-        throw new Error('peffect_acid(): fix_petrification() not ported yet');
+        await fix_petrification();
     game.potion_unkn++; /* holy/unholy water can burn like acid too */
 }
 
