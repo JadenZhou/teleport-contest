@@ -98,6 +98,8 @@ class Player {
     // Answer whatever is asked until the game wants a command again
     async settle() {
         for (let i = 0; this.now.phase !== 'command'; i++) {
+            if (this.now.phase === 'terminal')
+                return;
             if (i > 60)
                 throw new Error(`stuck at: ${lines(this.now)[0]}`);
             const top = lines(this.now)[0];
