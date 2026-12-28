@@ -41,18 +41,32 @@ import { init_ov_primary_symbols, parsesymbols } from './symbols.js';
 // blanks in a menu heading).  frozen/terminal.js serialize() only does that
 // for leading blanks, so clear the attribute of those runs while
 // serializing; the live grid is restored, so the display is unchanged.
+// A shorter run of inverse blanks at the end of a row (a detected ghost, whose
+// symbol is a space) is in the recordings but dropped by serialize(), so its
+// last cell stands in as ROW_END, turned back into a space afterwards.
+const ROW_END = '\x01';
 function captureScreen(term) {
     if (!term?.serialize) return '';
     const grid = term.grid;
     if (!grid) return term.serialize();
-    const saved = [];
+    const saved = [], marked = [];
     for (const row of grid) {
         /* serialize() emits a row from its first non-blank (or inverse/
            underlined blank) cell through its last non-blank cell */
         const first = row.findIndex(c => c.ch !== ' ' || (c.attr & 5));
         if (first < 0) continue;
         let last = row.length - 1;
-        while (last >= 0 && row[last].ch === ' ') last--;
+        while (last >= 0 && row[last].ch === ' ' && !(row[last].attr & 5)) last--;
+        if (row[last].ch === ' ') {
+            let run = last;
+            while (run >= 0 && row[run].ch === ' ' && row[run].attr === row[last].attr
+                   && row[run].color === row[last].color)
+                run--;
+            if (last - run < 5) {
+                marked.push(row[last]);
+                row[last].ch = ROW_END;
+            }
+        }
         for (let c = first; c <= last; ) {
             const cell = row[c];
             if (cell.ch !== ' ') { c++; continue; }
@@ -73,7 +87,9 @@ function captureScreen(term) {
     const out = term.serialize();
     for (const [cell, attr] of saved)
         cell.attr = attr;
-    return out;
+    for (const cell of marked)
+        cell.ch = ' ';
+    return marked.length ? out.replaceAll(ROW_END, ' ') : out;
 }
 
 export class NethackGame {

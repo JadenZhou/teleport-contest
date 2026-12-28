@@ -2360,7 +2360,7 @@ export async function docall(obj) {
 
     if (obj.oclass === POTION_CLASS && obj.fromsink)
         /* fromsink: kludge, meaning it's sink water */
-        qbuf = `Call a stream of ${objects[obj.otyp].oc_descr} fluid:`;
+        qbuf = `Call a stream of ${O.OBJ_DESCR(objects[obj.otyp])} fluid:`;
     else
         qbuf = safe_qbuf("Call ", ":", obj, docall_xname, "thing");
     /* pointer to old name */
