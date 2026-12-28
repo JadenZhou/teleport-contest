@@ -18,7 +18,7 @@ import { mon_wield_item } from './weapon.js';
 import { rn2, rnd } from './rng.js';
 import { mattacku, mhis } from './mhitu.js';
 import { m_unleash } from './apply.js';
-import { dist2, distmin, distu } from './hacklib.js';
+import { dist2, distmin, distu, upstart } from './hacklib.js';
 import { cansee, couldsee, clear_path, do_clear_area } from './vision.js';
 import {
     m_at, MON_AT, place_monster, is_pool, is_lava, sobj_at, may_passwall
@@ -49,7 +49,7 @@ import {
 } from './display.js';
 import { vtense } from './objnam.js';
 import { locomotion } from './trap.js';
-import { Monnam, noit_Monnam } from './do_name.js';
+import { Monnam, noit_Monnam, noit_or_your_mon_nam } from './do_name.js';
 import { MMOVE_NOTHING, MMOVE_MOVED, MMOVE_DIED, MMOVE_DONE, MTSZ, M_ATTK_MISS,
          M_ATTK_HIT, M_ATTK_DEF_DIED, M_ATTK_AGR_DIED, ALLOW_U, ALLOW_M,
          ALLOW_MDISP, ALLOW_TRAPS, COLNO, ROWNO, DOGFOOD, CADAVER, ACCFOOD,
@@ -592,7 +592,8 @@ export async function dog_eat(mtmp,
             if (tunnels(mtmp.data))
                 await pline_mon(mtmp, `${noit_Monnam(mtmp)} digs in.`);
             else
-                await pline_mon(mtmp, `${noit_Monnam(mtmp)} ${
+                await pline_mon(mtmp, `${
+                    devour ? upstart(noit_or_your_mon_nam(mtmp)) : noit_Monnam(mtmp)} ${
                     devour ? "devours" : "eats"} ${obj_name}.`);
         } else if (seeobj) {
             obj_name = distant_name(obj, doname);

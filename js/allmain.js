@@ -27,7 +27,7 @@ import { read_engr_at } from './engrave.js';
 import { encumber_msg, pickup } from './pickup.js';
 import { reset_justpicked } from './invent.js';
 import { vision_recalc, vision_reset, init_vision_globals } from './vision.js';
-import { mcalcmove, mcalcdistress, movemon } from './mon.js';
+import { mcalcmove, mcalcdistress, movemon, terrain_effects } from './mon.js';
 import { initrack, settrack } from './track.js';
 import { m_at, makemon, makemon_flush_msg } from './makemon.js';
 import { mnexto, tele, next_to_u } from './teleport.js';
@@ -522,10 +522,10 @@ async function regen_hp(wtcap) {
 // that exit becomes the stop signal here instead of escaping as an error.
 // Nothing runs after nh_terminate(), so no roll or screen changes. The body
 // keeps the name moveloop_core: rng.js credits rolls by the JS stack.
-async function moveloop_core_entry() {
+async function moveloop_core_entry(core = moveloop_core) {
     if (!game.program_state?.exiting) {
         try {
-            await moveloop_core();
+            await core();
             return;
         } catch (e) {
             if (!e?.nhexit)
@@ -535,6 +535,15 @@ async function moveloop_core_entry() {
     game.program_state.gameover = 1;
 }
 export { moveloop_core_entry as moveloop_core };
+
+// Phase II: finish the turn of a game that was put back at a command
+// boundary (undo): read the command and do what follows it.
+export async function resume_at_command() {
+    await moveloop_core_entry(async () => {
+        await rhack(0);
+        await after_command();
+    });
+}
 
 // C ref: allmain.c moveloop_core()
 async function moveloop_core() {
@@ -559,6 +568,11 @@ async function moveloop_core() {
             await encumber_msg();
 
             g.context.mon_moving = 1;
+            /* call terrain_effects during mon_moving phase */
+            if (g.pending_terrain_effects) {
+                await terrain_effects();
+                g.pending_terrain_effects = 0;
+            }
             do {
                 monscanmove = await movemon();
                 if (u.umovement >= NORMAL_SPEED)
@@ -839,7 +853,13 @@ async function moveloop_core() {
         /* ckmailstatus(): MAIL isn't ported */
         await rhack(0);
     }
-    // C ref: allmain.c moveloop_core()
+    await after_command();
+}
+
+// C ref: allmain.c moveloop_core(), the part after the command
+async function after_command() {
+    const g = game;
+
     if (g.u.utotype)       /* change dungeon level */
         await deferred_goto(); /* after rhack() */
 

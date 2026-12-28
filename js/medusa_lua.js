@@ -184,7 +184,7 @@ function medusa_1_lua(L) {
     des.monster('giant eel', 11, 6);
     des.monster('giant eel', 23, 13);
     des.monster('giant eel', 29, 2);
-    des.monster('jellyfish', 2, 2);
+    des.monster('jellyfish', 3, 2);
     des.monster('jellyfish', 0, 8);
     des.monster('jellyfish', 4, 18);
     des.monster('water troll', 51, 3);

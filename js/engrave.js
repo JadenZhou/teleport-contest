@@ -561,6 +561,7 @@ function doengrave_ctx_init(de) {
     de.teleengr = false;
     de.zapwand = false;
     de.disprefresh = false;
+    de.hero_told_it_vanished = false;
     de.adding = false;
 
     de.ret = ECMD_OK;
@@ -677,17 +678,21 @@ async function doengrave_sfx_item_WAN(de) {
     case WAN_CANCELLATION:
     case WAN_MAKE_INVISIBLE:
         if (de.oep && de.oep.engr_type !== HEADSTONE) {
-            if (!Blind())
+            if (!Blind()) {
                 await pline_The(`engraving on the ${
                     surface(u.ux, u.uy)} vanishes!`);
+                de.hero_told_it_vanished = true;
+            }
             de.dengr = true;
         }
         break;
     case WAN_TELEPORTATION:
         if (de.oep && de.oep.engr_type !== HEADSTONE) {
-            if (!Blind())
+            if (!Blind()) {
                 await pline_The(`engraving on the ${
                     surface(u.ux, u.uy)} vanishes!`);
+                de.hero_told_it_vanished = true;
+            }
             de.teleengr = true;
         }
         break;
@@ -1038,12 +1043,19 @@ export async function doengrave() {
             rloc_engr(de.oep);
             de.oep.eread = 0;
             de.oep.erevealed = 0;
+            /* the old engraving indicator might still be showing (if the
+               hero is invisible, for example); get rid of it now if the
+               player has been told that it vanished */
+            if (de.hero_told_it_vanished)
+                newsym(u.ux, u.uy);
             de.disprefresh = true;
             de.oep = null;
         }
         if (de.dengr) {
             del_engr(de.oep);
             de.oep = null;
+            if (de.hero_told_it_vanished) /* (as above) */
+                newsym(u.ux, u.uy);
             de.disprefresh = true;
         }
         /* Something has changed the engraving here */

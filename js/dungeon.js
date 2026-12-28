@@ -195,6 +195,13 @@ export function find_level(s) {
     return curr;
 }
 
+// C ref: dungeon.c find_level_substr()
+/* like find_level, but match partial file proto name,
+   eg. finds quest levels easier */
+export function find_level_substr(s) {
+    return find_level(s) || find_level(`${game.urole.filecode}-${s}`);
+}
+
 // C ref: dungeon.c find_branch()
 /* Find the branch that links the named dungeon. */
 function find_branch(s, /* dungeon name */ pd) {

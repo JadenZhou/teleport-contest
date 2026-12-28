@@ -1435,6 +1435,8 @@ export async function tty_get_ext_cmd() {
     let buf = await hooked_tty_getlin(extcmd_char,
                                       !game.in_doagain ? ext_cmd_getlin_hook : null);
     buf = buf.replace(/[ \t]+/g, ' ').trim(); /* mungspaces() */
+    /* Phase II: #undo and #redo act on the session, not on this game */
+    await game._extcmdHook?.(buf);
 
     const ecmatches = (buf === '' || buf[0] === '\x1b') ? null
                     : extcmds_match(buf, ECM_IGNOREAC | ECM_EXACTMATCH);

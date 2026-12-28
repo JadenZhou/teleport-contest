@@ -85,7 +85,7 @@ import { closed_door, sobj_at } from './makemon.js';
 import { t_at } from './trap.js';
 import { dist2, distu, mdistu } from './hacklib.js';
 import { ACURR } from './attrib.js';
-import { A_CHA } from './const.js';
+import { A_CHA, SUPPRESS_MAPPEARANCE } from './const.js';
 import { poly_gender } from './polyself.js';
 import { observe_object as observe_object_st,
          makeknown as makeknown_st } from './o_init.js';
@@ -114,7 +114,7 @@ import { uwep_skill_type, P_SKILL } from './weapon.js';
 import { P_NONE, P_BASIC, P_SKILLED, STATUE_TRAP, IS_FURNITURE, STONE,
          COLNO, ROWNO } from './const.js';
 import { DEADMONSTER, wake_nearto } from './mon.js';
-import { attack_checks, check_caitiff } from './uhitm.js';
+import { attack_checks } from './uhitm.js';
 import { overexertion } from './hack.js';
 import { thitmonst } from './dothrow.js';
 import { u_wipe_engr } from './engrave.js';
@@ -611,7 +611,10 @@ async function use_stethoscope(obj) {
     }
     if ((mtmp = m_at(rx, ry)) !== null) {
         const mnm = x_monnam(mtmp, ARTICLE_A, null,
-                             SUPPRESS_IT | SUPPRESS_INVISIBLE, false);
+                             (SUPPRESS_IT | SUPPRESS_INVISIBLE
+                              /* stethoscope reveals true form; seemimic
+                                 below will clear mtmp->mappearance */
+                              | SUPPRESS_MAPPEARANCE), false);
 
         /* gb.bhitpos needed by mstatusline() iff mtmp is a long worm */
         game.bhitpos = { x: rx, y: ry };
@@ -3319,7 +3322,6 @@ export async function use_pole(obj, autohit) {
             return ECMD_FAIL;
         }
 
-        await check_caitiff(mtmp);
         g.notonhead = (g.bhitpos.x !== mtmp.mx || g.bhitpos.y !== mtmp.my);
 
         /* Snickersnee allows one free hit from a distance per turn */

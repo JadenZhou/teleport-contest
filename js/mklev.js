@@ -46,12 +46,11 @@ import {
     LR_UPTELE, LR_TELE, LR_DOWNTELE, LR_BRANCH, LR_PORTAL, LR_DOWNSTAIR,
     LR_UPSTAIR, AIR, MAX_TYPE, NHL_SB_SAFE, G_GONE, SHOPBASE, COURT, LEPREHALL, ZOO, TEMPLE,
     BEEHIVE, MORGUE, ANTHOLE, BARRACKS, SWAMP, COCKNEST, DUST, MARK,
-    TAINT_AGE, MM_NOGRP, NO_MM_FLAGS, MKTRAP_NOFLAGS, MKTRAP_SEEN,
+    INEDIBLE_AGE, MM_NOGRP, NO_MM_FLAGS, MKTRAP_NOFLAGS, MKTRAP_SEEN,
     MKTRAP_MAZEFLAG, MKTRAP_NOSPIDERONWEB, MKTRAP_NOVICTIM, LA_UP, LA_DOWN,
     BR_PORTAL, BR_NO_END1, BR_NO_END2, Is_botlevel, Is_stronghold, In_mines,
     In_quest, In_V_tower, Is_oracle_level, Is_rogue_level, In_endgame,
-    Is_waterlevel, is_hole, is_pit,
-} from './const.js';
+    Is_waterlevel, is_hole, is_pit, CLOUD } from './const.js';
 import {
     SPBOOK_no_NOVEL, next_ident, blessorcurse, curse, mksobj, mksobj_at,
     mkobj, mkobj_at, mkgold, mkcorpstat, rndmonnum, set_corpsenm,
@@ -1295,6 +1294,13 @@ function shrine_pos(roomno) {
     buf.y = troom.ly + Math.trunc(delta / 2);
     if ((delta % 2) && rn2(2))
         buf.y++;
+
+    /* irregular room or the location is blocked */
+    const lev = game.level.at(buf.x, buf.y);
+    if (roomno !== lev.roomno
+        || (lev.typ !== ROOM && lev.typ !== ICE && lev.typ !== CLOUD))
+        somexyspace(troom, buf);
+
     return buf;
 }
 
@@ -2782,7 +2788,7 @@ function mktrap_victim(ttmp) {
         victim_mnum = rn1(PM_WIZARD - PM_ARCHEOLOGIST, PM_ARCHEOLOGIST);
     otmp = mkcorpstat(CORPSE, null, mons[victim_mnum], x, y, CORPSTAT_INIT);
     if (otmp)
-        otmp.age -= (TAINT_AGE + 1); /* died too long ago to safely eat */
+        otmp.age -= (INEDIBLE_AGE + 1); /* died too long ago to safely eat */
 }
 
 // C ref: mklev.c traptype_rnd()

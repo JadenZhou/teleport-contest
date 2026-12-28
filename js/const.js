@@ -1342,6 +1342,16 @@ export const MON_BUBBLEMOVE = 0x10;
 export const MON_ENDGAME_FREE = 0x20;
 export const MON_ENDGAME_MIGR = 0x40;
 export const MON_OBLITERATE = 0x80;
+export const MON_PARKED = 0x200;
+/* C ref: hack.h enum mon_terrain_effects, also set in mon->mstate */
+export const nonflyer_vs_liquid = 0x10000000;
+export const candrown_vs_liquid = 0x20000000;
+export const TERRAIN_FALLOUT_MASK = 0x70000000;
+export const MON_OFF_MAP_BITS = MON_OFFMAP | MON_DETACH | MON_LIMBO
+    | MON_MIGRATING | MON_ENDGAME_FREE | MON_ENDGAME_MIGR | MON_BUBBLEMOVE
+    | MON_PARKED;
+/* C ref: monst.h PARKEDMONSTER(); a vault guard at <0,0> */
+export function PARKEDMONSTER(mon) { return mon.isgd && !mon.mx; }
 export const M_AP_TYPMASK = 0x7;
 export const M_AP_F_DKNOWN = 0x8;
 export const MAX_NUM_WORMS = 32;
@@ -1532,6 +1542,7 @@ export const CXN_NO_PFX = 2;
 export const CXN_PFX_THE = 4;
 export const CXN_ARTICLE = 8;
 export const CXN_NOCORPSE = 16;
+export const CXN_ADDGNDR = 32; /* corpse_xname(): include gender */
 export const SELL_NORMAL = (0);
 export const SELL_DELIBERATE = (1);
 export const SELL_DONTSELL = (2);
@@ -2028,7 +2039,8 @@ export const MELT_ICE_AWAY = (SHRINK_GLOB + 1);
 
 // Corpse taint/revival age window (src/mkobj.c)
 // Runtime fields: rot/revive scheduling bound for corpse timers.
-export const TAINT_AGE = 50;
+export const INEDIBLE_AGE = 50;     /* age when corpse becomes unsafe to eat */
+export const TAINT_AGE = 100;       /* age when corpse becomes tainted */
 
 // Artifact naming/origin flags (src/artifact.c)
 // Runtime fields: oname()/artifact_origin() provenance bits.

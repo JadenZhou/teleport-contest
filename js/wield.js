@@ -18,7 +18,7 @@ import { ECMD_OK, ECMD_TIME, ECMD_FAIL, W_ARMOR, W_ACCESSORY,
          W_SADDLE, W_RINGL, W_RINGR, W_TOOL, W_ARM, W_ARMC, W_ARMH, W_ARMS,
          W_ARMG, W_ARMF, W_ARMU, W_AMUL, W_BALL, W_CHAIN, I_SPECIAL } from './const.js';
 import { w_blocks } from './worn.js';
-import { PM_MONK } from './monsters.js';
+import { PM_MONK, MS_ANIMAL } from './monsters.js';
 import { M1_NOHANDS, M2_DEMON, M2_WERE, S_IMP, S_VAMPIRE, MZ_SMALL, mons,
          PM_SHADE, PM_TENGU } from './monsters.js';
 import { pline, You, You_cant } from './display.js';
@@ -40,7 +40,7 @@ import { reset_remarm } from './do_wear.js';
 import { simpleonames } from './iactions.js';
 import { vtense, otense } from './objnam.js';
 import { inv_cnt } from './hack.js';
-import { Shk_Your } from './shk.js';
+import { Shk_Your, shop_keeper, inside_shop, says } from './shk.js';
 import { tty_yn_function } from './wintty.js';
 import { LENSES, ARMOR_CLASS, ARM_GLOVES, ARM_BOOTS } from './objects.js';
 import { GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT, GETOBJ_ALLOWCNT,
@@ -58,8 +58,10 @@ import { Tobjnam } from './objnam.js';
 import { yobjnam } from './objnam.js';
 import { Your } from './display.js';
 import { dropx } from './do.js';
-import { Blind } from './youprop.js';
+import { Blind, Deaf } from './youprop.js';
 import { nohands, verysmall, could_twoweap, cantwield } from './mondata.js';
+import { shkname } from './shknam.js';
+import { mhis } from './mhitu.js';
 
 // C ref: wield.c setuwep()
 export function setuwep(obj) {
@@ -294,8 +296,18 @@ export async function ready_weapon(wep) {
             if (!Blind())
                 await pline(`${Tobjnam(wep, "begin")} to shine ${arti_light_description(wep)}!`);
         }
-        if (wep.unpaid)
-            throw new Error('ready_weapon(): shopkeeper warning not ported yet');
+        if (wep.unpaid) {
+            const this_shkp = shop_keeper(inside_shop(game.u.ux, game.u.uy));
+
+            if (this_shkp) {
+                /* check msound because we don't have access to muteshk() */
+                if (!Deaf() && this_shkp.data.msound > MS_ANIMAL)
+                    await pline(`${shkname(this_shkp)} ${says()} "You be careful with my ${xname_wl(wep)}!"`);
+                else
+                    await pline(`${shkname(this_shkp)} looks apprehensive about your wielding ${
+                                 mhis(this_shkp)} ${xname_wl(wep)}.`);
+            }
+        }
     }
     if ((had_wep !== (game.uwep != null)))
         game.disp_botl = true; /* condtests[bl_bareh].enabled */

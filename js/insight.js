@@ -446,7 +446,7 @@ const currencies = [
     "cirbozoid",             /* Starslip */
     "credit chit",           /* Deus Ex */
     "cubit",                 /* Battlestar Galactica */
-    "Flanian Pobble Bead",   /* The Hitchhiker's Guide to the Galaxy */
+    "Flainian Pobble Bead",  /* The Hitchhiker's Guide to the Galaxy */
     "fretzer",               /* Jules Verne */
     "imperial credit",       /* Star Wars */
     "Hong Kong Luna Dollar", /* The Moon is a Harsh Mistress */
@@ -2549,6 +2549,9 @@ export async function show_conduct(final) {
         }
         enl_msg(You_, presentverb, pastverb, buf, "");
     }
+    /* Phase II (phase2/UNDO.md): play resumed after undoing moves */
+    if (cnd.reserved1)
+        enl_msg(You_, "have used", "used", ` undo ${N_times(cnd.reserved1)}`, "");
 
     show_achievements(final);
 

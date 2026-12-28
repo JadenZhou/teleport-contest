@@ -39,6 +39,7 @@ import { Blind, Levitation } from './youprop.js';
 import { Luck } from './const.js';
 import { carried } from './objects.js';
 import { hard_helmet } from './do_wear.js';
+import { in_out_region } from './region.js';
 
 /* C ref: you.h bc_order values, bc_felt bits */
 export const BCPOS_DIFFER = 0, BCPOS_CHAIN = 1, BCPOS_BALL = 2;
@@ -685,7 +686,8 @@ export async function drag_ball(x, y, bc, allow_drag) {
                     await miss(xname(uball), victim);
 
             } /* now check again in case mon died */
-            if (!m_at(uchain.ox, uchain.oy)) {
+            if (!m_at(uchain.ox, uchain.oy)
+                && await in_out_region(uchain.ox, uchain.oy)) {
                 u.ux = uchain.ox;
                 u.uy = uchain.oy;
                 newsym(u.ux0, u.uy0);
@@ -806,10 +808,11 @@ export async function drop_ball(x, y) {
             && (is_pool(x, y)
                 || ((t = t_at(x, y))
                     && (is_pit(t.ttyp)
-                        || is_hole(t.ttyp))))) {
+                        || is_hole(t.ttyp))))
+            && await in_out_region(x, y)) {
             u.ux = x;
             u.uy = y;
-        } else {
+        } else if (await in_out_region(x - u.dx, y - u.dy)) {
             u.ux = x - u.dx;
             u.uy = y - u.dy;
         }

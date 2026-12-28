@@ -49,7 +49,7 @@ import {
     W_NONPASSWALL, D_CLOSED, D_LOCKED, P_POLEARMS, P_SHORT_SWORD, P_SABER,
     ALTAR, COLNO, ROWNO, isok, ACCESSIBLE, IS_STWALL, IS_DOOR,
     W_ARM, I_SPECIAL, DB_UNDER, DB_ICE, DB_LAVA, DB_MOAT, ICE, STONE,
-} from './const.js';
+    MON_OFF_MAP_BITS } from './const.js';
 import {
     ROOMOFFSET, OBJ_AT, IS_WALL, SDOOR, SCORR, HWALL, TLCORNER, TRWALL, BLCORNER,
     TDWALL, CROSSWALL, TUWALL, M_AP_OBJECT, M_AP_FURNITURE,
@@ -203,6 +203,7 @@ export function MON_AT(x, y) { return !!m_at(x, y); }
 export function place_monster(mon, x, y) {
     mon.mx = x;
     mon.my = y;
+    mon.mstate = (mon.mstate || 0) & ~MON_OFF_MAP_BITS;
     if (!game.level.monsters) game.level.monsters = [];
     if (!game.level.monsters.includes(mon)) game.level.monsters.push(mon);
 }

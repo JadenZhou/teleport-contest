@@ -9,12 +9,12 @@ import { online2, plur, distu, mdistu, onlineu, strncmpi } from './hacklib.js';
 import { game } from './gstate.js';
 import { obj_stop_timers } from './timeout.js';
 import { arti_cost } from './artifact.js';
-import { rn2 } from './rng.js';
+import { rn2, rn2_on_display_rng } from './rng.js';
 import {
     SHOPBASE, NO_ROOM, ROOMOFFSET, IS_ROOM, PL_NSIZ, EYE, HAND, BOLT_LIM,
     REPAIR_DELAY, INVIS, DISPLACED, CONFLICT, DEAF, FAST, PASSES_WALLS,
     BLINDED, TELEPAT, DETECT_MONSTERS, M_AP_NOTHING, M_AP_MONSTER, u_at,
-} from './const.js';
+    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS } from './const.js';
 import { ANY_SHOP } from './const.js';
 import { IS_DOOR, SVALL, ROWNO, COLNO, RLOC_NOMSG, RLOC_MSG, NECK } from './const.js';
 import { ROLL_FROM } from './rng.js';
@@ -99,7 +99,7 @@ import { PICK_ANY, MENU_FULL, MENU_TRADITIONAL, NHW_MENU,
 import { ATR_NONE, NO_COLOR } from './terminal.js';
 import { M1_NOLIMBS } from './monsters.js';
 import { observe_object } from './o_init.js';
-import { bot } from './display.js';
+import { bot, menu_glyphinfo, obj_to_glyph } from './display.js';
 import { highc } from './hacklib.js';
 import { SCROLL_CLASS, SPBOOK_CLASS, MIRROR } from './objects.js';
 import { saleable } from './shknam.js';
@@ -123,7 +123,7 @@ import { BOULDER as BOULDER_SK, ROCK as ROCK_SK, LAND_MINE as LAND_MINE_SK,
 import { LANDMINE as LANDMINE_SK, BEAR_TRAP as BEAR_TRAP_SK, HOLE as HOLE_SK,
          PIT as PIT_SK, SPIKED_PIT as SPIKED_PIT_SK } from './const.js';
 import { unplacebc, placebc } from './ball.js';
-import { obfree } from './invent.js';
+import { obfree, getobj } from './invent.js';
 import { place_object, mksobj, level_objects_at } from './mkobj.js';
 import { closed_door } from './makemon.js';
 import { picking_at } from './lock.js';
@@ -2649,9 +2649,27 @@ const no_money = (s) => `Moreover, you${s} have no gold.`,
     not_enough_money = (s) => `Besides, you don't have enough to interest ${s}.`;
 
 
+// C ref: shk.c buy_ok()
+function buy_ok(obj) {
+    return (obj && obj.unpaid) ? GETOBJ_SUGGEST : GETOBJ_EXCLUDE;
+}
+
+// C ref: shk.c ia_buy()
+/* Consume the inventory action's selection before any billing prompts. */
+export async function ia_buy() {
+    const obj = await getobj("buy", buy_ok, GETOBJ_NOFLAGS);
+
+    return (obj && obj.unpaid) ? await pay_for(obj) : ECMD_CANCEL;
+}
+
 // C ref: shk.c dopay()
 /* the #pay command */
 export async function dopay() {
+    return await pay_for(null);
+}
+
+// C ref: shk.c pay_for()
+async function pay_for(purchase) {
     const u = game.u;
     let eshkp;
     let shkp;
@@ -2687,7 +2705,22 @@ export async function dopay() {
     }
 
     let proceed = false;
-    if (nxtm && nexttosk === 1) {
+    if (purchase) {
+        if (!resident || !onbill(purchase, resident, true)) {
+            await pline("This item is not on this shop's bill.");
+            return ECMD_OK;
+        }
+        if (!m_next2u(resident) && !canspotmon(resident)) {
+            await You("cannot see the shopkeeper to pay.");
+            return ECMD_OK;
+        }
+        if (resident.mextra.eshk.debit) {
+            await You("must settle your shop debt first.");
+            return ECMD_OK;
+        }
+        shkp = resident;
+        proceed = true; /* goto proceed */
+    } else if (nxtm && nexttosk === 1) {
         shkp = nxtm;
         proceed = true; /* goto proceed */
     }
@@ -2912,7 +2945,8 @@ export async function dopay() {
         const ibillct = ibill.length;
         const paid_p = { paid };
 
-        if (!await pay_billed_items(shkp, ibillct, ibill, stashed_gold, paid_p))
+        if (!await pay_billed_items(shkp, ibillct, ibill, stashed_gold, paid_p,
+                                    purchase))
             pay_done = false; /* skip thank you message */
         paid = paid_p.paid;
     }
@@ -3221,7 +3255,7 @@ async function menu_pick_pay_items(
            isn't hallucinating; also, that would mess up the alignment */
         buf = `${String(amt).padStart(amt_width)} Zm, ${p}`.slice(0, 255);
         /* any.a_int = i + 1; +1: avoid 0 */
-        tty_add_menu(win, null, i + 1, 0, 0, ATR_NONE, NO_COLOR, buf,
+        tty_add_menu(win, menu_glyphinfo(obj_to_glyph(otmp, rn2_on_display_rng)), i + 1, 0, 0, ATR_NONE, NO_COLOR, buf,
                      MENU_ITEMFLAGS_NONE);
     }
 
@@ -3255,7 +3289,8 @@ async function pay_billed_items(
     ibillct,
     ibill,
     stashed_gold,
-    paid_p) { /* output: paid_p.paid */
+    paid_p, /* output: paid_p.paid */
+    purchase) { /* inventory action, or null for #pay */
     let bp, otmp, umoney, itemize, more_than_one;
     let queuedpay = false, via_menu;
     let buy, indx, bidx, pass, iprompt, ebillct;
@@ -3274,7 +3309,7 @@ async function pay_billed_items(
                      /* note: will only get here for a single item, so
                         we can deduce that it is ibill[0] */
                      || ibill[0].usedup === UndisclosedContainer);
-    if ((umoney + eshkp.credit) < cheapest_item(ibillct, ibill)) {
+    if (!purchase && (umoney + eshkp.credit) < cheapest_item(ibillct, ibill)) {
         await You(`don't have enough gold to buy${more_than_one ? " any of" : ""
                    } the item${more_than_one ? "s" : ""} ${
                    (ebillct > 1) ? "you've picked" : "on your bill"}.`);
@@ -3291,7 +3326,21 @@ async function pay_billed_items(
     /* this will loop for a second iteration iff not initially using a
        menu and player answers 'm' at custom ynq prompt */
     do {
-        if (via_menu /*&& more_than_one*/) {
+        if (purchase) {
+            /* A partly used stack can have two bill lines. */
+            let price = 0;
+
+            for (indx = 0; indx < ibillct; ++indx)
+                if (ibill[indx].obj === purchase) {
+                    ibill[indx].queuedpay = true;
+                    price += ibill[indx].cost;
+                }
+            if (await insufficient_funds(shkp, purchase, price))
+                return false;
+            queuedpay = true;
+            itemize = false;
+            via_menu = false;
+        } else if (via_menu /*&& more_than_one*/) {
             if (!await menu_pick_pay_items(ibillct, ibill))
                 return true;
             queuedpay = true;
@@ -3993,6 +4042,34 @@ export function set_cost(obj, shkp) {
     return tmp;
 }
 
+// C ref: shk.c says()
+export function says() {
+    return Deaf() ? "signs" : "says";
+}
+
+// C ref: shk.c gem_learned()
+/* called when a gem's type becomes known (or, for STRANGE_OBJECT, all gem
+   types); update the price of such gems on shop bills */
+export function gem_learned(oindx) {
+    for (let shkp = next_shkp(game.fmon, true); shkp;
+         shkp = next_shkp(shkp.nmon, true)) {
+        const eshkp = shkp.mextra.eshk;
+
+        for (let ct = 0; ct < eshkp.billct; ++ct) {
+            const bp = eshkp.bill_p[ct];
+            /* used up items are on the billobjs list, which find_oid()
+               doesn't search, so they won't be found and aren't repriced */
+            const obj = find_oid(bp.bo_id);
+
+            if (!obj)
+                continue;
+            if ((oindx !== STRANGE_OBJECT) ? (obj.otyp === oindx)
+                                           : (obj.oclass === GEM_CLASS))
+                bp.price = get_cost(obj, shkp);
+        }
+    }
+}
+
 // C ref: shk.c alter_cost()
 /* change the price of an object that's on some shopkeeper's bill */
 export function alter_cost(obj,
@@ -4003,9 +4080,8 @@ export function alter_cost(obj,
     let shkp;
     let new_price;
 
-    /* (as in C, the loop steps with next_shkp(shkp, TRUE), which returns
-       shkp itself again) */
-    for (shkp = next_shkp(game.fmon, true); shkp; shkp = next_shkp(shkp, true))
+    for (shkp = next_shkp(game.fmon, true); shkp;
+         shkp = next_shkp(shkp.nmon, true))
         if ((bp = onbill(obj, shkp, true)) != null) {
             new_price = !amt ? get_cost(obj, shkp) : (amt < 0) ? -amt : amt;
             if (new_price > bp.price || amt < 0) {
@@ -4293,8 +4369,7 @@ export async function stolen_value(obj, x, y, peaceful, silent) {
             value += get_pricing_units(obj) * get_cost(obj, shkp);
 
         if (obj.cobj && obj.cobj.length) { /* Has_contents(obj) */
-            const ininv =
-                (obj.where === 'OBJ_INVENT' || obj.where === 'OBJ_FREE');
+            const ininv = obj.where === 'OBJ_INVENT';
 
             value += await stolen_container(obj, shkp, 0, ininv);
             if (!ininv)

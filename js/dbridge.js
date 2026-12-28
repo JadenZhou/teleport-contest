@@ -32,7 +32,7 @@ import { Wwalking, Amphibious, Breathless, Swimming, Flying, Levitation,
 import { drown, lava_effects, t_at, deltrap } from './trap.js';
 import { done } from './end.js';
 import { killer } from './topten.js';
-import { enexto, teleds } from './teleport.js';
+import { enexto, teleds, rloc_to } from './teleport.js';
 import { monkilled, xkilled, DEADMONSTER, wake_nearto,
          minliquid } from './mon.js';
 import { mhe } from './mhitu.js';
@@ -544,18 +544,27 @@ async function do_entity(etmp) {
     }
     if (relocates && !e_at(newx, newy)) { /* if e_at() entity = worm tail */
         if (!is_u(etmp)) {
-            if (etmp.edata === mons[PM_LONG_WORM_TAIL])
-                throw new Error('do_entity(): relocating a long worm tail not ported yet');
-            /* remove_monster(etmp->ex, etmp->ey): game.level.monsters is
-               keyed by mx/my, so place_monster() moves it */
-            place_monster(etmp.emon, newx, newy);
-            update_monster_region(etmp.emon);
+            if (etmp.edata === mons[PM_LONG_WORM_TAIL]) {
+                /* a tail segment can't be moved on its own (emon is the
+                   worm's head, elsewhere); it stays put and the survival
+                   check below decides what happens to the worm */
+            } else if (etmp.emon.wormno) {
+                /* rloc_to() moves a worm's head and brings the tail */
+                await rloc_to(etmp.emon, newx, newy);
+            } else {
+                /* remove_monster(etmp->ex, etmp->ey): game.level.monsters is
+                   keyed by mx/my, so place_monster() moves it */
+                place_monster(etmp.emon, newx, newy);
+                update_monster_region(etmp.emon);
+            }
         } else {
             game.u.ux = newx;
             game.u.uy = newy;
         }
-        etmp.ex = newx;
-        etmp.ey = newy;
+        if (etmp.edata !== mons[PM_LONG_WORM_TAIL]) {
+            etmp.ex = newx;
+            etmp.ey = newy;
+        }
         e_inview = e_canseemon(etmp);
     }
     if (is_db_wall(etmp.ex, etmp.ey)) {

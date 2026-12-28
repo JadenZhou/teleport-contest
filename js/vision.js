@@ -63,6 +63,9 @@ const cs_rmin0 = new Int16Array(ROWNO).fill(COLNO);
 const cs_rmax0 = new Int16Array(ROWNO).fill(0);
 const cs_rmin1 = new Int16Array(ROWNO).fill(COLNO);
 const cs_rmax1 = new Int16Array(ROWNO).fill(0);
+/* the vision state that isn't in `game`, for undo checkpoints */
+export const vision_tables = [viz_clear, left_ptrs, right_ptrs, cs_buf0, cs_buf1,
+                              cs_rmin0, cs_rmax0, cs_rmin1, cs_rmax1];
 
 // C ref: vision.c static vis_func/varg -- view_from()'s "func" callback
 let vis_func = null;

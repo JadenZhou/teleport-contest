@@ -125,6 +125,8 @@ function resetobjs(ochain, restore) {
         if (otmp.cobj)
             resetobjs(otmp.cobj, restore);
         if (otmp.in_use) {
+            /* a bag of holding that was blowing up when the hero died
+               takes what it still holds with it: garbage collected */
             obj_extract_self(otmp);
             /* dealloc_obj(otmp): garbage collected */
             continue;

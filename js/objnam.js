@@ -33,8 +33,8 @@ import { objects, OBJ_NAME, OBJ_DESCR, Is_box, is_missile, is_ammo, is_weptool,
 import {
     NON_PM, MALE, FEMALE, NEUTRAL, P_BOW, P_CROSSBOW, P_DART, P_BOOMERANG, BLINDED, HALLUC,
     Has_contents, has_oname, ONAME, W_ARMOR, W_AMUL, W_WEP, W_SWAPWEP, W_QUIVER, W_RINGL,
-    W_RINGR, ONAME_WISH, GLIB, W_BALL, W_CHAIN, COST_CONTENTS, Role_if
-} from './const.js';
+    W_RINGR, ONAME_WISH, GLIB, W_BALL, W_CHAIN, COST_CONTENTS, Role_if,
+    CXN_ADDGNDR } from './const.js';
 import * as M from './monsters.js';
 import { observe_object } from './o_init.js';
 import { oname } from './do_name.js';
@@ -62,7 +62,7 @@ import { candy_wrapper_text, tshirt_text, apron_text, hawaiian_motif } from './r
 import { mksobj, mkobj, curse, weight, erosion_matters, is_flammable,
          is_rottable, is_damageable, is_poisonable, permapoisoned, Is_candle,
          rnd_class } from './mkobj.js';
-import { delete_contents } from './invent.js';
+import { delete_contents, invlet_index } from './invent.js';
 import { Luck, HAND } from './const.js';
 import { W_TOOL as W_TOOL_XN, W_SADDLE as W_SADDLE_XN } from './const.js';
 import { is_plural } from './wield.js';
@@ -1205,6 +1205,7 @@ const spellings = [
     ["iron ball", O.HEAVY_IRON_BALL],
     ["lantern", O.BRASS_LANTERN],
     ["mattock", O.DWARVISH_MATTOCK],
+    ["amulet of flight", O.AMULET_OF_FLYING],
     ["amulet of poison resistance", O.AMULET_VERSUS_POISON],
     ["amulet of protection", O.AMULET_OF_GUARDING],
     ["amulet of telepathy", O.AMULET_OF_ESP],
@@ -1215,6 +1216,8 @@ const spellings = [
     ["silver shield", O.SHIELD_OF_REFLECTION],
     ["potion of sleep", O.POT_SLEEPING],
     ["scroll of recharging", O.SCR_CHARGING],
+    ["scroll of identification", O.SCR_IDENTIFY],
+    ["spellbook of identification", O.SPE_IDENTIFY],
     ["recharging", O.SCR_CHARGING],
     ["stone", O.ROCK],
     ["camera", O.EXPENSIVE_CAMERA],
@@ -1236,6 +1239,9 @@ const spellings = [
     ["grapple", O.GRAPPLING_HOOK],
     ["protection from shape shifters", O.RIN_PROTECTION_FROM_SHAPE_CHAN],
     ["accuracy", O.RIN_INCREASE_ACCURACY],
+    ["ring of constitution", O.RIN_GAIN_CONSTITUTION],
+    ["ring of strength", O.RIN_GAIN_STRENGTH],
+    ["ring of damage", O.RIN_INCREASE_DAMAGE],
     /* if we ever add other sizes, move this to o_ranges[] with "bag" */
     ["box", O.LARGE_BOX],
     /* " stone" will get stripped off, preventing a wishymatch; that actually
@@ -3130,15 +3136,19 @@ export function corpse_xname(otmp, adjective, cxn_flags) /* bitmask of CXN_xxx v
     if (the_prefix)
         nambuf += "the ";
 
+    const gndr = !(cxn_flags & CXN_ADDGNDR) ? ""
+                 : (otmp.spe & CORPSTAT_MALE) ? "male "
+                   : (otmp.spe & CORPSTAT_FEMALE) ? "female " : "";
+
     if (!adjective) {
         /* normal case:  newt corpse */
-        nambuf += mnam;
+        nambuf += gndr + mnam;
     } else {
         /* adjective positioning depends upon format of monster name */
         if (possessive) /* Medusa's cursed partly eaten corpse */
-            nambuf += `${mnam} ${adjective}`;
+            nambuf += `${mnam} ${gndr}${adjective}`;
         else /* cursed partly eaten troll corpse */
-            nambuf += `${adjective} ${mnam}`;
+            nambuf += `${adjective} ${gndr}${mnam}`;
         /* in case adjective has a trailing space, squeeze it out */
         nambuf = mungspaces(nambuf);
         /* doname() might include a count in the adjective argument;
@@ -3935,6 +3945,18 @@ export function doname_with_price(obj) {
     return doname_base(obj, 1 /* DONAME_WITH_PRICE */);
 }
 
+// C ref: objnam.c doname_with_cgender()
+/* Name of object including corpse genders. */
+export function doname_with_cgender(obj) {
+    return doname_base(obj, 8 /* DONAME_FORCE_GENDER */);
+}
+
+// C ref: objnam.c doname_with_price_and_cgender()
+/* doname with both price and corpse gender */
+export function doname_with_price_and_cgender(obj) {
+    return doname_base(obj, 1 | 8);
+}
+
 // C ref: objnam.c doname_vague_quan()
 export function doname_vague_quan(obj) {
     /* Used by farlook.
@@ -4150,8 +4172,12 @@ function doname_base(obj, doname_flags) {
             /* (quan == 1) => want corpse_xname() to supply article,
                (quan != 1) => already have count or "some" as prefix;
                "corpse" is already in the buffer returned by xname() */
-            const cxarg = (((obj.quan !== 1) ? 0 : CXN_ARTICLE)
-                           | CXN_NOCORPSE);
+            let cxarg = (((obj.quan !== 1) ? 0 : CXN_ARTICLE)
+                         | CXN_NOCORPSE);
+            if ((doname_flags & 8 /* DONAME_FORCE_GENDER */) !== 0
+                && game.puzzling_criteria === 411
+                && game.puzzling_ilets[invlet_index(obj.invlet)])
+                cxarg |= CXN_ADDGNDR;
             prefix = `${corpse_xname(obj, prefix, cxarg)} `;
         } else if (obj.otyp === O.EGG) {
             const omndx = obj.corpsenm;

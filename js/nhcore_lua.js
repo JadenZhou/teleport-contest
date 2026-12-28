@@ -54,7 +54,8 @@ export function nhcore_lua(L) {
         if (lua_type(G.nh_lua_variables[cbname]) !== LUA_TTABLE) {
             G.nh_lua_variables[cbname] = {};
         }
-        for (const k of Object.keys(G.nh_lua_variables[cbname])) {
+        /* callbacks run in a fixed order (by name) */
+        for (const k of Object.keys(G.nh_lua_variables[cbname]).sort()) {
             if (!(await G[k](...args))) {
                 return false;
             }

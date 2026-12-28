@@ -362,7 +362,6 @@ export async function ghod_hitsu(priest) {
     const u = g.u;
     let troom;
     let oldbuzzer;
-    let oldcurrwand;
     let x, y, ax, ay;
     const roomch = temple_occupied(u.urooms || '');
 
@@ -424,15 +423,13 @@ export async function ghod_hitsu(priest) {
         break;
     }
 
-    /* bolt of lightning cast by unspecified monster */
-    oldcurrwand = g.current_wand;
-    g.current_wand = null;
+    /* bolt of lightning cast by unspecified monster; leave current_wand
+       alone: the bolt might destroy the wand the hero is zapping */
     oldbuzzer = g.buzzer;
     g.buzzer = null;
     await buzz(-10 - BZ_OFS_AD(AD_ELEC) /* BZ_M_SPELL(BZ_OFS_AD(AD_ELEC)) */,
                6, x, y, sgn(g.tbx), sgn(g.tby));
     g.buzzer = oldbuzzer;
-    g.current_wand = oldcurrwand;
     await exercise(A_WIS, false);
 }
 

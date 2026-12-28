@@ -66,7 +66,7 @@ import { rn1 } from './rng.js';
 import { MIGR_APPROX_XY, MIGR_WITH_HERO, MIGR_STAIRS_UP, MIGR_STAIRS_DOWN,
          MIGR_LADDER_UP, MIGR_LADDER_DOWN, MIGR_SSTAIRS, MIGR_PORTAL,
          MIGR_RANDOM, MIGR_LEFTOVERS, ROOMOFFSET, COLNO, ROWNO,
-         } from './const.js';
+    TERRAIN_FALLOUT_MASK } from './const.js';
 import { vision_recalc } from './vision.js';
 import { PM_FLAMING_SPHERE, PM_SHOCKING_SPHERE, PM_BABY_GOLD_DRAGON,
          PM_FIRE_VORTEX, PM_FIRE_ELEMENTAL, PM_GOLD_DRAGON,
@@ -464,7 +464,7 @@ export async function migrate_to_level(
     const num_segs = mon_leave(mtmp);
     /* take off map and move mtmp from fmon list to migrating_mons */
     relmon(mtmp, 'migrating_mons'); /* mtmp->mx,my retain their value */
-    mtmp.mstate = (mtmp.mstate || 0) | MON_MIGRATING;
+    mtmp.mstate = ((mtmp.mstate || 0) & ~TERRAIN_FALLOUT_MASK) | MON_MIGRATING;
 
     new_lev.dnum = ledger_to_dnum(tolev);
     new_lev.dlevel = ledger_to_dlev(tolev);
@@ -600,7 +600,8 @@ export async function mon_arrive(mtmp, when) {
     const u = g.u;
     let num_segs;
 
-    mtmp.mstate = (mtmp.mstate || 0) | MON_STILL_ARRIVING;
+    mtmp.mstate = ((mtmp.mstate || 0) & ~TERRAIN_FALLOUT_MASK)
+                  | MON_STILL_ARRIVING;
     /* mtmp->nmon = fmon; fmon = mtmp; */
     mtmp.nmon = g.fmon;
     g.fmon = mtmp;
@@ -631,10 +632,14 @@ export async function mon_arrive(mtmp, when) {
     let ylocale = mtmp.mtrack[1].y;
     const fromdlev = { dnum: mtmp.mtrack[2].x, dlevel: mtmp.mtrack[2].y };
     mon_track_clear(mtmp);
-    restore_cham(mtmp);
+    /* restore_cham() waits until 'mtmp' is on the map because
+       reverting to normal shape redisplays it at <mx,my> */
 
-    if (mtmp === u.usteed)
+    if (mtmp === u.usteed) {
+        restore_cham(mtmp); /* steed is already at the hero's spot */
+        mtmp.mstate &= ~MON_STILL_ARRIVING;
         return; /* don't place steed on the map */
+    }
     if (when === With_you) {
         /* When a monster accompanies you, sometimes it will arrive
            at your intended destination and you'll end up next to
@@ -646,6 +651,8 @@ export async function mon_arrive(mtmp, when) {
             await rloc_to(mtmp, u.ux, u.uy);
         else
             await mnexto(mtmp, RLOC_NOMSG);
+        if (mtmp.mx) /* mnexto() might have put it in limbo */
+            restore_cham(mtmp);
         mtmp.mstate &= ~MON_STILL_ARRIVING;
         return;
     }
@@ -776,6 +783,8 @@ export async function mon_arrive(mtmp, when) {
            resurrect() doesn't call mon_arrive() here) */
         /* losedogs() will deal with this */
         relmon(mtmp, 'failed_arrivals');
+    } else {
+        restore_cham(mtmp);
     }
     mtmp.mstate &= ~MON_STILL_ARRIVING;
 }

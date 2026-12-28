@@ -125,50 +125,68 @@ function Mon_strt_lua(L) {
     des.object({ id: 'food ration', coord: [46, 4], quantity: 4 });
 }
 
-const MAP_Mon_loca = [
-    '             ----------------------------------------------------   --------',
-    '           ---.................................................-    --.....|',
-    '         ---...--------........------........................---     ---...|',
-    '       ---.....-      --.......-    ----..................----         --.--',
-    '     ---.....----      ---------       --..................--         --..| ',
-    '   ---...-----                       ----.----.....----.....---      --..|| ',
-    '----..----                       -----..---  |...---  |.......---   --...|  ',
-    '|...---                       ----....---    |.---    |.........-- --...||  ',
-    '|...-                      ----.....---     ----      |..........---....|   ',
-    '|...----                ----......---       |         |...|.......-....||   ',
-    '|......-----          ---.........-         |     -----...|............|    ',
-    '|..........-----   ----...........---       -------......||...........||    ',
-    '|..............-----................---     |............|||..........|     ',
-    '|-S----...............................---   |...........|| |.........||     ',
-    '|.....|..............------.............-----..........||  ||........|      ',
-    '|.....|.............--    ---.........................||    |.......||      ',
-    '|.....|.............-       ---.....................--|     ||......|       ',
-    '|---S--------.......----      --.................----        |.....||       ',
-    '|...........|..........--------..............-----           ||....|        ',
-    '|...........|............................-----                |....|        ',
-    '------------------------------------------                    ------        ',
-].join('\n') + '\n';
+const formations_Mon_loca = [
+    [ // wu wei
+        '......................xxxx',
+        '..L............L...L....xx',
+        '..LLLLLLLLL.....L..L.....x',
+        '.L.L.L.L.L....LLLLLLLLL..x',
+        '...L.L.L.L........L...L...',
+        '.LLLLLLLLLLL.....LLLLLLL..',
+        '...L.L.L.L.......L.....L..',
+        '...L.L.L.L......LLLLLLLLL.',
+        '..LLLLLLLLL....L........L.',
+        '..............L.L.L.L.L.L.',
+        '..L.L..L..L.....L.L.L...L.',
+        '.L...L..L..L...L..L....LL.',
+        '..........................',
+    ].join('\n') + '\n',
+    [
+        '..........................',
+        '.LLLLL.L...........LLLLL..',
+        '...L...LLLLL.......L......',
+        '...L...L..L....LLLLLLLLLL.',
+        '..L..L.L..L....L...L....L.',
+        '.LLLL.L.L.L....L.LLLLLL...',
+        '...L....L.L....L...L...L..',
+        '...L.....L.....L...LLLL...',
+        '.LLLLL...L.....L.L.L.L.L..',
+        '...L....L.L....L.LLL.LLL..',
+        '...LLL..L.L...L....L.L....',
+        '.LLL...L...L..L.LLLLLLLLL.',
+        '..........................',
+    ].join('\n') + '\n',
+];
 
 // C ref: dat/Mon-loca.lua
 function Mon_loca_lua(L) {
-    const G = L.globals, des = G.des, selection = G.selection;
+    const G = L.globals, des = G.des, selection = G.selection, percent = G.percent;
 
-    des.level_init({ style: 'solidfill', fg: ' ' });
+    des.level_init({ style: 'mines', fg: '.', smoothed: true, joined: true, lit: 1, walled: true });
 
-    des.level_flags('mazelevel');
+    des.level_flags('mazelevel', 'noflip');
 
-    //         1         2         3         4         5         6         7
-    // 123456789012345678901234567890123456789012345678901234567890123456789012345
-    des.map(MAP_Mon_loca);
-    // Random Monsters
+    const floor = selection.match('.').grow();
+    des.terrain({ selection: floor, typ: '.', lit: 1 });
+    des.terrain({ selection: selection.rect(0, 0, 78, 20), typ: ' ' });
 
     // Dungeon Description
-    des.region(selection.area(0, 0, 75, 20), 'lit');
+    des.region(selection.area(0, 0, 78, 20), 'lit');
+    des.non_diggable(selection.area(0, 0, 75, 20));
+
+    des.map({ halign: 'center', valign: 'center',
+              map: formations_Mon_loca[chunk_random(G, 'Mon-loca.lua', 58, 2) - 1], lit: 1,
+              contents: function() {} });
+
+    if (percent(75)) {
+        des.replace_terrain({ selection: selection.negate(), fromterrain: 'L', toterrain: 'P' });
+    }
+
+    des.wallify();
+
     // Stairs
     des.stair('up');
     des.stair('down');
-    // Non diggable walls
-    des.non_diggable(selection.area(0, 0, 75, 20));
     // Objects
     des.object();
     des.object();

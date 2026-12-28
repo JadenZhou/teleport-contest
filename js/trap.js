@@ -5309,7 +5309,8 @@ export function maketrap(x, y, typ) {
 
 // C ref: trap.c rnd_nextto_goodpos()
 /* pick a random goodpos() next to x,y and write its coordinates to xy;
-   returns TRUE if found, FALSE if not */
+   returns TRUE if found, FALSE if not; for the hero, whose
+   crawl_destination() can give a message, it returns a promise of that */
 export function rnd_nextto_goodpos(xy, mtmp) {
     let i, j;
     const is_u = (mtmp === game.youmonst);
@@ -5324,11 +5325,27 @@ export function rnd_nextto_goodpos(xy, mtmp) {
         dirs[j] = dirs[i - 1];
         dirs[i - 1] = k;
     }
+    if (is_u)
+        return nextto_crawl_destination(xy, dirs);
     for (i = 0; i < N_DIRS; ++i) {
         nx = xy.x + xdir[dirs[i]];
         ny = xy.y + ydir[dirs[i]];
         /* crawl_destination and goodpos both include an isok() check */
-        if (is_u ? crawl_destination(nx, ny) : goodpos(nx, ny, mtmp, 0)) {
+        if (goodpos(nx, ny, mtmp, 0)) {
+            xy.x = nx;
+            xy.y = ny;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* C ref: trap.c rnd_nextto_goodpos(), the is_u case */
+async function nextto_crawl_destination(xy, dirs) {
+    for (const dir of dirs) {
+        const nx = xy.x + xdir[dir], ny = xy.y + ydir[dir];
+
+        if (await crawl_destination(nx, ny)) {
             xy.x = nx;
             xy.y = ny;
             return true;
@@ -5771,7 +5788,7 @@ export async function drown() {
     const xy = { x, y };
     /* have to be able to move in order to crawl */
     if (g.multi >= 0 && g.youmonst.data.mmove
-        && rnd_nextto_goodpos(xy, g.youmonst)) {
+        && await rnd_nextto_goodpos(xy, g.youmonst)) {
         x = xy.x, y = xy.y;
         const lost = { v: false };
         /* time to do some strip-tease... */

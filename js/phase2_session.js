@@ -7,9 +7,12 @@
 import { game } from './gstate.js';
 import { NethackGame } from './jsmain.js';
 import { GameDisplay } from './game_display.js';
-import { moveloop_core } from './allmain.js';
+import { moveloop_core, resume_at_command } from './allmain.js';
 import { getRngLog } from './rng.js';
 import { resetInputState } from './input.js';
+import { InMemoryStorage } from './storage.js';
+import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
+import { History, parseHistoryCommand, countBeforeUndoKey } from './undo.js';
 
 const NO_COLOR = 8;                 // the terminal grid's "default" color
 const VISIBLE_ON_BLANK = 1 | 4;     // inverse and underline show on a space
@@ -42,8 +45,10 @@ class InteractiveGame extends NethackGame {
         this._pendingDisplay = this.display;
         this._frames = [];
         this._rngSeen = 0;
-        this._parseSeen = 0;
+        this._commandsSeen = 0;
         this.stopError = null;      // unported C or a panic: the game is stuck
+        this.historyRequest = null; // #undo or #redo was entered
+        this.extcmdCancelled = false; // the last # prompt was left empty
     }
 
     // C ref: nh_delay_output() -- one animation frame
@@ -51,17 +56,35 @@ class InteractiveGame extends NethackGame {
         this._frames.push(observedScreen(this.display));
     }
 
-    // nhgetch() calls this before each key it reads.
+    // nhgetch() calls this before each key it reads.  The game stays parked
+    // here until feed() wakes it, so one that is closed or abandoned (undo)
+    // never runs again and can't disturb the game that replaced it.
     _installCaptureHook() {
         game._animationFrame = () => this.animationFrame();
         game._preNhgetchHook = () => {
-            // parse() counts its calls, so the first key it reads is the
-            // start of a command and any other key belongs to a prompt.
-            const parsing = game.iflags.in_parse && game.parse_calls !== this._parseSeen;
-            if (parsing)
-                this._parseSeen = game.parse_calls;
-            this._settle(parsing ? 'command' : 'prompt');
+            // rhack() counts the commands it asks parse() for, so the first
+            // key read there starts a command; any other answers a prompt.
+            const atBoundary = game.iflags.in_parse && game.commands_read !== this._commandsSeen;
+            if (atBoundary)
+                this._commandsSeen = game.commands_read;
+            this._settle(atBoundary ? 'command' : 'prompt');
+            return new Promise(wake => { this._wake = wake; });
         };
+        game._extcmdHook = line => this._onExtendedCommand(line);
+    }
+
+    // tty_get_ext_cmd() passes each entered # line here first.  #undo and
+    // #redo abandon this game where it stands: the session rebuilds the
+    // position asked for.  With the undo option off the bare forms do
+    // nothing and the counted ones are unknown commands.
+    async _onExtendedCommand(line) {
+        this.extcmdCancelled = line === '' || line[0] === '\x1b';
+        const request = parseHistoryCommand(line);
+        if (!request || (request.counted && !undoEnabled()))
+            return;
+        this.historyRequest = undoEnabled() ? request : { ...request, count: 0 };
+        this._settle('prompt');
+        await new Promise(() => {}); // this game never resumes
     }
 
     // Report the state the game stopped in to whoever is awaiting it.
@@ -85,16 +108,31 @@ class InteractiveGame extends NethackGame {
     // Start the game; resolves at its first wait for a key.
     launch() {
         resetInputState();
+        return this._run(() => this.start());
+    }
+
+    // Run again a game whose state was put back at a command boundary.  The
+    // interrupted one stays parked forever.
+    resume() {
+        this.historyRequest = null;
+        this._commandsSeen = -1;
+        this._rngSeen = getRngLog().length;
+        this._frames = [];
+        return this._run(resume_at_command);
+    }
+
+    // Play from `begin` to the end of the game; resolves at the first wait.
+    _run(begin) {
         const first = this._nextObservation();
-        this._play().then(() => this._settle('terminal'), (e) => {
+        this._play(begin).then(() => this._settle('terminal'), (e) => {
             this.stopError = e;
             this._settle('prompt');
         });
         return first;
     }
 
-    async _play() {
-        await this.start();
+    async _play(begin) {
+        await begin();
         while (!game.program_state.gameover && !game.program_state.exiting)
             await moveloop_core();
     }
@@ -103,31 +141,133 @@ class InteractiveGame extends NethackGame {
     feed(key) {
         const next = this._nextObservation();
         this.display.pushKey(key.charCodeAt(0));
+        this._wake();
         return next;
     }
 }
 
+// What undo and redo report: the boundary as first shown, with no gameplay.
+function atRest(observation) {
+    return { ...observation, rng: [], animationFrames: [] };
+}
+
+// Everything in a storage, and putting it back: undo also takes back what the
+// undone moves did to the game's files.
+function readStorage(storage) {
+    return Array.from({ length: storage.length }, (_, i) => storage.key(i))
+        .map(key => [key, storage.getItem(key)]);
+}
+function writeStorage(storage, files) {
+    for (const [key] of readStorage(storage))
+        storage.removeItem(key);
+    for (const [key, value] of files)
+        storage.setItem(key, value);
+}
+
 class Session {
-    constructor(config, storage) {
-        this.engine = new InteractiveGame(config, storage);
+    constructor(config, storage = new InMemoryStorage()) {
+        this.config = config;
+        this.storage = storage;
+        this.history = new History(config.historyLimit);
+        this.typed = '';            // keys of the move being entered
+        this.branching = false;     // that move discards waiting redo moves
     }
 
     async launch() {
-        this.current = await this.engine.launch();
-        return this.current;
-    }
-
-    async step(key) {
-        // An ended or stuck game reads no more keys; its screen stays.
-        if (this.current.phase === 'terminal' || this.engine.stopError)
-            this.current = { ...this.current, rng: [], animationFrames: [] };
-        else
-            this.current = await this.engine.feed(key);
-        return this.current;
+        this.engine = new InteractiveGame(this.config, this.storage);
+        return this._arrive(await this.engine.launch());
     }
 
     // Why the game is stuck, for development tools; null while it runs.
     get stopError() { return this.engine?.stopError ?? null; }
+
+    async step(key) {
+        // An ended or stuck game reads no more keys; its screen stays.
+        if (this.current.phase === 'terminal' || this.engine.stopError)
+            return (this.current = atRest(this.current));
+        const undoCount = this._undoKeyCount(key);
+        if (undoCount)
+            return this._travel(-undoCount);
+
+        // The first key of a move played after an undo marks the branch.
+        if (!this.typed && this.history.canRedo) {
+            this.branching = true;
+            markBranch();
+        }
+        this.typed += key;
+        const observation = await this.engine.feed(key);
+
+        const request = this.engine.historyRequest;
+        if (request)
+            return this._travel(request.kind === 'undo' ? -request.count : request.count);
+        return this._arrive(observation);
+    }
+
+    // How many moves the undo key takes back here; 0 if it is an ordinary key.
+    _undoKeyCount(key) {
+        const undoKey = game.Cmd?.swap_yz ? '\x19' : '\x1a';
+        if (key !== undoKey || !undoEnabled() || this.history.at < 0
+            || (this.typed && !game.iflags.in_parse))
+            return 0;
+        return countBeforeUndoKey(this.typed, game.Cmd.num_pad) ?? 0;
+    }
+
+    // The game waits again after a key; file the move if that finished one.
+    _arrive(observation) {
+        this.current = observation;
+        if (observation.phase !== 'command')
+            return observation;
+        const { history, typed, branching } = this;
+        const cancelled = history.at >= 0 && this.engine.extcmdCancelled;
+        if (cancelled && history.canRedo)
+            return this._travel(0);     // as if # had never been typed
+        if (cancelled)
+            history.extendCurrent(typed, observation);
+        else
+            history.record(typed, branching, observation);
+        if (history.needsCheckpoint || history.current.checkpoint)
+            this._keepCheckpoint();
+        this._beginMove();
+        return observation;
+    }
+
+    _beginMove() {
+        this.typed = '';
+        this.branching = false;
+        this.engine.extcmdCancelled = false;
+    }
+
+    // Undo (count < 0), redo (count > 0), or drop a half-typed command (0).
+    async _travel(count) {
+        const from = this.history.at;
+        const target = this.history.go(count);
+        if (this.typed || this.history.at !== from)
+            await this._restore();
+        this._beginMove();
+        return (this.current = atRest(target.observation));
+    }
+
+    // Bring the game to the history's current boundary.  It then keeps a
+    // checkpoint there, since players tend to return to the same place.
+    async _restore() {
+        const { checkpoint, moves } = this.history.route();
+        restoreCheckpoint(checkpoint.state);
+        writeStorage(this.storage, checkpoint.files);
+        await this.engine.resume();
+        for (const { keys, branch } of moves) {
+            if (branch)
+                markBranch();
+            for (const key of keys)
+                await this.engine.feed(key);
+        }
+        if (moves.length)
+            this._keepCheckpoint();
+    }
+
+    _keepCheckpoint() {
+        this.history.current.checkpoint =
+            { state: takeCheckpoint(), files: readStorage(this.storage) };
+    }
 
     async exportLivesnap() {
         throw new Error('exportLivesnap() not ported yet');
@@ -137,6 +277,16 @@ class Session {
         this.engine = null;
         resetInputState();
     }
+}
+
+// OPTIONS=undo, on unless turned off
+function undoEnabled() {
+    return game.iflags?.undo !== false;
+}
+
+// Count one more resumption of play after an undo (conduct.reserved1).
+function markBranch() {
+    game.u.uconduct.reserved1 = (game.u.uconduct.reserved1 || 0) + 1;
 }
 
 export async function createSession(config, context = {}) {
