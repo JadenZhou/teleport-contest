@@ -21,6 +21,7 @@
 import { restore_bindings } from './cmd.js';
 import { get_lua_version } from './mdlib.js';
 import { NO_COLOR } from './terminal.js';
+import { Is_rogue_level, PRIMARYSET, ROGUESET } from './const.js';
 import { game } from './gstate.js';
 import { GameMap } from './game.js';
 import { mons, G_NOCORPSE } from './monsters.js';
@@ -31,7 +32,7 @@ import { WRITING, FREEING, REST_LEVELS, NHCORE_ENTER_TUTORIAL, NHCORE_LEAVE_TUTO
 import { place_monster } from './makemon.js';
 import { place_wsegs } from './worm.js';
 import { create_region, INSIDE_GAS_CLOUD, EXPIRE_GAS_CLOUD } from './region.js';
-import { create_levelfile, getlock } from './files.js';
+import { create_levelfile, getlock, set_savefile_name } from './files.js';
 import { savelev } from './save.js';
 import { init_objects, init_oclass_probs } from './o_init.js';
 import { init_dungeons } from './dungeon.js';
@@ -695,11 +696,13 @@ function build_levels({ parts, manifest }, things) {
 export async function restore_from_record(record) {
     const g = game, { parts } = record.game, G = parts.global, H = G.hero;
     getlock();
+    set_savefile_name(true);
     await restore_modules(G.extensions[MODULES]);
     g.program_state.restoring = REST_LEVELS;
     await build_world(G);
     const things = new LiveEntities(Object.values(parts).filter(p => p.entities));
     build_levels(record.game, things);
+    g.currentgraphics = Is_rogue_level(g.u.uz) ? ROGUESET : PRIMARYSET; // assign_graphics()
     g.program_state.restoring = 0;
 
     g.moves = g.omoves = Number(G.time.moves);
