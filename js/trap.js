@@ -77,7 +77,7 @@ import { AD_RBRE, AD_PHYS, AT_MAGC, AT_BREA, M1_BREATHLESS, M1_ACID,
          PM_LEATHER_GOLEM, PM_COCKATRICE, PM_CHICKATRICE } from './monsters.js';
 import { passes_walls, monsndx, Resists_Elem } from './mondata.js';
 import { mksobj, place_object, add_to_migration } from './mkobj.js';
-import { stackobj } from './invent.js';
+import { stackobj, objchain_items } from './invent.js';
 import { dmgval } from './weapon.js';
 import { doname } from './objnam.js';
 import { monkilled, maybe_unhide_at } from './mon.js';
@@ -4129,6 +4129,26 @@ async function trapeffect_anti_magic(mtmp, /* monster, possibly youmonst */
     }
 }
 
+// C ref: trap.c keep_saddle_with_steedcorpse()
+function keep_saddle_with_steedcorpse(steed_mid, objchn, saddle) {
+    for (const obj of objchain_items(objchn)) {
+        if (obj.otyp === CORPSE && obj.oextra?.omonst?.m_id === steed_mid) {
+            /* move saddle */
+            const loc = get_obj_location(obj, 0);
+            if (loc) {
+                obj_extract_self_l(saddle);
+                place_object(saddle, loc[0], loc[1]);
+                stackobj(saddle);
+            }
+            return true;
+        }
+        if (obj.cobj
+            && keep_saddle_with_steedcorpse(steed_mid, obj.cobj, saddle))
+            return true;
+    }
+    return false;
+}
+
 // C ref: trap.c trapeffect_landmine()
 async function trapeffect_landmine(mtmp, trap, trflags) {
     let damage = rnd(16);
@@ -4145,7 +4165,7 @@ async function trapeffect_landmine(mtmp, trap, trflags) {
                            || (trflags & FAILEDUNTRAP) !== 0);
         const forcebungle = (trflags & FORCEBUNGLE) !== 0;
         let steed_mid = 0;
-        let saddle = null;
+        let saddle_oid = 0, saddle;
 
         if ((Levitation() || Flying()) && !forcetrap) {
             if (!already_seen && rn2(3))
@@ -4177,7 +4197,10 @@ async function trapeffect_landmine(mtmp, trap, trflags) {
             game.recursive_mine = true;
             await steedintrap(trap, null);
             game.recursive_mine = false;
-            saddle = sobj_at(SADDLE_LM, u.ux, u.uy);
+            /* the blast below can throw the saddle into lava, where it
+               burns up, so remember its id */
+            if ((saddle = sobj_at(SADDLE_LM, u.ux, u.uy)))
+                saddle_oid = saddle.o_id;
             await set_wounded_legs(LEFT_SIDE, rn1(35, 41));
             await set_wounded_legs(RIGHT_SIDE, rn1(35, 41));
             await exercise(A_DEX, false);
@@ -4188,8 +4211,11 @@ async function trapeffect_landmine(mtmp, trap, trflags) {
         trap.madeby_u = false;
         await losehp(Maybe_Half_Phys(damage), "land mine", KILLED_BY_AN);
         await blow_up_landmine(trap);
-        if (steed_mid && saddle && !u.usteed)
-            throw new Error('trapeffect_landmine(): keep_saddle_with_steedcorpse() not ported yet');
+        if (steed_mid && saddle_oid && !u.usteed) {
+            const fobj = game.level.objects.filter(o => o.where === 'OBJ_FLOOR');
+            if ((saddle = o_on(saddle_oid, fobj)))
+                keep_saddle_with_steedcorpse(steed_mid, fobj, saddle);
+        }
         newsym(u.ux, u.uy); /* update trap symbol */
         /* fall recursively into the pit... */
         if ((trap = t_at(u.ux, u.uy)) !== null && trap !== undefined)
