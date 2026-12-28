@@ -6,7 +6,7 @@ import { wseg_mon_at, worm_known, see_wsegs } from './worm.js';
 import { money_cnt } from './u_init.js';
 import { cansee, couldsee, vision_recalc } from './vision.js';
 import { tty_putstr, tty_display_nhwindow } from './wintty.js';
-import { rank, condtests, describe_level } from './botl.js';
+import { rank, condtests, describe_level, extra_status } from './botl.js';
 import { near_capacity } from './hack.js';
 import { NOT_HUNGRY, UNENCUMBERED, SICK, SICK_VOMITABLE, SICK_NONVOMITABLE, TT_LAVA,
          TT_BURIEDBALL, CONFUSION, DEAF, FLYING, HALLUC_RES, LEVITATION, SLIMED,
@@ -2960,7 +2960,7 @@ function _statusLine2(timeonly = false) {
     if (timeonly && game.tty_st2_fields) {
         const f = game.tty_st2_fields;
         const tmmv = game.flags?.time ? ` T:${game.moves}` : '';
-        return make_things_fit(f.leveldesc, `${f.midpre}${tmmv}${f.hunger}`, f.conds);
+        return make_things_fit(f.leveldesc, `${f.midpre}${tmmv}${f.hunger}`, f.conds, f.extra);
     }
     /* C ref: botl.c do_statusline2(): experience is "Xp:N/pts" only with
        the showexp option, and the turn counter is shown only with time */
@@ -2998,8 +2998,9 @@ function _statusLine2(timeonly = false) {
         game.tty_enc_shrinklvl = 0;
     }
     const conds = status_conditions();
-    game.tty_st2_fields = { leveldesc, midpre, hunger, conds };
-    return make_things_fit(leveldesc, mid, conds);
+    const extra = extra_status(); /* BL_WEAPON, BL_ARMOR, BL_TERRAIN */
+    game.tty_st2_fields = { leveldesc, midpre, hunger, conds, extra };
+    return make_things_fit(leveldesc, mid, conds, extra);
 }
 
 /* C ref: wintty.c encvals[][] -- BL_CAP text for enc_shrinklvl 0..2 */
@@ -3015,7 +3016,7 @@ const ENCVALS = [
 // status window is the 80-column tty, so a row fits in cols - 1 columns.
 // Returns the rendered row (render_status(): tty_putstatusfield() stores
 // nothing at or past column cols - 1, so a truncated row is cut there).
-function make_things_fit(leveldescval, mid, conds) {
+function make_things_fit(leveldescval, mid, conds, extra) {
     const cols = 80; /* wins[WIN_STATUS]->cols */
     let leveldesc = leveldescval; /* status_vals[BL_LEVELDESC] */
     let cond_shrinklvl = 0;
@@ -3051,7 +3052,7 @@ function make_things_fit(leveldescval, mid, conds) {
     for (let trycnt = 0; trycnt < 6; ++trycnt) {
         /* check_fields(): sz[condrow] = 1 + the row's field lengths */
         const requirement = leveldesc.length + mid.length
-                            + game.tty_capval.length + condlth;
+                            + game.tty_capval.length + condlth + extra.length;
         if (requirement <= cols - 1)
             break; /* we're good */
         if (trycnt < 2) {
@@ -3083,7 +3084,7 @@ function make_things_fit(leveldescval, mid, conds) {
     let condtext = '';
     for (const ci of conds)
         condtext += ` ${STAT_CONDITIONS[ci][1][cond_shrinklvl]}`;
-    return `${leveldesc}${mid}${game.tty_capval}${condtext}`.slice(0, cols - 1);
+    return `${leveldesc}${mid}${game.tty_capval}${condtext}${extra}`.slice(0, cols - 1);
 }
 
 /* C ref: eat.c hu_stat[], botl.c enc_stat[] */

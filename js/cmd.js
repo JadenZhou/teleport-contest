@@ -41,7 +41,7 @@ import { wiz_level_change, wiz_wish, wiz_identify, wiz_intrinsic, wiz_map,
          wiz_detect, wiz_polyself, wiz_where } from './wizcmds.js';
 import { ddoinv, dolook, doprgold, doprwep, doprarm, doprring, dopramulet,
          doprtool, doprinuse, add_menu_heading, doorganize, adjust_split,
-         dotypeinv } from './invent.js';
+         dotypeinv, doperminv } from './invent.js';
 import { cmd_safety_prevention, nomul, domove, DOMOVE_WALK,
          DOMOVE_RUSH, confdir } from './hack.js';
 import { next2u } from './const.js';
@@ -79,7 +79,7 @@ import { doengrave } from './engrave.js';
 import { set_occupation } from './allmain.js';
 import { dohelp, dowhatis, doquickwhatis, dowhatdoes, dowhatdoes_core,
          dohistory } from './pager.js';
-import { doextversion } from './mdlib.js';
+import { doextversion, doversion } from './mdlib.js';
 import { doopen, doforce, doclose } from './lock.js';
 import { dosave } from './save.js';
 import { done2 } from './end.js';
@@ -233,6 +233,11 @@ const cmd_funcs = {
     dowhatis: () => dowhatis(),
     doquickwhatis: () => doquickwhatis(),
     doextversion: () => doextversion(),
+    doversion: () => doversion(),
+    doperminv: () => doperminv(),
+    /* do nothing here, as in C: phase2_session.js acts on #undo and #redo */
+    doundo: () => ECMD_OK,
+    doredo: () => ECMD_OK,
     dohistory: () => dohistory(),
     dowhatdoes: () => dowhatdoes(),
     dosit: () => dosit(),

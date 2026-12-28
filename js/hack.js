@@ -107,6 +107,7 @@ import { inside_room } from './sp_lev.js';
 import { boulder_hits_pool } from './do.js';
 import { ACH_TOWN } from './const.js';
 import { RUN_TPORT, RUN_LEAP, RUN_CRAWL } from './const.js';
+import { classify_terrain } from './botl.js';
 import { flush_screen as flush_screen_hk, nh_delay_output } from './display.js';
 import { doopen_indir } from './lock.js';
 import { do_attack } from './uhitm.js';
@@ -951,7 +952,13 @@ export function end_running(and_travel) {
         g.context.run = 0;
         if (g.flags.time)
             g.disp_time_botl = true;
-        /* flags.terrainstatus: classify_terrain() isn't ported yet */
+        /* classify_terrain() suppresses setting disp.botl when running;
+           after that, it can no longer compare current terrain against
+           iflags.terrain_typ to detect a change, so recompute */
+        if (g.flags.terrainstatus) {
+            g.iflags.terrain_typ = MAX_TYPE; /* "none of the above" value */
+            classify_terrain();
+        }
     }
 
     /* 'context.mv' isn't travel but callers who want to end travel
@@ -1496,8 +1503,8 @@ export async function switch_terrain() {
     if ((sp_Levitation() !== was_levitating) || (sp_Flying() !== was_flying))
         game.disp_botl = true; /* update Lev/Fly status condition */
 
-    /* if (flags.terrainstatus) classify_terrain(): the option isn't
-       ported */
+    if (game.flags.terrainstatus)
+        classify_terrain();
 }
 
 // C ref: hack.c pooleffects()

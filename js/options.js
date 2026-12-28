@@ -28,7 +28,7 @@ import { bind_key } from './cmd.js';
 import { def_char_to_objclass, def_oc_syms, def_oc_explain } from './drawing.js';
 import { pline, flush_screen, docrt, bot } from './display.js';
 import { vision_recalc } from './vision.js';
-import { condtests } from './botl.js';
+import { condtests, classify_terrain } from './botl.js';
 import { def_inv_order, add_menu_heading, reassign } from './invent.js';
 import { count_bind_keys, update_rest_on_space } from './cmd.js';
 import { allopt, BoolOpt, CompOpt, OthrOpt, OptS_General, OptS_Advanced,
@@ -798,6 +798,7 @@ export function parseNethackrc(rc) {
                 else if (key === 'suppress_alert') optfn_suppress_alert(result, negated, val);
                 else if (key === 'disclose') optfn_disclose(result, negated, val);
                 else if (key === 'msg_window') optfn_msg_window(result, negated, val);
+                else if (key === 'perminv_mode') set_perminv_mode(result.iflags, negated, val);
                 else if (key === 'runmode') optfn_runmode(result, negated, val);
                 else if (key === 'pickup_burden') optfn_pickup_burden(result, val);
                 else if (key === 'menustyle') optfn_menustyle(result, negated, val);
@@ -830,6 +831,7 @@ export function parseNethackrc(rc) {
                 else if (lname === 'autoopen') result.flags.autoopen = value;
                 else if (lname === 'mention_walls') result.flags.mention_walls = value;
                 else if (lname === 'autounlock') optfn_autounlock(result, negated, '');
+                else if (lname === 'perminv_mode') set_perminv_mode(result.iflags, negated, '');
                 else if (lname === 'number_pad') optfn_number_pad(result, negated, '');
                 else if (match_optname(lname, "paranoid_confirmation", 3, false)
                          || !strcmpi(lname, "prayconfirm"))
@@ -1263,7 +1265,7 @@ export async function dotogglepickup() {
 
 /* C ref: patchlevel.h VERSION_MAJOR.VERSION_MINOR.PATCHLEVEL, as
    version.c version_string() shows it */
-const VERSION_NUMBER = "5.0.0";
+const VERSION_NUMBER = "5.0.1-0";
 
 /* C ref: options.c enum optn_result, enum requests */
 const optn_silenterr = -1, optn_err = 0, optn_ok = 1;
@@ -1385,13 +1387,13 @@ function clr2colorname(clr) {
 }
 
 /* C ref: options.c wc_options[], wc2_options[], tty_procs.wincap and
-   .wincap2 (WC_COLOR | WC_HILITE_PET | WC_INVERSE | WC_EIGHT_BIT_IN;
+   .wincap2 (WC_PERM_INVENT | WC_COLOR | WC_HILITE_PET | WC_INVERSE | WC_EIGHT_BIT_IN;
    WC2_HILITE_STATUS | WC2_HITPOINTBAR | WC2_DARKGRAY | WC2_STATUSLINES
    | WC2_PETATTR | WC2_EXTRASTATUS and others without options) as the
    options they support */
 const wc_options = {
     ascii_map: false, color: true, eight_bit_tty: true, hilite_pet: true,
-    perm_invent: false, perminv_mode: false, popup_dialog: false,
+    perm_invent: true, perminv_mode: true, popup_dialog: false,
     player_selection: false, preload_tiles: false, tiled_map: false,
     tile_file: false, tile_width: false, tile_height: false,
     align_message: false, align_status: false, font_map: false,
@@ -1707,6 +1709,7 @@ export function initoptions_init_defaults() {
     d.flags.end_disclose = disclosure_options.split('').map(
         () => DISCLOSE_PROMPT_DEFAULT_NO);
     d.flags.menu_style = MENU_FULL;
+    d.iflags.perminv_mode = 0; /* InvOptNone */
     d.iflags.wc2_statuslines = 2;
     d.iflags.wc2_petattr = ATR_INVERSE;
     d.iflags.menuinvertmode = 1;
@@ -1860,6 +1863,19 @@ function opt_get_val(o, req) {
                 tmpbuf += ` ${argname}`;
         }
         return tmpbuf ? tmpbuf.slice(1) : "none";
+    }
+    case "optfn_perminv_mode": {
+        const mode = iflags.perminv_mode;
+        if (req === get_cnf_val)
+            return perminv_modes[mode][0];
+        if (mode === 0 || iflags.perm_invent)
+            return perminv_modes[mode][2];
+        /* the mode isn't useful because perm_invent is Off; say so after
+           squeezing out enough for it to barely fit */
+        return perminv_modes[mode][2]
+                   .replace(mode === 8 ? " currently" : " inventory",
+                            mode === 8 ? "" : " invent")
+               + " ('perm_invent' is Off)";
     }
     case "optfn_petattr":
         return attr2attrname(iflags.wc2_petattr);
@@ -2457,6 +2473,8 @@ async function optfn_do_handler(o) {
     switch (o.optfn) {
     case "optfn_pickup_types":
         return await handler_pickup_types();
+    case "optfn_perminv_mode":
+        return await handler_perminv_mode();
     case "optfn_sortdiscoveries":
         /* return handler_sortdiscoveries(); */
         await choose_disco_sort(0); /* o_init.c */
@@ -2464,6 +2482,68 @@ async function optfn_do_handler(o) {
     default:
         throw new Error(`${o.optfn}(): do_handler not ported yet`);
     }
+}
+
+/* C ref: options.c perminv_modes[][] -- name, alias, brief explanation;
+   the index is iflags.perminv_mode (enum inv_modes) */
+const perminv_modes = {
+    0: ["none", "off", "no permanent inventory window"],
+    1: ["all", "on", "all inventory except for gold"],
+    2: ["full", "gold", "full inventory including gold"],
+    8: ["in-use", "inuse-only", "subset: items currently in use"],
+};
+
+// C ref: options.c optfn_perminv_mode() do_set, for a config file line
+function set_perminv_mode(iflags, negated, op) {
+    if (!op === !negated)
+        return; /* "!perminv_mode=foo", or no value: config error */
+    /* also accept '0'..'8'; an unknown mode is a config error and "none" */
+    const mode = Object.keys(perminv_modes).find(
+        i => op && (perminv_modes[i].slice(0, 2).some(p => !strncmpi(op, p, op.length))
+                    || op[0] === i)) ?? 0;
+    iflags.perminv_mode = +mode;
+    iflags.perm_invent = +mode !== 0; /* "none" means perm_invent is off */
+}
+
+// C ref: options.c can_set_perm_invent() -- the tty lists the option but
+// draws no window, so perm_invent can always be turned on
+function can_set_perm_invent() {
+    game.iflags.perminv_mode ||= 1; /* InvOptOn */
+    return true;
+}
+
+// C ref: options.c handler_perminv_mode()
+/* use a menu to choose new value for perminv_mode */
+async function handler_perminv_mode() {
+    const iflags = game.iflags;
+    const old_perm_invent = iflags.perm_invent, old_pi = iflags.perminv_mode;
+    let new_pi = old_pi;
+    const tmpwin = tty_create_nhwindow(NHW_MENU);
+
+    tty_start_menu(tmpwin, MENU_BEHAVE_STANDARD);
+    for (const [i, [pi0, , descr]] of Object.entries(perminv_modes))
+        tty_add_menu(tmpwin, null, +i + 1, pi0[0], i, ATR_NONE, NO_COLOR,
+                     (iflags.menu_tab_sep ? `${pi0}\t` : pi0.padEnd(11)) + descr,
+                     (+i === old_pi) ? MENU_ITEMFLAGS_SELECTED : MENU_ITEMFLAGS_NONE);
+    tty_end_menu(tmpwin, "Choose permanent inventory mode:");
+    const { n, selected } = await tty_select_menu(tmpwin, PICK_ONE);
+    await tty_destroy_nhwindow(tmpwin);
+    if (n > 0) {
+        new_pi = selected[0].item - 1;
+        if (n > 1 && new_pi === old_pi)
+            new_pi = selected[1].item - 1;
+        iflags.perminv_mode = new_pi;
+    }
+    if (n >= 0) { /* not ESC */
+        await pline(`'perminv_mode' ${
+            (new_pi !== old_pi) ? "changed to" : "is still"} '${
+            perminv_modes[new_pi][0]}' (${perminv_modes[new_pi][2]}).`);
+        iflags.perm_invent = new_pi !== 0
+            && (old_perm_invent || can_set_perm_invent());
+        if (new_pi !== old_pi || iflags.perm_invent !== old_perm_invent)
+            game.opt_need_redraw = true;
+    }
+    return optn_ok;
 }
 
 // C ref: options.c handler_pickup_types()
@@ -2786,7 +2866,7 @@ async function optfn_boolean(o, req, negated, opts, op) {
     if (o.name === "female")
         throw new Error('optfn_boolean(): female in game not ported yet');
     if (o.name === "perm_invent" && !negated)
-        throw new Error('optfn_boolean(): can_set_perm_invent() not ported yet');
+        can_set_perm_invent();
 
     boolopt_set(o, !negated); /* <==== SET IT HERE */
 
@@ -2827,9 +2907,10 @@ async function optfn_boolean(o, req, negated, opts, op) {
 
     switch (o.name) {
     case "terrainstatus":
+        classify_terrain(); /* bring iflags.terrain_typ up to date */
+        /*FALLTHRU*/
     case "weaponstatus":
     case "armorstatus":
-        throw new Error('optfn_boolean(): extra status fields not ported yet');
     case "showscore":
     case "showvers":
     case "showexp":
