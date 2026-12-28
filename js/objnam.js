@@ -63,7 +63,7 @@ import { mksobj, mkobj, curse, weight, erosion_matters, is_flammable,
          is_rottable, is_damageable, is_poisonable, permapoisoned, Is_candle,
          rnd_class } from './mkobj.js';
 import { delete_contents, invlet_index } from './invent.js';
-import { Luck, HAND } from './const.js';
+import { Luck, HAND, P_HAMMER, P_POLEARMS } from './const.js';
 import { W_TOOL as W_TOOL_XN, W_SADDLE as W_SADDLE_XN } from './const.js';
 import { is_plural } from './wield.js';
 import { peek_timer, obj_to_any } from './timeout.js';
@@ -2686,10 +2686,16 @@ function* readobjnam(bp, no_wish) {
 
         label = null;
         if (!d.oclass && !d.typ) {
-            if (!strncmpi(d.bp, "polearm", 7)) {
-                not_ported('rnd_otyp_by_wpnskill()');
-            } else if (!strncmpi(d.bp, "hammer", 6)) {
-                not_ported('rnd_otyp_by_wpnskill()');
+            const skill = !strncmpi(d.bp, "polearm", 7) ? P_POLEARMS
+                          : !strncmpi(d.bp, "hammer", 6) ? P_HAMMER : null;
+
+            if (skill !== null) {
+                /* rnd_otyp_by_wpnskill(skill) */
+                const typs = objects.map((_, i) => i)
+                    .filter((i) => objects[i].oc_class === O.WEAPON_CLASS
+                                   && objects[i].oc_skill === skill);
+                d.typ = typs[rn2(typs.length)];
+                d.oclass = O.WEAPON_CLASS;
             }
         }
 

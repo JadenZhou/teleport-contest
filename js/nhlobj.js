@@ -313,9 +313,9 @@ function l_obj_to_table(v) {
     t.oeaten = obj.oeaten || 0;
     t.age = obj.age;
     t.owornmask = obj.owornmask || 0;
-    t.has_oname = b(obj.oname);
-    if (obj.oname)
-        t.oname = obj.oname;
+    t.has_oname = b(obj.oextra?.oname);
+    if (obj.oextra?.oname)
+        t.oname = obj.oextra.oname;
     return t;
 }
 

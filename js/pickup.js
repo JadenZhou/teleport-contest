@@ -889,7 +889,7 @@ function loot_xname(obj) {
      */
     const saveo = { odiluted: obj.odiluted, blessed: obj.blessed,
                     cursed: obj.cursed, spe: obj.spe, owt: obj.owt };
-    const save_oname = obj.oname || null;
+    const save_oname = obj.oextra?.oname;
     const save_debug = game.flags.debug;
     /* suppress "diluted" for potions and "holy/unholy" for water;
        sortloot() will deal with them using other criteria than name */
@@ -908,7 +908,7 @@ function loot_xname(obj) {
         obj.owt = 20; /* weight of a fresh glob (one pudding's worth) */
     /* suppress user-assigned name */
     if (save_oname && !obj.oartifact)
-        obj.oname = null;
+        obj.oextra.oname = null;
     /* avoid wizard mode formatting variations */
     if (save_debug) /* flags.debug */
         game.flags.debug = false;
@@ -939,7 +939,7 @@ function loot_xname(obj) {
                    : "d";
     }
     if (save_oname && !obj.oartifact)
-        obj.oname = save_oname;
+        obj.oextra.oname = save_oname;
 
     return res;
 }

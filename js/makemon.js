@@ -2755,7 +2755,6 @@ function mk_gen_ok(mndx, mvflagsmask, genomask) {
 /* monsters in order by mlet & difficulty for mkclass() */
 const mongen_order = new Array(NUMMONS).fill(0);
 const mclass_maxf = new Array(MAXMCLASSES).fill(0);
-let mongen_order_init = false;
 
 // C ref: makemon.c cmp_init_mongen_order()
 function cmp_init_mongen_order(i1, i2) {
@@ -2772,10 +2771,13 @@ function cmp_init_mongen_order(i1, i2) {
 function init_mongen_order() {
     let i, mlet;
 
-    if (mongen_order_init)
+    /* C sorts once per process, which is once per game: role_init() has
+       already changed mons[] for this game's quest monsters */
+    if (game.mongen_order_init)
         return;
 
-    mongen_order_init = true;
+    game.mongen_order_init = true;
+    mclass_maxf.fill(0);
     for (i = LOW_PM; i < NUMMONS; i++) {
         mongen_order[i] = i;
         mlet = mons[i].mlet;

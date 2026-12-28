@@ -2044,10 +2044,9 @@ export function mksobj(otyp, init, artif) {
         const novidx = { v: otmp.novelidx };
         const title = noveltitle(novidx);
         otmp.novelidx = novidx.v;
-        /* otmp = oname(otmp, title, ONAME_NO_FLAGS): a novel is never an
-           artifact (no artilist[] entry has otyp SPE_NOVEL), so oname()
-           only does new_oname() + Strcpy(ONAME(otmp), title) */
-        otmp.oname = title;
+        /* oname(otmp, title, ONAME_NO_FLAGS): a novel is never an artifact,
+           so that is only new_oname() + Strcpy(ONAME(otmp), title) */
+        otmp.oextra = { ...otmp.oextra, oname: title };
         break;
     }
     }
