@@ -109,7 +109,7 @@ class Things {
     monster(w) {
         const m = this.monsterFields(w, false);
         this.made.set(w.id, m);
-        const pack = this.all(w.inventory);
+        const pack = this.all(w.inventory).reverse(); // minvent[] is oldest first
         for (const o of pack) { o.ocarry = m; }
         link(m.minvent = pack);
         m.mw = this.ref(w.wielded);

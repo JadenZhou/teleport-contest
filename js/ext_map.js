@@ -461,16 +461,13 @@ function move_contents(moves, shift) {
         r.ly += dy; r.hy += dy;
     };
 
-    const squares = [], seen_types = level.lastseentyp;
+    const squares = [];
     for (const m of moves)
         for (let x = m.x; x < m.x + m.width; x++)
             for (let y = m.y; y < m.y + m.height; y++)
-                squares.push([x + m.dx, y + m.dy, locations[x][y], seen_types?.[x][y]]);
-    for (const [x, y, loc, seen] of squares) {
-        locations[x][y] = loc;
-        if (seen_types)
-            seen_types[x][y] = seen;
-    }
+                squares.push([x + m.dx, y + m.dy, locations[x][y]]);
+    for (const [x, y, loc] of squares)
+        locations[x][y] = loc; /* what was last seen there stays as it was */
 
     for (const r of rooms_and_subrooms())
         box(r);
@@ -498,7 +495,11 @@ function move_contents(moves, shift) {
             for (const seg of mon.wormno ? worm_squares(mon).slice(0, -1) : [])
                 place_worm_seg(mon, seg.wx, seg.wy);
     }
-    point(u, 'ux', 'uy');
+    const { dx, dy } = shift(u.ux, u.uy);
+    if (dx || dy) {
+        point(u, 'ux', 'uy');
+        u.ux0 = u.ux, u.uy0 = u.uy;
+    }
     for (let e = level.head_engr ?? null; e; e = e.nxt_engr)
         point(e, 'engr_x', 'engr_y');
     for (const d of descriptions())
@@ -509,15 +510,34 @@ function move_contents(moves, shift) {
         dest.nly += excluded.dy; dest.nhy += excluded.dy;
         box(dest);
     }
-    for (let ez = game.exclusion_zones; ez; ez = ez.next)
-        if (moves_whole(shift, ez.lx, ez.ly, ez.hx, ez.hy))
-            box(ez);
+    move_exclusion_zones(shift);
     for (let t = game.timer_base; t; t = t.next)
         if (t.func_index === MELT_ICE_AWAY) {
             const at = { x: t.arg.a_long >> 16 & 0xffff, y: t.arg.a_long & 0xffff };
             point(at, 'x', 'y');
             t.arg.a_long = at.x << 16 | at.y;
         }
+}
+
+// Each zone becomes the rows of adjoining squares that its squares move to.
+function move_exclusion_zones(shift) {
+    const rows = [];
+    for (let ez = game.exclusion_zones; ez; ez = ez.next) {
+        const now = new Set();
+        for (let x = ez.lx; x <= ez.hx; x++)
+            for (let y = ez.ly; y <= ez.hy; y++) {
+                const { dx, dy } = shift(x, y);
+                now.add((y + dy) * COLNO + x + dx);
+            }
+        for (const at of [...now].sort((a, b) => a - b)) {
+            const x = at % COLNO, y = (at - x) / COLNO, last = rows.at(-1);
+            if (last?.from === ez && last.ly === y && last.hx === x - 1)
+                last.hx = x;
+            else
+                rows.push({ from: ez, zonetype: ez.zonetype, lx: x, ly: y, hx: x, hy: y });
+        }
+    }
+    game.exclusion_zones = rows.reduceRight((next, { from, ...ez }) => ({ ...ez, next }), null);
 }
 const still_box = { dx: 0, dy: 0 };
 

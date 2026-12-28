@@ -638,6 +638,7 @@ function create_door(dd, broom) {
     if (!set_levltyp(x, y, (dd.secret ? SDOOR : DOOR)))
         return;
     levl(x, y).doormask = dd.mask;
+    levl(x, y).wall_info = 0; /* the same field in C */
 }
 
 // C ref: sp_lev.c sel_set_door()
@@ -654,6 +655,7 @@ function sel_set_door(dx, dy, typ) {
     }
     set_door_orientation(x, y); /* set/clear levl[x][y].horizontal */
     loc.doormask = typ;
+    loc.wall_info = 0; /* the same field in C */
     if (!game.SpLev_Map) game.SpLev_Map = [];
     if (!game.SpLev_Map[x]) game.SpLev_Map[x] = [];
     game.SpLev_Map[x][y] = 1;

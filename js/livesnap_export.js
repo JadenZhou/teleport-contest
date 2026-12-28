@@ -14,7 +14,7 @@ import { REST_LEVELS, NHCORE_ENTER_TUTORIAL, COLNO, ROWNO, MIGR_NOBREAK, MIGR_NO
 import { objects, obj_descr, STATUE, CORPSE, TIN, EGG, FIGURINE, SLIME_MOLD, SADDLE, LEASH } from './objects.js';
 import { level_objects_at } from './mkobj.js';
 import { extcmdlist } from './func_tab.js';
-import { MODULES } from './livesnap_schema.js';
+import { MODULES, check_bundle } from './livesnap_schema.js';
 import { level_key } from './ext_events.js';
 import { mons } from './monsters.js';
 import * as F from './livesnap_fields.js';
@@ -131,7 +131,7 @@ class Entities {
                     priest: m.ispriest || mextra(m, 'epri') ? part('epri', F.PRIEST) : null,
                     minion: part('emin', F.MINION), pet: part('edog', F.PET), bones: part('ebones', F.BONES) };
         w.extensions = {};
-        w.inventory = remnant ? [] : chain(m.minvent).map(o =>
+        w.inventory = remnant ? [] : [...chain(m.minvent)].reverse().map(o =>
             this.addObject(o, { kind: 'monster-inventory', monster: this.ref(id) }));
         w.wielded = remnant ? null : this.object(m.mw);
         return w;
@@ -720,7 +720,7 @@ export async function export_livesnap(config, historyEnabled) {
     const moves = String(game.moves);
     return {
         format: 'mazes-phase2-session-3', config: recordConfig(config), settings: { historyEnabled },
-        game: {
+        game: check_bundle({
             format: 'nethack-livesnap-bundle-1', schemaVersion: 1,
             manifest: {
                 format: 'nethack-livesnap-manifest-1', schemaVersion: 1, profile: 'continuous', ruleset: RULESET,
@@ -731,7 +731,7 @@ export async function export_livesnap(config, historyEnabled) {
                 presentation: part('presentation', 'presentation'), requirements: [...new Set([wire, ...levels.map(([, l]) => l)].flatMap(p => Object.keys(p.extensions)))].sort(), extensions: {},
             },
             parts: { global: wire, ...Object.fromEntries(levels.map(([, l]) => [l.partId, l])), presentation: presentation() },
-        },
+        }, true)[1],
     };
 }
 

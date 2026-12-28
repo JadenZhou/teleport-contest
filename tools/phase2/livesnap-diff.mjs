@@ -17,6 +17,7 @@ for (const [i, seg] of ex.segments.entries()) {
     if (only && only !== i + 1) { boundary += seg.keys.length + (i ? 1 : 0); continue; }
     const { session } = rec ? await importLivesnap(rec, rec.config, { storage: memoryStorage() })
         : await createSession({ ...seg.config, ...(seg.config.jsModules && { jsModules: seg.config.jsModules.map(withFiles) }) }, { storage: memoryStorage() });
+    if (i) boundary++; // its first screen
     for (const k of ['', ...seg.keys]) {
         if (k) { await session.step(k); boundary++; }
         const mark = marks.find(m => m.boundary === boundary);

@@ -75,7 +75,7 @@ const KINDS = {
     'magic lamp': [spe('djinniPresent', 0, 1, yes)],
     'special container': [spe('specialContents', 0, 2, boxContents)],
     leash: [],                      // a reference: see leashedMonster in the callers
-    'potion origin': [num('fromSink', 'corpsenm', 0, 1, yes)],
+    'potion origin': [num('fromSink', 'fromsink', 0, 1, yes)],
     'spellbook study': [studied],
     novel: [num('novelIndex', 'corpsenm', -INT, INT), studied],
     'scare monster scroll': [spe('pickupState', 0, 1, pickupState)],

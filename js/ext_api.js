@@ -496,7 +496,7 @@ function monster_api(owner) {
             await mongone_async(mon);
             return true;
         }),
-        inventory: mid => (own(mid)?.minvent ?? []).map(object_view),
+        inventory: mid => (own(mid)?.minvent ?? []).map(object_view).reverse() /* newest first */,
         stow: async (mid, oid, containerOid) => with_own(mid, mon => {
             const [obj, box] = [oid, containerOid].map(id =>
                 (mon.minvent ?? []).find(o => o.o_id === id));
@@ -606,7 +606,7 @@ export function make_api(id) {
             return live(mon) ? monster_view(mon) : null;
         },
         pline: text => pline(text),
-        yn: question => tty_yn_function(question, 'yn', 'n'),
+        yn: question => tty_yn_function(question, 'yn', 'n', false),
         hurtle: (dx, dy, distance) => hurtle(dx, dy, distance, false),
     });
 }
