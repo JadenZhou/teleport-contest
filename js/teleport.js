@@ -5,6 +5,7 @@
 // Not ported yet: teleds, safe_teleds, tele, rloc and the rest of
 // teleport.c.
 
+import { ATR_NONE, NO_COLOR } from './terminal.js';
 import { In_W_tower } from './dungeon.js';
 import { makeknown } from './o_init.js';
 import { WAN_TELEPORTATION } from './objects.js';
@@ -15,9 +16,9 @@ import { make_blinded } from './potion.js';
 import { remove_worm, place_worm_tail_randomly } from './worm.js';
 import { rn2, rnl } from './rng.js';
 import { pline, pline_mon, verbalize } from './display.js';
-import { tty_getlin } from './wintty.js';
+import { tty_getlin, tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
 import { In_endgame, In_quest, In_mines, TELEPORT_CONTROL, STUNNED, CONFUSION,
-         is_hole, is_pit } from './const.js';
+         is_hole, is_pit, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE, PICK_ONE, I_SPECIAL, FORCETRAP } from './const.js';
 import { dunlevs_in_dungeon, In_hell, depth, get_level, on_level, find_hell,
          print_dungeon, ledger_no, single_level_branch } from './dungeon.js';
 import { schedule_goto, UTOTYPE_NONE, UTOTYPE_ATSTAIRS, UTOTYPE_PORTAL } from './do.js';
@@ -72,7 +73,7 @@ import { docrt as docrt_tp } from './display.js';
 import { getpos } from './getpos.js';
 import { u_locomotion } from './trap.js';
 import { can_teleport } from './mondata.js';
-import { known_spell, spe_Fresh, spe_Unknown } from './spell.js';
+import { known_spell, spe_Fresh, spe_Unknown, tport_spell } from './spell.js';
 import { objects, SPE_TELEPORT_AWAY } from './objects.js';
 import { PM_WIZARD, PM_GRID_BUG, S_ELEMENTAL } from './monsters.js';
 import { ACURR } from './attrib.js';
@@ -694,7 +695,7 @@ export async function scrolltele(scroll) {
 // choose among several teleport modes
 export async function dotelecmd() {
     const u = game.u;
-    let ignore_restrictions = false;
+    let ignore_restrictions = false, undo_spell = null;
 
     /* normal mode; ignore 'm' prefix if it was given */
     if (!game.flags?.debug)
@@ -705,8 +706,54 @@ export async function dotelecmd() {
     if (!game.iflags.menu_requested) {
         ignore_restrictions = true;
     } else {
-        /* the 'm ^T' teleport-mode menu and tport_spell() aren't ported */
-        throw new Error('dotelecmd(): the m ^T teleport mode menu not ported yet');
+        const tports = [
+            /* [see C for the combinations which aren't supported] */
+            ['n', "normal ^T on demand; no spell, obey restrictions"],
+            ['s', "via spellcast; no intrinsic teleport"],
+            ['t', "try ^T without having it; no spell"],
+            ['w', "debug mode; ignore restrictions"], /* trad wizard mode */
+        ];
+        let tmode;
+        const win = tty_create_nhwindow(NHW_MENU);
+        tty_start_menu(win, MENU_BEHAVE_STANDARD);
+        for (const [menulet, menudesc] of tports)
+            tty_add_menu(win, null, menulet, menulet, 0, ATR_NONE, NO_COLOR,
+                         menudesc, menulet === 'w' ? MENU_ITEMFLAGS_SELECTED
+                                                   : MENU_ITEMFLAGS_NONE);
+        tty_end_menu(win, "Which way do you want to teleport?");
+        const { n, selected } = await tty_select_menu(win, PICK_ONE);
+        await tty_destroy_nhwindow(win);
+        if (n > 0) {
+            tmode = selected[0].item;
+            /* if we got 2, use the one which wasn't preselected */
+            if (n > 1 && tmode === 'w')
+                tmode = selected[1].item;
+        } else if (n === 0) {
+            /* preselected one was explicitly chosen and got toggled off */
+            tmode = 'w';
+        } else { /* ESC */
+            return ECMD_OK;
+        }
+        if (!u.uprops[TELEPORT])
+            u.uprops[TELEPORT] = { intrinsic: 0, extrinsic: 0, blocked: 0 };
+        const up = u.uprops[TELEPORT];
+        switch (tmode) {
+        case 'n':
+            up.intrinsic |= I_SPECIAL; /* confer intrinsic teleportation */
+            undo_spell = tport_spell('hide'); /* hide teleport-away */
+            break;
+        case 's':
+            up.intrinsic = up.extrinsic = 0; /* suppress intrinsic */
+            undo_spell = tport_spell('add'); /* add teleport-away */
+            break;
+        case 't':
+            up.intrinsic = up.extrinsic = 0; /* suppress intrinsic */
+            undo_spell = tport_spell('hide'); /* hide teleport-away */
+            break;
+        case 'w':
+            ignore_restrictions = true;
+            break;
+        }
     }
 
     /* if dotele() can be fatal, final disclosure might lie about
@@ -718,7 +765,7 @@ export async function dotelecmd() {
         u.uprops[TELEPORT].intrinsic = save_HTele;
         u.uprops[TELEPORT].extrinsic = save_ETele;
     }
-    /* added != NOOP_SPELL || hidden != NOOP_SPELL: only via the menu */
+    undo_spell?.();
 
     return res ? ECMD_TIME : ECMD_OK;
 }
@@ -735,11 +782,24 @@ export async function dotele(break_the_rules) { /* True: wizard mode ^T */
 
     if (trap) {
         if (trap.ttyp === LEVEL_TELEP && trap.tseen) {
-            throw new Error('dotele(): triggering a level teleporter not ported yet');
+            if (await tty_yn_function_tp("There is a level teleporter here. Trigger it?", "yn", 'n') === 'y') {
+                await level_tele_trap(trap, FORCETRAP);
+                /* deliberate jumping will always take time even if it doesn't
+                 * work */
+                return 1;
+            } else
+                trap = null; /* continue with normal horizontal teleport */
         } else if (trap.ttyp === TELEP_TRAP) {
             trap_once = !!trap.once; /* trap may get deleted, save this */
-            if (trap.once)
-                throw new Error('dotele(): vault teleporter not ported yet');
+            if (trap.once) {
+                await pline("This is a vault teleport, usable once only.");
+                if (await tty_yn_function_tp("Jump in?", "yn", 'n') === 'n') {
+                    trap = null;
+                } else {
+                    deltrap(trap);
+                    newsym(u.ux, u.uy);
+                }
+            }
             if (trap)
                 await You(`${u_locomotion("jump")} onto the teleportation trap.`);
         } else

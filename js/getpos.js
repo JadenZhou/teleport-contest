@@ -8,7 +8,9 @@
 // spots with tmp_at()), '#', '@', 'm'/'M' &c gathering, the menu and
 // filter toggles, and the dungeon-feature symbol search.
 
-import { same_glyph } from './display.js';
+import { ATR_NONE, NO_COLOR } from './terminal.js';
+import { an } from './objnam.js';
+import { same_glyph, You } from './display.js';
 import { cmdq_pop } from './cmdq.js';
 import { is_cmap_drawbridge } from './pager.js';
 import { game } from './gstate.js';
@@ -16,8 +18,8 @@ import { pline, newsym, newsym_force, flush_screen, glyph_at, glyph_kind,
          back_to_glyph } from './display.js';
 import { invocation_pos } from './mklev.js';
 import { t_at } from './trap.js';
-import { VIBRATING_SQUARE } from './const.js';
-import { tty_putstr, tty_clear_nhwindow, custompline } from './wintty.js';
+import { VIBRATING_SQUARE, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE } from './const.js';
+import { tty_putstr, tty_clear_nhwindow, custompline, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu } from './wintty.js';
 import { visctrl, sgn } from './hacklib.js';
 import { handle_tip, is_valid_travelpt } from './hack.js';
 import { movecmd_mode, MV_WALK, MV_RUSH, MV_RUN, cmd_from_func,
@@ -712,22 +714,26 @@ export async function getpos(ccp, force, goal) {
             const gtmp = gcp, /* 0..7 */
                 gloc = gtmp >> 1; /* 0..3 */
 
-            if (game.iflags.getloc_usemenu)
-                throw new Error('getpos(): getpos_menu() not ported yet');
-
-            if (!garr[gloc]) {
-                garr[gloc] = await gather_locs(gloc);
-                gcount[gloc] = garr[gloc].length;
-                gidx[gloc] = 0; /* garr[][0] is hero's spot */
+            if (game.iflags.getloc_usemenu) {
+                const tmpcrd = { x: cx, y: cy };
+                await getpos_menu(tmpcrd, gloc);
+                cx = tmpcrd.x;
+                cy = tmpcrd.y;
+            } else {
+                if (!garr[gloc]) {
+                    garr[gloc] = await gather_locs(gloc);
+                    gcount[gloc] = garr[gloc].length;
+                    gidx[gloc] = 0; /* garr[][0] is hero's spot */
+                }
+                if (!(gtmp & 1)) { /* c=='m' || c=='o' || c=='d' || c=='x') */
+                    gidx[gloc] = (gidx[gloc] + 1) % gcount[gloc];
+                } else { /* c=='M' || c=='O' || c=='D' || c=='X') */
+                    if (--gidx[gloc] < 0)
+                        gidx[gloc] = gcount[gloc] - 1;
+                }
+                cx = garr[gloc][gidx[gloc]].x;
+                cy = garr[gloc][gidx[gloc]].y;
             }
-            if (!(gtmp & 1)) { /* c=='m' || c=='o' || c=='d' || c=='x') */
-                gidx[gloc] = (gidx[gloc] + 1) % gcount[gloc];
-            } else { /* c=='M' || c=='O' || c=='D' || c=='X') */
-                if (--gidx[gloc] < 0)
-                    gidx[gloc] = gcount[gloc] - 1;
-            }
-            cx = garr[gloc][gidx[gloc]].x;
-            cy = garr[gloc][gidx[gloc]].y;
             /* goto nxtc */
         } else if (c === 0x24) { /* gc.Cmd.spkeys[NHKF_GETPOS_SHOWVALID] '$' */
             if (gp().hilitefunc)
@@ -866,4 +872,40 @@ export async function getpos(ccp, force, goal) {
     await getpos_sethilite(null, null);
     u.dx = udx; u.dy = udy; u.dz = udz;
     return result;
+}
+
+// C ref: getpos.c getpos_menu()
+export async function getpos_menu(ccp, gloc) {
+    const iflags = game.iflags;
+    const filter = iflags.getloc_filter || GFILTER_NONE;
+    const garr = await gather_locs(gloc);
+
+    if (garr.length < 2) { /* gather_locs() always includes the hero */
+        await You(`cannot ${filter === GFILTER_VIEW ? "see" : "detect"} ${gloc_descr[gloc][0]}.`);
+        return false;
+    }
+
+    const tmpwin = tty_create_nhwindow(NHW_MENU);
+    tty_start_menu(tmpwin, MENU_BEHAVE_STANDARD);
+
+    /* gather_locs returns array[0] == you. skip it. */
+    for (let i = 1; i < garr.length; i++) {
+        const { found, firstmatch } = do_screen_description(garr[i], true, 0);
+        if (found) {
+            const tmpbuf = coord_desc(garr[i].x, garr[i].y, iflags.getpos_coords);
+            tty_add_menu(tmpwin, null, i + 1, 0, 0, ATR_NONE, NO_COLOR,
+                         `${firstmatch}${tmpbuf ? " " : ""}${tmpbuf}`,
+                         MENU_ITEMFLAGS_NONE);
+        }
+    }
+
+    tty_end_menu(tmpwin, `Pick ${an(gloc_descr[gloc][1])}${gloc_filtertxt[filter]}${
+        iflags.getloc_travelmode ? " for travel destination" : ""}`);
+    const { n, selected } = await tty_select_menu(tmpwin, PICK_ONE);
+    await tty_destroy_nhwindow(tmpwin);
+    if (n > 0) {
+        ccp.x = garr[selected[0].item - 1].x;
+        ccp.y = garr[selected[0].item - 1].y;
+    }
+    return n > 0;
 }

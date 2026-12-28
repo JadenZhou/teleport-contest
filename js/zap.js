@@ -16,7 +16,7 @@ import { same_glyph } from './display.js';
 import { rndmonnam, YMonnam, mon_pmname, Amonnam } from './do_name.js';
 import { adjalign } from './attrib.js';
 import { PM_ARCHEOLOGIST, PM_HEALER, PM_FLESH_GOLEM, G_NOCORPSE, G_UNIQ, PM_MONK, PM_STONE_GOLEM } from './monsters.js';
-import { obj_extract_self, place_object, level_objects_at, fixup_oil, get_mtraits, mksobj_at } from './mkobj.js';
+import { obj_extract_self, place_object, level_objects_at, fixup_oil, get_mtraits, mksobj_at, blank_novel } from './mkobj.js';
 import { sokoban_guilt, animate_statue, undestroyable_trap, deltrap, openholdingtrap, openfallingtrap, closeholdingtrap, dotrap } from './trap.js';
 import { breakobj } from './dothrow.js';
 import { shkname } from './shknam.js';
@@ -6001,7 +6001,7 @@ export function cancel_item(obj) {
                 obj.otyp = O_ci.SPE_BLANK_PAPER;
                 /* cancelling a novel is more involved than a spellbook */
                 if (otyp === O_ci.SPE_NOVEL) /* old type */
-                    throw new Error('cancel_item(): blank_novel() not ported yet');
+                    blank_novel(obj);
             }
             break;
         case O_ci.POTION_CLASS:
@@ -6110,4 +6110,12 @@ export async function cancel_monst(mdef, obj, youattack, allow_cancel_kill, self
         }
     }
     return true;
+}
+
+// C ref: zap.c ubreatheu()
+/* you've zapped a breath attack at yourself */
+export async function ubreatheu(mattk) {
+    const dtyp = 20 + mattk.adtyp - 1; /* breath by hero */
+
+    await zhitu(dtyp, mattk.damn, flash_str(dtyp, true), game.u.ux, game.u.uy);
 }

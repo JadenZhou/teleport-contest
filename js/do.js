@@ -2352,7 +2352,7 @@ function teleport_sink() {
 }
 
 // C ref: do.c polymorph_sink()
-async function polymorph_sink() {
+export async function polymorph_sink() {
     const { ux, uy } = game.u, loc = game.level.at(ux, uy);
     let into;
 
@@ -2368,7 +2368,7 @@ async function polymorph_sink() {
         set_levltyp(ux, uy, FOUNTAIN);
         loc.blessedftn = 0;
         if (sinklooted)
-            loc.looted = (loc.looted || 0) | F_LOOTED;
+            loc.flags = loc.looted = F_LOOTED;
         break;
     case 1:
         into = "opulent throne";

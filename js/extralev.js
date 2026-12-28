@@ -356,7 +356,7 @@ export function makerogueghost() {
 }
 
 // C ref: do_name.c roguename()
-function roguename() {
+export function roguename() {
     /* nh_getenv("ROGUEOPTS"): the JS port has no environment */
     return rn2(3) ? (rn2(2) ? "Michael Toy" : "Kenneth Arnold")
                   : "Glenn Wichman";

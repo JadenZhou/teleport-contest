@@ -9,6 +9,8 @@
 // svb.bases[] and go.oclass_prob_totals[] (decl.h) live on the game object
 // as game.bases and game.oclass_prob_totals.
 
+import { objtyp_is_callable } from './iactions.js';
+import { docall } from './potion.js';
 import { WIN_ERR, MENU_TRADITIONAL, MENU_COMBINATION, MENU_PARTIAL } from './const.js';
 import { artiname, artilist } from './artifact.js';
 import { align_str } from './insight.js';
@@ -39,11 +41,11 @@ import { NHW_MENU, NHW_TEXT, PICK_ONE, MENU_BEHAVE_STANDARD,
 import { NO_COLOR, ATR_NONE, ATR_INVERSE } from './terminal.js';
 import { PM_SAMURAI } from './monsters.js';
 import { strcmpi, strstri, strsubst } from './hacklib.js';
-import { pline } from './display.js';
+import { pline, You } from './display.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, add_menu_str,
          tty_end_menu, tty_select_menu, tty_destroy_nhwindow, tty_putstr,
          tty_display_nhwindow } from './wintty.js';
-import { let_to_name, inv_order } from './invent.js';
+import { let_to_name, inv_order, add_menu_heading } from './invent.js';
 import { obj_typename, Japanese_item_name } from './objnam.js';
 import { append_price_quote, gem_learned } from './shk.js';
 
@@ -843,4 +845,57 @@ export async function doclassdisco() {
         await tty_display_nhwindow(tmpwin, true);
     await tty_destroy_nhwindow(tmpwin);
     return ECMD_OK;
+}
+
+// C ref: o_init.c rename_disco()
+/* put up a menu listing each object type discovered (which can be named)
+   and let the player pick one to call something */
+export async function rename_disco() {
+    let ct = 0, mn = 0, prev_class = null, dis;
+    const tmpwin = tty_create_nhwindow(NHW_MENU);
+
+    tty_start_menu(tmpwin, MENU_BEHAVE_STANDARD);
+
+    /*
+     * Skip the "unique objects" section (each will appear within its
+     * regular class if it is nameable) and the artifacts section.
+     * We assume that classes omitted from packorder aren't nameable
+     * so we skip venom too.
+     */
+
+    /* for each class, show discoveries in that class */
+    for (const oclass of inv_order()) {
+        for (let i = game.bases[oclass];
+             i < NUM_OBJECTS && objects[i].oc_class === oclass; i++) {
+            dis = disco()[i];
+            if (!dis || !interesting_to_discover(dis))
+                continue;
+            ct++;
+            if (!objtyp_is_callable(dis))
+                continue;
+            mn++;
+
+            if (oclass !== prev_class) {
+                add_menu_heading(tmpwin, let_to_name(oclass, false, false));
+                prev_class = oclass;
+            }
+            tty_add_menu(tmpwin, null, dis, 0, 0, ATR_NONE, NO_COLOR,
+                         disco_append_typename('', dis), MENU_ITEMFLAGS_NONE);
+        }
+    }
+    if (ct === 0) {
+        await You("haven't discovered anything yet...");
+    } else if (mn === 0) {
+        await pline("None of your discoveries can be assigned names...");
+    } else {
+        tty_end_menu(tmpwin, "Pick an object type to name");
+        const res = await tty_select_menu(tmpwin, PICK_ONE);
+        if (res.n > 0) {
+            dis = res.selected[0].item;
+            await docall({ otyp: dis, oclass: objects[dis].oc_class, quan: 1,
+                           known: objects[dis].oc_uses_known ? 0 : 1,
+                           dknown: 1 }); /* not observe_object: it isn't real */
+        }
+    }
+    await tty_destroy_nhwindow(tmpwin);
 }

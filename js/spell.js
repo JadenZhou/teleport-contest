@@ -34,7 +34,7 @@ import { nothing_happens } from './const.js';
 import {
     MAXSPELL, objects, OBJ_NAME, SPBOOK_CLASS, ROBE, QUARTERSTAFF,
     SMALL_SHIELD, SPE_HEALING, SPE_EXTRA_HEALING, SPE_CURE_BLINDNESS,
-    SPE_CURE_SICKNESS, SPE_RESTORE_ABILITY, SPE_REMOVE_CURSE, is_metallic, COIN_CLASS } from './objects.js';
+    SPE_CURE_SICKNESS, SPE_RESTORE_ABILITY, SPE_REMOVE_CURSE, is_metallic, COIN_CLASS, SPE_TELEPORT_AWAY, SPE_DIG } from './objects.js';
 import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { PM_KNIGHT, PM_WIZARD, MS_SILENT, MS_BUZZ, MS_BURBLE,
          M1_NOHEAD, AD_ELEC } from './monsters.js';
@@ -2048,4 +2048,38 @@ export async function take_gold() {
         await You("notice you have no gold!");
         game.disp_botl = true;
     }
+}
+
+// C ref: spell.c tport_spell()
+/* called from dotelecmd() to temporarily hide or add the teleport away
+   spell; JS returns a function which puts the spell book back, or null */
+export function tport_spell(what) {
+    const book = game.spl_book;
+    const i = book.findIndex(s => s.sp_id === SPE_TELEPORT_AWAY || s.sp_id === NO_SPELL);
+
+    if (i < 0) {
+        console.error("impossible: tport_spell: spellbook full");
+        return null;
+    }
+    const known = book[i].sp_id === SPE_TELEPORT_AWAY, save = book[i];
+    if (known === (what === 'add'))
+        return null;
+    book[i] = known ? { ...save, sp_id: NO_SPELL }
+              : { ...save, sp_id: SPE_TELEPORT_AWAY,
+                  sp_lev: objects[SPE_TELEPORT_AWAY].oc_level, sp_know: KEEN };
+    return () => { book[i] = save; };
+}
+
+// C ref: spell.c dowizcast() -- #wizcast: cast any spell, no questions asked
+export async function dowizcast() {
+    const win = tty_create_nhwindow(NHW_MENU);
+
+    tty_start_menu(win, MENU_BEHAVE_STANDARD);
+    for (let n = SPE_DIG; n < SPE_BLANK_PAPER; n++)
+        tty_add_menu(win, null, n, 0, 0, ATR_NONE, NO_COLOR,
+                     OBJ_NAME(objects[n]), MENU_ITEMFLAGS_NONE);
+    tty_end_menu(win, "Cast which spell?");
+    const { n, selected } = await tty_select_menu(win, PICK_ONE);
+    await tty_destroy_nhwindow(win);
+    return n > 0 ? await spelleffects(selected[0].item, false, true) : ECMD_OK;
 }

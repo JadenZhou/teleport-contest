@@ -18,13 +18,13 @@ import { is_pool } from './makemon.js';
 import { There, docrt, Norep } from './display.js';
 import { impossible } from './hack.js';
 import { nhcb_counts, nhcb_name } from './nhlua.js';
-import { NHCB_CMD_BEFORE } from './const.js';
+import { NHCB_CMD_BEFORE, GFILTER_VIEW, GLOC_INTERESTING } from './const.js';
 import { dobreathe, dospit, dohide, doremove, dosummon,
          domindblast, dospinweb, dogaze, dopoly } from './polyself.js';
 import { game } from './gstate.js';
 import { nhgetch } from './input.js';
 import { newsym, flush_screen, pline, You_cant, You } from './display.js';
-import { getpos } from './getpos.js';
+import { getpos, getpos_menu } from './getpos.js';
 import { vision_recalc } from './vision.js';
 import { tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
          add_menu_str, custompline } from './wintty.js';
@@ -43,11 +43,11 @@ import { extcmdlist, CMD_NOT_AVAILABLE, INTERNALCMD, WIZMODECMD, AUTOCOMPLETE,
          MOVEMENTCMD, CMD_PARAM, CMD_M_PREFIX, CMD_gGF_PREFIX,
          GENERALCMD } from './func_tab.js';
 import { strcmpi, strncmpi, highc, visctrl, strstri, sgn,
-         upstart, mungspaces } from './hacklib.js';
+         upstart, mungspaces, pmatchi } from './hacklib.js';
 import { dosearch } from './detect.js';
 import { level_tele, dotelecmd } from './teleport.js';
 import { wiz_level_change, wiz_wish, wiz_debug_cmd_bury, wiz_identify, wiz_intrinsic, wiz_map,
-         wiz_detect, wiz_polyself, wiz_where } from './wizcmds.js';
+         wiz_detect, wiz_polyself, wiz_where, wiz_kill, wiz_smell, wiz_migrate_mons, wiz_show_vision, wiz_show_seenv, wiz_show_wmodes, doborn, wiz_map_levltyp, wiz_levltyp_legend, wiz_timeout_queue, wiz_light_sources } from './wizcmds.js';
 import { ddoinv, dolook, doprgold, doprwep, doprarm, doprring, dopramulet,
          doprtool, doprinuse, add_menu_heading, doorganize, adjust_split,
          dotypeinv, doperminv } from './invent.js';
@@ -56,7 +56,7 @@ import { cmd_safety_prevention, nomul, domove, DOMOVE_WALK,
 import { next2u } from './const.js';
 import { IS_DOOR, IS_FURNITURE, NHW_TEXT, ECMD_OK, ECMD_TIME, ECMD_CANCEL,
          ECMD_FAIL } from './const.js';
-import { dovspell, docast } from './spell.js';
+import { dovspell, docast, dowizcast } from './spell.js';
 import { dosit } from './sit.js';
 import { doinvoke } from './artifact.js';
 import { donamelevel, dooverview, recalc_mapseen } from './dungeon.js';
@@ -267,6 +267,16 @@ const cmd_funcs = {
     wiz_identify: () => wiz_identify(),
     wiz_intrinsic: () => wiz_intrinsic(),
     wiz_map: () => wiz_map(),
+    wiz_kill: () => wiz_kill(),
+    wiz_timeout_queue: () => wiz_timeout_queue(),
+    wiz_light_sources: () => wiz_light_sources(),
+    wiz_smell: () => wiz_smell(),
+    wiz_migrate_mons: () => wiz_migrate_mons(),
+    wiz_show_vision: () => wiz_show_vision(),
+    wiz_show_seenv: () => wiz_show_seenv(),
+    wiz_show_wmodes: () => wiz_show_wmodes(),
+    doborn: () => doborn(),
+    dowizcast: () => dowizcast(),
     wiz_detect: () => wiz_detect(),
     wiz_where: () => wiz_where(),
     wiz_polyself: () => wiz_polyself(),
@@ -1165,8 +1175,15 @@ export async function doextlist() {
                     cmd_desc = cmd_desc.replace(" been genocided or become extinct",
                                                 " been genocided"); /* strsubst() */
                 /* if searching, skip this command if it doesn't match */
-                if (searchbuf)
-                    throw new Error('doextlist(): search (pmatchi()) not ported yet');
+                if (searchbuf
+                    /* first try case-insensitive substring match */
+                    && strstri(efp.ef_txt, searchbuf) < 0
+                    && strstri(cmd_desc, searchbuf) < 0
+                    /* wildcard support; most interfaces use case-insensitive
+                       pmatch rather than regexp for menu searching */
+                    && !pmatchi(searchbuf, efp.ef_txt)
+                    && !pmatchi(searchbuf, cmd_desc))
+                    continue;
 
                 /* We're about to show an item, have we shown the menu yet?
                    Doing menu in inner loop like this on demand avoids a
@@ -1220,8 +1237,15 @@ export async function doextlist() {
             search = false;
             searchbuf = '';
         }
-        if (search)
-            throw new Error('doextlist(): search phrase (getlin(), pmatchi()) not ported yet');
+        if (search) {
+            searchbuf = await tty_getlin("Extended command list search phrase?");
+            searchbuf = mungspaces(searchbuf || '');
+            if (searchbuf[0] === '\x1b')
+                searchbuf = '';
+            if (searchbuf)
+                redisplay = true;
+            search = false;
+        }
     }
     await tty_destroy_nhwindow(menuwin);
     return ECMD_OK;
@@ -1301,9 +1325,11 @@ async function doterrain() {
         await reveal_terrain(TER_MAP | TER_FULL);
         break;
     case 5: /* map internals */
-        throw new Error('doterrain(): wiz_map_levltyp() not ported yet');
+        await wiz_map_levltyp();
+        break;
     case 6: /* internal details */
-        throw new Error('doterrain(): wiz_levltyp_legend() not ported yet');
+        await wiz_levltyp_legend();
+        break;
     default:
         break;
     }
@@ -2879,7 +2905,15 @@ async function dotravel() {
     }
     iflags.getloc_travelmode = true;
     if (iflags.menu_requested) {
-        throw new Error('dotravel(): getpos_menu() (m_ travel) not ported yet');
+        const gfilt = iflags.getloc_filter;
+
+        iflags.getloc_filter = GFILTER_VIEW;
+        const picked = await getpos_menu(cc, GLOC_INTERESTING);
+        iflags.getloc_filter = gfilt;
+        if (!picked) {
+            iflags.getloc_travelmode = false;
+            return ECMD_OK;
+        }
     } else {
         await pline("Where do you want to travel to?");
         if ((await getpos(cc, true, "the desired destination")) < 0) {

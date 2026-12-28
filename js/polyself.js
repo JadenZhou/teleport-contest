@@ -85,7 +85,7 @@ import { expels } from './mhitu.js';
 import { can_ride, dismount_steed } from './steed.js';
 import { end_burn } from './timeout.js';
 import { getdir } from './cmd.js';
-import { ubuzz } from './zap.js';
+import { ubuzz, ubreatheu } from './zap.js';
 import { ECMD_CANCEL, ECMD_TIME } from './const.js';
 import { AT_BREA, AD_ANY, AT_SPIT, AD_DRST, AD_ACID } from './monsters.js';
 import { throwit } from './dothrow.js';
@@ -1717,7 +1717,7 @@ export async function dobreathe() {
     if (!mattk)
         impossible("bad breath attack?"); /* mouthwash needed... */
     else if (!u.dx && !u.dy && !u.dz)
-        throw new Error('dobreathe(): ubreatheu() not ported yet');
+        await ubreatheu(mattk);
     else /* BZ_U_BREATH(BZ_OFS_AD(mattk->adtyp)) */
         await ubuzz(20 + Math.abs(mattk.adtyp - AD_MAGM) % 10, mattk.damn);
     return ECMD_TIME;

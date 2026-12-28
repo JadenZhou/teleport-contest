@@ -2612,3 +2612,15 @@ export async function pudding_merge_message(otmp, otmp2) {
         await You_hear("a faint sloshing sound.");
     }
 }
+
+// C ref: mkobj.c blank_novel()
+/* convert a novel, whose type has already been changed to blank paper,
+   into a blank spellbook */
+export function blank_novel(obj) {
+    obj.novelidx = 0;
+    if (obj.oextra)
+        obj.oextra.oname = null; /* get rid of [former] novel's title */
+    /* a blank spellbook weighs more than a novel; update obj's weight and
+       recursively the weight of any container holding it */
+    container_weight(obj);
+}

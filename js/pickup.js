@@ -5,15 +5,17 @@
 // when there's nothing at the hero's spot.  autopick(), query_objlist(),
 // check_here() and the rest of pickup.c are not ported yet.
 
+import { tiphat } from './sounds.js';
+import { scatter } from './explode.js';
 import { makemon_msg } from './makemon.js';
 import { ansimpleoname, simpleonames } from './iactions.js';
 import { short_oname, makesingular } from './objnam.js';
 import { regex_match } from './posixregex.js';
 import { impossible } from './hack.js';
 import { FUMBLING, TIMEOUT, DRAWBRIDGE_UP, ICE, STONE, IS_POOL, IS_LAVA,
-         IS_FURNITURE, PLNMSG_BACK_ON_GROUND, is_pit } from './const.js';
+         IS_FURNITURE, PLNMSG_BACK_ON_GROUND, is_pit, MAY_HIT, MAY_DESTROY } from './const.js';
 import { db_under_typ, lastseentyp_array } from './display.js';
-import { dfeature_at } from './invent.js';
+import { dfeature_at, useup } from './invent.js';
 import { waterbody_name } from './pager.js';
 import { back_on_ground, unconscious } from './trap.js';
 import { an, doname_with_price_and_cgender } from './objnam.js';
@@ -22,7 +24,7 @@ import { is_pool, is_lava } from './makemon.js';
 import { engr_at, read_engr_at } from './engrave.js';
 import { near_capacity } from './hack.js';
 import { You, Your, You_cant, pline } from './display.js';
-import { rn2, rn2_on_display_rng } from './rng.js';
+import { rn2, rn2_on_display_rng, d } from './rng.js';
 import { check_capacity, nomul } from './hack.js';
 import { flush_screen, obj_to_glyph, menu_glyphinfo, what_mon } from './display.js';
 import { self_lookat } from './pager.js';
@@ -48,7 +50,7 @@ import { CORPSE, BAG_OF_TRICKS, HORN_OF_PLENTY, WOODEN_FLUTE, MAGIC_FLUTE,
          POT_WATER, TOWEL, GEMSTONE, GLASS, OBJ_DESCR, ARM_HELM, ARM_GLOVES,
          ARM_BOOTS, ARM_SHIELD, ARM_CLOAK, ARM_SHIRT, ARM_SUIT,
          greatest_erosion, Is_mbag, Is_box, SchroedingersBox, carried, is_pick,
-         Is_container, is_pole, is_wet_towel } from './objects.js';
+         Is_container, is_pole, is_wet_towel, GOLD_PIECE } from './objects.js';
 import { cxname_singular } from './objnam.js';
 import { strcmpi, plur } from './hacklib.js';
 import { unbless } from './mkobj.js';
@@ -290,7 +292,13 @@ export async function pickup(what) /* should be a long */ {
         traverse_how |= AUTOSELECT_SINGLE
                         | ((game.flags.sortpack ?? true) ? INVORDER_SORT : 0);
         if (count) { /* looking for N of something */
-            throw new Error('pickup(): "Pick %d of what?" (n_or_more) not ported yet');
+            n = await query_objlist(`Pick ${count} of what?`, objchain,
+                                    traverse_how, pick_list, PICK_ONE,
+                                    (obj) => obj !== game.uchain /* n_or_more() */
+                                             && obj.quan >= count);
+            /* correct counts, if any given */
+            for (const pick of pick_list)
+                pick.count = count;
         } else {
             n = await query_objlist("Pick up what?", objchain,
                                     (traverse_how | FEEL_COCKATRICE),
@@ -1889,7 +1897,17 @@ async function lift_object(obj, /* object to pick up... */
                    if silver/copper ones ever get implemented] */
                && inv_cnt(false) >= invlet_basic
                && !merge_choice(game.invent, obj)) {
-        throw new Error('lift_object(): "Your knapsack cannot accommodate any more items" (nxtobj) not ported yet');
+        /* if there is some gold here (and we haven't already skipped it),
+           we aren't limited by the 52 item limit for it, but caller and
+           "grandcaller" aren't prepared to skip stuff and then pickup
+           just gold, so the best we can do here is vary the message */
+        const rest = (obj.where === 'OBJ_FLOOR')
+            ? game.level.objects.filter(o => o.ox === obj.ox && o.oy === obj.oy)
+            : (obj.ocontainer?.cobj || []);
+        await Your(`knapsack cannot accommodate any more items${
+            rest.slice(rest.indexOf(obj) + 1).some(o => o.otyp === GOLD_PIECE)
+                ? " (except gold)" : ""}.`);
+        result = -1; /* nothing lifted */
     } else {
         result = 1;
         prev_encumbr = near_capacity();
@@ -2409,8 +2427,7 @@ export async function dotip() {
     if (cobj.oclass === POTION_CLASS) /* can't pour potions... */
         await pline_The(`${xname(cobj)} ${otense(cobj, "are")} securely sealed.`);
     else if (game.uarmh && cobj === game.uarmh)
-        throw new Error('dotip(): tiphat() not ported yet');
-        /* return tiphat() ? ECMD_TIME : ECMD_OK; */
+        return (await tiphat()) ? ECMD_TIME : ECMD_OK;
     else if (cobj.otyp === STATUE)
         await pline("Nothing interesting happens.");
     else
@@ -2511,7 +2528,31 @@ async function tipcontainer(box) { /* or bag */
                     /* explicitly mention what item is triggering explosion */
                     await urgent_pline(
                    `As ${doname(otmp)} ${otense(otmp, "tumble")} inside, you are blasted by a magical explosion!`);
-                    throw new Error('tipcontainer(): magic bag explosion (do_boh_explosion()) not ported yet');
+
+                    /* keep the bag until it's used up below */
+                    targetbox.in_use = 1;
+                    /* if putting one bag of holding into another, first
+                       blow up the one going in, then (below) blow up the
+                       one it's going into */
+                    if (otmp.otyp === BAG_OF_HOLDING)
+                        await do_boh_explosion(otmp, !srcheld);
+                    /* always delete the item which triggered the explosion */
+                    obfree(otmp, null);
+
+                    /* [assumes targetbox is carried, otherwise shop bill
+                       handling becomes necessary here] */
+                    await do_boh_explosion(targetbox, !dstheld);
+                    if (dstheld)
+                        await useup(targetbox);
+                    else
+                        await useupf(targetbox, targetbox.quan);
+                    targetbox = null; /* it's gone */
+                    nobj = null;
+
+                    await losehp(d(6, 6), "magical explosion", KILLED_BY_AN);
+                    if (maybeshopgoods)
+                        game.iflags.suppress_price--; /* reset */
+                    break; /* stop tipping */
                 } else {
                     add_to_container(targetbox, otmp);
                 }
@@ -3343,7 +3384,41 @@ async function in_container(obj) {
             stop_timer(SHRINK_GLOB, obj_to_any(obj));
         }
     } else if (Is_mbag(cont) && mbag_explodes(obj, 0)) {
-        throw new Error('in_container(): magic bag explosion (do_boh_explosion()) not ported yet');
+        livelog_printf(LL_ACHIEVE, `just blew up ${uhis()} bag of holding`);
+        /* explicitly mention what item is triggering the explosion */
+        await urgent_pline(
+            `As you put ${doname(obj)} inside, you are blasted by a magical explosion!`);
+        /* did not actually insert obj yet */
+        if (was_unpaid)
+            await addtobill(obj, false, false, true);
+        /* keep the bag where it is until it's used up below; things
+           landing at the hero's feet can knock it down a hole, and a
+           change of form can drop it if it's wielded */
+        cont.in_use = 1;
+        if (obj.otyp === BAG_OF_HOLDING) /* one bag of holding into another */
+            await do_boh_explosion(obj, obj.where === 'OBJ_FLOOR');
+        obfree(obj, null);
+        /* if carried, shop goods will be flagged 'unpaid' and obfree() will
+           handle bill issues, but if on floor, we need to put them on bill
+           before deleting them (non-shop items will be flagged 'no_charge') */
+        if (floor_container && costly_spot(cont.ox, cont.oy)) {
+            const save_no_charge = cont.no_charge;
+
+            await addtobill(cont, false, false, false);
+            /* addtobill() clears no charge; we need to set it back
+               so that useupf() doesn't double bill */
+            cont.no_charge = save_no_charge;
+        }
+        await do_boh_explosion(cont, floor_container);
+
+        /* the blast may have moved the hero off the bag's spot */
+        if (!floor_container)
+            await useup(cont);
+        else if (cont.where === 'OBJ_FLOOR')
+            await useupf(cont, cont.quan);
+
+        await losehp(d(6, 6), "magical explosion", KILLED_BY_AN);
+        game.current_container = null; /* baggone = TRUE; */
     }
 
     if (game.current_container) {
@@ -3361,7 +3436,6 @@ async function in_container(obj) {
      * update status immediately.
      */
     bot();
-    void was_unpaid;
     return (game.current_container ? 1 : -1);
 }
 
@@ -4203,4 +4277,19 @@ export function age_is_relative(otmp) {
             || otmp.otyp === CANDELABRUM_OF_INVOCATION
             || otmp.otyp === TALLOW_CANDLE || otmp.otyp === WAX_CANDLE
             || otmp.otyp === POT_OIL);
+}
+
+// C ref: pickup.c do_boh_explosion()
+async function do_boh_explosion(boh, on_floor) {
+    boh.in_use = 1; /* in case scatter() leads to bones creation */
+    for (const otmp of (boh.cobj || []).slice()) {
+        if (is_boh_item_gone()) {
+            obj_extract_self(otmp);
+            await mbag_item_gone(!on_floor, otmp, true);
+        } else {
+            otmp.ox = game.u.ux, otmp.oy = game.u.uy;
+            await scatter(game.u.ux, game.u.uy, 4, MAY_HIT | MAY_DESTROY, otmp);
+        }
+    }
+    /* boh is about to be deleted so no need to reset its in_use flag here */
 }

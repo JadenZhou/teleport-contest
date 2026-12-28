@@ -3636,7 +3636,7 @@ export async function swallowed(first) {
         for (let y = game.swallow_lasty - 1; y <= game.swallow_lasty + 1; y++)
             for (let x = game.swallow_lastx - 1; x <= game.swallow_lastx + 1; x++)
                 if (isok(x, y))
-                    show_glyph_cell(x, y, ' ', NO_COLOR, false); /* GLYPH_UNEXPLORED */
+                    show_glyph_cell(x, y, ' ', NO_COLOR, false, 0, 'cmap', false, { unexplored: true });
     }
 
     const swallower = u.ustuck.data.pmidx; /* monsndx(u.ustuck->data) */
@@ -4027,7 +4027,7 @@ export async function under_water(mode) {
     const u = game.u;
     const unexplored = (x, y) => {
         if (isok(x, y))
-            show_glyph_cell(x, y, ' ', NO_COLOR, false); /* GLYPH_UNEXPLORED */
+            show_glyph_cell(x, y, ' ', NO_COLOR, false, 0, 'cmap', false, { unexplored: true });
     };
 
     /* swallowing has a higher precedence than under water */

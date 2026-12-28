@@ -8,9 +8,9 @@
 
 import { ynq, stumble_on_door_mimic } from './lock.js';
 import { showdamage } from './mhitu.js';
-import { TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY, MAXULEV, TEST_MOVE, A_WIS, WT_TOOMUCH_DIAGONAL, P_RIDING, P_BASIC, NOWEBMSG, DISMOUNT_FELL, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT, FINGER, Is_waterlevel } from './const.js';
+import { TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY, MAXULEV, TEST_MOVE, A_WIS, WT_TOOMUCH_DIAGONAL, P_RIDING, P_BASIC, NOWEBMSG, DISMOUNT_FELL, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT, FINGER, Is_waterlevel, ER_DESTROYED, CONTAINED_TOO, BURIED_TOO } from './const.js';
 import { add_damage, the_your } from './shk.js';
-import { obj_ice_effects } from './mkobj.js';
+import { obj_ice_effects, blank_novel } from './mkobj.js';
 import { spot_stop_timers } from './timeout.js';
 import { set_levltyp } from './mkmaze.js';
 import { Is_box, is_blade, u_wield_art, BEARTRAP, LAND_MINE, POT_OIL } from './objects.js';
@@ -33,9 +33,9 @@ import { get_obj_location } from './shk.js';
 import { tty_display_nhwindow } from './wintty.js';
 import { create_gas_cloud } from './region.js';
 import { A_STR, FREE_ACTION } from './const.js';
-import { the, bare_artifactname } from './iactions.js';
+import { the, bare_artifactname, simpleonames } from './iactions.js';
 import { xname, suit_simple_name, cloak_simple_name, gloves_simple_name,
-         helm_simple_name } from './objnam.js';
+         helm_simple_name, otense } from './objnam.js';
 import { observe_object, makeknown } from './o_init.js';
 import { poisoned } from './attrib.js';
 import { A_CON, UNCHANGING } from './const.js';
@@ -86,7 +86,7 @@ import { Confusion } from './youprop.js';
 import { dmgval, wet_a_towel, dry_a_towel, P_SKILL } from './weapon.js';
 import { doname } from './objnam.js';
 import { monkilled, maybe_unhide_at, bad_rock, DEADMONSTER, killed } from './mon.js';
-import { find_mac, which_armor } from './worn.js';
+import { find_mac, which_armor, setnotworn } from './worn.js';
 import { mtele_trap, mlevel_tele_trap, tele_trap, level_tele_trap,
          random_teleport_level, rloco, noteleport_level, dotele } from './teleport.js';
 import { Can_fall_thru, u_on_newpos } from './mklev.js';
@@ -120,7 +120,7 @@ import { just_an } from './objnam.js';
 import { seemimic, shieldeff_mon as shieldeff_mon_tp } from './mon.js';
 import { resist } from './zap.js';
 import { M_AP_FURNITURE, M_AP_OBJECT, NOTELL } from './const.js';
-import { dist2, sgn, upstart, mdistu } from './hacklib.js';
+import { dist2, sgn, upstart, mdistu, plur } from './hacklib.js';
 import { rn1 } from './rng.js';
 import { nomul, end_running } from './hack.js';
 import { exercise, ATEMP } from './attrib.js';
@@ -1965,8 +1965,8 @@ export async function water_damage(
             }
             /* ungreased potions of acid will always be destroyed by water */
             if (obj.otyp === POT_ACID) {
-                void described;
-                throw new Error('water_damage(): pot_acid_damage() not ported yet');
+                await pot_acid_damage(obj, in_invent, described);
+                return ER_DESTROYED;
             }
         }
         return ER_GREASED;
@@ -1984,7 +1984,7 @@ export async function water_damage(
             game.mentioned_water = !Hallucination();
             /* makeknown(obj->otyp): if an oilskin sack, discover it;
                doesn't matter for chest, large box, ice box */
-            throw new Error('water_damage(): makeknown() of a waterproof container not ported yet');
+            await makeknown(obj.otyp);
         }
         /* not actually damaged, but because we /didn't/ get the "water
            gets into!" message, the player now has more information and
@@ -2014,7 +2014,11 @@ export async function water_damage(
         const otyp = obj.otyp;
 
         if (otyp === SPE_BOOK_OF_THE_DEAD) {
-            throw new Error('water_damage(): Book of the Dead not ported yet');
+            /* note: The Book of the Dead can't be contained or buried */
+            const [ox, oy] = get_obj_location(obj, CONTAINED_TOO | BURIED_TOO) || [0, 0];
+            if (isok(ox, oy) && cansee(ox, oy))
+                await pline(`Steam rises from ${the(xname(obj))}.`);
+            return 0;
         } else if (otyp === SPE_BLANK_PAPER) {
             return 0;
         }
@@ -2030,12 +2034,13 @@ export async function water_damage(
         obj.dknown = 0;
         /* blanking a novel is more involved than blanking a spellbook */
         if (otyp === SPE_NOVEL) /* old type */
-            throw new Error('water_damage(): blank_novel() not ported yet');
+            blank_novel(obj);
         /* if (in_invent) update_inventory(): no perm_invent */
         return ER_DAMAGED;
     } else if (obj.oclass === POTION_CLASS) {
         if (obj.otyp === POT_ACID) {
-            throw new Error('water_damage(): pot_acid_damage() not ported yet');
+            await pot_acid_damage(obj, in_invent, described);
+            return ER_DESTROYED;
         } else if (obj.odiluted) {
             if (in_invent)
                 await Your(`${ostr} ${vtense(ostr, "dilute")} further.`);
@@ -7217,4 +7222,35 @@ export async function openfallingtrap(
         /* mon might now be on the migrating monsters list */
     }
     return result;
+}
+
+// C ref: trap.c pot_acid_damage()
+/* a potion of acid is destroyed by contact with water */
+async function pot_acid_damage(obj, in_invent, described) {
+    const ctx = game.acid_ctx, one = (obj.quan === 1);
+    let exploded = false;
+
+    if (Blind() && !in_invent)
+        obj.dknown = 0;
+    if (ctx?.ctx_valid)
+        exploded = (obj.dknown ? ctx.dkn_boom : ctx.unk_boom) > 0;
+    if (described) {
+        /* just gave "The grease washes off your potion of acid."
+            or "...your <color> potion." (or just "...your potion.");
+            don't re-describe potion here; if we used "It explodes!"
+            then "it" might be misconstrued as applying to "grease" */
+        await pline_The(`potion${plur(obj.quan)} ${otense(obj, "explode")}!`);
+    } else {
+        /* First message is "a [potion|<color> potion|potion of acid]
+           explodes", or "some {plural version} explode" when relevant.
+           Second and subsequent messages for same chain and matching
+           dknown status are "another [potion|&c] explodes" or plural. */
+        const bufp = simpleonames(obj);
+        await pline(`${!exploded ? (one ? "A " : "Some ")
+                        : (one ? "Another " : "More ")}${bufp} ${vtense(bufp, "explode")}!`);
+    }
+    if (ctx?.ctx_valid)
+        ctx[obj.dknown ? 'dkn_boom' : 'unk_boom']++;
+    setnotworn(obj);
+    delobj(obj);
 }

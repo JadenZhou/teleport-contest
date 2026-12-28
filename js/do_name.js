@@ -3,12 +3,15 @@
 // Ported so far: christen_monst(), rndghostname(), noveltitle(), the x_monnam()
 // family.
 
+import { rename_disco } from './o_init.js';
+import { glyph_is_object, object_from_map } from './pager.js';
+import { roguename } from './extralev.js';
 import { The } from './objnam.js';
 import { cmdq_pop } from './cmdq.js';
 import { docall } from './potion.js';
 import { set_artifact_intrinsic_sync, artilist } from './artifact.js';
-import { livelog_printf } from './display.js';
-import { LL_CONDUCT, LL_ARTIFACT, has_mgivenname } from './const.js';
+import { livelog_printf, vobj_at, glyph_at, There } from './display.js';
+import { LL_CONDUCT, LL_ARTIFACT, has_mgivenname, Upolyd, GETOBJ_EXCLUDE } from './const.js';
 import { ansimpleoname, bare_artifactname } from './iactions.js';
 import { W_WEP } from './const.js';
 import { game } from './gstate.js';
@@ -18,7 +21,7 @@ import { highc, s_suffix, dist2, upstart } from './hacklib.js';
 import { just_an, vtense, makeplural } from './objnam.js';
 import { genders } from './role.js';
 import { is_neuter, type_is_pname, humanoid, is_animal, mindless,
-         is_mplayer } from './mondata.js';
+         is_mplayer, hides_under } from './mondata.js';
 import { M1_HUMANOID, M1_ANIMAL, M1_MINDLESS, G_NOGEN, LOW_PM, SPECIAL_PM,
          PM_SHOPKEEPER, PM_ALIGNED_CLERIC, PM_HIGH_CLERIC } from './monsters.js';
 import { MALE, FEMALE, NEUTRAL, NUM_MGENDERS, M_AP_MONSTER, W_SADDLE,
@@ -55,7 +58,7 @@ import { wipeout_text } from './engrave.js';
 import { rnd_on_display_rng } from './rng.js';
 import { pline } from './display.js';
 import { body_part } from './insight.js';
-import { SPE_NOVEL } from './objects.js';
+import { SPE_NOVEL, STRANGE_OBJECT, OBJ_NAME, objects } from './objects.js';
 import { HALLUC as HALLUC_DN, HALLUC_RES as HALLUC_RES_DN } from './const.js';
 import { mon_aligntyp } from './priest.js';
 
@@ -152,9 +155,11 @@ export async function docallcmd() {
         }
         break;
     case 'f': /* name a type of object visible on the floor */
-        throw new Error('docallcmd(): namefloorobj() not ported yet');
+        await namefloorobj();
+        break;
     case 'd': /* name a type of object on the discoveries list */
-        throw new Error('docallcmd(): rename_disco() not ported yet');
+        await rename_disco();
+        break;
     case 'a': /* annotate level */
         await donamelevel();
         break;
@@ -1185,4 +1190,67 @@ export function rndcolor() {
     return Hallucination() ? hcolor(null)
                            : (k === NO_COLOR) ? "colorless"
                                               : c_obj_colors_dn[k];
+}
+
+// C ref: do_name.c namefloorobj()
+async function namefloorobj() {
+    const u = game.u;
+    const cc = { x: u.ux, y: u.uy };
+    let obj = null;
+
+    /* "dot for under/over you" only makes sense when the cursor hasn't
+       been moved off the hero's '@' yet, but there's no way to adjust
+       the help text once getpos() has started */
+    let buf = `object on map (or '.' for one ${
+        (u.uundetected && hides_under(game.youmonst.data)) ? "over" : "under"} you)`;
+    if (await getpos(cc, false, buf) < 0 || cc.x <= 0)
+        return;
+    if (u_at(cc.x, cc.y)) {
+        obj = vobj_at(u.ux, u.uy);
+    } else {
+        const glyph = glyph_at(cc.x, cc.y);
+        if (glyph_is_object(glyph))
+            obj = object_from_map(glyph, cc.x, cc.y).otmp;
+        /* else 'obj' stays null */
+    }
+    if (!obj) {
+        /* "under you" is safe here since there's no object to hide under */
+        await There(`doesn't seem to be any object ${
+            u_at(cc.x, cc.y) ? "under you" : "there"}.`);
+        return;
+    }
+    /* note well: 'obj' might be an instance of STRANGE_OBJECT if target
+       is a mimic; passing that to xname (directly or via simpleonames)
+       would yield "glorkum" so we need to handle it explicitly; it will
+       always fail the Hallucination test and pass the !callable test,
+       resulting in the "can't be assigned a type name" message */
+    buf = (obj.otyp !== STRANGE_OBJECT) ? simpleonames(obj)
+          : OBJ_NAME(objects[STRANGE_OBJECT]);
+    const use_plural = (obj.quan > 1);
+    if (Hallucination()) {
+        const name = game.urole.name;
+        const unames = [];
+
+        /* straight role name */
+        unames[0] = ((Upolyd() ? u.mfemale : game.flags.female) && name.f)
+                    ? name.f : name.m;
+        /* random rank title for hero's role */
+        unames[1] = rank_of(rn2_on_display_rng(30) + 1,
+                            game.urole.mnum, game.flags.female);
+        /* random fake monster, with increased chance */
+        unames[2] = unames[3] = bogusmon({});
+        /* traditional */
+        unames[4] = roguename();
+        /* silly */
+        unames[5] = "Wibbly Wobbly";
+        await pline(`${The(buf)} ${use_plural ? "decide" : "decides"} to call you "${
+            unames[rn2_on_display_rng(unames.length)]}."`);
+    } else if (call_ok(obj) === GETOBJ_EXCLUDE) {
+        await pline(`${use_plural ? "Those" : "That"} ${buf} can't be assigned a type name.`);
+    } else if (!obj.dknown) {
+        await You(`don't know ${use_plural ? "those" : "that"} ${
+            buf} well enough to name ${use_plural ? "them" : "it"}.`);
+    } else {
+        await docall(obj);
+    }
 }

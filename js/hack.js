@@ -13,7 +13,7 @@ import { depth, get_level } from './dungeon.js';
 import { stolen_value, addtobill, onbill, subfrombill, find_objowner } from './shk.js';
 import { add_to_migration } from './mkobj.js';
 import { seetrap } from './trap.js';
-import { MIGR_RANDOM } from './const.js';
+import { MIGR_RANDOM, MOD_ENCUMBER } from './const.js';
 import { W_ARMF } from './const.js';
 import { Boots_on } from './do_wear.js';
 import { feeltrap } from './trap.js';
@@ -3849,8 +3849,9 @@ async function domove_core() {
 
         /* turbulence might alter your actual destination:
            water_turbulence() */
-        if (u.uinwater)
-            throw new Error('domove_core(): water_turbulence() not ported yet');
+        if (await water_turbulence(xy))
+            return;
+        x = xy.x, y = xy.y;
 
         if (await move_out_of_bounds(x, y))
             return;
@@ -4195,4 +4196,66 @@ export function rounddiv(x, y) {
         r++;
 
     return divsgn * r;
+}
+
+// C ref: hack.c water_turbulence()
+async function water_turbulence(xy) {
+    const u = game.u;
+
+    if (u.uinwater) {
+        const wtmod = (Swimming() ? MOD_ENCUMBER : SLT_ENCUMBER);
+
+        await water_friction();
+        if (!u.dx && !u.dy) {
+            nomul(0);
+            return true;
+        }
+        xy.x = u.ux + u.dx;
+        xy.y = u.uy + u.dy;
+
+        /* are we trying to move out of water while carrying too much? */
+        if (isok(xy.x, xy.y) && !is_pool(xy.x, xy.y) && !Is_waterlevel(u.uz)
+            && near_capacity() > wtmod) {
+            /* when escaping from drowning you need to be unencumbered
+               in order to crawl out of water, but when not drowning,
+               doing so while encumbered is feasible; if in an aquatic
+               form, stressed or less is allowed; otherwise (magical
+               breathing), only burdened is allowed */
+            await You("are carrying too much to climb out of the water.");
+            nomul(0);
+            return true;
+        }
+    }
+    return false;
+}
+
+// C ref: mkmaze.c water_friction()
+/* bubble movement support: water changes the hero's direction */
+async function water_friction() {
+    const u = game.u;
+    let dx, dy;
+    let eff = false;
+
+    if (Swimming() && rn2(4))
+        return; /* natural swimmers have advantage */
+
+    if (u.dx && !rn2(!u.dy ? 3 : 6)) { /* 1/3 chance or half that */
+        /* cancel delta x and choose an arbitrary delta y value */
+        do {
+            dy = rn2(3) - 1; /* -1, 0, 1 */
+        } while (dy && (!isok(u.ux, u.uy + dy) || !is_pool(u.ux, u.uy + dy)));
+        u.dx = 0;
+        u.dy = dy;
+        eff = true;
+    } else if (u.dy && !rn2(!u.dx ? 3 : 5)) { /* 1/3 or 1/5*(5/6) */
+        /* cancel delta y and choose an arbitrary delta x value */
+        do {
+            dx = rn2(3) - 1; /* -1 .. 1 */
+        } while (dx && (!isok(u.ux + dx, u.uy) || !is_pool(u.ux + dx, u.uy)));
+        u.dy = 0;
+        u.dx = dx;
+        eff = true;
+    }
+    if (eff)
+        await pline("Water turbulence affects your movements.");
 }

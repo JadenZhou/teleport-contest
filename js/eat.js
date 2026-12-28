@@ -17,7 +17,7 @@ import { thesimpleoname } from './iactions.js';
 import { altar_wrath as altar_wrath_et } from './pray.js';
 import { selftouch } from './trap.js';
 import { Levitation, Deaf, Invis } from './youprop.js';
-import { melt_ice } from './zap.js';
+import { melt_ice, ubreatheu } from './zap.js';
 import { were_beastie, you_unwere, set_ulycn } from './were.js';
 import { polyself } from './polyself.js';
 import { POLY_NOFLAGS, EXPL_FIERY, Is_astralevel, GETOBJ_DOWNPLAY, M_AP_NOTHING, DISMOUNT_FELL, M_AP_OBJECT, SEE_INVIS, GD_EATGOLD, A_CHA } from './const.js';
@@ -779,7 +779,7 @@ export async function vomit() {
 
         /* currently, only yellow dragons can breathe acid */
         if (mattk)
-            throw new Error('vomit(): ubreatheu() not ported yet');
+            await ubreatheu(mattk);
         /* vomiting on an altar is, all things considered, rather impolite */
         if (g.level.at(u.ux, u.uy).typ === ALTAR_TYP)
             await altar_wrath_et(u.ux, u.uy);

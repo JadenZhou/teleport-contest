@@ -162,7 +162,7 @@ export function surface(x, y) {
 }
 
 /* C ref: do_name.c objtyp_is_callable() */
-function objtyp_is_callable(i) {
+export function objtyp_is_callable(i) {
     if (objects[i].oc_uname)
         return true;
 

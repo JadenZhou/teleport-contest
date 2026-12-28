@@ -4,7 +4,7 @@
 // Contestants should port the full vision.c for complete parity.
 
 import { game } from './gstate.js';
-import { BLINDED, SEE_INVIS, TEMP_LIT, TT_PIT } from './const.js';
+import { BLINDED, SEE_INVIS, TEMP_LIT, TT_PIT, Is_waterlevel, isok } from './const.js';
 import { do_light_sources } from './light.js';
 import {
     COLNO, ROWNO, DOOR, SDOOR,
@@ -15,7 +15,7 @@ import {
 } from './const.js';
 import { BOULDER } from './objects.js';
 import { newsym } from './display.js';
-import { m_at, is_moat } from './makemon.js';
+import { m_at, is_moat, is_pool } from './makemon.js';
 import { visible_region_at } from './region.js';
 import { Is_rogue_level, ROOMOFFSET } from './const.js';
 
@@ -854,6 +854,21 @@ export function vision_recalc(control = 0) {
     if (control !== 2 && !u.uswallow) { /* you see nothing if swallowed */
         if (!Blind && Is_rogue_level(u.uz)) {
             rogue_vision(next, next_rmin, next_rmax);
+        } else if (!Blind && u.uinwater && !Is_waterlevel(u.uz)) {
+            /*
+             * The hero is underwater.  Only see surrounding locations if
+             * they are also underwater.  This overrides night vision but
+             * does not override x-ray vision.
+             */
+            for (let row = u.uy - 1; row <= u.uy + 1; row++)
+                for (let col = Math.max(u.ux - 1, 1); col <= u.ux + 1; col++) {
+                    if (!isok(col, row) || !is_pool(col, row))
+                        continue;
+
+                    next_rmin[row] = Math.min(next_rmin[row], col);
+                    next_rmax[row] = Math.max(next_rmax[row], col);
+                    next[row][col] = IN_SIGHT | COULD_SEE;
+                }
         } else if (!Blind && u.utrap && u.utraptype === TT_PIT) {
             /* if in a pit, just update for immediate locations */
             for (let row = u.uy - 1; row <= u.uy + 1; row++) {
@@ -871,6 +886,30 @@ export function vision_recalc(control = 0) {
             }
         } else
             view_from(u.uy, u.ux, next, next_rmin, next_rmax);
+
+        /* Set the IN_SIGHT bit for xray vision. */
+        if (!Blind && u.xray_range > 0 && !Is_rogue_level(u.uz)) {
+            for (let row = Math.max(0, u.uy - u.xray_range);
+                 row <= Math.min(ROWNO - 1, u.uy + u.xray_range); row++) {
+                const reach = circle_data[circle_start[u.xray_range] + Math.abs(u.uy - row)];
+                const start = Math.max(1, u.ux - reach),
+                    stop = Math.min(COLNO - 1, u.ux + reach);
+
+                for (let col = start; col <= stop; col++) {
+                    const loc = game.level.at(col, row);
+                    const old_row_val = next[row][col], oldseenv = loc.seenv;
+
+                    next[row][col] |= IN_SIGHT;
+                    loc.seenv = SVALL; /* see all! */
+                    /* Update if previously not in sight or new angle. */
+                    if (!(old_row_val & IN_SIGHT) || oldseenv !== SVALL)
+                        newsym(col, row);
+                }
+
+                next_rmin[row] = Math.min(start, next_rmin[row]);
+                next_rmax[row] = Math.max(stop, next_rmax[row]);
+            }
+        }
     }
 
     /* C ref: vision.c vision_recalc() -- the Blind case: calculate the

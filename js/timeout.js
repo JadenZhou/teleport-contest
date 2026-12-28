@@ -155,7 +155,7 @@ import { Norep } from './display.js';
 // C ref: timeout.c propertynames[]
 /* used by wizard mode #timeout and #wizintrinsic; order by 'interest'
    for timeout countdown, where most won't occur in normal play */
-const propertynames = [
+export const propertynames = [
     { prop_num: P.INVULNERABLE, prop_name: "invulnerable" },
     { prop_num: P.STONED, prop_name: "petrifying" },
     { prop_num: P.SLIMED, prop_name: "becoming slime" },
