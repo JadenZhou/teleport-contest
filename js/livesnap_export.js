@@ -7,6 +7,7 @@
 import { game } from './gstate.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
 import { getlev } from './restore.js';
+import { Sfi } from './sfbase.js';
 import { open_levelfile } from './files.js';
 import { REST_LEVELS, NHCORE_ENTER_TUTORIAL, COLNO, ROWNO, MIGR_NOBREAK, MIGR_NOSCATTER, MIGR_TO_SPECIES, MIGR_LEFTOVERS,
          I_SPECIAL, REG_HERO_INSIDE, REG_NOT_HEROS } from './const.js';
@@ -645,6 +646,21 @@ async function load_level(n) {
     g.program_state.restoring = REST_LEVELS;
     g.moves = nhfp.recs.find(([tag]) => tag === 'lev-timestmp')[1];
     await getlev(nhfp, 0, n);
+    // getlev() turns the light chain and simultaneous timers around and makes
+    // the engravings new: go by what the file holds
+    const saved = tag => {
+        const recs = nhfp.recs.filter(([t]) => t === tag), copy = { ...nhfp, recs, rpos: 0, fixups: [] };
+        return recs.map(() => Sfi(copy, tag));
+    };
+    const relink = (list, next) => list.reduceRight((after, o) => { o[next] = after; return o; }, null);
+    g.light_base = relink(chain(g.light_base, 'next').reverse(), 'next');
+    const order = saved('timer').map(t => t.tid);
+    g.timer_base = relink(chain(g.timer_base, 'next').sort((a, b) => order.indexOf(a.tid) - order.indexOf(b.tid)), 'next');
+    let ep = g.level.head_engr;
+    for (const { engr_time } of chain(saved('engravings')[0], 'nxt_engr')) {
+        ep.engr_time = engr_time;
+        ep = ep.nxt_engr;
+    }
     return g.moves;
 }
 

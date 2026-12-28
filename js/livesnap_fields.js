@@ -74,6 +74,7 @@ export const timerAction = fromRegistry('timerAction');
 export const achievement = fromRegistry('achievement');
 export const role = fromRegistry('role');
 export const race = fromRegistry('race');
+export const pantheon = fromRegistry('pantheon');
 const appearance = fromRegistry('objectAppearance');
 const appearanceIndex = new Set(ENUMS.objectAppearance.map(e => e.cIndex));
 // Every row of objects[]: a named type, or an appearance no type owns.
@@ -518,7 +519,7 @@ export const GAMEPLAY_FLAGS = [
         messageHistoryLimit=iflags.msg_history`),
     ['pickupBurden', 'flags.pickup_burden', fromRegistry('burden')],
     ['vanquishedSort', 'flags.vanq_sortmode', labels(...ENUMS.vanquishedSort.map(e => e.key))],
-    ['selectedPantheon', 'flags.pantheon', fromRegistry('pantheon')],
+    ['selectedPantheon', 'flags.pantheon', pantheon],
     ['suppressAlertsBefore', 'flags.suppress_alert', dottedVersion],
     ['discoverySort', 'flags.discosort', optLetter('osca', ...ENUMS.discoverySort.map(e => e.key))],
     ['lootSort', 'flags.sortloot', optLetter('nlf', 'none', 'loot', 'full')],

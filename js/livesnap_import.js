@@ -97,7 +97,7 @@ class Things {
         }
         const contents = this.all(w.contents);
         for (const c of contents) c.ocontainer = o;
-        if (contents.length) o.cobj = link(contents);
+        if (contents.length) link(o.cobj = contents);
         return o;
     }
 
@@ -106,7 +106,7 @@ class Things {
         this.made.set(w.id, m);
         const pack = this.all(w.inventory);
         for (const o of pack) { o.ocarry = m; }
-        m.minvent = link(pack);
+        link(m.minvent = pack);
         m.mw = this.ref(w.wielded);
         return m;
     }
@@ -572,6 +572,7 @@ export async function restore_from_record(record) {
     // what newgame() sets up before it makes the first level
     g.mvitals = vitality_from_wire(G.progress.monsterVitality, G.knowledge.eggKnowledge);
     init_objects();
+    g.flags.pantheon = F.pantheon.get(G.gameplayFlags.selectedPantheon); // a priest's gods
     await role_init();
     init_dungeons();
     init_artifacts();

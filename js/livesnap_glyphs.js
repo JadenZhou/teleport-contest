@@ -8,7 +8,7 @@ import { objects, FIRST_OBJECT, STATUE, CORPSE } from './objects.js';
 import { NO_COLOR, CLR_BRIGHT_BLUE } from './terminal.js';
 import { def_oc_syms } from './drawing.js';
 import { def_warnsyms } from "./const.js";
-import { def_monsyms, trap_to_glyph, altar_color, dec_symset } from './display.js';
+import { def_monsyms, trap_to_glyph, altar_color, dec_symset, darkroom_glyph, room_cmap_glyph, swallow_glyph } from './display.js';
 import { align, alignToMask, maskToAlign, mapSymbol, objectType, objectRow, objectClass, species, trapType } from './livesnap_fields.js';
 
 const WALL_SETS = ['main', 'Mines', 'Gehennom', 'Fort Ludios', 'Sokoban'];
@@ -34,7 +34,12 @@ const CMAP = [
 CMAP[86] = '##a';   // S_poisoncloud
 const isWall = i => i >= 1 && i <= 11;
 
+// the symbols display.js knows by name
+const NAMED = { 0: 'S_stone', 19: 'S_room', 20: 'S_darkroom', 22: 'S_corr', 23: 'S_litcorr' };
+
 function terrain_picture(i, wallSet, altar) {
+    if (i === 20)
+        return darkroom_glyph(room_cmap_glyph(19));
     const s = CMAP[i];
     if (!s)
         throw new Error(`Livesnap: a remembered map symbol ${i} is not ported yet`);
@@ -42,7 +47,7 @@ function terrain_picture(i, wallSet, altar) {
     const color = isWall(i) ? (dec ? WALL_COLORS[Math.max(0, WALL_SETS.indexOf(wallSet))] : NO_COLOR)
         : i === S_altar ? altar_color(altar) : s[2] === '-' ? NO_COLOR : parseInt(s[2], 16);
     return { ch: dec ? s[0] : s[1], color, decgfx: dec, cmapidx: i,
-             ...(i === S_altar && { altar }), ...((i === 19 || i === 20) && { cmap: i === 19 ? 'S_room' : 'S_darkroom' }) };
+             ...(i === S_altar && { altar }), ...(NAMED[i] && { cmap: NAMED[i] }) };
 }
 
 // The wire form of glyph g; `wallSet` names the branch's walls.
@@ -115,6 +120,7 @@ export function glyph_from_wire(w) {
                  kind: 'mon', mndx, female: w.gender === 'female',
                  ...(w.presentation !== 'normal' && { form: w.presentation }) };
     }
+    case 'swallow': return swallow_glyph(species.get(w.species), mapSymbol.get(w.symbol) - S_sw_tl);
     default: throw new Error(`Livesnap: a drawn "${w.kind}" glyph is not ported yet`);
     }
 }

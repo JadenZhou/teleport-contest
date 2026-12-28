@@ -1074,11 +1074,12 @@ function glyph_gid(glyph) {
     if (glyph.nothing) /* GLYPH_NOTHING */
         return { nothing: true };
     if (glyph.otyp === undefined && glyph.cmapidx === undefined
-        && glyph.mndx === undefined && glyph.ttyp === undefined)
+        && glyph.mndx === undefined && glyph.ttyp === undefined && glyph.swallower === undefined)
         return null;
     return { otyp: glyph.otyp, corpsenm: glyph.corpsenm,
              cmapidx: glyph.cmapidx, mndx: glyph.mndx,
-             ttyp: glyph.ttyp, female: glyph.female, altar: glyph.altar };
+             ttyp: glyph.ttyp, female: glyph.female, altar: glyph.altar,
+             swallower: glyph.swallower, part: glyph.part };
 }
 
 // C ref: wintty.c tty_print_glyph() -- the video attribute a map cell is
@@ -2607,7 +2608,7 @@ export function feel_location(x, y) {
 // form, made from the remembered S_room spot.  display.c reglyph_darkroom()
 // sets gs.showsyms[S_darkroom] to showsyms[S_room] when flags.dark_room and
 // color are on (drawn like the S_room spot), else to the SYM_NOTHING blank.
-function darkroom_glyph(roomg) {
+export function darkroom_glyph(roomg) {
     if (game.flags.dark_room !== false && game.iflags.wc_color !== false)
         return { ...roomg, color: CLR_BLACK, cmap: 'S_darkroom', cmapidx: 20 /* S_darkroom */ };
     return { ch: ' ', color: NO_COLOR, decgfx: false,
@@ -2616,7 +2617,7 @@ function darkroom_glyph(roomg) {
 
 // C ref: display.h cmap_to_glyph(S_stone / S_room / S_darkroom) -- in the
 // remembered-glyph form. S_darkroom is drawn like S_room (see newsym()).
-function room_cmap_glyph(idx) {
+export function room_cmap_glyph(idx) {
     if (idx === 0) /* S_stone */
         return { ch: ' ', color: NO_COLOR, decgfx: false, cmap: 'S_stone', cmapidx: 0 };
     const dec = dec_symset();
@@ -3643,6 +3644,19 @@ function swallow_to_glyph(mnum, loc) {
     return m_3;
 }
 
+// The picture of part `idx` of the stomach of monster type mnum.
+export function swallow_glyph(mnum, idx) {
+    /* [S_sw_tl, S_sw_tc, S_sw_tr, S_sw_ml, S_sw_mr, S_sw_bl, S_sw_bc,
+       S_sw_br]: { ch, dec } */
+    const sym = dec_symset()
+        ? [['/', false], ['o', true], ['\\', false], ['x', true], ['x', true],
+           ['\\', false], ['s', true], ['/', false]]
+        : [['/', false], ['-', false], ['\\', false], ['|', false], ['|', false],
+           ['\\', false], ['-', false], ['/', false]];
+    /* reset_glyphmap(): mon_color(offset >> 3) */
+    return { ch: sym[idx][0], color: mons[mnum].mcolor, decgfx: sym[idx][1], kind: 'cmap', swallower: mnum, part: idx };
+}
+
 // C ref: display.c swallowed()
 /*
  *  Display the hero surrounded by the monster's stomach (S_sw_tl ..
@@ -3668,19 +3682,11 @@ export async function swallowed(first) {
     }
 
     const swallower = u.ustuck.data.pmidx; /* monsndx(u.ustuck->data) */
-    const dec = dec_symset();
-    /* [S_sw_tl, S_sw_tc, S_sw_tr, S_sw_ml, S_sw_mr, S_sw_bl, S_sw_bc,
-       S_sw_br]: { ch, dec } */
-    const sym = dec
-        ? [['/', false], ['o', true], ['\\', false], ['x', true], ['x', true],
-           ['\\', false], ['s', true], ['/', false]]
-        : [['/', false], ['-', false], ['\\', false], ['|', false], ['|', false],
-           ['\\', false], ['-', false], ['/', false]];
     /* show_glyph(x, y, swallow_to_glyph(swallower, S_sw_tl + idx)) */
     const show_sw = (x, y, idx) => {
         const mnum = swallow_to_glyph(swallower, idx);
-        /* reset_glyphmap(): mon_color(offset >> 3) */
-        show_glyph_cell(x, y, sym[idx][0], mons[mnum].mcolor, sym[idx][1], 0, 'cmap',
+        const g = swallow_glyph(mnum, idx);
+        show_glyph_cell(x, y, g.ch, g.color, g.decgfx, 0, 'cmap',
                         false, { swallower: mnum, part: idx });
     };
 
