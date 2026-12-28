@@ -3323,7 +3323,7 @@ export async function list_vanquished(defquery, ask) {
             let allow_yn;
 
             if (ntypes > 1) {
-                allow_yn = "ynaq"; /* ynaqchars */
+                allow_yn = "ynaq\x1b"; /* a copy of ynaqchars: no menu */
             } else {
                 allow_yn = "ynq"; /* don't include 'a', but */
                 allow_yn += "\x1ba"; /* allow user to answer 'a' */

@@ -3097,7 +3097,7 @@ export function eaten_stat(base, obj) {
 
     /* get full_amount first; obj_nutrition() might modify obj->oeaten */
     full_amount = obj_nutrition(obj);
-    uneaten_amt = obj.oeaten;
+    uneaten_amt = obj.oeaten || 0;
     if (uneaten_amt > full_amount) {
         /* impossible("partly eaten food more nutritious than untouched food") */
         uneaten_amt = full_amount;
