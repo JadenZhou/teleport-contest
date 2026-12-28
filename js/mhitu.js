@@ -4,9 +4,6 @@
 // C ref: mhitu.c.  Paths that aren't ported yet throw a 'not ported yet'
 // error instead of skipping their rolls.
 
-import { Role_if } from './const.js';
-import { is_quest_artifact } from './questpgr.js';
-import { mon_hates_blessings } from './mondata.js';
 import { Ring_gone } from './do_wear.js';
 import { is_hider as is_hider_mu, likes_gold as likes_gold_mu } from './mondata.js';
 import { ceiling as ceiling_mu } from './dungeon.js';
@@ -1285,11 +1282,9 @@ async function hitmu(mtmp, mattk) {
 
     if (mhm.damage > 0) {
         /* [Half_physical_damage isn't applied to mhm.permdmg] */
-        if (Half_physical_damage()
-            /* Mitre of Holiness, even if not currently blessed */
-            || (Role_if(M.PM_CLERIC) && game.uarmh && is_quest_artifact(game.uarmh)
-                && mon_hates_blessings(mtmp)))
+        if (Half_physical_damage())
             mhm.damage = Math.trunc((mhm.damage + 1) / 2);
+        /* Mitre of Holiness: is_quest_artifact() isn't ported yet */
 
         if (mhm.permdmg) /* Death's life force drain */
             throw new Error('hitmu(): permanent damage (Death) not ported yet');

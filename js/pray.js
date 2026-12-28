@@ -5,8 +5,6 @@
 // prayer_done(), angrygods(), gods_upset(), godvoice(), and pleased() up
 // to its trouble fixing and boons.
 
-import { attacktype_fordmg } from './mondata.js';
-import { AT_ENGL, AD_BLND } from './monsters.js';
 import { Inhell } from './mklev.js';
 import { game } from './gstate.js';
 import { you_unwere } from './were.js';
@@ -598,9 +596,9 @@ function in_trouble() {
     }
 
     if ((HProp(BLINDED) & TIMEOUT) > 1 && !(HProp(BLINDED) & ~TIMEOUT)
-        && (!u.uswallow
-            || !attacktype_fordmg(u.ustuck.data, AT_ENGL, AD_BLND)))
-        return TROUBLE_BLIND;
+        && !u.uswallow)
+        return TROUBLE_BLIND; /* C also says so inside an engulfer that
+                                 doesn't blind: not ported */
     /* deafness isn't its own trouble; healing magic cures deafness
        when it cures blindness, so do the same with trouble repair */
     if ((HProp(DEAF) & TIMEOUT) > 1)

@@ -5,7 +5,6 @@
 // movemon() (mon.c/monmove.c), the once-per-turn and the
 // once-per-hero-took-time blocks are real.
 
-import { ugenocided, udeadinside } from './polyself.js';
 import { cmdq_clear_both } from './cmdq.js';
 import { game } from './gstate.js';
 import { you_were } from './were.js';
@@ -184,12 +183,8 @@ export async function welcome(new_game) /* false => restoring an old game */ {
     // l_nhcore_call(new_game ? NHCORE_START_NEW_GAME : NHCORE_RESTORE_OLD_GAME):
     // nhcore.lua sets no function for either
 
-    /* skip "welcome back" if restoring a doomed character */
-    if (!new_game && Upolyd && ugenocided()) {
-        /* death via self-genocide is pending */
-        await pline(`You're back, but you still feel ${udeadinside()} inside.`);
-        return;
-    }
+    /* restoring while death via self-genocide is pending has another
+       message in C (ugenocided()): not ported */
 
     if (Hallucination())
         await pline("NetHack is filmed in front of an undead studio audience.");
