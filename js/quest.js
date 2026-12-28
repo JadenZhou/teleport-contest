@@ -156,7 +156,7 @@ export async function artitouch(obj) {
     if (!Qstat().touched_artifact) {
         /* in case we haven't seen the item yet (ie, currently blinded),
            this quest message describes it by name so mark it as seen */
-        observe_object(obj, Hallucination());
+        observe_object(obj);
         /* only give this message once */
         Qstat().touched_artifact = true;
         await qt_pager("gotit");

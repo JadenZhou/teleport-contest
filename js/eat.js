@@ -1725,7 +1725,7 @@ async function consume_tin(mesg) {
                                                    : "dehydrated water"}.`);
             else
                 await pline("It turns out to be empty.");
-            observe_object(tin, Hallucination());
+            observe_object(tin);
             tin.known = 1;
             tin = await costly_tin(COST_OPEN);
             await use_up_tin(tin);
@@ -1759,7 +1759,7 @@ async function consume_tin(mesg) {
                 if (game.flags.verbose)
                     await You("discard the open tin.");
                 if (!Hallucination()) {
-                    observe_object(tin, Hallucination());
+                    observe_object(tin);
                     tin.known = 1;
                 }
                 tin = await costly_tin(COST_OPEN);
@@ -1775,7 +1775,7 @@ async function consume_tin(mesg) {
 
         await eating_conducts(mons[mnum]);
 
-        observe_object(tin, Hallucination());
+        observe_object(tin);
         tin.known = 1;
         /* charge for one at pre-eating cost */
         tin = tc.tin = await costly_tin(COST_OPEN);
@@ -1820,7 +1820,7 @@ async function consume_tin(mesg) {
                 Blind() ? "" : hcolor(NH_GREEN)} substance.`);
         } else {
             await pline("It contains spinach.");
-            observe_object(tin, Hallucination());
+            observe_object(tin);
             tin.known = 1;
         }
 

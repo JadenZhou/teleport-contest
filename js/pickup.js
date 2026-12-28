@@ -771,7 +771,7 @@ function loot_classify(sort_item, obj) {
      * will put lower valued ones before higher valued ones.
      */
     if (!pk_Blind())
-        observe_object(obj, u_prop(HALLUC)); /* xname(obj) does this; we want it sooner */
+        observe_object(obj); /* xname(obj) does this; we want it sooner */
     const seen = !!obj.dknown;
     /* class order */
     const classorder = (game.flags.sortpack ?? true) ? inv_order()
@@ -1968,7 +1968,7 @@ export async function pickup_object(obj,
     /* In case of auto-pickup, where we haven't had a chance
        to look at it yet; affects docall(SCR_SCARE_MONSTER). */
     if (!pk_Blind())
-        observe_object(obj, u_prop(HALLUC));
+        observe_object(obj);
 
     if (obj === game.uchain) { /* do not pick up attached chain */
         return 0;

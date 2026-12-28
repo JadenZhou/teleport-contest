@@ -67,7 +67,7 @@ import {
     WAN_STRIKING, BOULDER, WAN_CANCELLATION, SPE_CANCELLATION,
     SPE_KNOCK, SPE_WIZARD_LOCK, WAN_PROBING, SchroedingersBox,
     Is_box, Is_container as Is_container_bm, is_weptool as is_weptool_ci, is_weptool as is_weptool_di,
-    is_rustprone, is_crackable, is_corrodeable, OBJ_NAME, SPE_DRAIN_LIFE, WAN_UNDEAD_TURNING, SPE_TURN_UNDEAD, SPE_STONE_TO_FLESH, ENORMOUS_MEATBALL, MEATBALL, MEAT_RING, MEAT_STICK, carried, WAN_TELEPORTATION, SPE_TELEPORT_AWAY, bimanual } from './objects.js';
+    is_rustprone, is_crackable, is_corrodeable, OBJ_NAME, SPE_DRAIN_LIFE, WAN_UNDEAD_TURNING, SPE_TURN_UNDEAD, SPE_STONE_TO_FLESH, ENORMOUS_MEATBALL, MEATBALL, MEAT_RING, MEAT_STICK, carried, WAN_TELEPORTATION, SPE_TELEPORT_AWAY, bimanual, TRAP_EXPLODE } from './objects.js';
 import { PIT, SPIKED_PIT, STATUE_TRAP, HEADSTONE, DOOR, DBWALL,
          DB_DIR, DB_NORTH, DB_SOUTH, DB_EAST, DB_WEST, IS_DRAWBRIDGE,
          isok } from './const.js';
@@ -447,14 +447,14 @@ export function learnwand(obj) {
         /* if type already discovered, treat this item has having been seen
            even if hero is currently blinded (skips redundant makeknown) */
         if (objects[obj.otyp].oc_name_known) {
-            observe_object(obj, Hallucination()); /* will usually be dknown already */
+            observe_object(obj); /* will usually be dknown already */
 
         /* otherwise discover it if item itself has been or can be seen */
         } else {
             /* in case it was picked up while blind and then zapped without
                examining inventory after regaining sight (bypassing xname) */
             if (!Blind())
-                observe_object(obj, Hallucination());
+                observe_object(obj);
             /* make the discovery iff we know what we're manipulating */
             if (obj.dknown)
                 discover_object(obj.otyp, true, true, true); /* makeknown() */
@@ -1125,7 +1125,7 @@ export async function release_hold() {
 // C ref: zap.c probe_objchain()
 function probe_objchain(chain) {
     for (const otmp of chain) {
-        observe_object(otmp, Hallucination()); /* treat as "seen" */
+        observe_object(otmp); /* treat as "seen" */
         if (Is_container_bm(otmp) || otmp.otyp === STATUE_ZB) {
             otmp.lknown = 1;
             if (!SchroedingersBox(otmp))
@@ -1311,7 +1311,7 @@ export async function bhito(obj, otmp) {
         case WAN_PROBING:
             res = !obj.dknown;
             /* target object has now been "seen (up close)" */
-            observe_object(obj, Hallucination());
+            observe_object(obj);
             if (Is_container_bm(obj) || obj.otyp === STATUE_ZB) {
                 obj.cknown = obj.lknown = 1;
                 if (Is_box(obj) && !obj.tknown) {
@@ -1334,7 +1334,7 @@ export async function bhito(obj, otmp) {
                 } else {
                     /* view contents (not recursively) */
                     for (const o of obj.cobj)
-                        observe_object(o, Hallucination()); /* "seen", even if blind */
+                        observe_object(o); /* "seen", even if blind */
                     await display_cinventory(obj);
                 }
                 res = 1;
@@ -2342,7 +2342,7 @@ async function maybe_explode_trap(ttmp, otmp) {
     if (!is_magical_trap(ttmp.ttyp))
         return false;
     /* note: this explosion mustn't destroy otmp */
-    await explode(x, y, -WAN_CANCELLATION, 20 + d(3, 6), EXPL_MAGICAL);
+    await explode(x, y, -WAN_CANCELLATION, 20 + d(3, 6), TRAP_EXPLODE, EXPL_MAGICAL);
     deltrap(ttmp);
     newsym(x, y);
     return seeit;

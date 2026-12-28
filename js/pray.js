@@ -1187,7 +1187,7 @@ async function gcrownu() {
                                         * even if hero doesn't know book */
         bless(obj);
         obj.bknown = 1; /* ok to skip set_bknown() */
-        observe_object(obj, Hallucination());
+        observe_object(obj);
         await at_your_feet(upstart(ansimpleoname(obj)));
         await dropy(obj);
         u.ugifts++;
@@ -1230,7 +1230,7 @@ async function gcrownu() {
             ; /* already got bonus above */
         } else if (obj && in_hand) {
             await Your(`${xname(obj)} goes snicker-snack!`);
-            observe_object(obj, Hallucination());
+            observe_object(obj);
         } else if (!already_exists) {
             obj = mksobj(LONG_SWORD, false, false);
             obj = oname(obj, artiname(ART_VORPAL_BLADE),
@@ -1254,7 +1254,7 @@ async function gcrownu() {
             ; /* already got bonus above */
         } else if (obj && in_hand) {
             await Your(`${swordbuf} hums ominously!`);
-            observe_object(obj, Hallucination());
+            observe_object(obj);
         } else if (!already_exists) {
             obj = mksobj(RUNESWORD, false, false);
             obj = oname(obj, artiname(ART_STORMBRINGER),
@@ -1353,7 +1353,7 @@ async function give_spell() {
         }
         obfree(otmp, null); /* discard the book */
     } else {
-        observe_object(otmp, Hallucination());
+        observe_object(otmp);
         /* don't set bknown */
         /* discovering blank paper will make it less likely to
            be given again; small chance to arbitrarily discover

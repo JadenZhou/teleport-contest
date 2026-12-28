@@ -81,7 +81,7 @@ import { is_pool } from './makemon.js';
 import { HALF_PHDAM } from './const.js';
 import { M1_BREATHLESS } from './monsters.js';
 import { Norep } from './display.js';
-import { init_artifacts } from './artifact.js';
+import { init_artifacts, mkot_trap_warn } from './artifact.js';
 import { run_regions, any_visible_region } from './region.js';
 import { m_everyturn_effect } from './monmove.js';
 import { Blind, Hallucination } from './youprop.js';
@@ -707,9 +707,7 @@ async function moveloop_core() {
                     /* update innate intrinsics (mainly Drain_resistance) */
                     set_uasmon();
                 }
-                /* mkot_trap_warn(): only acts while wielding the Master
-                   Key of Thievery without gloves ("The Key feels warm.");
-                   not ported */
+                await mkot_trap_warn();
                 await dosounds();
                 await do_storms();
                 await gethungry();

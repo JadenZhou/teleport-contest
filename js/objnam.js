@@ -3546,7 +3546,7 @@ function xname_flags(obj, cxn_flags) {
     if (!nn && ocl.oc_uses_known && ocl.oc_unique)
         obj.known = 0;
     if (!xn_Blind() && !distantname)
-        observe_object(obj, xn_Hallucination());
+        observe_object(obj);
     if (Role_if(M.PM_CLERIC))
         obj.bknown = 1;
 

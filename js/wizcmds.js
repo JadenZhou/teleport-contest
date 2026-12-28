@@ -140,7 +140,7 @@ const thats_enough_tries = "That's enough tries!";
 // C ref: invent.c hold_another_object()
 export async function hold_another_object(obj, drop_fmt, drop_arg, hold_msg) {
     if (!Blind())
-        observe_object(obj, Hallucination()); /* maximize mergeability */
+        observe_object(obj); /* maximize mergeability */
     if (obj.oartifact) {
         /* place_object may change these */
         const crysknife = (obj.otyp === O.CRYSKNIFE);

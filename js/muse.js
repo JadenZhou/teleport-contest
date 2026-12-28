@@ -2235,7 +2235,7 @@ async function mplayhorn(mtmp, otmp, self) {
                                               ? "nearby" : "in the distance"}.`);
         unknow_object(otmp); /* hero loses info when unseen obj is used */
     } else if (self) {
-        observe_object(otmp, Hallucination());
+        observe_object(otmp);
         objnamp = xname(otmp);
         if (objnamp.length >= QBUFSZ)
             objnamp = simpleonames(otmp);
@@ -2244,7 +2244,7 @@ async function mplayhorn(mtmp, otmp, self) {
         await pline(`${monverbself(mtmp, Monnam(mtmp), "play", objbuf)}!`);
         makeknown(otmp.otyp); /* (wands handle this slightly differently) */
     } else {
-        observe_object(otmp, Hallucination());
+        observe_object(otmp);
         objnamp = xname(otmp);
         if (objnamp.length >= QBUFSZ)
             objnamp = simpleonames(otmp);
@@ -2265,7 +2265,7 @@ async function mreadmsg(mtmp, otmp) {
     if (!vismon && Deaf())
         return; /* no feedback */
 
-    observe_object(otmp, Hallucination()); /* seeing/hearing scroll read
+    observe_object(otmp); /* seeing/hearing scroll read
                                                reveals its label */
     const onambuf = singular(otmp, vismon ? doname : ansimpleoname);
 
@@ -2314,7 +2314,7 @@ async function mreadmsg(mtmp, otmp) {
 // C ref: muse.c mquaffmsg()
 async function mquaffmsg(mtmp, otmp) {
     if (canseemon(mtmp)) {
-        observe_object(otmp, Hallucination());
+        observe_object(otmp);
 
         await pline_mon(mtmp, `${Monnam(mtmp)} drinks ${singular(otmp, doname)}!`);
     } else if (!Deaf()) {
@@ -2717,7 +2717,7 @@ export async function use_offensive(mtmp) {
          * are not objects.  Also set dknown in mthrowu.c.
          */
         if (cansee(mtmp.mx, mtmp.my)) {
-            observe_object(otmp, Hallucination());
+            observe_object(otmp);
             await pline_mon(mtmp, `${Monnam(mtmp)} hurls ${singular(otmp, doname)}!`);
         }
         await m_throw(mtmp, mtmp.mx, mtmp.my, sgn(mtmp.mux - mtmp.mx),

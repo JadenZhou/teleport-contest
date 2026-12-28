@@ -1678,7 +1678,7 @@ async function trapeffect_arrow_trap(mtmp, trap, trflags) {
             otmp = oref.obj;
             place_object(otmp, u.ux, u.uy);
             if (!Blind())
-                observe_object(otmp, Hallucination());
+                observe_object(otmp);
             stackobj(otmp);
             newsym(u.ux, u.uy);
         }
@@ -1746,7 +1746,7 @@ async function trapeffect_dart_trap(mtmp, trap, trflags) {
             otmp = oref.obj;
             place_object(otmp, u.ux, u.uy);
             if (!Blind())
-                observe_object(otmp, Hallucination());
+                observe_object(otmp);
             stackobj(otmp);
             newsym(u.ux, u.uy);
         }
@@ -1816,7 +1816,7 @@ async function trapeffect_rocktrap(mtmp, trap, trflags) {
                 harmless = true;
             }
             if (!Blind())
-                observe_object(otmp, Hallucination());
+                observe_object(otmp);
             stackobj(otmp);
             newsym(u.ux, u.uy); /* map the rock */
 

@@ -706,7 +706,7 @@ export async function drinksink() {
             Blind() ? "odd" : hcolor(OBJ_DESCR(objects[otmp.otyp]))
         } liquid flows from the faucet.`);
         if (!(Blind() || Hallucination()))
-            observe_object(otmp, Hallucination());
+            observe_object(otmp);
         otmp.quan++;       /* Avoid panic upon useup() */
         otmp.fromsink = 1; /* kludge for docall() */
         await dopotion(otmp);

@@ -4072,7 +4072,7 @@ async function hmon_hitmon_misc_obj(hmd, mon, obj) /* obj is not NULL */ {
             hmd.hittxt = true;
             await You(`hit ${mon_nam(mon)} with ${corpse_xname(obj, null,
                 obj.dknown ? CXN_PFX_THE : CXN_ARTICLE)}.`);
-            observe_object(obj, Hallucination());
+            observe_object(obj);
             if (!await munstone(mon, true))
                 await minstapetrify(mon, true);
             if (resists_ston(mon))

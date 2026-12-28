@@ -461,7 +461,7 @@ export async function ohitmon(
     const ismimic = mtmp.m_ap_type && mtmp.m_ap_type !== M_AP_MONSTER;
     const vis = cansee(bx, by);
     if (vis)
-        observe_object(otmp, Hallucination());
+        observe_object(otmp);
 
     tmp = 5 + find_mac(mtmp) + omon_adj(mtmp, otmp, false);
     /* High level monsters will be more likely to hit */
@@ -777,7 +777,7 @@ export async function m_throw(
         singleobj.ox = game.bhitpos.x += dx;
         singleobj.oy = game.bhitpos.y += dy;
         if (cansee(game.bhitpos.x, game.bhitpos.y))
-            observe_object(singleobj, Hallucination());
+            observe_object(singleobj);
 
         mtmp = m_at(game.bhitpos.x, game.bhitpos.y);
         if (mtmp && await shade_miss(mon, mtmp, singleobj, true, true)) {

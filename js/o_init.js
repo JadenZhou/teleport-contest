@@ -9,6 +9,7 @@
 // svb.bases[] and go.oclass_prob_totals[] (decl.h) live on the game object
 // as game.bases and game.oclass_prob_totals.
 
+import { Hallucination } from './youprop.js';
 import { objtyp_is_callable } from './iactions.js';
 import { docall } from './potion.js';
 import { WIN_ERR, MENU_TRADITIONAL, MENU_COMBINATION, MENU_PARTIAL } from './const.js';
@@ -366,11 +367,11 @@ export function oinit() {
 
 // C ref: o_init.c observe_object() -- make the object dknown and mark it as
 // encountered
-export function observe_object(obj, Hallucination) {
+export function observe_object(obj) {
     const oindx = obj.otyp;
 
     /* skip for generic objects and for STRANGE_OBJECT */
-    if (oindx >= FIRST_OBJECT && !Hallucination) {
+    if (oindx >= FIRST_OBJECT && !Hallucination()) {
         obj.dknown = 1;
         discover_object(oindx, FALSE, TRUE, FALSE);
     }

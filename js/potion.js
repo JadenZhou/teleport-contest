@@ -96,7 +96,7 @@ import { Tobjnam, makeplural, makesingular, vtense, an, xname,
          doname } from './objnam.js';
 import { mon_nam, Monnam, x_monnam, rndmonnam } from './do_name.js';
 import { s_suffix, dist2, mungspaces, distu, upstart } from './hacklib.js';
-import { cansee } from './vision.js';
+import { cansee, is_lightblocker_mappear, block_point, unblock_point } from './vision.js';
 import { healmon, wakeup, wake_nearto, killed, monkilled, mongone } from './mon.js';
 import { makewish } from './wizcmds.js';
 import { which_armor, mon_set_minvis, mon_adjust_speed } from './worn.js';
@@ -2269,10 +2269,9 @@ export function aggravate() {
  * invisible or not.  Should be called only when the state of See_invisible
  * changes. */
 export function set_mimic_blocking() {
-    for (const mtmp of (game.level.monsters || []))
-        if (!mtmp.dead && mtmp.minvis && mtmp.m_ap_type
-            && mtmp.m_ap_type !== 0 /* is_lightblocker_mappear() */)
-            throw new Error('set_mimic_blocking(): invisible mimic light blocking not ported yet');
+    for (let mtmp = game.fmon; mtmp; mtmp = mtmp.nmon)
+        if (mtmp.mhp > 0 && mtmp.minvis && is_lightblocker_mappear(mtmp))
+            (See_invisible() ? block_point : unblock_point)(mtmp.mx, mtmp.my);
 }
 
 // C ref: objnam.c fruitname() -- convert player specified fruit name into

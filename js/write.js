@@ -138,7 +138,7 @@ export async function dowrite(pen) {
             return ECMD_OK;
         }
     }
-    observe_object(paper, Hallucination());
+    observe_object(paper);
     if (paper.otyp !== O.SCR_BLANK_PAPER && paper.otyp !== O.SPE_BLANK_PAPER) {
         await pline(`That ${typeword} is not blank!`);
         await exercise(A_WIS, false);
@@ -395,7 +395,7 @@ export async function dowrite(pen) {
        but if writing by description, the description is always known */
     new_obj.dknown = 0;
     if (objects[new_obj.otyp].oc_name_known || by_descr)
-        observe_object(new_obj, Hallucination());
+        observe_object(new_obj);
 
     new_obj = await hold_another_object(new_obj, "Oops!  %s out of your grasp!",
                                         The(aobjnam(new_obj, "slip")), null);

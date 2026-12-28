@@ -1632,7 +1632,7 @@ export function map_object(obj, show) {
         const dx = x - u.ux, dy = y - u.uy;
 
         if (dx * dx + dy * dy <= neardist) {
-            observe_object(obj, Hallucination());
+            observe_object(obj);
             glyph = obj_to_glyph(obj, newsym_rn2);
         }
     }
@@ -1696,7 +1696,7 @@ export function see_nearby_objects() {
                 || (ix - u.ux) ** 2 + (iy - u.uy) ** 2 > neardist) /* distu() */
                 continue;
 
-            observe_object(obj, Hallucination());
+            observe_object(obj);
             /* operate on remembered glyph rather than current one */
             if (game.level.at(ix, iy).remembered_glyph?.generic)
                 newsym_force(ix, iy);

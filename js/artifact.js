@@ -25,8 +25,8 @@ import { use_crystal_ball } from './detect.js';
 import { body_part, mbodypart, enlightenment } from './insight.js';
 import { On_stairs } from './dogmove.js';
 import { game } from './gstate.js';
-import { livelog_printf, verbalize, canspotmon, map_invisible, shieldeff, newsym, Your } from './display.js';
-import { LL_ARTIFACT, NO_ROOM, Upolyd, NECK, NOTELL, STUNNED, CONFUSION, DISMOUNT_THROWN, SICK, BLINDED, SICK_ALL, GETOBJ_ALLOWCNT, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, In_endgame, isok, In_quest, MIGR_RANDOM, Never_mind, P_EXPERT, nothing_seems_to_happen, MAGICENLIGHTENMENT, ENL_GAMEINPROGRESS } from './const.js';
+import { livelog_printf, verbalize, canspotmon, map_invisible, shieldeff, newsym, Your, glyph_at } from './display.js';
+import { LL_ARTIFACT, NO_ROOM, Upolyd, NECK, NOTELL, STUNNED, CONFUSION, DISMOUNT_THROWN, SICK, BLINDED, SICK_ALL, GETOBJ_ALLOWCNT, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, In_endgame, isok, In_quest, MIGR_RANDOM, Never_mind, P_EXPERT, nothing_seems_to_happen, MAGICENLIGHTENMENT, ENL_GAMEINPROGRESS, IS_DOOR, D_TRAPPED } from './const.js';
 import { inside_shop } from './shk.js';
 import { bare_artifactname } from './iactions.js';
 import { strncmpi, strcmpi, fuzzymatch, upstart } from './hacklib.js';
@@ -51,7 +51,7 @@ import { P_MAX_SKILL } from './weapon.js';
 import { P_SKILLED, P_BASIC, ONAME_NO_FLAGS, GETOBJ_EXCLUDE, GETOBJ_SUGGEST,
          GETOBJ_PROMPT, ECMD_CANCEL } from './const.js';
 import { getobj, nxtobj, useup } from './invent.js';
-import { mksobj, permapoisoned, uncurse, weight } from './mkobj.js';
+import { mksobj, permapoisoned, uncurse, weight, level_objects_at } from './mkobj.js';
 import { oname, hcolor, mon_nam, Monnam } from './do_name.js';
 import { obj_shuffle_range, observe_object } from './o_init.js';
 import { ART_SUNSWORD, ART_MASTER_KEY_OF_THIEVERY } from './artilist.js';
@@ -64,7 +64,7 @@ import { invocation_pos, Inhell } from './mklev.js';
 import { You_cant } from './display.js';
 import { yname, otense, vtense, aobjnam } from './objnam.js';
 import { killer_xname } from './mthrowu.js';
-import { Maybe_Half_Phys, losehp, selftouch, untrap, float_up, float_down } from './trap.js';
+import { Maybe_Half_Phys, losehp, selftouch, untrap, float_up, float_down, t_at } from './trap.js';
 import { exercise } from './attrib.js';
 import { rnd, d } from './rng.js';
 import { You } from './display.js';
@@ -2813,4 +2813,40 @@ async function vorpal_beheads(magr, mdef, otmp, dmgp, vis) {
         await pline("Good job Henry, but that wasn't Anne.");
     observe_object(otmp);
     return true;
+}
+
+// C ref: artifact.c count_surround_traps() -- how many of the nine spots
+// have a trap that isn't shown
+function count_surround_traps(x, y) {
+    let ret = 0;
+
+    for (let dx = x - 1; dx < x + 2; ++dx)
+        for (let dy = y - 1; dy < y + 2; ++dy) {
+            /* a trap shown here isn't counted; the hero should be expecting it */
+            if (!isok(dx, dy) || glyph_at(dx, dy).kind === 'trap')
+                continue;
+            const levp = game.level.at(dx, dy);
+
+            if (t_at(dx, dy)
+                || (IS_DOOR(levp.typ) && (levp.doormask & D_TRAPPED) !== 0)
+                || level_objects_at(dx, dy).some(o => Is_container(o) && o.otrapped))
+                ++ret;
+        }
+    return ret;
+}
+
+// C ref: artifact.c mkot_trap_warn()
+/* sense adjacent traps if wielding MKoT without wearing gloves */
+export async function mkot_trap_warn() {
+    const heat = ["cool", "slightly warm", "warm", "very warm",
+                  "hot", "very hot", "like fire"];
+    let ntraps = 0;
+
+    if (!game.uarmg && u_wield_art(ART_MASTER_KEY_OF_THIEVERY)) {
+        ntraps = count_surround_traps(game.u.ux, game.u.uy);
+        if (ntraps !== (game.mkot_trap_warn_count || 0))
+            await pline(`The Key feels ${heat[Math.min(ntraps, heat.length - 1)]}${
+                ntraps > 3 ? '!' : '.'}`);
+    }
+    game.mkot_trap_warn_count = ntraps;
 }

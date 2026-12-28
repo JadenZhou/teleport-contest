@@ -17,8 +17,9 @@
 // (glyph_at()): hero, seen monster, seen object, seen trap, or the
 // background (back_to_glyph()).
 
+import { rn2 } from './rng.js';
 import { is_drawbridge_wall } from './dbridge.js';
-import { is_hole, ROCKTRAP, HOLE, PIT, ECMD_CANCEL } from './const.js';
+import { is_hole, ROCKTRAP, HOLE, PIT, ECMD_CANCEL, IS_DOOR, D_NODOOR } from './const.js';
 import { getdir } from './cmd.js';
 import { cmdq_pop } from './cmdq.js';
 import { SYM_OFF_X } from './symbols.js';
@@ -57,7 +58,7 @@ import { pmname } from './do_name.js';
 import { distant_name, doname } from './objnam.js';
 import { u_at, M_AP_OBJECT, MCORPSENM } from './const.js';
 import { objects, OBJ_NAME, CHEST, LARGE_BOX, STRANGE_OBJECT, COIN_CLASS,
-         SLIME_MOLD, LEASH, CORPSE, STATUE } from './objects.js';
+         SLIME_MOLD, LEASH, CORPSE, STATUE, Is_box } from './objects.js';
 import { mksobj, mkobj } from './mkobj.js';
 import { sobj_at } from './makemon.js';
 import { observe_object } from './o_init.js';
@@ -749,11 +750,11 @@ export function object_from_map(glyph, x, y) {
         && (fakeobj || otmp.where === 'OBJ_FLOOR') /* not buried */
         /* terrain mode views what's already known, doesn't learn new stuff */
         && !game.iflags.terrainmode) /* so don't set dknown when in terrain mode */
-        observe_object(otmp, Hallucination()); /* if a pile, clearly see the top item only */
+        observe_object(otmp); /* if a pile, clearly see the top item only */
     if (fakeobj && mtmp && mimic_obj
         && (otmp.dknown || mtmp.m_ap_fdknown /* M_AP_FLAG() & M_AP_F_DKNOWN */)) {
         mtmp.m_ap_fdknown = 1; /* mtmp->m_ap_type |= M_AP_F_DKNOWN */
-        observe_object(otmp, Hallucination());
+        observe_object(otmp);
     }
     return { fakeobj, otmp }; /* when fakeobj, caller needs to dealloc otmp */
 }
@@ -923,6 +924,41 @@ function look_at_monster(mtmp, x, y, want_monbuf) {
     return { buf, monbuf };
 }
 
+// C ref: detect.c trapped_chest_at()
+function trapped_chest_at(ttyp, x, y) {
+    const { u } = game;
+    const trapped_box = obj => Is_box(obj) && obj.otrapped;
+
+    if (!glyph_is_trap(glyph_at(x, y)))
+        return false;
+    if (ttyp !== TRAPPED_CHEST || (Hallucination() && rn2(20)))
+        return false;
+    /* on map, presence of any trappable container will do */
+    if (sobj_at(CHEST, x, y) || sobj_at(LARGE_BOX, x, y))
+        return true;
+    /* in inventory, we need to find one which is actually trapped */
+    if (u_at(x, y)) {
+        for (let otmp = game.invent; otmp; otmp = otmp.nobj)
+            if (trapped_box(otmp))
+                return true;
+        if (u.usteed?.minvent?.some(trapped_box))
+            return true;
+    }
+    return !!m_at(x, y)?.minvent?.some(trapped_box);
+}
+
+// C ref: detect.c trapped_door_at()
+function trapped_door_at(ttyp, x, y) {
+    if (!glyph_is_trap(glyph_at(x, y)))
+        return false;
+    if (ttyp !== TRAPPED_DOOR || (Hallucination() && rn2(20)))
+        return false;
+    const lev = game.level.at(x, y);
+    return IS_DOOR(lev.typ)
+        && !((lev.doormask & (D_NODOOR | D_BROKEN | D_ISOPEN)) !== 0
+             && trapped_chest_at(ttyp, x, y));
+}
+
 // C ref: pager.c trap_description()
 function trap_description(tnum, x, y) {
     /*
@@ -930,8 +966,10 @@ function trap_description(tnum, x, y) {
      * a trapped door or trapped container or both.  They're semi-real
      * traps now (defined trap types but not part of ftrap chain).
      */
-    if (tnum === TRAPPED_CHEST || tnum === TRAPPED_DOOR)
-        throw new Error('trap_description(): trapped chest/door not ported yet');
+    if (trapped_chest_at(tnum, x, y))
+        return "trapped chest"; /* might actually be a large box */
+    if (trapped_door_at(tnum, x, y))
+        return "trapped door"; /* not "trap door"... */
     return trapname(tnum, false);
 }
 
@@ -950,12 +988,7 @@ export function glyph_is_unexplored(glyph) {
         && !glyph.nothing;
 }
 /* C ref: display.h glyph_to_trap() -- the trap a trap glyph shows */
-function glyph_to_trap(glyph, x, y) {
-    const t = t_at(x, y);
-    if (!t)
-        throw new Error('glyph_to_trap(): remembered trap that is gone not ported yet');
-    return t.ttyp;
-}
+function glyph_to_trap(glyph) { return glyph.ttyp; }
 
 // C ref: pager.c lookat() -- the glyph_is_cmap() case
 function cmap_lookat(symidx, x, y) {
@@ -1070,7 +1103,7 @@ export function lookat(x, y) {
     } else if (glyph_is_object(glyph)) {
         buf = look_at_object(x, y, glyph); /* fill in buf[] */
     } else if (glyph_is_trap(glyph)) {
-        const tnum = glyph_to_trap(glyph, x, y);
+        const tnum = glyph_to_trap(glyph);
 
         buf = trap_description(tnum, x, y);
     } else if (glyph_is_warning(glyph)) {
@@ -1245,7 +1278,7 @@ function add_cmap_descr(st, found, idx, glyph, article, cc, x_str, prefix) {
                   unless this happens to be one (hallucination?) */
                && (idx !== S_vibrating_square || In_hell(game.u.uz)
                    || (glyph && glyph_is_trap(glyph)
-                       && glyph_to_trap(glyph, cc.x, cc.y) === VIBRATING_SQUARE))) {
+                       && glyph_to_trap(glyph) === VIBRATING_SQUARE))) {
         /* append unless out_str already contains the string to append */
         let n;
         [st.out_str, n] = append_str(st.out_str, (article === 2) ? the(x_str)
@@ -2388,7 +2421,7 @@ async function look_traps(nearby) {
             let glyph = glyph_at(x, y);
             let t;
             if (glyph_is_trap(glyph)) {
-                const tnum = glyph_to_trap(glyph, x, y);
+                const tnum = glyph_to_trap(glyph);
                 lookbuf = trap_description(tnum, x, y);
                 ++count;
             } else if ((t = t_at(x, y)) !== null && t.tseen
@@ -2522,10 +2555,20 @@ export async function doidtrap() {
         return ECMD_CANCEL;
     const x = u.ux + u.dx, y = u.uy + u.dy;
 
+    /* trapped doors and chests aren't part of the ftrap chain; usually they
+       revert to normal door or chest when the hero sees them but player
+       might be using '^' while the hero is blind */
+    const glyph = glyph_at(x, y);
+    if (glyph_is_trap(glyph)
+        && [BEAR_TRAP, TRAPPED_DOOR, TRAPPED_CHEST].includes(glyph.ttyp)) {
+        const chesttrap = trapped_chest_at(glyph.ttyp, x, y);
+
+        if (chesttrap || trapped_door_at(glyph.ttyp, x, y)) {
+            await pline(`That is a trapped ${chesttrap ? "chest" : "door"}.`);
+            return ECMD_OK; /* trap ID'd, but no time elapses */
+        }
+    }
     const trap = t_at(x, y);
-    /* trapped doors and chests aren't part of the ftrap chain */
-    if (!trap && glyph_is_trap(glyph_at(x, y)))
-        throw new Error('doidtrap(): trapped door or chest not ported yet');
     if (trap && trap.tseen
         && !(u.dz && (u.dz < 0 ? is_hole(trap.ttyp) : trap.ttyp === ROCKTRAP))) {
         const tt = trap.ttyp;
