@@ -106,7 +106,10 @@ export function cell_from_wire(at, loc) {
 function set_rm_flags(loc, word) {
     loc.flags = 0;
     loc.wall_info = 0;
-    loc[HOLDER.get(loc.typ) ?? (isWallLike(loc.typ) && loc.typ !== SDOOR ? 'wall_info' : 'flags')] = word;
+    if (loc.typ === SDOOR) { // a wall's mode beside a door's state
+        loc.wall_info = word & 7;
+        loc.flags = word & ~7;
+    } else loc[HOLDER.get(loc.typ) ?? (isWallLike(loc.typ) ? 'wall_info' : 'flags')] = word;
 }
 
 // A square remembered elsewhere: { typ, flags }

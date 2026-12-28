@@ -369,8 +369,8 @@ export const DUNGEON = [
 ];
 export const SPECIAL_LEVEL = [
     ['key', 'proto', str], ['level', 'dlevel', level], ['bonesKey', 'boneid', str],
-    ['variantCount', 'rndlevs', int], ['alignment', 'flags.align', alignMask],
-    ['flags', 'flags', record(LEVEL_KIND)],
+    ['variantCount', 'rndlevs', int],
+    ['flags', 'flags', record(LEVEL_KIND)], ['alignment', 'flags.align', alignMask],
 ];
 export const LEVEL_ANCHORS = Object.fromEntries(`oracle medusa castle=stronghold valley sanctum
     waterPlane=water firePlane=fire airPlane=air earthPlane=earth astralPlane=astral questHome=qstart

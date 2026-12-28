@@ -6,6 +6,7 @@
 // generic timer queue (start_timer() ... relink_timers()) and the egg and
 // figurine timer attachment.
 
+import { PLNMSG_OK_DONT_DIE, PLNMSG_ONE_ITEM_HERE } from './const.js';
 import { is_flyer, nolimbs, cantvomit } from './mondata.js';
 import { vobj_at, verbalize, urgent_pline } from './display.js';
 import { inv_weight } from './hack.js';
@@ -669,7 +670,7 @@ async function slimed_to_death(kptr) {
            amulet or due to declining to die in explore or wizard mode */
         const slimebuf = "green slime has been genocided...";
         /* end.js savelife path records PLNMSG_OK_DONT_DIE by name */
-        if (g.iflags.last_msg === 'PLNMSG_OK_DONT_DIE'
+        if (g.iflags.last_msg === PLNMSG_OK_DONT_DIE
             || g.iflags.last_msg === PLNMSG_OK_DONT_DIE_ST)
             /* follows "OK, so you don't die." and arg is second sentence */
             await urgent_pline(`Yes, you do.  ${upstart(slimebuf)}`);
@@ -1068,7 +1069,7 @@ async function slip_or_trip() {
         */
         /* Blind: (HBlinded || EBlinded) && !BBlinded */
         const Blnd = !!(prop_on(P[BLINDED]) && !P[BLINDED].blocked);
-        what = (game.iflags.last_msg === 'PLNMSG_ONE_ITEM_HERE')
+        what = (game.iflags.last_msg === PLNMSG_ONE_ITEM_HERE)
                 ? ((otmp.quan === 1) ? "it"
                       : Hallu ? "they" : "them")
                 : (otmp.dknown || !Blnd)

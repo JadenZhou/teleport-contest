@@ -10,7 +10,7 @@ import { addtobill, stolen_value, get_obj_location,
 import { in_rooms, impossible } from './hack.js';
 import { hideunder_async } from './makemon.js';
 import { get_count, GC_SAVEHIST } from './cmd.js';
-import { LARGEST_INT } from './const.js';
+import { LARGEST_INT, PLNMSG_ONE_ITEM_HERE } from './const.js';
 import { game } from './gstate.js';
 import { pline, You, pline_The, newsym, There } from './display.js';
 import { obj_resists } from './dogmove.js';
@@ -1971,7 +1971,7 @@ export async function look_here(obj_cnt, /* obj_cnt > 0 implies that autopickup 
         await read_engr_at(u.ux, u.uy); /* Eric Backus */
         const otmp = here[0];
         await You(`${verb} here ${doname_with_price(otmp)}.`);
-        game.iflags.last_msg = 'PLNMSG_ONE_ITEM_HERE';
+        game.iflags.last_msg = PLNMSG_ONE_ITEM_HERE;
         if (otmp.otyp === O.CORPSE)
             await feel_cockatrice(otmp, false);
     } else {
