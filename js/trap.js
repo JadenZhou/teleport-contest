@@ -384,6 +384,7 @@ import { stagger } from './uhitm.js';
 import { Stunned, Halluc_resistance, HHallucination } from './youprop.js';
 import { make_hallucinated } from './potion.js';
 import { map_trap } from './display.js';
+import { sokoban_adjective } from './ext_events.js';
 
 
 // C ref: trap.c mk_trap_statue()
@@ -1501,7 +1502,7 @@ function maybe_finish_sokoban() {
             /* log the completion event regardless of whether or not
                any normal in-game feedback has just been given */
             livelog_printf(LL_MINORAC | LL_DUMP,
-                           `completed ${sokonum}${ordin(sokonum)} Sokoban level`);
+                           `completed ${sokonum}${ordin(sokonum)} ${sokoban_adjective()} level`);
         }
     }
 }

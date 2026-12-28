@@ -154,6 +154,7 @@ import { killer_xname } from './mthrowu.js';
 import { instapetrify } from './trap.js';
 import { poly_when_stoned } from './mondata.js';
 import { CXN_PFX_THE, CXN_ARTICLE as CXN_ARTICLE_IV } from './const.js';
+import { dungeon_display_name } from './ext_events.js';
 
 const invlet_basic = 52;
 const GOLD_SYM = '$';
@@ -1668,7 +1669,7 @@ function stairs_description(sway, stcase) {
               : "to the end game"}`;
     } else {
         /* known branch stairs; tacking on destination level is too verbose */
-        outbuf = `branch ${stairs} ${updown} to ${game.dungeons[tolev.dnum].dname}`;
+        outbuf = `branch ${stairs} ${updown} to ${dungeon_display_name(tolev.dnum)}`;
         /* dungeons[].dname is capitalized; undo that for "The <Branch>" */
         outbuf = outbuf.replace("The ", "the "); /* strsubst() */
     }

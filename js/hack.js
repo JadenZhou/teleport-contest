@@ -220,7 +220,7 @@ import { check_leash } from './apply.js';
 import { Shknam } from './shknam.js';
 import {
     ext_admits, ext_notify, has_listeners, step_payload,
-    water_support_at,
+    water_support_at, sokoban_adjective,
 } from './ext_events.js';
 
 // C's impossible() (pline.c) is not ported yet.
@@ -2299,7 +2299,7 @@ export async function test_move(ux, uy, dx, dy, mode) {
                 } else if (Passes_walls() && !may_passwall(x, y)
                            && Sokoban()) {
                     /* soko restriction stays even after puzzle is solved */
-                    await pline_The("Sokoban walls resist your ability.");
+                    await pline_The(`${sokoban_adjective()} walls resist your ability.`);
                 } else if (game.flags.mention_walls) {
                     /* glyph = back_to_glyph(x, y), sym = glyph_to_cmap(glyph)
                        (a background glyph is always a cmap one) */

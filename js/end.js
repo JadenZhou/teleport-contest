@@ -99,6 +99,7 @@ import { Monnam as Monnam_end } from './do_name.js';
 import { flush_screen as flush_screen_end } from './display.js';
 import { findgd } from './vault.js';
 import { lift_covet_and_placebc, override_restriction } from './ball.js';
+import { dungeon_display_name } from './ext_events.js';
 
 const EXIT_SUCCESS = 0;
 const BUFSZ = 256;
@@ -1208,7 +1209,7 @@ async function really_done(how) {
                     } beyond the confines of the dungeon`;
         } else {
             /* more conventional demise */
-            let where = g.dungeons[u.uz.dnum].dname;
+            let where = dungeon_display_name(u.uz.dnum);
 
             if (Is_astralevel(u.uz))
                 where = "The Astral Plane";

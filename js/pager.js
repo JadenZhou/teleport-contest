@@ -124,6 +124,7 @@ import { M1_CONCEAL as M1_CONCEAL_PG, M1_HIDE as M1_HIDE_PG,
          S_EEL as S_EEL_PG } from './monsters.js';
 import { S_poisoncloud as S_poisoncloud_pg } from './region.js';
 import { option_help as option_help_pg } from './options.js';
+import { ext_description, ext_water_name } from './ext_events.js';
 
 /* C ref: defsym.h PCHAR()/PCHAR2() -- defsyms[] .sym and .explanation as
    drawing.c builds them (PCHAR_DRAWING), S_stone .. S_expl_br */
@@ -405,6 +406,8 @@ export function waterbody_name(x, y) {
         /* a bit of extra flavor over general moat */
         if (hallucinate) {
             return `deep ${hliquid("water")}`.slice(0, 39);
+        } else if (ext_water_name(x, y)) {
+            return ext_water_name(x, y);
         } else if (Is_medusa_level(game.u.uz)) {
             /* somewhat iffy since ordinary stairs can take you beneath,
                but previous generic "water" was rather anti-climactic */
@@ -1079,6 +1082,9 @@ export function lookat(x, y) {
             buf = next2u_pg(x, y) ? "land" : "unknown";
         else
             buf = "unexplored area";
+    } else if (ext_description(x, y)
+               && (cansee(x, y) || lev.seenv || lev.remembered_glyph)) {
+        buf = ext_description(x, y).text; /* the level's own words */
     } else if (cansee(x, y)) {
         /* glyph_is_cmap(glyph): the background the hero sees */
         if (glyph.kind === 'engr')

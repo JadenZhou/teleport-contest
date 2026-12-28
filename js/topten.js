@@ -28,6 +28,7 @@ import { set_corpsenm } from './mkobj.js';
 import { oname, christen_monst } from './do_name.js';
 import { canseemon } from './display.js';
 import { HACK_UID } from './files.js';
+import { dungeon_display_name } from './ext_events.js';
 
 // C ref: config.h RECORD
 const RECORD = 'record';
@@ -511,7 +512,7 @@ function outentry(rank, t1, so) {
             }
             linebuf += fmt(arg);
         } else {
-            linebuf += ` in ${game.dungeons[t1.deathdnum].dname}`;
+            linebuf += ` in ${dungeon_display_name(t1.deathdnum)}`;
             if (t1.deathdnum !== topo.d_knox_level.dnum)
                 linebuf += ` on level ${t1.deathlev}`;
             if (t1.deathlev !== t1.maxlvl)

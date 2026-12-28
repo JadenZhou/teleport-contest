@@ -23,6 +23,7 @@ import { STONE, TREE, CORR, ROOM, DOOR, MOAT, WATER, DRAWBRIDGE_UP, MAX_TYPE,
          P_QUARTERSTAFF, P_MORNING_STAR, P_POLEARMS, P_UNICORN_HORN } from './const.js';
 import { NON_PM, In_endgame } from './const.js';
 import { depth, dunlev, on_level, endgamelevelname } from './dungeon.js';
+import { dungeon_display_name } from './ext_events.js';
 
 // C ref: botl.c xlev_to_rank()
 /* convert experience level (1..30) to rank index (0..8) */
@@ -189,7 +190,7 @@ export function describe_level(dflgs) {
 
     if (topo.d_knox_level.dlevel && on_level(u.uz, topo.d_knox_level)) {
         /* Is_knox(&u.uz) */
-        buf = `${game.dungeons[u.uz.dnum].dname}`;
+        buf = `${dungeon_display_name(u.uz.dnum)}`;
         addbranch = false;
     } else if (u.uz.dnum === topo.d_quest_dnum) { /* In_quest(&u.uz) */
         buf = `Home ${dunlev(u.uz)}`;
@@ -209,7 +210,7 @@ export function describe_level(dflgs) {
         ret = 0;
     }
     if (addbranch) {
-        buf += `, ${game.dungeons[u.uz.dnum].dname}`;
+        buf += `, ${dungeon_display_name(u.uz.dnum)}`;
         buf = buf.replace("The ", "the "); /* strsubst() */
     }
     if (addspace)
