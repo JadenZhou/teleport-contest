@@ -5,11 +5,15 @@
 // nemesis_speaks, nemesis_stinks, chat_with_guardian, prisoner_speaks,
 // quest_chat, quest_talk, quest_stat_check.
 
+import { deltrap } from './trap.js';
+import { AMULET_OF_YENDOR, FAKE_AMULET_OF_YENDOR } from './objects.js';
+import { the } from './iactions.js';
+import { xname } from './objnam.js';
 import { helpless } from './monmove.js';
 import { impossible } from './hack.js';
 import { game } from './gstate.js';
 import { livelog_printf, verbalize } from './display.js';
-import { LL_ACHIEVE, Is_qstart } from './const.js';
+import { LL_ACHIEVE, Is_qstart, MAGIC_PORTAL } from './const.js';
 import { noit_mon_nam } from './do_name.js';
 import { rn2 } from './rng.js';
 import { A_ORIGINAL, A_CURRENT, A_WIS, OBJ_FLOOR, OBJ_MINVENT, OBJ_BURIED,
@@ -19,7 +23,7 @@ import { mons, PM_PRISONER, MS_NEMESIS, MS_GUARDIAN, MS_DJINNI }
     from './monsters.js';
 import * as O from './objects.js';
 import { pline, You, canseemon } from './display.js';
-import { on_level, Is_special, dungeon_branch } from './dungeon.js';
+import { on_level, Is_special, dungeon_branch, remdun_mapseen } from './dungeon.js';
 import { qt_pager, com_pager, is_quest_artifact, find_quest_artifact }
     from './questpgr.js';
 import { align_str } from './insight.js';
@@ -32,7 +36,7 @@ import { carrying, fully_identify_obj } from './invent.js';
 import { create_gas_cloud } from './region.js';
 import { Monnam, mon_nam } from './do_name.js';
 import { setmangry, monnear } from './mon.js';
-import { Hallucination } from './youprop.js';
+import { Hallucination, Deaf } from './youprop.js';
 import { angry_guards } from './mon.js';
 
 // C ref: you.h MIN_QUEST_ALIGN, MIN_QUEST_LEVEL
@@ -227,9 +231,13 @@ function expulsion(seal) {
     nomul(0); /* stop running */
     schedule_goto(dest, portal_flag, null, null);
     if (seal) { /* remove the portal to the quest - sealing it off */
-        /* u.uevent.qexpelled = 1; remdun_mapseen(quest_dnum); deltrap()
-           of the near portal -- every caller passes seal FALSE */
-        throw new Error('expulsion(): sealing the quest portal not ported yet');
+        u.uevent.qexpelled = 1;
+        remdun_mapseen(br.end2.dnum); /* quest_dnum */
+        /* Delete the near portal now; the far (main dungeon side)
+           portal will be deleted as part of arrival on that level. */
+        const t = game.level.traps.find(trap => trap.ttyp === MAGIC_PORTAL);
+        if (t)
+            deltrap(t); /* (display might be briefly out of sync) */
     }
 }
 
@@ -249,10 +257,19 @@ export async function finish_quest(obj) /* quest artifact or thrown unique
     let otmp;
 
     if (obj && !is_quest_artifact(obj)) {
-        /* tossed an invocation item (or [fake] AoY) at the quest leader:
-           fully_identify_obj(), the "hasamulet" / imitation / "Ah, I see
-           you've found" responses */
-        throw new Error('finish_quest(): tossed invocation item not ported yet');
+        /* tossed an invocation item (or [fake] AoY) at the quest leader */
+        if (Deaf())
+            return; /* optional (unlike quest completion) so skip if deaf */
+        /* do ID first so that the message identifying the item will refer to
+           it by name (and so justify the ID we already gave...) */
+        fully_identify_obj(obj);
+        if (obj.otyp === AMULET_OF_YENDOR)
+            await qt_pager("hasamulet");
+        else if (obj.otyp === FAKE_AMULET_OF_YENDOR)
+            await verbalize("Sorry to say, this is a mere imitation of the true Amulet of Yendor.");
+        else
+            await verbalize(`Ah, I see you've found ${the(xname(obj))}.`);
+        return;
     }
 
     if (u.uhave.amulet) {

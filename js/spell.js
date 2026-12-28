@@ -7,6 +7,8 @@
 // spelleffects(), dospellmenu(), spellsortmenu(), sortspells(),
 // percent_success() and spellretention().
 
+import { tribute_passage } from './tribute.js';
+import { more_experienced, newexplevel } from './exper.js';
 import { monflee } from './monmove.js';
 import { invocation_pos, mkinvokearea, mkundead } from './mklev.js';
 import { On_stairs } from './dogmove.js';
@@ -20,7 +22,7 @@ import { DEADMONSTER, xkilled, wakeup } from './mon.js';
 import { remove_worn_item } from './steal.js';
 import { BClairvoyant, Hallucination, Blind } from './youprop.js';
 import { do_vicinity_map } from './detect.js';
-import { HEAD, EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, DISP_END, DISP_BEAM, u_at, ZAP_POS, DOOR, D_ISOPEN, Is_waterlevel, SPACE_POS, POOL, MOAT, DRAWBRIDGE_UP, LAVAPOOL, D_CLOSED, D_LOCKED, xdir, ydir, DISP_CHANGE, XKILL_GIVEMSG, SPINE, ACH_INVK, NO_MINVENT } from './const.js';
+import { HEAD, EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, DISP_END, DISP_BEAM, u_at, ZAP_POS, DOOR, D_ISOPEN, Is_waterlevel, SPACE_POS, POOL, MOAT, DRAWBRIDGE_UP, LAVAPOOL, D_CLOSED, D_LOCKED, xdir, ydir, DISP_CHANGE, XKILL_GIVEMSG, SPINE, ACH_INVK, NO_MINVENT, LL_CONDUCT, ACH_NOVL } from './const.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { check_unpaid, exclam, spell_damage_bonus, zhitm, unturn_dead } from './zap.js';
 import { impossible } from './hack.js';
@@ -41,9 +43,9 @@ import {
 import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { PM_KNIGHT, PM_WIZARD, MS_SILENT, MS_BUZZ, MS_BURBLE,
          M1_NOHEAD, AD_ELEC, PM_MASTER_LICH, PM_NALFESHNEE } from './monsters.js';
-import { pline, tmp_at, canspotmon, zapdir_to_glyph, nh_delay_output, canseemon, map_invisible, You_hear } from './display.js';
+import { pline, tmp_at, canspotmon, zapdir_to_glyph, nh_delay_output, canseemon, map_invisible, You_hear, livelog_printf, cmap_to_glyph } from './display.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
-         tty_select_menu, tty_destroy_nhwindow, tty_clear_nhwindow } from './wintty.js';
+         tty_select_menu, tty_destroy_nhwindow, tty_clear_nhwindow, tty_putstr } from './wintty.js';
 import { add_menu_heading, delobj } from './invent.js';
 import { ACURR } from './attrib.js';
 import { weight } from './mkobj.js';
@@ -85,7 +87,7 @@ import { BLINDED, CONFUSION, TIMEOUT, POISON_RES, ANTIMAGIC, SLEEP_RES,
          SICK, SLIMED, ERODE_CORRODE, EF_GREASE, EF_VERBOSE, KILLED_BY_AN,
          NO_KILLER_PREFIX, FACE, EYE, A_WIS, A_INT, A_STR, MAX_SPELL_STUDY,
          UNKNOWN_SPELL, ECMD_TIME } from './const.js';
-import { hcolor as hcolor_sp, mon_nam, Monnam } from './do_name.js';
+import { hcolor as hcolor_sp, mon_nam, Monnam, noveltitle } from './do_name.js';
 import { hliquid as hliquid_sp } from './potion.js';
 import { an as an_sp } from './objnam.js';
 import { find_ac as find_ac_sp } from './u_init.js';
@@ -733,8 +735,28 @@ export async function study_book(spellbook) {
         }
 
         /* 3.6 tribute */
-        if (booktype === SPE_NOVEL)
-            throw new Error('study_book(): read_tribute() for a novel not ported yet');
+        if (booktype === SPE_NOVEL) {
+            const idx = { v: spellbook.novelidx ?? -1 };
+            const tribtitle = noveltitle(idx);
+
+            spellbook.novelidx = idx.v;
+            const win = tty_create_nhwindow(NHW_MENU);
+            await tty_putstr(win, 0, tribute_passage(tribtitle, spellbook.o_id));
+            await tty_display_nhwindow(win, false);
+            await tty_destroy_nhwindow(win);
+            if (!game.u.uconduct.literate++)
+                livelog_printf(LL_CONDUCT, `became literate by reading ${tribtitle}`);
+            await check_unpaid(spellbook);
+            discover_object(booktype, true, true, true); /* makeknown() */
+            if (!game.u.uevent.read_tribute) {
+                record_achievement(ACH_NOVL);
+                /* give bonus of 20 xp and 4*20+0 pts */
+                more_experienced(20, 0);
+                await newexplevel();
+                game.u.uevent.read_tribute = 1; /* only once */
+            }
+            return 1;
+        }
 
         switch (objects[booktype].oc_level) {
         case 1:
@@ -1952,7 +1974,7 @@ async function display_spell_target_positions(on_off) {
         await tmp_at(DISP_END, 0);
         return;
     }
-    await tmp_at(DISP_BEAM, 0); /* cmap_to_glyph(S_goodpos) */
+    await tmp_at(DISP_BEAM, cmap_to_glyph(87 /* S_goodpos */));
     for (let dx = -dist; dx <= dist; dx++)
         for (let dy = -dist; dy <= dist; dy++) {
             const x = game.u.ux + dx, y = game.u.uy + dy;

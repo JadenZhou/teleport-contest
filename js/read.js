@@ -999,7 +999,7 @@ async function display_stinking_cloud_positions(on_off) {
 
     if (on_off) {
         /* on */
-        await tmp_at(DISP_BEAM, 0); /* cmap_to_glyph(S_goodpos) */
+        await tmp_at(DISP_BEAM, cmap_to_glyph(87 /* S_goodpos */));
         for (dx = -dist; dx <= dist; dx++)
             for (dy = -dist; dy <= dist; dy++) {
                 x = game.u.ux + dx;

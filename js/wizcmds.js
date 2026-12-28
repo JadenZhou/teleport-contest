@@ -21,7 +21,7 @@ import { initrack } from './track.js';
 import { deliver_splev_message } from './questpgr.js';
 import { getpos } from './getpos.js';
 import { mon_nam, x_monnam, mon_pmname, pmname, Mgender } from './do_name.js';
-import { PM_SAMURAI, AD_PHYS, NUMMONS, mons, G_UNIQ } from './monsters.js';
+import { PM_SAMURAI, AD_PHYS, NUMMONS, mons, G_UNIQ, PM_GRID_BUG } from './monsters.js';
 import { done } from './end.js';
 import { m_at, nonliving, makemon, rndmonst } from './makemon.js';
 import { upstart, plur } from './hacklib.js';
@@ -45,7 +45,7 @@ import { dropx, dropy, u_on_rndspot, u_collide_m } from './do.js';
 import { hitfloor, mhurtle, hurtle } from './dothrow.js';
 import { can_reach_floor } from './engrave.js';
 import { observe_object } from './o_init.js';
-import { Blind, Hallucination } from './youprop.js';
+import { Blind, Hallucination, Warn_of_mon } from './youprop.js';
 import { artifact_origin, touch_artifact } from './artifact.js';
 import { place_object, obj_extract_self } from './mkobj.js';
 import { addinv } from './u_init.js';
@@ -308,7 +308,8 @@ export async function makewish() {
         if (buf[0] === '\x1b') {
             buf = '';
         } else if (buf.toLowerCase() === "help") {
-            throw new Error('wishcmdassist() is not ported yet');
+            await wishcmdassist(MAXWISHTRY - tries);
+            continue;
         }
         bufcpy = buf;
         otmp = await readobjnam_async(buf, nothing);
@@ -533,8 +534,14 @@ export async function wiz_intrinsic() {
                 await pline(buf);
                 break;
             case WARN_OF_MON:
-                /* if (!Warn_of_mon): context.warntype.species = PM_GRID_BUG */
-                throw new Error('wiz_intrinsic(): warn_of_mon species not ported yet');
+                if (!Warn_of_mon()) {
+                    const wt = g.context.warntype ??= {};
+
+                    wt.speciesidx = PM_GRID_BUG;
+                    wt.species = mons[wt.speciesidx];
+                }
+                def_feedback = true;
+                break;
             case GLIB:
                 /* slippery fingers might need a persistent inventory update
                    so needs more than simple incr_itimeout() but we want
@@ -620,6 +627,38 @@ export async function wiz_detect() {
     else
         await pline("Unavailable command 'wizdetect'."); /* unavailcmd */
     return 0; /* ECMD_OK */
+}
+
+// C ref: zap.c wishcmdassist() -- the answer to typing "help"
+async function wishcmdassist(triesleft) {
+    const cardinals = ["zero", "one", "two", "three", "four", "five"];
+    const rows = [
+        'Wish details:',
+        '',
+        'Enter the name of an object, such as "potion of monster detection",',
+        '"scroll labeled README", "elven mithril-coat", or "Grimtooth"',
+        '(without the quotes).',
+        '',
+        'For object types which come in stacks, you may specify a plural name',
+        'such as "potions of healing", or specify a count, such as "1000 gold',
+        'pieces", although that aspect of your wish might not be granted.',
+        '',
+        'You may also specify various prefix values which might be used to',
+        'modify the item, such as "uncursed" or "rustproof" or "+1".',
+        'Most modifiers shown when viewing your inventory can be specified.',
+        '',
+        'You may specify \'nothing\' to explicitly decline this wish.',
+    ];
+
+    if (!game.u.uconduct.wishes)
+        rows.push("Doing so will preserve 'wishless' conduct.");
+    rows.push('', `If you specify an unrecognized object name ${
+        cardinals[triesleft] ?? "too many"}${
+        triesleft < MAXWISHTRY ? " more" : ""} time${plur(triesleft)},`,
+              "a randomly chosen item will be granted.", '');
+    if (game.iflags.cmdassist !== false)
+        rows.push("(Suppress this assistance with !cmdassist in your config file.)");
+    await show_rows(rows, true);
 }
 
 // put rows of text into a text window (or a corner one) and show it

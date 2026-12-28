@@ -3,16 +3,18 @@
 // Ported so far: christen_monst(), rndghostname(), noveltitle(), the x_monnam()
 // family.
 
+import { untwoweapon } from './wield.js';
+import { alter_cost } from './shk.js';
 import { rename_disco } from './o_init.js';
 import { glyph_is_object, object_from_map } from './pager.js';
 import { roguename } from './extralev.js';
 import { The } from './objnam.js';
 import { cmdq_pop } from './cmdq.js';
 import { docall } from './potion.js';
-import { set_artifact_intrinsic_sync, artilist } from './artifact.js';
+import { set_artifact_intrinsic_sync, artilist, defer_async } from './artifact.js';
 import { livelog_printf, vobj_at, glyph_at, There } from './display.js';
 import { LL_CONDUCT, LL_ARTIFACT, has_mgivenname, Upolyd, GETOBJ_EXCLUDE } from './const.js';
-import { ansimpleoname, bare_artifactname } from './iactions.js';
+import { ansimpleoname, bare_artifactname, ysimple_name } from './iactions.js';
 import { W_WEP } from './const.js';
 import { game } from './gstate.js';
 import { rn2, rn1, ROLL_FROM, rn2_on_display_rng } from './rng.js';
@@ -355,8 +357,10 @@ async function do_oname(obj) {
     const objtyp = { otyp: 0 /* STRANGE_OBJECT */ };
 
     /* Do this now because there's no point in even asking for a name */
-    if (obj.otyp === SPE_NOVEL)
-        throw new Error('do_oname(): Ysimple_name2() for a novel not ported yet');
+    if (obj.otyp === SPE_NOVEL) {
+        await pline(`${upstart(ysimple_name(obj))} already has a published name.`);
+        return;
+    }
 
     /* is_plural(): quan != 1 (the Eyes of the Overworld case aside) */
     qbuf = `What do you want to name ${(obj.quan !== 1) ? "these" : "this"} `;
@@ -451,13 +455,13 @@ export function oname(
     if (obj.oartifact) {
         /* can't dual-wield with artifact as secondary weapon */
         if (obj === game.uswapwep)
-            throw new Error('oname(): untwoweapon() is not ported yet');
+            defer_async(untwoweapon);
         /* activate warning if you've just named your weapon "Sting" */
         if (obj === game.uwep)
             set_artifact_intrinsic_sync(obj, true, W_WEP);
         /* if obj is owned by a shop, increase your bill */
         if (obj.unpaid)
-            throw new Error('oname(): alter_cost() is not ported yet');
+            alter_cost(obj, 0);
         if (via_naming) {
             /* violate illiteracy conduct since successfully wrote arti-name */
             if (!game.u.uconduct.literate++)

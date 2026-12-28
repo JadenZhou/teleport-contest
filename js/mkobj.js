@@ -23,7 +23,7 @@ import * as O from './objects.js';
 import { objects, is_weptool, Is_mbag, Is_container, bimanual, is_rustprone,
          is_crackable, is_corrodeable } from './objects.js';
 import { P_NONE, P_SHURIKEN, P_BOW, FIRE_RES, G_GONE, G_GENOD,
-         Is_rogue_level, SHOPBASE, COST_UNCURS, COST_UNBLSS } from './const.js';
+         Is_rogue_level, SHOPBASE, COST_UNCURS, COST_UNBLSS, has_oname, ONAME } from './const.js';
 import { rndmonst_adj } from './makemon.js';
 import { monsndx, little_to_big, big_to_little, is_human, verysmall, is_male,
          is_female, is_neuter, is_rider } from './mondata.js';
@@ -629,6 +629,8 @@ export function nextoid(oldobj, newobj) {
 function copy_oextra(obj2, obj1) {
     if (!obj2 || !obj1)
         return;
+    if (has_oname(obj1))
+        obj2.oextra = { ...obj2.oextra, oname: ONAME(obj1) };
     if (obj1.omonst)
         obj2.omonst = { ...obj1.omonst };
 }

@@ -410,11 +410,29 @@ function gloc_filter_init() {
     }
 }
 
+// C ref: getpos.c getpos_toggle_hilite_state() -- the '$' key
+async function getpos_toggle_hilite_state() {
+    const st = gp();
+
+    if (st.hilite_state === HiliteGoodposSymbol)
+        await st.hilitefunc(false); /* currently on, finish: tmp_at(DISP_END) */
+    st.hilite_state = (st.hilite_state + 1)
+                      % (game.iflags?.bgcolors !== false ? 3 : 2);
+    /* resetting the callback functions to their current values will draw
+       valid-spots with background color if that is the new state and turn
+       off that color if it was the previous state */
+    await getpos_sethilite(st.hilitefunc, st.getvalid);
+    if (st.hilite_state === HiliteGoodposSymbol)
+        await st.hilitefunc(true); /* now on, begin */
+}
+
 // C ref: getpos.c getpos_refresh()
 async function getpos_refresh() {
     const st = gp();
-    if (st.hilitefunc && st.hilite_state === HiliteGoodposSymbol)
-        throw new Error('getpos_refresh(): ending the goodpos highlight not ported yet');
+    if (st.hilitefunc && st.hilite_state === HiliteGoodposSymbol) {
+        await st.hilitefunc(false); /* tmp_at(DISP_END) */
+        st.hilite_state = st.defaultHiliteState;
+    }
 
     await docrt_flags(docrtRefresh);
 
@@ -807,7 +825,7 @@ export async function getpos(ccp, force, goal) {
             /* goto nxtc */
         } else if (c === 0x24) { /* gc.Cmd.spkeys[NHKF_GETPOS_SHOWVALID] '$' */
             if (gp().hilitefunc)
-                throw new Error('getpos(): getpos_toggle_hilite_state() not ported yet');
+                await getpos_toggle_hilite_state();
             show_goal_msg = true; /* we're still targeting */
             /* goto nxtc */
         } else {

@@ -38,7 +38,7 @@ import { maybe_unhide_at, m_into_limbo } from './mon.js';
 import { remove_worn_item } from './steal.js';
 import { breaktest, hitfloor } from './dothrow.js';
 import { finesse_ahriman, artifact_has_invprop, sting_done } from './artifact.js';
-import { float_down, clamp_hole_destination } from './trap.js';
+import { float_down, clamp_hole_destination, deltrap } from './trap.js';
 import { W_ART, W_ARTI, I_SPECIAL } from './const.js';
 import { change_luck } from './attrib.js';
 import { obj_extract_self, add_to_migration, obj_nexto_xy } from './mkobj.js';
@@ -575,8 +575,14 @@ export async function deferred_goto() {
         await goto_level(dest, !!(typmask & UTOTYPE_ATSTAIRS),
                          !!(typmask & UTOTYPE_FALLING),
                          !!(typmask & UTOTYPE_PORTAL));
-        if (typmask & UTOTYPE_RMPORTAL) /* remove portal */
-            throw new Error('deferred_goto(): removing a portal not ported yet');
+        if (typmask & UTOTYPE_RMPORTAL) { /* remove portal */
+            const t = t_at(u.ux, u.uy);
+
+            if (t) {
+                deltrap(t);
+                newsym(u.ux, u.uy);
+            }
+        }
         await land_transfer();
         if (game.dfr_post_msg && !on_level(u.uz, oldlev))
             await pline(game.dfr_post_msg);

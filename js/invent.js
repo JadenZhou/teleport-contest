@@ -53,7 +53,7 @@ import { STONE_RES, BUC_BLESSED, BUC_CURSED, BUC_UNCURSED,
          BUC_UNKNOWN } from './const.js';
 import { weight, erosion_matters, Is_candle, obj_extract_self, splitobj,
          dead_species, curse, dealloc_obj } from './mkobj.js';
-import { itemactions } from './iactions.js';
+import { itemactions, simpleonames } from './iactions.js';
 import { NON_PM, Is_knox_level,
          Is_earthlevel, Is_airlevel, Is_firelevel, Is_waterlevel } from './const.js';
 import { dunlev, depth } from './dungeon.js';
@@ -610,7 +610,7 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
             /* for showing a set of specific letters, skip ones not in the set */
             if (lets && !lets.includes(otmp.invlet))
                 continue;
-            if (!sortpack || otmp.oclass === inv_order()[invlet]) {
+            if (!sortpack || otmp.oclass === (inv_order()[invlet] ?? O.VENOM_CLASS)) {
                 if (wizid && !not_fully_identified_iv(otmp))
                     continue;
                 if (inuse_only) {
@@ -624,7 +624,7 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
                     const withsym = (want_reply && game.iflags?.menu_head_objsym);
                     const class_header = inuse_only
                         ? inuse_header(srtinv.orderclass)
-                        : let_to_name(inv_order()[invlet], false, withsym);
+                        : let_to_name(inv_order()[invlet] ?? O.VENOM_CLASS, false, withsym);
 
                     add_menu_heading(win, class_header);
                     classcount++;
@@ -654,10 +654,9 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
             break;
         if (++invlet < inv_order().length)
             continue;
-        /* venom_inv (VENOM_CLASS) */
-        if (sortedinvent.some(s => s.obj.oclass === O.VENOM_CLASS))
-            throw new Error('display_pickinv(): venom in inventory is not ported yet');
-        break;
+        if (invlet > inv_order().length)
+            break; /* venom has been done */
+        /* venom_inv: one more pass, for a class that isn't in inv_order */
     }
     /* default for force_invmenu is a menu listing likely candidates;
        add '*' for 'list all' as an extra choice unless the menu already
@@ -2560,7 +2559,12 @@ async function noarmor(report_uskin) {
     if (!game.uskin || !report_uskin) {
         await You("are not wearing any armor.");
     } else {
-        throw new Error('noarmor(): dragon scales embedded in skin not ported yet');
+        /* shorten "set of <color> dragon scales" to "<color> scales"
+           and "<color> dragon scale mail" to "<color> scale mail" */
+        const uskinname = simpleonames(game.uskin).replace(/^set of /i, '')
+            .replace(/ dragon /i, ' ');
+
+        await You(`are not wearing armor but have ${uskinname} embedded in your skin.`);
     }
 }
 

@@ -5,6 +5,7 @@
 // morgue_mon_sound(), zoo_mon_sound(), temple_priest_sound(), oracle_sound(),
 // dosounds(); domonnoise() except the cases its default: stop lists.
 
+import { Death_quote } from './tribute.js';
 import { doconsult } from './rumors.js';
 import { mplayer_talk } from './mplayer.js';
 import { carrying } from './invent.js';
@@ -1225,7 +1226,7 @@ async function domonnoise(mtmp) {
                     : "  I may have been misquoted there."}`;
             tribute.Deathnotice = 1;
         } else if (ptr === mons[PM_DEATH] && rn2(3)) {
-            throw new Error('domonnoise(): Death_quote() not ported yet');
+            verbl_msg = Death_quote();
         } else if (ptr === mons[PM_DEATH] && !rn2(10)) {
             pline_msg = "is busy reading a copy of Sandman #8.";
         } else

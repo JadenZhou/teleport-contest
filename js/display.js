@@ -197,6 +197,9 @@ export function cmap_to_glyph(sym) {
     case 78: /* S_digbeam */
         tg = { ch: '*', color: CLR_WHITE, dec: false };
         break;
+    case 87: /* S_goodpos (HI_ZAP) */
+        tg = { ch: '$', color: CLR_BRIGHT_BLUE, dec: false };
+        break;
     case 79: /* S_flashbeam */
         tg = { ch: '!', color: CLR_WHITE, dec: false };
         break;

@@ -2806,7 +2806,7 @@ export async function dowhatdoes() {
         const p = reslt.indexOf('\n'); /* 'm' prefix has two lines of output */
 
         if (q === 0x26 || q === 0x3f) /* '&' or '?' */
-            throw new Error('dowhatdoes(): whatdoes_help() (keyhelp file) not ported yet');
+            await tty_display_file("keyhelp", true); /* whatdoes_help() */
         if (p < 0) {
             /* normal usage; 'reslt' starts with key, some indentation, and
                then explanation followed by '.' for sentence punctuation */

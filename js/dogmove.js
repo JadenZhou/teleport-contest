@@ -5,10 +5,12 @@
 // Branches that need code no session reaches yet throw a
 // 'not ported yet' error instead of skipping their rolls.
 
+import { unpaid_cost } from './shk.js';
+import { currency } from './insight.js';
 import { lose_guardian_angel } from './minion.js';
 import { tty_display_map_nhwindow } from './wintty.js';
 import { dismount_steed } from './steed.js';
-import { DISMOUNT_THROWN, COST_DEGRD, M_AP_MONSTER, M_AP_FURNITURE, M_AP_OBJECT, PROT_FROM_SHAPE_CHANGERS, DISMOUNT_POLY } from './const.js';
+import { DISMOUNT_THROWN, COST_DEGRD, M_AP_MONSTER, M_AP_FURNITURE, M_AP_OBJECT, PROT_FROM_SHAPE_CHANGERS, DISMOUNT_POLY, COST_CONTENTS } from './const.js';
 import { beg } from './sounds.js';
 import { y_monnam, pmname, Mgender } from './do_name.js';
 import { stop_occupation } from './allmain.js';
@@ -50,7 +52,7 @@ import { objects } from './objects.js';
 import { splitobj, obj_extract_self, costly_alteration } from './mkobj.js';
 import { mpickobj, relobj } from './steal.js';
 import { m_in_out_region } from './region.js';
-import { distant_name, doname, an } from './objnam.js';
+import { distant_name, doname, an, xname } from './objnam.js';
 import {
     newsym, pline, canseemon, mon_visible, canspotmon, glyph_kind, vobj_at, glyph_at, Your, same_glyph, You } from './display.js';
 import { vtense } from './objnam.js';
@@ -589,8 +591,9 @@ export async function dog_eat(mtmp,
     /* food items are eaten one at a time; entire stack for other stuff */
     if (obj.quan > 1 && obj.oclass === O.FOOD_CLASS)
         obj = splitobj(obj, 1);
+    let objnambuf = '';
     if (obj.unpaid)
-        throw new Error('dog_eat(): unpaid food not ported yet');
+        game.iflags.suppress_price = (game.iflags.suppress_price || 0) + 1;
     if (is_pool(mtmp.mx, mtmp.my) && !game.u.uinwater /* !Underwater */) {
         /* Don't print obj */
         /* TODO: Reveal presence of sea monster (especially sharks) */
@@ -622,6 +625,10 @@ export async function dog_eat(mtmp,
             await pline(`It ${devour ? "devours" : "eats"} ${obj_name}.`);
         }
     }
+    if (obj.unpaid) {
+        objnambuf = xname(obj);
+        game.iflags.suppress_price--;
+    }
     if (mtmp.data === mons[M.PM_RUST_MONSTER] && obj.oerodeproof) {
         /* The object's rustproofing is gone now */
         if (obj.unpaid)
@@ -643,6 +650,14 @@ export async function dog_eat(mtmp,
                 /* impossible("dog_eat: pet apport <= 0 ...") */
                 edog.apport = 1;
             }
+        }
+        if (obj.unpaid) {
+            /* edible item owned by shop has been thrown or kicked
+               by hero and caught by tame or food-tameable monst */
+            const oprice = unpaid_cost(obj, COST_CONTENTS);
+            await pline(`That ${objnambuf} will cost you ${oprice} ${currency(oprice)}.`);
+            /* m_consume_obj() -> delobj() -> obfree() will handle the shop
+               billing update */
         }
         await m_consume_obj(mtmp, obj);
     }

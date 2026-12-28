@@ -35,7 +35,7 @@ import { LEG as LEG_JP, FORCETRAP as FORCETRAP_JP, TOOKPLUNGE as TOOKPLUNGE_JP,
          KILLED_BY as KILLED_BY_JP, TT_BEARTRAP as TT_BEARTRAP_JP,
          TT_WEB as TT_WEB_JP, TT_LAVA as TT_LAVA_JP,
          TT_INFLOOR as TT_INFLOOR_JP } from './const.js';
-import { You, You_hear, pline_mon, vobj_at, You_see } from './display.js';
+import { You, You_hear, pline_mon, vobj_at, You_see, cmap_to_glyph } from './display.js';
 import { getobj, useup, useupf, obfree, hands_obj, addinv_nomerge } from './invent.js';
 import { check_capacity, spoteffects } from './hack.js';
 import { pick_lock } from './lock.js';
@@ -1814,7 +1814,7 @@ async function display_jump_positions(on_off) {
 
     if (on_off) {
         /* on */
-        await tmp_at(DISP_BEAM, 0); /* cmap_to_glyph(S_goodpos) */
+        await tmp_at(DISP_BEAM, cmap_to_glyph(87 /* S_goodpos */));
         for (dx = -4; dx <= 4; dx++)
             for (dy = -4; dy <= 4; dy++) {
                 x = dx + game.u.ux;
@@ -2948,7 +2948,7 @@ async function display_grapple_positions(on_off) {
         await tmp_at(DISP_END, 0);
         return;
     }
-    await tmp_at(DISP_BEAM, 0); /* cmap_to_glyph(S_goodpos) */
+    await tmp_at(DISP_BEAM, cmap_to_glyph(87 /* S_goodpos */));
     for (let dx = -3; dx <= 3; dx++)
         for (let dy = -3; dy <= 3; dy++) {
             const x = dx + u.ux, y = dy + u.uy;
@@ -3857,7 +3857,7 @@ async function display_polearm_positions(on_off) {
 
     if (on_off) {
         /* on */
-        await tmp_at(DISP_BEAM, 0); /* cmap_to_glyph(S_goodpos) */
+        await tmp_at(DISP_BEAM, cmap_to_glyph(87 /* S_goodpos */));
         for (dx = -3; dx <= 3; dx++)
             for (dy = -3; dy <= 3; dy++) {
                 x = dx + game.u.ux;
