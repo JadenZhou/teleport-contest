@@ -79,7 +79,7 @@ export const extcmdlist = [
     { key: ':'.charCodeAt(0), ef_txt: "look", ef_desc: "look at what is here", ef_funct: "dolook", flags: IFBURIED },
     { key: 0, ef_txt: "lookaround", ef_desc: "describe what you can see", ef_funct: "dolookaround", flags: IFBURIED | GENERALCMD },
     { key: M('l'), ef_txt: "loot", ef_desc: "loot a box on the floor", ef_funct: "doloot", flags: AUTOCOMPLETE | CMD_M_PREFIX },
-    { key: 0, ef_txt: "migratemons", ef_desc: "show migrating monsters", ef_funct: "wiz_migrate_mons", flags: IFBURIED | AUTOCOMPLETE | WIZMODECMD },
+    { key: 0, ef_txt: "migratemons", ef_desc: "show migrating monsters and migrate N random ones", ef_funct: "wiz_migrate_mons", flags: IFBURIED | AUTOCOMPLETE | WIZMODECMD },
     { key: M('m'), ef_txt: "monster", ef_desc: "use monster's special ability", ef_funct: "domonability", flags: IFBURIED | AUTOCOMPLETE },
     { key: M('n'), ef_txt: "name", ef_desc: "same as call; name a monster or object or object type", ef_funct: "docallcmd", flags: IFBURIED | AUTOCOMPLETE | GENERALCMD },
     { key: M('o'), ef_txt: "offer", ef_desc: "offer a sacrifice to the gods", ef_funct: "dosacrifice", flags: AUTOCOMPLETE | CMD_M_PREFIX },
@@ -152,6 +152,7 @@ export const extcmdlist = [
     { key: 'w'.charCodeAt(0), ef_txt: "wield", ef_desc: "wield (put in use) a weapon", ef_funct: "dowield", flags: 0 },
     { key: M('w'), ef_txt: "wipe", ef_desc: "wipe off your face", ef_funct: "dowipe", flags: AUTOCOMPLETE },
     { key: 0, ef_txt: "wizborn", ef_desc: "show stats of monsters created", ef_funct: "doborn", flags: IFBURIED | WIZMODECMD },
+    { key: 0, ef_txt: "wizbury", ef_desc: "bury objs under and around you", ef_funct: "wiz_debug_cmd_bury", flags: IFBURIED | AUTOCOMPLETE | WIZMODECMD }, /* #ifdef DEBUG, which the Phase II build defines */
     { key: 0, ef_txt: "wizcast", ef_desc: "cast any spell", ef_funct: "dowizcast", flags: IFBURIED | WIZMODECMD },
     { key: 0, ef_txt: "wizcustom", ef_desc: "show customized glyphs", ef_funct: "wiz_custom", flags: IFBURIED | WIZMODECMD | NOFUZZERCMD },
     { key: C('e'), ef_txt: "wizdetect", ef_desc: "reveal hidden things within a small radius", ef_funct: "wiz_detect", flags: IFBURIED | WIZMODECMD },

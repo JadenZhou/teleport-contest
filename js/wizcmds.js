@@ -32,7 +32,8 @@ import { losexp, pluslvl } from './exper.js';
 import { near_capacity, inv_cnt } from './hack.js';
 import { encumber_msg } from './pickup.js';
 import { MOD_ENCUMBER, Upolyd } from './const.js';
-import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ANY, TIMEOUT,
+import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ANY,
+         PICK_ONE, isok, TIMEOUT,
          HALLUC_RES, FIRE_RES, SICK, SLIMED, STONED, BLINDED, DEAF, HALLUC,
          STUNNED, VOMITING, WARN_OF_MON, GLIB, LEVITATION, FLYING,
          PROT_FROM_SHAPE_CHANGERS, WWALKING, SICK_VOMITABLE, SICK_NONVOMITABLE,
@@ -59,6 +60,8 @@ import { setuqwep } from './wield.js';
 import { Fumbling } from './youprop.js';
 import { u_safe_from_fatal_corpse, st_all } from './pickup.js';
 import { rescham } from './mon.js';
+import { level_objects_at } from './mkobj.js';
+import { bury_objs } from './dig.js';
 
 // C ref: wizcmds.c wiz_level_change() -- #levelchange
 export async function wiz_level_change() {
@@ -200,6 +203,57 @@ export async function hold_another_object(obj, drop_fmt, drop_arg, hold_msg) {
     return null; /* might be gone */
 }
 
+/* C ref: zap.c wish_history_add() (#ifdef DEBUG, which the Phase II build
+   defines): the ring of MAX_WISH_HISTORY wishes is kept oldest first */
+export function wish_history_add(buf) {
+    if (!game.flags.debug)
+        return;
+    const hist = game.wish_history ??= [];
+    if (hist.some(h => buf.toLowerCase().startsWith(h.toLowerCase())))
+        return;
+    hist.push(buf);
+    if (hist.length > 20)
+        hist.shift();
+}
+
+// C ref: zap.c wish_history_menu() -- the picked wish, or '' for none
+async function wish_history_menu() {
+    const win = tty_create_nhwindow(NHW_MENU);
+    tty_start_menu(win, MENU_BEHAVE_STANDARD);
+    const hist = game.wish_history;
+    for (let i = hist.length; i > 0; i--)
+        tty_add_menu(win, null, i, 0, 0, ATR_NONE, NO_COLOR, hist[i - 1],
+                     MENU_ITEMFLAGS_NONE);
+    tty_end_menu(win, "Wish what?");
+    const res = await tty_select_menu(win, PICK_ONE);
+    await tty_destroy_nhwindow(win);
+    return res.n > 0 ? hist[res.selected[0].item - 1] : '';
+}
+
+/* C ref: dig.c wiz_debug_cmd_bury() -- the #wizbury command, bury
+   everything at your loc and around */
+export async function wiz_debug_cmd_bury() {
+    const { ux, uy } = game.u;
+    let before = 0, after = 0;
+
+    for (let x = ux - 1; x <= ux + 1; x++)
+        for (let y = uy - 1; y <= uy + 1; y++) {
+            if (!isok(x, y))
+                continue;
+            before += level_objects_at(x, y).length;
+            await bury_objs(x, y);
+            after += level_objects_at(x, y).length;
+        }
+    const diff = before - after;
+    if (before === 0)
+        await pline("No objects here or adjacent to bury.");
+    else if (diff === 0)
+        await pline("No objects buried.");
+    else
+        await pline(`${diff} object${diff === 1 ? '' : 's'} buried.`);
+    return 0; /* ECMD_OK */
+}
+
 // C ref: zap.c makewish()
 export async function makewish() {
     const g = game;
@@ -221,9 +275,10 @@ export async function makewish() {
             promptbuf += " (enter 'help' for assistance)";
         promptbuf += "?";
 
-        /* iflags.menu_requested && wish_history[0]: wish_history_menu()
-           -- not ported yet */
-        buf = await tty_getlin(promptbuf);
+        if (g.iflags.menu_requested && g.wish_history?.length && !tries)
+            buf = await wish_history_menu();
+        else
+            buf = await tty_getlin(promptbuf);
 
         buf = buf.replace(/[ \t]+/g, ' ').trim(); /* mungspaces() */
         if (buf[0] === '\x1b') {
@@ -247,10 +302,10 @@ export async function makewish() {
             livelog_printf(LL_WISH, "declined to make a wish");
             return;
         } else if (otmp === 'hands_obj') {
-            /* wish_history_add(bufcpy) -- not ported yet */
+            wish_history_add(bufcpy);
             return;
         }
-        /* wish_history_add(bufcpy) -- not ported yet */
+        wish_history_add(bufcpy);
         break;
     }
 

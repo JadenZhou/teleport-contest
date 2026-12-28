@@ -46,7 +46,7 @@ import { strcmpi, strncmpi, highc, visctrl, strstri, sgn,
          upstart, mungspaces } from './hacklib.js';
 import { dosearch } from './detect.js';
 import { level_tele, dotelecmd } from './teleport.js';
-import { wiz_level_change, wiz_wish, wiz_identify, wiz_intrinsic, wiz_map,
+import { wiz_level_change, wiz_wish, wiz_debug_cmd_bury, wiz_identify, wiz_intrinsic, wiz_map,
          wiz_detect, wiz_polyself, wiz_where } from './wizcmds.js';
 import { ddoinv, dolook, doprgold, doprwep, doprarm, doprring, dopramulet,
          doprtool, doprinuse, add_menu_heading, doorganize, adjust_split,
@@ -176,6 +176,7 @@ const cmd_funcs = {
     dotypeinv: () => dotypeinv(),
     wiz_level_change: () => wiz_level_change(),
     wiz_wish: () => wiz_wish(),
+    wiz_debug_cmd_bury: () => wiz_debug_cmd_bury(),
     wiz_level_tele: () => wiz_level_tele(),
     dotelecmd: () => dotelecmd(),
     doride: () => doride(),
@@ -1177,7 +1178,9 @@ async function doextlist() {
                 }
                 /* longest ef_txt at present is "wizrumorcheck" (13 chars);
                    2nd field will be "    " or " [A]" or " [m]" or "[mA]" */
-                buf = ` ${efp.ef_txt.padEnd(14)} ${doc_extcmd_flagstr(menuwin, efp).padStart(4)} ${cmd_desc}`;
+                const flagstr = doc_extcmd_flagstr(menuwin, efp);
+                buf = game.iflags.menu_tab_sep ? ` ${efp.ef_txt}\t${flagstr}\t${cmd_desc}`
+                      : ` ${efp.ef_txt.padEnd(14)} ${flagstr.padStart(4)} ${cmd_desc}`;
                 add_menu_str(menuwin, buf);
                 ++n;
             }
