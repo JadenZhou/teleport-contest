@@ -78,6 +78,9 @@ import { AD_RBRE, AD_PHYS, AT_MAGC, AT_BREA, M1_BREATHLESS, M1_ACID,
 import { passes_walls, monsndx, Resists_Elem } from './mondata.js';
 import { mksobj, place_object, add_to_migration } from './mkobj.js';
 import { stackobj, objchain_items } from './invent.js';
+import { level_objects_at } from './mkobj.js';
+import { D_NODOOR, D_ISOPEN, D_BROKEN, D_TRAPPED } from './const.js';
+import { Confusion } from './youprop.js';
 import { dmgval, wet_a_towel, dry_a_towel } from './weapon.js';
 import { doname } from './objnam.js';
 import { monkilled, maybe_unhide_at } from './mon.js';
@@ -5637,9 +5640,34 @@ export async function untrap(force, rx, ry, container) {
     void force;
     if (!rx && !container) {
         /* usual case */
+        const { u } = game;
         if (!(await getdir_tr(null)))
             return 0;
-        throw new Error('untrap(): untrapping in a direction not ported yet');
+        const x = u.ux + u.dx, y = u.uy + u.dy;
+        if (!isok(x, y)) {
+            await pline("The perils lurking there are beyond your grasp.");
+            return 0;
+        }
+        const loc = game.level.at(x, y), mtmp = m_at(x, y);
+        const here = !u.dx && !u.dy;
+        if (t_at(x, y)?.tseen || (here && level_objects_at(x, y).some(Is_box))
+            || (mtmp && M_AP_TYPE(mtmp)))
+            throw new Error('untrap(): traps, boxes and mimics not ported yet');
+        if (!IS_DOOR(loc.typ))
+            await You("know of no traps there.");
+        else if (loc.doormask === D_NODOOR)
+            await You(`${Blind() ? "feel" : "see"} no door there.`);
+        else if (loc.doormask === D_ISOPEN)
+            await pline("This door is safely open.");
+        else if (loc.doormask === D_BROKEN)
+            await pline("This door is broken.");
+        else if ((loc.doormask & D_TRAPPED) || Confusion() || Hallucination())
+            throw new Error('untrap(): finding a door trap not ported yet');
+        else {
+            await You("find no traps on the door.");
+            return 1;
+        }
+        return 0;
     }
     throw new Error('untrap(): autounlock untrap not ported yet');
 }
