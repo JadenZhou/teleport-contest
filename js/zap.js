@@ -421,7 +421,7 @@ import { Fumbling } from './youprop.js';
 import { dmgval } from './weapon.js';
 import { thitu } from './mthrowu.js';
 import { endmultishot } from './end.js';
-import { wake_nearto } from './mon.js';
+import { wake_nearto, maybe_set_terrain_effects } from './mon.js';
 import { throwit_mon_hit } from './dothrow.js';
 
 /* C ref: defsym.h S_boomleft, S_boomright (showsym[] indexes) */
@@ -5157,6 +5157,7 @@ export async function revive_corpse(corpse) {
                     await pline(`${The_rv(cname)} disappears${effect}!`);
                 }
             }
+            /* (void) */ maybe_set_terrain_effects(mtmp, null);
             break;
 
         case 'OBJ_MINVENT': /* probably a nymph's */
