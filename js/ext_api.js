@@ -12,7 +12,7 @@ import {
 } from './const.js';
 import { mons } from './monsters.js';
 import {
-    objects, OBJ_NAME, BOULDER, BAG_OF_TRICKS,
+    objects, BOULDER, BAG_OF_TRICKS,
     Is_box, Is_container, obj_descr, POTION_CLASS,
     SCROLL_CLASS, RING_CLASS, WAND_CLASS, SPBOOK_CLASS,
 } from './objects.js';
