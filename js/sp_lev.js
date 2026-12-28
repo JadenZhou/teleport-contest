@@ -315,12 +315,13 @@ function get_table_roomtype_opt(tbl, name, defval) {
 // C ref: nhlua.c get_table_boolean()
 function get_table_boolean(tbl, name) {
     const boolstr = ['true', 'false', 'yes', 'no'];
+    const boolstr2i = [1, 0, 1, 0];
     const v = tbl[name];
     const ltyp = lua_type(v);
     let ret = -1;
 
     if (ltyp === LUA_TSTRING) {
-        ret = luaL_checkoption(v, null, boolstr);
+        ret = boolstr2i[luaL_checkoption(v, null, boolstr)];
     } else if (ltyp === LUA_TBOOLEAN) {
         ret = v ? 1 : 0;
     } else if (ltyp === LUA_TNUMBER) {
