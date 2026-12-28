@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // undo-check.mjs -- undo/redo and session-isolation checks, without C.
-//   node tools/phase2/undo-check.mjs [--keys N] [--every N] <session.json ...>
+//   node tools/phase2/undo-check.mjs [--keys N] [--every N] [--hash 1] <session.json ...>
 // For each session, all in one process:
 //   1. play it plainly, twice (a second game in the process must be the same);
 //   2. play it with detours: undo n moves and redo them, or undo n moves and
@@ -11,6 +11,8 @@ import { InMemoryStorage } from '../../js/storage.js';
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : Number(args.splice(i, 2)[1]); };
 const maxKeys = opt('--keys', 150), every = opt('--every', 12);
+// --hash 1: the sessions never cancel a # prompt, so they may contain one
+const hash = opt('--hash', 0);
 const pic = o => JSON.stringify([o.phase, o.turn, o.screen, o.rng, o.animationFrames]);
 const still = o => JSON.stringify([o.phase, o.turn, o.screen, [], []]);
 // The first thing that differs between two observations, for the report.
@@ -57,7 +59,7 @@ for (const file of args) {
         }
         if (at[b + 1] !== i) continue;
         b++;
-        if (stop || rand(every) || b < 1 || keys.slice(at[0], i).join('').includes('#')) continue;
+        if (stop || rand(every) || b < 1 || (!hash && keys.slice(at[0], i).join('').includes('#'))) continue;
         const n = 1 + rand(Math.min(b, 100)), t = performance.now(); undos++;
         const pad = /number_pad:[1-4]/.test(config.nethackrc) ? 'n' : '';
         let o = await feed(rand(2) ? `${pad}${n}\x1a` : `#undo ${n}\n`);

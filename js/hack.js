@@ -127,7 +127,7 @@ import { AT_ENGL, AT_HUGS, AD_STCK, AD_RUST, AD_CORR, M1_METALLIVORE } from './m
 import { WT_SQUEEZABLE_INV, A_STR, LANDMINE, SPIKED_PIT, PIT, HOLE, TRAPDOOR,
          LEVEL_TELEP, TELEP_TRAP, ROLLING_BOULDER_TRAP } from './const.js';
 import { CORPSE } from './objects.js';
-import { is_flyer, is_floater, dmgtype, digests } from './mondata.js';
+import { is_flyer, is_floater, likes_lava, dmgtype, digests } from './mondata.js';
 import { float_vs_flight } from './polyself.js';
 import { pickup } from './pickup.js';
 import { shop_keeper, u_left_shop, u_entered_shop, costly_spot, inhishop } from './shk.js';
@@ -530,10 +530,26 @@ async function pickup_checks() {
             return -2; /* loot the monster inventory */
         }
     }
-    if (is_pool(u.ux, u.uy))
-        throw new Error('pickup_checks(): picking things up in water not ported yet');
-    if (is_lava(u.ux, u.uy))
-        throw new Error('pickup_checks(): picking things up in lava not ported yet');
+    const above = Wwalking() || is_floater(game.youmonst.data)
+                  || is_clinger(game.youmonst.data) || (Flying() && !Breathless());
+    if (is_pool(u.ux, u.uy)) {
+        if (above) {
+            await You(`cannot dive into the ${hliquid("water")} to pick things up.`);
+            return 0;
+        } else if (!Underwater()) {
+            await You_cant("even see the bottom, let alone pick up something.");
+            return 0;
+        }
+    }
+    if (is_lava(u.ux, u.uy)) {
+        if (above) {
+            await You_cant("reach the bottom to pick things up.");
+            return 0;
+        } else if (!likes_lava(game.youmonst.data)) {
+            await You("would burn to a crisp trying to pick things up.");
+            return 0;
+        }
+    }
     if (!(game.level.objects || []).some(o => o.ox === u.ux && o.oy === u.uy
                                          && o.where === 'OBJ_FLOOR')) { /* !OBJ_AT() */
         const lev = game.level.at(u.ux, u.uy);

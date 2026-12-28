@@ -113,6 +113,9 @@ function set_rm_flags(loc, word) {
     if (loc.typ === SDOOR) { // a wall's mode beside a door's state
         loc.wall_info = word & 7;
         loc.flags = word & ~7;
+    } else if (loc.typ === TREE) { // what fell from it beside a wall's protection
+        loc.looted = word & 3;
+        loc.wall_info = word & ~3;
     } else loc[HOLDER.get(loc.typ) ?? (isWallLike(loc.typ) ? 'wall_info' : 'flags')] = word;
 }
 
