@@ -15,7 +15,7 @@ import { REST_LEVELS, NHCORE_ENTER_TUTORIAL, COLNO, ROWNO, MIGR_NOBREAK, MIGR_NO
 import { objects, obj_descr, STATUE, CORPSE, TIN, EGG, FIGURINE, SLIME_MOLD, SADDLE, LEASH } from './objects.js';
 import { level_objects_at } from './mkobj.js';
 import { extcmdlist } from './func_tab.js';
-import { MODULES, check_bundle, requirements } from './livesnap_schema.js';
+import { MODULES, check_bundle, requirements, record_config } from './livesnap_schema.js';
 import { level_key } from './ext_events.js';
 import { mons } from './monsters.js';
 import * as F from './livesnap_fields.js';
@@ -720,7 +720,7 @@ export async function export_livesnap(config, historyEnabled) {
     const part = (partId, kind) => ({ partId, format: `nethack-livesnap-${kind}-1` });
     const moves = String(game.moves);
     return {
-        format: 'mazes-phase2-session-3', config: recordConfig(config), settings: { historyEnabled },
+        format: 'mazes-phase2-session-3', config: record_config(config), settings: { historyEnabled },
         game: check_bundle({
             format: 'nethack-livesnap-bundle-1', schemaVersion: 1,
             manifest: {
@@ -735,11 +735,3 @@ export async function export_livesnap(config, historyEnabled) {
         }, true)[1],
     };
 }
-
-export const recordConfig = c => {
-    const config = { seed: c.seed, datetime: c.datetime, tzOffset: c.tzOffset ?? 0, nethackrc: c.nethackrc };
-    for (const k of ['unix_username', 'configfile_path'])
-        if (c[k] !== undefined) config[k] = c[k];
-    if (c.jsModules?.length) config.jsModules = c.jsModules;
-    return config;
-};

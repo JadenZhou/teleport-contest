@@ -1,8 +1,40 @@
-// phase2_session.js -- interactive sessions for the Phase II judge.
+// phase2_session.js -- interactive sessions for the Phase II judge: play a key
+// at a time, undo and redo, and save to or start from a Livesnap record.
 //
-// A session is one running game that is suspended whenever it waits for a
-// key.  step(key) hands the waiting game one key, lets it run until it waits
-// again (or ends), and reports what changed as an `observation`.
+// THE LIFE OF A SESSION
+//
+// 1. Start.  createSession(config) starts a new game; importLivesnap(record)
+//    first checks the record (livesnap_schema.js), then rebuilds its game
+//    (livesnap_import.js).  Both return the first observation: what the screen
+//    shows when the game first waits for a key.
+// 2. Play.  The game is ordinary async code that stops at every key it reads.
+//    step(key) hands the waiting game one key, lets it run until it waits again
+//    (or ends) and returns an observation: phase, turn, screen, and the PRNG
+//    calls and animation frames since the last one.
+// 3. History.  Whenever the game waits for a new command, the keys typed since
+//    the previous such moment are filed as one move (undo.js), and now and then
+//    the whole game state is kept with it as a checkpoint (checkpoint.js).
+// 4. Undo and redo.  The undo key, #undo and #redo never reach the game's own
+//    code.  The session picks the boundary to go to, puts back the nearest
+//    checkpoint before it and types the moves in between again.  The PRNG is
+//    part of the state put back, so everything comes out as it first did.
+// 5. Export.  exportLivesnap() writes the running game as a record
+//    (livesnap_export.js) and leaves the game as it was.
+// 6. End.  close() drops the game.
+//
+// WHERE THINGS ARE KEPT
+//
+//   the game          `game` (gstate.js) and the few tables checkpoint.js lists
+//   the PRNG          game.coreCtx and game.dispCtx, so also in checkpoints
+//   the undo history  Session.history: a History (undo.js), which knows the
+//                     current boundary, the oldest one and the limit
+//   the undo option   game.iflags.undo: undoing a change of it takes it back
+//   the game's files  the session's storage; checkpoints hold a copy
+//
+// Only one game exists at a time.  Starting one replaces `game`, refills the
+// object and monster tables (early_init()) and empties the key queue, so no
+// session sees anything of an earlier one.  Nothing about a session is kept at
+// module level here.
 
 import { game } from './gstate.js';
 import { NethackGame } from './jsmain.js';
@@ -12,8 +44,8 @@ import { getRngLog } from './rng.js';
 import { resetInputState } from './input.js';
 import { InMemoryStorage } from './storage.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
-import { export_livesnap, recordConfig } from './livesnap_export.js';
-import { MODULES, check_bundle, requirements } from './livesnap_schema.js';
+import { export_livesnap } from './livesnap_export.js';
+import { accept_record, launch_config } from './livesnap_schema.js';
 import { restore_from_record } from './livesnap_import.js';
 import { History, parseHistoryCommand, countBeforeUndoKey } from './undo.js';
 import { ATTR_DARK_GRAY } from './display.js';
@@ -21,7 +53,8 @@ import { ATTR_DARK_GRAY } from './display.js';
 const NO_COLOR = 8;                 // the terminal grid's "default" color
 const VISIBLE_ON_BLANK = 1 | 4;     // inverse and underline show on a space
 
-// One grid cell in the judge's closed { ch, color, attr } form.
+// One grid cell in the judge's { ch, color, attr } form.  A blank keeps its
+// attributes only if they show on a space.
 function observedCell({ ch, color, attr }) {
     if (ch === ' ' && !(attr & VISIBLE_ON_BLANK))
         return { ch, color: 'default', attr: 0 };
@@ -43,15 +76,20 @@ function observedScreen(display) {
     };
 }
 
-// A game that reports each wait for a key instead of collecting a replay.
+// The running game.  It differs from the replaying NethackGame in what happens
+// when a key is read: it reports an observation and waits for feed().
+//
+// Each run of the game is one promise chain.  A game left waiting is never
+// woken again, so undo and close() simply abandon it: it can't disturb the
+// game that takes its place.
 class InteractiveGame extends NethackGame {
     constructor(config, storage) {
         super({ ...config, storage });
         this.display = new GameDisplay(null);
         this._pendingDisplay = this.display;
         this._frames = [];
-        this._rngSeen = 0;
-        this._commandsSeen = 0;
+        this._rngSeen = 0;          // PRNG calls already reported
+        this._commandsSeen = 0;     // game.commands_read at the last boundary
         this.stopError = null;      // unported C or a panic: the game is stuck
         this.historyRequest = null; // #undo or #redo was entered
         this.extcmdCancelled = false; // the last # prompt was left empty
@@ -62,9 +100,8 @@ class InteractiveGame extends NethackGame {
         this._frames.push(observedScreen(this.display));
     }
 
-    // nhgetch() calls this before each key it reads.  The game stays parked
-    // here until feed() wakes it, so one that is closed or abandoned (undo)
-    // never runs again and can't disturb the game that replaced it.
+    // nhgetch() awaits the first hook before each key it reads: the game stays
+    // parked there until feed() wakes it.
     _installCaptureHook() {
         game._animationFrame = () => this.animationFrame();
         game._preNhgetchHook = () => {
@@ -80,8 +117,8 @@ class InteractiveGame extends NethackGame {
     }
 
     // tty_get_ext_cmd() passes each entered # line here first.  #undo and
-    // #redo abandon this game where it stands: the session rebuilds the
-    // position asked for.  With the undo option off the bare forms do
+    // #redo abandon this game where it stands: the session sees the request in
+    // historyRequest and puts back the position asked for.  With the undo option off the bare forms do
     // nothing and the counted ones are unknown commands.
     async _onExtendedCommand(line) {
         this.extcmdCancelled = line === '' || line[0] === '\x1b';
@@ -90,10 +127,11 @@ class InteractiveGame extends NethackGame {
             return;
         this.historyRequest = undoEnabled() ? request : { ...request, count: 0 };
         this._settle('prompt');
-        await new Promise(() => {}); // this game never resumes
+        await new Promise(() => {}); // never resolves
     }
 
-    // Report the state the game stopped in to whoever is awaiting it.
+    // Report the state the game stopped in to whoever is awaiting it.  The
+    // PRNG log's notes on who rolled (" @ ...") are for development only.
     _settle(phase) {
         const log = getRngLog();
         this._resolve({
@@ -111,38 +149,38 @@ class InteractiveGame extends NethackGame {
         return new Promise(resolve => { this._resolve = resolve; });
     }
 
-    // Start the game; resolves at its first wait for a key.
+    // The next three start the game in different ways; each resolves at its
+    // first wait for a key.
     launch() {
         resetInputState();
         return this._run(() => this.start());
     }
 
-    // Run again a game whose state was put back at a command boundary.  The
-    // interrupted one stays parked forever.
-    // Starts from a Livesnap record.
     launchFrom(record) {
         resetInputState();
         return this._run(async () => {
             await this._start(() => restore_from_record(record));
-            await this.resume_play();
+            await this._continueAtCommand();
         });
     }
-    resume_play() {
-        this._commandsSeen = -1;
+
+    // after restoreCheckpoint()
+    resume() {
+        return this._run(() => this._continueAtCommand());
+    }
+
+    // The state was put back at a command boundary: go on from the point in
+    // the turn where the game reads a command, reporting only what is new.
+    _continueAtCommand() {
+        this.historyRequest = null;
+        this._commandsSeen = -1;    // so that this wait counts as a boundary
         this._rngSeen = getRngLog().length;
         this._frames = [];
         return resume_at_command();
     }
 
-    resume() {
-        this.historyRequest = null;
-        this._commandsSeen = -1;
-        this._rngSeen = getRngLog().length;
-        this._frames = [];
-        return this._run(resume_at_command);
-    }
-
     // Play from `begin` to the end of the game; resolves at the first wait.
+    // An error (C code not ported, or a panic) leaves the game stuck.
     _run(begin) {
         const first = this._nextObservation();
         this._play(begin).then(() => this._settle('terminal'), (e) => {
@@ -172,8 +210,8 @@ function atRest(observation) {
     return { ...observation, rng: [], animationFrames: [] };
 }
 
-// Everything in a storage, and putting it back: undo also takes back what the
-// undone moves did to the game's files.
+// Everything in a storage, and putting it back.  The save, bones and score
+// files live there, and undo takes back what the undone moves did to them too.
 function readStorage(storage) {
     return Array.from({ length: storage.length }, (_, i) => storage.key(i))
         .map(key => [key, storage.getItem(key)]);
@@ -185,6 +223,8 @@ function writeStorage(storage, files) {
         storage.setItem(key, value);
 }
 
+// What createSession() and importLivesnap() hand to the judge: the game plus
+// its undo history.
 class Session {
     constructor(config, storage = new InMemoryStorage()) {
         this.config = config;
@@ -192,6 +232,7 @@ class Session {
         this.history = new History(config.historyLimit);
         this.typed = '';            // keys of the move being entered
         this.branching = false;     // that move discards waiting redo moves
+        // this.current, set below: the last observation reported
     }
 
     async launch() {
@@ -199,6 +240,7 @@ class Session {
         return this._arrive(await this.engine.launch());
     }
 
+    // A record's first screen comes with no PRNG calls: loading rolls nothing.
     async launchFrom(record) {
         this.engine = new InteractiveGame(this.config, this.storage);
         const first = atRest(await this.engine.launchFrom(record));
@@ -210,6 +252,9 @@ class Session {
     // Why the game is stuck, for development tools; null while it runs.
     get stopError() { return this.engine?.stopError ?? null; }
 
+    // One key.  In order: an ended game ignores it; the undo key travels
+    // through the history; any other key goes to the game, and may turn out to
+    // complete #undo or #redo or to finish a move.
     async step(key) {
         // An ended or stuck game reads no more keys; its screen stays.
         if (this.current.phase === 'terminal' || this.engine.stopError)
@@ -218,7 +263,8 @@ class Session {
         if (undoCount)
             return this._travel(-undoCount);
 
-        // The first key of a move played after an undo marks the branch.
+        // The first key of a move played after an undo marks the branch: the
+        // hero's undo conduct goes up before the key is played.
         if (!this.typed && this.history.canRedo) {
             this.branching = true;
             markBranch();
@@ -232,7 +278,8 @@ class Session {
         return this._arrive(observation);
     }
 
-    // How many moves the undo key takes back here; 0 if it is an ordinary key.
+    // How many moves `key` takes back; 0 if it is an ordinary key here, as it
+    // is in a prompt, before the first command, or with the undo option off.
     _undoKeyCount(key) {
         const undoKey = game.Cmd?.swap_yz ? '\x19' : '\x1a';
         if (key !== undoKey || !undoEnabled() || this.history.at < 0
@@ -241,7 +288,10 @@ class Session {
         return countBeforeUndoKey(this.typed, game.Cmd.num_pad) ?? 0;
     }
 
-    // The game waits again after a key; file the move if that finished one.
+    // The game waits again after a key.  If it waits for a command, a move is
+    // finished: file it, keep a checkpoint if one is due, and begin the next.
+    // A cancelled # prompt is not a move (UNDO.md, "Cancelling"): it is undone
+    // if moves wait to be redone, and otherwise joins the move before it.
     _arrive(observation) {
         this.current = observation;
         if (observation.phase !== 'command')
@@ -254,6 +304,7 @@ class Session {
             history.extendCurrent(typed, observation);
         else
             history.record(typed, branching, observation);
+        // (a boundary that had a checkpoint needs a new one after joining keys)
         if (history.needsCheckpoint || history.current.checkpoint)
             this._keepCheckpoint();
         this._beginMove();
@@ -267,6 +318,7 @@ class Session {
     }
 
     // Undo (count < 0), redo (count > 0), or drop a half-typed command (0).
+    // The game is left alone when it already stands at the boundary reached.
     async _travel(count) {
         const from = this.history.at;
         const target = this.history.go(count);
@@ -276,8 +328,9 @@ class Session {
         return (this.current = atRest(target.observation));
     }
 
-    // Bring the game to the history's current boundary.  It then keeps a
-    // checkpoint there, since players tend to return to the same place.
+    // Bring the game to the history's current boundary: put back a checkpoint,
+    // then type the moves after it again.  It then keeps a checkpoint there,
+    // since players tend to return to the same place.
     async _restore() {
         const { checkpoint, moves } = this.history.route();
         restoreCheckpoint(checkpoint.state);
@@ -298,6 +351,7 @@ class Session {
             { state: takeCheckpoint(), files: readStorage(this.storage) };
     }
 
+    // The running game as a record.  Only a command boundary can be saved.
     async exportLivesnap() {
         if (this.current.phase !== 'command' || this.typed)
             throw new Error('exportLivesnap() works only when the game waits for a command');
@@ -315,7 +369,9 @@ function undoEnabled() {
     return game.iflags?.undo !== false;
 }
 
-// Count one more resumption of play after an undo (conduct.reserved1).
+// Count one more resumption of play after an undo (conduct.reserved1).  It is
+// part of the game state, so undoing that move takes the mark back, and
+// _restore() makes it again when it retypes the move.
 function markBranch() {
     game.u.uconduct.reserved1 = (game.u.uconduct.reserved1 || 0) + 1;
 }
@@ -325,63 +381,10 @@ export async function createSession(config, context = {}) {
     return { observation: await session.launch(), session };
 }
 
+// Refuses by throwing, before any game is started, a record that is malformed
+// or that `config` contradicts.
 export async function importLivesnap(record, config, context = {}) {
-    const game = readRecord(record);
-    const session = new Session(launchConfig(record, config), context.storage);
-    return { observation: await session.launchFrom({ ...record, game }), session };
-}
-
-// The record's game with its defaults written out, once the record has been
-// found well formed.
-const SIZE_LIMIT = 32 * 1024 * 1024;
-function readRecord(record) {
-    const refuse = why => { throw new Error(`importLivesnap: ${why}`); };
-    if (record?.format !== 'mazes-phase2-session-3')
-        refuse('not a mazes-phase2-session-3 record');
-    if (!record.config || !record.game || typeof record.settings?.historyEnabled !== 'boolean')
-        refuse('the record lacks config, settings or game');
-    if (JSON.stringify(record).length > SIZE_LIMIT)
-        refuse('the record is over 32 MiB');
-    const [problems, game] = check_bundle(record.game);
-    if (problems.length)
-        refuse(`malformed game: ${problems.slice(0, 3).join('; ')}`);
-    const { levels, currentLevel } = game.manifest;
-    if (levels.some(l => game.parts[l.part.partId]?.levelId !== l.levelId) || !levels.some(l => l.levelId === currentLevel))
-        refuse('the manifest names a level the record lacks');
-    if (String(game.manifest.requirements) !== String(requirements(game.parts)))
-        refuse("the manifest's requirements are not the extensions the record carries");
-    const { modules = [], moduleState = {} } = game.parts.global.extensions[MODULES] ?? {};
-    const ids = String(modules.map(m => m.id));
-    if ((game.parts.global.extensions[MODULES] && !ids) || ids !== String((record.config.jsModules ?? []).map(m => m.id)))
-        refuse('its configuration and its game name different modules');
-    if (String(Object.keys(moduleState).sort()) !== String(modules.map(m => m.id).sort())
-        || Object.values(moduleState).some(s => s.__host_enabled !== true))
-        refuse("its modules' state is not of those modules");
-    return game;
-}
-
-// The configuration to run a record with: its own, plus the host's history
-// limit.  A configuration that differs in anything else is refused.
-function launchConfig(record, config) {
-    if (!config)
-        return record.config;
-    const ours = recordConfig(config), theirs = recordConfig(record.config);
-    for (const k of new Set([...Object.keys(ours), ...Object.keys(theirs)]))
-        if (k !== 'jsModules' && ours[k] !== theirs[k])
-            throw new Error(`importLivesnap: config.${k} differs from the record's`);
-    // the modules the game was played with, in the same order and unchanged;
-    // others may stand among them
-    let from = 0;
-    for (const { id, entry, files } of theirs.jsModules ?? []) {
-        const at = (config.jsModules ?? []).findIndex((m, i) => i >= from && m.id === id);
-        const mine = config.jsModules?.[at];
-        if (at < 0 || mine.entry !== entry || !same_files(mine.files, files))
-            throw new Error(`importLivesnap: module '${id}' is missing, out of order or different in config.jsModules`);
-        from = at + 1;
-    }
-    return config;
-}
-function same_files(a, b) {
-    const names = Object.keys(a);
-    return names.length === Object.keys(b).length && names.every(k => a[k] === b[k]);
+    const complete = accept_record(record);
+    const session = new Session(launch_config(record, config), context.storage);
+    return { observation: await session.launchFrom(complete), session };
 }

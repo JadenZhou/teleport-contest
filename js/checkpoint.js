@@ -1,11 +1,17 @@
 // checkpoint.js -- remember a whole game at a command boundary and put it
-// back later (used by undo, see undo.js).
+// back later.  Undo uses it to go back (undo.js), and Livesnap's export to
+// look at other levels and return (livesnap_export.js).
 //
 // A checkpoint is a list of every object the game state can reach, each with
 // a copy of its own fields.  Restoring writes the copies back into the same
 // objects rather than building new ones, so every reference between them, and
 // every table entry they are compared with, stays valid.  Objects created
 // after the checkpoint simply become unreachable.
+//
+// The PRNG needs no special care: its two contexts are objects in `game`.
+// Two things are not in a checkpoint: the storage that holds the game's files,
+// which the session copies apart, and the JavaScript call stack, which is why
+// only a command boundary can be resumed.
 
 import { game } from './gstate.js';
 import { mons } from './monsters.js';
@@ -16,6 +22,7 @@ import { vision_tables } from './vision.js';
 // lines of sight).
 const LIVE_TABLES = [mons, objects, obj_descr, vision_tables];
 
+// Functions are not copied: they hold no state of the game's.
 const isObject = v => v !== null && typeof v === 'object';
 
 // A copy of one object's own contents, in the form putBack() expects.
@@ -29,6 +36,7 @@ function contentsOf(o) {
     return { ...o };
 }
 
+// Make o's contents what they were, keeping o itself.
 function putBack(o, saved) {
     if (Array.isArray(o)) {
         o.length = saved.length;
@@ -38,13 +46,16 @@ function putBack(o, saved) {
         o.set(saved);
     } else if (o instanceof Map) {
         o.clear();
-        for (const [k, v] of saved) o.set(k, v);
+        for (const [k, v] of saved)
+            o.set(k, v);
     } else if (o instanceof Set) {
         o.clear();
-        for (const v of saved) o.add(v);
+        for (const v of saved)
+            o.add(v);
     } else {
         for (const k in o)
-            if (!(k in saved)) delete o[k];
+            if (!(k in saved))
+                delete o[k];
         Object.assign(o, saved);
     }
 }
@@ -59,6 +70,7 @@ function isComputed(o) {
     }
 }
 
+// The checkpoint is a flat list: object, its contents, object, its contents...
 export function takeCheckpoint() {
     const found = new Set([game, ...LIVE_TABLES]);
     const saved = [];
@@ -83,6 +95,7 @@ export function takeCheckpoint() {
     return saved;
 }
 
+// A checkpoint can be put back any number of times.
 export function restoreCheckpoint(saved) {
     for (let i = 0; i < saved.length; i += 2)
         putBack(saved[i], saved[i + 1]);
