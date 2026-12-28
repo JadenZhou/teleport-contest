@@ -22,8 +22,7 @@ import {
     CROSSWALL, TUWALL, TDWALL, TLWALL, TRWALL,
     D_NODOOR, D_ISOPEN, D_CLOSED, D_LOCKED, SEE_INVIS, INVIS,
     BLINDED, INFRAVISION, TELEPAT, WARN_OF_MON, DETECT_MONSTERS, WARNING,
-    NO_TRAP, BEAR_TRAP, PIT, SPIKED_PIT, WEB,
-} from './const.js';
+    NO_TRAP, BEAR_TRAP, PIT, SPIKED_PIT, WEB, PARKEDMONSTER } from './const.js';
 import { HALLUC, Is_waterlevel, isok, IS_STWALL, DB_UNDER, DB_ICE, DB_LAVA, DB_MOAT, DB_FLOOR,
          M_AP_FURNITURE, WARNCOUNT, def_warnsyms, In_mines, In_sokoban,
          Is_knox_level, M_AP_NOTHING, M_AP_OBJECT, M_AP_MONSTER, M_AP_TYPE,
@@ -2103,6 +2102,7 @@ export async function tmp_at(x, y) {
             for (const p of tglyph.saved)
                 newsym(p.x, p.y);
         } else if (tglyph.style === DISP_TETHER) {
+            /* 'shown' is C's shown_on_map[]: only spots in view get drawn */
             if (y === BACKTRACK && tglyph.saved.length > 1) {
                 /* backtrack */
                 for (let i = tglyph.saved.length - 1; i > 0; i--) {
@@ -2697,7 +2697,7 @@ export function see_monsters() {
 
     /* loop through level.monsters (aka fmon), in fmon order */
     for (let mon = game.fmon; mon; mon = mon.nmon) {
-        if (mon.dead || mon.mhp < 1) /* DEADMONSTER(mon) */
+        if (mon.dead || mon.mhp < 1 /* DEADMONSTER(mon) */ || PARKEDMONSTER(mon))
             continue;
         if (((mon.mstate || 0) & MON_STILL_ARRIVING) !== 0)
             continue;

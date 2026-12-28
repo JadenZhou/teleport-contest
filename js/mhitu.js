@@ -1767,7 +1767,7 @@ async function gulpmu(mtmp, mattk) {
     let tmp = d(mattk.damn, mattk.damd);
     let tim_tmp;
     let i;
-    let physical_damage = false;
+    let physical_damage = false, total_digestion = false;
 
     if (!u.uswallow) { /* swallows you */
         const omx = mtmp.mx, omy = mtmp.my;
@@ -1894,6 +1894,7 @@ async function gulpmu(mtmp, mattk) {
             u.uswldtim = 0;
             tmp = 0;
         } else if (u.uswldtim === 0) {
+            total_digestion = true;
             await pline(`${Monnam(mtmp)} totally digests you!`);
             tmp = u.uhp;
             if (Half_physical_damage())
@@ -2023,7 +2024,7 @@ async function gulpmu(mtmp, mattk) {
 
     if (physical_damage) {
         /* same damage reduction for AC as in hitmu */
-        if (u.uac < 0)
+        if (u.uac < 0 && !total_digestion)
             tmp -= rnd(-u.uac);
         if (tmp < 0)
             tmp = 1;

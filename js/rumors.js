@@ -15,11 +15,12 @@ import { RUMORS_TRU, RUMORS_FAL, ENGRAVE_TXT, EPITAPH_TXT,
          BOGUSMON_TXT } from './rumors_data.js';
 import { A_WIS, BY_ORACLE, BY_COOKIE, BY_PAPER, BLINDED, FAINTED } from './const.js';
 import { exercise } from './attrib.js';
-import { pline } from './display.js';
+import { pline, verbalize } from './display.js';
 import { mons, LOW_PM, NUMMONS, G_UNIQ } from './monsters.js';
 import { MALE, NUM_MGENDERS } from './const.js';
 import { the_unique_pm } from './objnam.js';
 import { bogon_codes, bogon_is_pname } from './do_name.js';
+import { says } from './shk.js';
 
 const BUFSZ = 256;
 export const MD_PAD_RUMORS = 60; /* global.h */
@@ -320,7 +321,14 @@ export async function outrumor(truth, /* 1=true, -1=false, 0=either */
         line = "NetHack rumors file closed for renovation.";
     switch (mechanism) {
     case BY_ORACLE:
-        throw new Error('outrumor(): the Oracle delivering a rumor not ported yet');
+        /* Oracle delivers the rumor */
+        await pline(`True to her word, the Oracle ${
+                     !rn2(4) ? "offhandedly "
+                             : (!rn2(3) ? "casually "
+                                        : (rn2(2) ? "nonchalantly " : ""))}${says()}: `);
+        await verbalize(line);
+        /* [WIS exercised by getrumor()] */
+        return;
     case BY_COOKIE:
         await pline(fortune_msg);
         /* FALLTHRU */

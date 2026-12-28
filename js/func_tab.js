@@ -205,6 +205,7 @@ export const extcmdlist = [
     { key: 0, ef_txt: "mouseaction", ef_desc: null, ef_funct: "domouseaction", flags: INTERNALCMD | MOUSECMD },
     { key: 0, ef_txt: "altadjust", ef_desc: null, ef_funct: "adjust_split", flags: INTERNALCMD },
     { key: 0, ef_txt: "altdip", ef_desc: null, ef_funct: "dip_into", flags: INTERNALCMD },
+    { key: 0, ef_txt: "altbuy", ef_desc: null, ef_funct: "ia_buy", flags: INTERNALCMD },
     { key: 0, ef_txt: "alttakeoff", ef_desc: null, ef_funct: "ia_dotakeoff", flags: INTERNALCMD },
     { key: 0, ef_txt: "altunwield", ef_desc: null, ef_funct: "remarm_swapwep", flags: INTERNALCMD },
 ];

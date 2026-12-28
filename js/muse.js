@@ -65,7 +65,7 @@ import { trycall } from './potion.js';
 import { m_useup } from './mthrowu.js';
 import { healmon, mongone, monkilled, mondead, xkilled, maybe_unhide_at,
          newcham } from './mon.js';
-import { monflee } from './monmove.js';
+import { monflee, mon_offmap } from './monmove.js';
 import { enexto, rloc, tele_restrict, noteleport_level,
          random_teleport_level } from './teleport.js';
 import { mintrap, maketrap, seetrap, locomotion, trapname,
@@ -2355,7 +2355,7 @@ async function m_tele(
 function m_next2m(mtmp) {
     let m2;
 
-    if (DEADMONSTER(mtmp) || mtmp.mstate) /* mon_offmap() */
+    if (DEADMONSTER(mtmp) || mon_offmap(mtmp))
         return false;
 
     for (let x = mtmp.mx - 1; x <= mtmp.mx + 1; x++)

@@ -443,6 +443,14 @@ async function learn() {
     let faded_to_blank = false;
     const book = sb.book;
 
+    /* the book can be destroyed mid-study without interrupting the hero
+       (burned by a fire explosion, for one) */
+    if (!book) {
+        sb.delay = 0;
+        sb.o_id = 0;
+        return 0;
+    }
+
     /* JDS: lenses give 50% faster reading; 33% smaller read time */
     if (sb.delay && g.ublindf
         && g.ublindf.otyp === LENSES && rn2(2))

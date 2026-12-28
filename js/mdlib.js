@@ -8,11 +8,10 @@
 // build satisfies, in mdlib.c order.
 
 import { game } from './gstate.js';
-import { COLNO, NHL_SB_VERSION } from './const.js';
+import { COLNO } from './const.js';
 import { tty_create_nhwindow, tty_putstr, tty_display_nhwindow,
          tty_destroy_nhwindow } from './wintty.js';
 import { NHW_TEXT, ECMD_OK } from './const.js';
-import { nhl_init, nhl_done } from './nhlua.js';
 import { tabexpand } from './hacklib.js';
 import { pline } from './display.js';
 
@@ -317,27 +316,8 @@ function getversionstring() {
 
 // C ref: nhlua.c get_lua_version()
 function get_lua_version() {
-    const sbi = { flags: NHL_SB_VERSION, memlimit: 1 * 1024 * 1024, steps: 0,
-                  perpcall: 1 * 1024 * 1024 };
-
     if (!game.lua_ver) {
-        const L = nhl_init(sbi);
-
-        if (L) {
-            /* LUA_VERSION yields "<major>.<minor>" although we check to see
-               whether it is "Lua-<major>.<minor>" and strip prefix if so;
-               LUA_RELEASE is <LUA_VERSION>.<LUA_VERSION_RELEASE> but doesn't
-               get set up as a lua global */
-            let vs = (typeof L.globals._RELEASE === 'string')
-                     ? L.globals._RELEASE : LUA_RELEASE;
-            if (vs.slice(0, 3).toLowerCase() === "lua") {
-                vs = vs.slice(3);
-                if (vs[0] === '-' || vs[0] === ' ')
-                    vs = vs.slice(1);
-            }
-            game.lua_ver = vs;
-        }
-        nhl_done(L);
+        game.lua_ver = LUA_RELEASE.slice(4);
         game.lua_copyright = LUA_COPYRIGHT;
     }
     return game.lua_ver;

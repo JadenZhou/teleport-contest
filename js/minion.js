@@ -26,7 +26,7 @@ import { is_demon, is_dprince, is_dlord, msummon_environ } from './mondata.js';
 import { PM_WIZARD_OF_YENDOR, PM_BONE_DEVIL, PM_SKELETON, PM_ORCUS,
          PM_DEMOGORGON, PM_JUIBLEX, PM_YEENOGHU, PM_ARCHON,
          G_UNIQ } from './monsters.js';
-import { G_GONE, In_endgame } from './const.js';
+import { G_GONE, In_endgame, PARKEDMONSTER } from './const.js';
 import { u_wield_art } from './objects.js';
 import { ART_DEMONBANE } from './artilist.js';
 import { Blind } from './youprop.js';
@@ -48,7 +48,7 @@ import { ACURR } from './attrib.js';
 import { livelog_printf } from './display.js';
 import { x_monnam, mon_nam, ARTICLE_A, EXACT_NAME } from './do_name.js';
 import { mongone } from './mon.js';
-import { money2mon } from './shk.js';
+import { money2mon, says } from './shk.js';
 import { tty_getlin } from './wintty.js';
 import { In_hell } from './dungeon.js';
 import { ART_EXCALIBUR } from './artilist.js';
@@ -307,7 +307,7 @@ export async function demon_talk(mtmp) {
             await pline(`${Amonnam(mtmp)} says, "Good hunting, ${
                 game.flags.female ? "Sister" : "Brother"}."`);
         else if (canseemon(mtmp))
-            await pline(`${Amonnam(mtmp)} says something.`);
+            await pline(`${Amonnam(mtmp)} ${says()} something.`);
         if (!(await tele_restrict(mtmp)))
             /* (void) */ await rloc(mtmp, RLOC_MSG);
         return 1;
@@ -450,7 +450,7 @@ export function monster_census(spotted) /* seen|sensed vs all */
     for (let mtmp = game.fmon; mtmp; mtmp = mtmp.nmon) {
         if (mtmp.mhp < 1) /* DEADMONSTER() */
             continue;
-        if (mtmp.isgd && mtmp.mx === 0)
+        if (PARKEDMONSTER(mtmp))
             continue;
         if (spotted && !canspotmon(mtmp))
             continue;

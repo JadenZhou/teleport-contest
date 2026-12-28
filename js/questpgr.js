@@ -465,18 +465,23 @@ async function com_pager_core(section, msgid, showerror, rawtext) {
         return false;
 
     compagerdone: {
-        L = nhl_init(sbi);
-        if (!L) {
-            if (showerror)
-                impossible("com_pager: nhl_init() failed");
-            break compagerdone;
+        /* lazily create a private cached interpreter; quest.lua parses once */
+        if (!game.questlua) {
+            game.questlua = nhl_init(sbi);
+            if (!game.questlua) {
+                if (showerror)
+                    impossible("com_pager: nhl_init() failed");
+                break compagerdone;
+            }
+            if (!nhl_loadlua(game.questlua, QTEXT_FILE)) {
+                if (showerror)
+                    impossible(`com_pager: ${QTEXT_FILE} not found.`);
+                nhl_done(game.questlua);
+                game.questlua = null;
+                break compagerdone;
+            }
         }
-
-        if (!nhl_loadlua(L, QTEXT_FILE)) {
-            if (showerror)
-                impossible(`com_pager: ${QTEXT_FILE} not found.`);
-            break compagerdone;
-        }
+        L = game.questlua;
 
         const questtext = L.globals.questtext;
         if (!lua_istable(questtext)) {
@@ -568,8 +573,6 @@ async function com_pager_core(section, msgid, showerror, rawtext) {
         }
         res = true;
     }
-    if (L)
-        nhl_done(L);
     return res;
 }
 

@@ -30,7 +30,7 @@ import { isok, ROOM, CORR, STONE, SCORR, DOOR, HWALL, VWALL, TLCORNER,
          ACCESSIBLE, MM_EGD, MM_NOMSG, RLOC_MSG, RLOC_ERR, RLOC_NOMSG,
          A_LAWFUL, DEAF, STRANGLED, FCSIZ, SV0, SV1, SV2, SV3,
          SV4, SV5, SV6, SV7, IN_SIGHT, COULD_SEE, M_AP_OBJECT,
-         GD_EATGOLD } from './const.js';
+         GD_EATGOLD, TERRAIN_FALLOUT_MASK } from './const.js';
 import { mons, PM_GUARD, PM_CROESUS } from './monsters.js';
 import { GOLD_PIECE, ROCK, BOULDER, TIN_WHISTLE, objects } from './objects.js';
 import { makemon, set_malign, place_monster, sobj_at, m_at, makemon_flush_msg } from './makemon.js';
@@ -47,7 +47,7 @@ import { hidden_gold } from './insight.js';
 import { adjalign } from './attrib.js';
 import { stop_occupation, unmul } from './allmain.js';
 import { tty_getlin } from './wintty.js';
-import { mungspaces, upstart, distu, dist2 } from './hacklib.js';
+import { mungspaces, upstart, distu, dist2, mdistu } from './hacklib.js';
 import { Monnam, noit_Monnam, Some_Monnam, x_monnam, pmname, Mgender,
          noit_mon_nam, ARTICLE_A } from './do_name.js';
 import { sticks } from './engrave.js';
@@ -227,8 +227,11 @@ function parkguard(grd) {
         remove_monster(grd);
         newsym(grd.mx, grd.my);
     }
-    if (m_at(0, 0) !== grd)
+    if (m_at(0, 0) !== grd) {
+        /* MON_PARKED: place_monster() clears it again */
+        grd.mstate = (grd.mstate || 0) & ~TERRAIN_FALLOUT_MASK;
         place_monster(grd, 0, 0);
+    }
     /* [grd->mx,my just got set to 0,0 by place_monster(), so this
        just sets EGD(grd)->ogx,ogy to 0,0 too; is that what we want?] */
     grd.egd.ogx = grd.mx;
@@ -1032,7 +1035,7 @@ export async function gd_move(grd) {
                 await gd_letknow(grd);
                 return -1;
             } else {
-                if (!Deaf()) {
+                if (!Deaf() && mdistu(grd) <= 10 * 10) {
                     /* SetVoice(grd, 0, 80, 0) */
                     await verbalize("Well, begone.");
                 }

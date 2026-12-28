@@ -81,7 +81,7 @@ import { Punished, Hallucination as Hallucination_tp } from './youprop.js';
 import { VIASITTING as VIASITTING_TP, FORCETRAP as FORCETRAP_TP,
          TIMEOUT as TIMEOUT_TP } from './const.js';
 import { make_confused as make_confused_tp, make_stunned } from './potion.js';
-import { lev_by_name as lev_by_name_tp } from './dungeon.js';
+import { lev_by_name as lev_by_name_tp, find_level_substr } from './dungeon.js';
 import { killer as killer_lt } from './topten.js';
 import { done as done_lt } from './end.js';
 import { NO_KILLER_PREFIX as NO_KILLER_PREFIX_LT, DIED as DIED_LT } from './const.js';
@@ -1032,7 +1032,13 @@ export async function level_tele() {
             } else if (buf === "\x1b") { /* cancelled */
                 return;
             }
-            if (wizard && buf === "?") {
+            const protolev = wizard ? find_level_substr(buf) : null;
+            if (protolev) {
+                newlevel.dnum = protolev.dlevel.dnum;
+                newlevel.dlevel = protolev.dlevel.dlevel;
+                newlev = depth(u.uz);
+                force_dest = true;
+            } else if (wizard && buf === "?") {
                 /* levTport_menu: */
                 const r = await print_dungeon(true);
                 newlev = r.lev;

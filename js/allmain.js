@@ -27,7 +27,7 @@ import { read_engr_at } from './engrave.js';
 import { encumber_msg, pickup } from './pickup.js';
 import { reset_justpicked } from './invent.js';
 import { vision_recalc, vision_reset, init_vision_globals } from './vision.js';
-import { mcalcmove, mcalcdistress, movemon } from './mon.js';
+import { mcalcmove, mcalcdistress, movemon, terrain_effects } from './mon.js';
 import { initrack, settrack } from './track.js';
 import { m_at, makemon, makemon_flush_msg } from './makemon.js';
 import { mnexto, tele, next_to_u } from './teleport.js';
@@ -568,6 +568,11 @@ async function moveloop_core() {
             await encumber_msg();
 
             g.context.mon_moving = 1;
+            /* call terrain_effects during mon_moving phase */
+            if (g.pending_terrain_effects) {
+                await terrain_effects();
+                g.pending_terrain_effects = 0;
+            }
             do {
                 monscanmove = await movemon();
                 if (u.umovement >= NORMAL_SPEED)

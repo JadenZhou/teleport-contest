@@ -1090,6 +1090,11 @@ export function l_nhcore_done() {
         game.luacore = null;
     }
     /* end_luapat(); -- the file-pattern Lua state is not ported yet */
+    /* free_questpager() [questpgr.c]: the cached quest text interpreter */
+    if (game.questlua) {
+        nhl_done(game.questlua);
+        game.questlua = null;
+    }
 }
 
 // C ref: nhlua.c l_nhcore_call()
