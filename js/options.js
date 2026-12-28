@@ -26,7 +26,7 @@ import { rnd } from './rng.js';
 import { authorize_wizard_mode, authorize_explore_mode } from './sys.js';
 import { bind_key } from './cmd.js';
 import { def_char_to_objclass, def_oc_syms, def_oc_explain } from './drawing.js';
-import { pline, flush_screen, docrt, bot, cliparound } from './display.js';
+import { pline, flush_screen, docrt, bot, cliparound, StatusRows } from './display.js';
 import { vision_recalc } from './vision.js';
 import { condtests, classify_terrain } from './botl.js';
 import { def_inv_order, add_menu_heading, reassign } from './invent.js';
@@ -2707,6 +2707,7 @@ async function preference_update(pref) {
         /* new_status_window(), newclipping() */
         game._status_lines = undefined;
         game.disp_botlx = true;
+        game.clipping = StatusRows() === 3;
         game.clipy = 0;
         await cliparound(game.u.uy);
     }
