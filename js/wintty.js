@@ -798,7 +798,10 @@ function remember_topl() {
         return;
     cw.data ??= [];
     cw.data[cw.maxrow] = game.toplines;
+    /* the move each line was started on (null for a prompt's line) */
+    (cw.moves ??= [])[cw.maxrow] = game.toplines_move ?? null;
     game.toplines = '';
+    game.toplines_move = null;
     cw.maxcol = cw.maxrow = (cw.maxrow + 1) % cw.rows;
 }
 
@@ -1064,6 +1067,7 @@ async function update_topl(bp) {
         n0 = tl.length - pos;
     }
     game.toplines = tl;
+    game.toplines_move = game.moves;
     if (!notdied) { /* double negative => "You die"; avoid suppressing mesg */
         cw.flags &= ~WIN_STOP;
         skip = false;

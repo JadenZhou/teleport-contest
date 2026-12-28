@@ -28,7 +28,7 @@ import { read_engr_at } from './engrave.js';
 import { encumber_msg, pickup } from './pickup.js';
 import { reset_justpicked } from './invent.js';
 import { vision_recalc, vision_reset, init_vision_globals } from './vision.js';
-import { mcalcmove, mcalcdistress, movemon, terrain_effects } from './mon.js';
+import { mcalcmove, mcalcdistress, movemon, terrain_effects, see_nearby_monsters } from './mon.js';
 import { initrack, settrack } from './track.js';
 import { m_at, makemon, makemon_flush_msg } from './makemon.js';
 import { mnexto, tele, next_to_u } from './teleport.js';
@@ -142,7 +142,7 @@ export async function newgame() {
 
     if (MON_AT(g.u.ux, g.u.uy))
         await mnexto(m_at(g.u.ux, g.u.uy), RLOC_NOMSG);
-    makedog();
+    await makedog();
 
     await u_init_inventory_attrs();
     vision_recalc(0);
@@ -768,7 +768,7 @@ async function moveloop_core() {
         if (u.uinwater || u.uburied)
             throw new Error('moveloop_core(): under_water() not ported yet');
 
-        /* see_nearby_monsters(): display only, not ported yet */
+        await see_nearby_monsters();
     } /* actual time passed */
 
     /* once-per-player-input things go here */

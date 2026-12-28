@@ -225,6 +225,8 @@ export function free_region(reg) {
 export function add_region(reg) {
     const regions = level_regions();
 
+    if ((game.level.max_regions ?? 0) <= regions.length)
+        game.level.max_regions = (game.level.max_regions ?? 0) + 10;
     regions.push(reg); /* gr.regions[svn.n_regions++] = reg */
     /* Check for monsters inside the region */
     for (let i = reg.bounding_box.lx; i <= reg.bounding_box.hx; i++)
@@ -313,6 +315,7 @@ export function clear_regions() {
     for (const reg of level_regions())
         free_region(reg);
     game.level.regions = [];
+    game.level.max_regions = 0;
 }
 
 /* C ref: region.c callbacks[] -- INSIDE_GAS_CLOUD 0, EXPIRE_GAS_CLOUD 1 */
@@ -608,6 +611,7 @@ export function rest_regions_data(data, ghostly) {
         }
         r.max_monst = r.n_monst;
         regions.push(r);
+        game.level.max_regions = regions.length;
     }
     /* remove expired regions, do not trigger the expire_f callback (yet!);
        also update monster lists if this data is coming from a bones file */

@@ -44,11 +44,12 @@ import { A_CHA, MM_EDOG, NO_MINVENT, NON_PM, STRAT_WAITFORU,
 import { mons, PM_LITTLE_DOG, PM_KITTEN, PM_PONY, PM_CAVE_DWELLER,
          PM_SAMURAI, PM_BARBARIAN, PM_RANGER, M2_STALK,
          PM_LONG_WORM } from './monsters.js';
-import { AMULET_OF_YENDOR } from './objects.js';
+import { AMULET_OF_YENDOR, EXPENSIVE_CAMERA } from './objects.js';
+import { carrying } from './invent.js';
 import { makemon, is_domestic, set_malign, put_saddle_on_mon,
          m_at, pm_to_cham, place_monster } from './makemon.js';
 import { monsndx, regenerates } from './mondata.js';
-import { healmon } from './mon.js';
+import { healmon, see_monster_closeup } from './mon.js';
 import { M1_CARNIVORE, M1_HERBIVORE, S_MIMIC } from './monsters.js';
 import { LARGEST_INT, M_AP_NOTHING, In_endgame } from './const.js';
 import { mon_track_clear } from './monmove.js';
@@ -159,7 +160,7 @@ function pet_type() {
 }
 
 // C ref: dog.c makedog()
-export function makedog() {
+export async function makedog() {
     const g = game;
     let mtmp;
     let petname;
@@ -215,7 +216,7 @@ export function makedog() {
            and for tourist treat it as having already been photographed */
         g.bhitpos = { x: mtmp.mx, y: mtmp.my };
         g.notonhead = false;
-        /* see_monster_closeup(): mvitals seen bits only, not ported yet */
+        await see_monster_closeup(mtmp, !!carrying(EXPENSIVE_CAMERA)); /* photo */
     } else {
         console.error("impossible: makedog() when startingpet_mid is already non-zero?");
     }

@@ -12,6 +12,7 @@ import { getRngLog } from './rng.js';
 import { resetInputState } from './input.js';
 import { InMemoryStorage } from './storage.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
+import { export_livesnap } from './livesnap_export.js';
 import { History, parseHistoryCommand, countBeforeUndoKey } from './undo.js';
 
 const NO_COLOR = 8;                 // the terminal grid's "default" color
@@ -270,7 +271,9 @@ class Session {
     }
 
     async exportLivesnap() {
-        throw new Error('exportLivesnap() not ported yet');
+        if (this.current.phase !== 'command' || this.typed)
+            throw new Error('exportLivesnap() works only when the game waits for a command');
+        return export_livesnap(this.config, undoEnabled());
     }
 
     async close() {

@@ -63,7 +63,7 @@ function zero_you() {
                            () => ({ extrinsic: 0, intrinsic: 0, blocked: 0 })),
         umconf: 0, usick_type: 0,
         nv_range: 0, xray_range: 0, unblind_telepat_range: 0,
-        bglyph: 0, cglyph: 0, bc_order: 0, bc_felt: 0,
+        bglyph: null, cglyph: null, bc_order: 0, bc_felt: 0,
         umonster: 0, umonnum: 0, mh: 0, mhmax: 0, mtimedone: 0,
         macurr: attribs(), mamax: attribs(), ulycn: 0,
         ucreamed: 0, uswldtim: 0, uswallow: 0, uinwater: 0, uundetected: 0,
