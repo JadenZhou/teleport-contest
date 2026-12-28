@@ -83,6 +83,37 @@ import { S_VORTEX as S_VORTEX_SP, PM_AIR_ELEMENTAL as PM_AIR_ELEMENTAL_SP,
 import { rndcurse } from './sit.js';
 import { shieldeff } from './display.js';
 import { take_gold } from './sit.js';
+import { explode } from './explode.js';
+import { spell_damage_bonus, zhitm, exclam, unturn_dead } from './zap.js';
+import { EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, HEAD, Is_waterlevel, ZAP_POS, IS_DOOR, D_ISOPEN,
+         SPACE_POS, POOL, MOAT, DRAWBRIDGE_UP, LAVAPOOL, D_CLOSED, D_LOCKED, N_DIRS, XKILL_GIVEMSG, xdir, ydir, SPINE, ACH_INVK, NO_MINVENT, u_at } from './const.js';
+import { cansee } from './vision.js';
+import { make_familiar } from './dog.js';
+import { BClairvoyant, Hallucination, Blind } from './youprop.js';
+import { do_vicinity_map } from './detect.js';
+import { getpos_sethilite, getpos } from './getpos.js';
+import { tty_clear_nhwindow } from './wintty.js';
+import { distmin } from './hacklib.js';
+import { m_at, makemon, set_malign } from './makemon.js';
+import { canspotmon, tmp_at, DISP_BEAM, zapdir_to_glyph, nh_delay_output, canseemon, map_invisible,
+         DISP_END, DISP_CHANGE, You_hear } from './display.js';
+import { walk_path } from './dothrow.js';
+import { rn2_on_display_rng, d } from './rng.js';
+import { AD_ELEC, mons, PM_MASTER_LICH, PM_NALFESHNEE } from './monsters.js';
+import { DEADMONSTER, xkilled, wakeup } from './mon.js';
+import { mon_nam, Monnam } from './do_name.js';
+import { resists_elec, defended } from './mondata.js';
+import { makeknown, observe_object } from './o_init.js';
+import { invocation_pos } from './mklev.js';
+import { On_stairs } from './dogmove.js';
+import { CANDELABRUM_OF_INVOCATION, BELL_OF_OPENING } from './objects.js';
+import { record_achievement } from './insight.js';
+import { something } from './dokick.js';
+import { mkinvokearea, mkundead } from './mklev.js';
+import { is_undead, is_vampshifter } from './mondata.js';
+import { sgn, mdistu } from './hacklib.js';
+import { tamedog } from './dog.js';
+import { monflee } from './monmove.js';
 
 const KEEN = 20000; /* C ref: spell.c */
 
@@ -478,7 +509,10 @@ async function learn() {
     await exercise(A_WIS, true); /* you're studying. */
     booktype = book.otyp;
     if (booktype === SPE_BOOK_OF_THE_DEAD)
-        throw new Error('learn(): deadbook() not ported yet');
+        {
+        await deadbook(book);
+        return 0;
+    }
 
     splname = objects[booktype].oc_name_known
               ? `"${OBJ_NAME(objects[booktype])}"`
@@ -976,8 +1010,34 @@ export async function spelleffects(spell_otyp, atme, force) {
      */
     case O.SPE_FIREBALL:
     case O.SPE_CONE_OF_COLD:
-        if (role_skill >= P_SKILLED)
-            throw new Error('spelleffects(): skilled fireball/cone of cold (throwspell()) not ported yet');
+        if (role_skill >= P_SKILLED) {
+            if (await throwspell()) {
+                const cc = { x: u.dx, y: u.dy };
+                let n = rnd(8) + 1;
+                while (n--) {
+                    if (!u.dx && !u.dy && !u.dz) {
+                        if ((damage = await zapyourself(pseudo, true)) !== 0)
+                            await losehp(damage, `zapped ${uhim()}self with a spell`,
+                                         NO_KILLER_PREFIX);
+                    } else {
+                        await explode(u.dx, u.dy, otyp - O.SPE_MAGIC_MISSILE + 10,
+                                      spell_damage_bonus(Math.trunc(u.ulevel / 2) + 1),
+                                      0, (otyp === O.SPE_CONE_OF_COLD)
+                                         ? EXPL_FROSTY : EXPL_FIERY);
+                    }
+                    u.dx = cc.x + rnd(3) - 2;
+                    u.dy = cc.y + rnd(3) - 2;
+                    if (!isok(u.dx, u.dy) || !cansee(u.dx, u.dy)
+                        || IS_STWALL(game.level.at(u.dx, u.dy).typ)
+                        || u.uswallow) {
+                        /* Spell is reflected back to center */
+                        u.dx = cc.x;
+                        u.dy = cc.y;
+                    }
+                }
+            }
+            break;
+        } /* else */
         /* FALLTHROUGH */
     /* these spells are all duplicates of wand effects */
     // eslint-disable-next-line no-fallthrough
@@ -1089,9 +1149,17 @@ export async function spelleffects(spell_otyp, atme, force) {
         break;
     }
     case O.SPE_CREATE_FAMILIAR:
-        throw new Error('spelleffects(): make_familiar() not ported yet');
+        await make_familiar(null, u.ux, u.uy, false);
+        break;
     case O.SPE_CLAIRVOYANCE:
-        throw new Error('spelleffects(): do_vicinity_map() not ported yet');
+        if (!BClairvoyant()) {
+            if (role_skill >= P_SKILLED)
+                pseudo.blessed = 1; /* detect monsters as well as map */
+            await do_vicinity_map(pseudo);
+        /* at present, only one thing blocks clairvoyance */
+        } else if (game.uarmh && game.uarmh.otyp === O.CORNUTHAUM)
+            await You(`sense a pointy hat on top of your ${body_part(HEAD)}.`);
+        break;
     case O.SPE_PROTECTION:
         await cast_protection();
         break;
@@ -1100,7 +1168,8 @@ export async function spelleffects(spell_otyp, atme, force) {
             await pline(nothing_happens);
         break;
     case O.SPE_CHAIN_LIGHTNING:
-        throw new Error('spelleffects(): cast_chain_lightning() not ported yet');
+        await cast_chain_lightning();
+        break;
     default:
         impossible(`Unknown spell ${spell} attempted.`);
         obfree(pseudo, null);
@@ -1762,5 +1831,394 @@ async function cast_protection() {
         find_ac_sp();
     } else {
         await Your("skin feels warm for a moment.");
+    }
+}
+
+// C ref: spell.c throwspell()
+async function throwspell() {
+    const u = game.u;
+
+    const cc = {}, uc = {};
+    let mtmp;
+
+    if (u.uinwater) {
+        await pline("You're joking!  In this weather?");
+        return 0;
+    } else if (Is_waterlevel(u.uz)) {
+        await You("had better wait for the sun to come out.");
+        return 0;
+    }
+
+    await pline("Where do you want to cast the spell?");
+    cc.x = u.ux;
+    cc.y = u.uy;
+    await getpos_sethilite(display_spell_target_positions,
+                     can_center_spell_location);
+    if (await getpos(cc, true, "the desired position") < 0)
+        return 0; /* user pressed ESC */
+    tty_clear_nhwindow(game.WIN_MESSAGE); /* discard any autodescribe feedback */
+
+    /* The number of moves from hero to where the spell drops.*/
+    if (distmin(u.ux, u.uy, cc.x, cc.y) > 10) {
+        await pline_The("spell dissipates over the distance!");
+        return 0;
+    } else if (u.uswallow) {
+        await pline_The("spell is cut short!");
+        exercise(A_WIS, false); /* What were you THINKING! */
+        u.dx = 0;
+        u.dy = 0;
+        return 1;
+    } else if (((cc.x !== u.ux || cc.y !== u.uy) && !cansee(cc.x, cc.y)
+                && (!(mtmp = m_at(cc.x, cc.y)) || !canspotmon(mtmp)))
+               || IS_STWALL(game.level.at(cc.x, cc.y).typ)) {
+        await Your("mind fails to lock onto that location!");
+        return 0;
+    }
+
+    uc.x = u.ux;
+    uc.y = u.uy;
+
+    await walk_path(uc, cc, spell_aim_step, 0);
+
+    u.dx = cc.x;
+    u.dy = cc.y;
+    return 1;
+}
+
+// C ref: spell.c spell_aim_step()
+function spell_aim_step(UNUSED, x, y) {
+    if (!isok(x,y))
+        return false;
+    if (!ZAP_POS(game.level.at(x, y).typ)
+        && !(IS_DOOR(game.level.at(x, y).typ) && (game.level.at(x, y).doormask & D_ISOPEN)))
+        return false;
+    return true;
+}
+
+// C ref: spell.c cast_chain_lightning()
+// C ref: spell.c CHAIN_LIGHTNING_LIMIT, CHAIN_LIGHTNING_POS()
+const CHAIN_LIGHTNING_LIMIT = 100;
+/* it only covers open space */
+function CHAIN_LIGHTNING_POS(x, y) {
+    if (!isok(x, y))
+        return false;
+    const lev = game.level.at(x, y), typ = lev.typ;
+    return SPACE_POS(typ) || typ === POOL || typ === MOAT /* not WATER */
+           || typ === DRAWBRIDGE_UP || typ === LAVAPOOL /* not LAVAWALL */
+           || (IS_DOOR(typ) && !(lev.doormask & (D_CLOSED | D_LOCKED)));
+}
+
+async function cast_chain_lightning() {
+    const u = game.u;
+
+    const clq = { q: [], head: 0, tail: 0, displayed_beam: Hallucination() ? rn2_on_display_rng(6) : (AD_ELEC - 1) };
+
+    if (u.uswallow) {
+        // TODO: damage the engulfer
+        return;
+    }
+
+    /* set the type of beam we're using; the direction here is arbitrary
+       because we change the beam direction just before drawing the beam
+       anyway */
+    await tmp_at(DISP_BEAM, zapdir_to_glyph(0, 1, clq.displayed_beam));
+
+    /* start by propagating in all directions from the caster */
+    for (let dir = 0; dir < N_DIRS; dir++) {
+        let zap = { dir, x: u.ux, y: u.uy, strength: 2 };
+
+        await propagate_chain_lightning(clq, zap);
+    }
+    await nh_delay_output();
+
+    while (clq.head < clq.tail) {
+        let delay_tail = clq.tail;
+
+        while (clq.head < delay_tail) {
+            const zap = { ...clq.q[clq.head++] };
+            /* damage any monster that was hit */
+            let mon = m_at(zap.x, zap.y);
+
+            if (mon) {
+                const unused = {}; /* AD_ELEC can't destroy armor */
+                let dmg;
+
+                game.notonhead = (mon.mx !== game.bhitpos.x
+                                || mon.my !== game.bhitpos.y);
+                dmg = await zhitm(mon, 10 + (AD_ELEC - 1), 2, unused);
+
+                if (dmg) {
+                    /* mon has been damaged, but we haven't yet printed the
+                       messages or given kill credit; assume the hero can
+                       sense their spell hitting monsters, because they can
+                       steer it away from peacefuls */
+                    if (DEADMONSTER(mon)) {
+                        await xkilled(mon, XKILL_GIVEMSG);
+                    } else {
+                        await pline(`You shock ${mon_nam(mon)}${exclam(dmg)}`);
+                        /* if a long worm, only map 'I' for its head */
+                        if (!canseemon(mon) && !game.notonhead)
+                            /* FIXME: this doesn't work, possibly because
+                               cleaning up tmp_at() restores old glyph? */
+                            map_invisible(zap.x, zap.y);
+                    }
+                } else if (canseemon(mon)) {
+                    await pline(`${Monnam(mon)} resists.`);
+                }
+                if (!DEADMONSTER(mon)) {
+                    /* wakeup is via attack, but since mon is already
+                       hostile we pass via_attack==False rather than True,
+                       otherwise other monsters witnessing this would treat
+                       it as seeing hero attack a peaceful; mimic will be
+                       exposed; forcefight makes hider unhide */
+                    game.context.forcefight = (game.context.forcefight || 0) + 1;
+                    await wakeup(mon, false);
+                    game.context.forcefight--;
+                }
+            }
+
+            /* each zap propagates forwards with 1 less strength, and
+               diagonally with 0 strength (thus the diagonal zaps aren't
+               drawn and don't spread unless they hit a monster);
+               exception: if the zap just hit a monster, the diagonals have
+               as much strength as the forwards zap */
+            if (!zap.strength)
+                continue; /* happens upon hitting a shock-resistant monster */
+            zap.strength--;
+
+            await propagate_chain_lightning(clq, zap);
+
+            if (zap.strength < 2)
+                zap.strength = 0;
+            else if (u.uen > 0)
+                u.uen--; /* propagating past mons increases Pw cost a bit */
+            zap.dir = (zap.dir + 7) % N_DIRS;
+            await propagate_chain_lightning(clq, zap);
+
+            zap.dir = (zap.dir + 2) % N_DIRS;
+            await propagate_chain_lightning(clq, zap);
+        }
+        await nh_delay_output();
+    }
+    await nh_delay_output();
+    await nh_delay_output();
+
+    await tmp_at(DISP_END, 0);
+}
+
+// C ref: spell.c propagate_chain_lightning()
+async function propagate_chain_lightning(clq, zap) {
+    let mon;
+
+    zap = { ...zap }; /* a struct, passed by value */
+
+    zap.x += xdir[zap.dir];
+    zap.y += ydir[zap.dir];
+
+    if (clq.tail >= CHAIN_LIGHTNING_LIMIT)
+        return;    /* zap has covered too many squares */
+    if (!CHAIN_LIGHTNING_POS(zap.x, zap.y))
+        return;    /* zap can't go to this square */
+
+    mon = m_at(zap.x, zap.y);
+    if (mon && mon.mpeaceful)
+        return;    /* chain lightning avoids peaceful and tame monsters */
+
+    /* When hitting a monster that isn't electricity-resistant, a
+       particular chain lightning zap regains all its power, allowing it to
+       chain to other monsters; upon hitting a shock-resistant monster it
+       can't continue any further, but we let it hit the monster to show
+       the shield effect */
+    if (mon && !resists_elec(mon) && !defended(mon, AD_ELEC))
+        zap.strength = 3;
+    else if (mon)
+        zap.strength = 0;
+
+    /* Unless it hits a monster, the last square of a zap isn't drawn on
+       screen and can't propagate further, so it may as well be discarded
+       now */
+    if (!mon && !zap.strength)
+        return;
+
+    /* The same square can't be chained to twice. */
+    for (let i = 0; i < clq.tail; i++) {
+        if (clq.q[i].x === zap.x && clq.q[i].y === zap.y)
+            return;
+    }
+
+    /* This array access must be inbounds due to the CHAIN_LIGHTNING_LIMIT
+       check earlier. */
+    clq.q[clq.tail++] = zap;
+
+    /* Draw it. */
+    await tmp_at(DISP_CHANGE, zapdir_to_glyph(xdir[zap.dir], ydir[zap.dir],
+                                        clq.displayed_beam));
+    await tmp_at(zap.x, zap.y);
+}
+
+// C ref: spell.c deadbook()
+async function deadbook(book2) {
+    let raise_dead = false;
+    const u = game.u;
+
+    let mtmp;
+    let mm;
+
+    await You("turn the pages of the Book of the Dead...");
+    makeknown(SPE_BOOK_OF_THE_DEAD);
+    observe_object(book2); /* in case blind now and hasn't been seen yet */
+    /* KMH -- Need ->known to avoid "_a_ Book of the Dead" */
+    book2.known = 1;
+    if (invocation_pos(u.ux, u.uy) && !On_stairs(u.ux, u.uy)) {
+        let otmp;
+        let arti1_primed = false, arti2_primed = false, arti_cursed = false;
+
+        if (raise_dead || book2.cursed) {
+            await pline_The(`${Blind() ? "Book seems to be ignoring you" : "runes appear scrambled.  You can't read them"}!`);
+            return;
+        }
+
+        if (!u.uhave.bell || !u.uhave.menorah) {
+            await pline(`A chill runs down your ${body_part(SPINE)}.`);
+            if (!u.uhave.bell) {
+                
+                await You_hear("a faint chime...");
+            }
+            if (!u.uhave.menorah)
+                await pline("Vlad's doppelganger is amused.");
+            return;
+        }
+
+        for (otmp = game.invent; otmp; otmp = otmp.nobj) {
+            if (otmp.otyp === CANDELABRUM_OF_INVOCATION && otmp.spe === 7
+                && otmp.lamplit) {
+                if (!otmp.cursed)
+                    arti1_primed = true;
+                else
+                    arti_cursed = true;
+            }
+            if (otmp.otyp === BELL_OF_OPENING
+                && (game.moves - otmp.age) < 5) { /* you rang it recently */
+                if (!otmp.cursed)
+                    arti2_primed = true;
+                else
+                    arti_cursed = true;
+            }
+        }
+
+        if (arti_cursed) {
+            await pline_The("invocation fails!");
+            /* this used to say "your artifacts" but the invocation tools
+               are not artifacts */
+            await pline("At least one of your relics is cursed...");
+        } else if (arti1_primed && arti2_primed) {
+            let soon = d(2, 6); /* time til next intervene() */
+
+            /* successful invocation */
+            await mkinvokearea();
+            u.uevent.invoked = 1;
+            record_achievement(ACH_INVK);
+            /* in case you haven't killed the Wizard yet, behave as if
+               you just did */
+            u.uevent.udemigod = 1; /* wizdeadorgone() */
+            if (!u.udg_cnt || u.udg_cnt > soon)
+                u.udg_cnt = soon;
+        } else { /* at least one relic not prepared properly */
+            await You(`have a feeling that ${something} is amiss...`);
+            raise_dead = true;
+        }
+        if (!raise_dead)
+            return;
+    }
+
+    /* when not an invocation situation */
+    if (raise_dead || book2.cursed) {
+        await You("raised the dead!");
+        /* first maybe place a dangerous adversary */
+        if (!rn2(3) && ((mtmp = makemon(mons[PM_MASTER_LICH], u.ux, u.uy,
+                                        NO_MINVENT)) 
+                        || (mtmp = makemon(mons[PM_NALFESHNEE], u.ux, u.uy,
+                                           NO_MINVENT)) )) {
+            mtmp.mpeaceful = 0;
+            set_malign(mtmp);
+        }
+        /* next handle the affect on things you're carrying */
+        await unturn_dead(game.youmonst);
+        /* last place some monsters around you */
+        mm.x = u.ux;
+        mm.y = u.uy;
+        await mkundead(mm, true, NO_MINVENT);
+    } else if (book2.blessed) {
+        for (const m of (game.level.monsters || []).slice()) /* iter_mons() */
+            if (!DEADMONSTER(m))
+                await deadbook_pacify_undead(m);
+    } else {
+        switch (rn2(3)) {
+        case 0:
+            await Your("ancestors are annoyed with you!");
+            break;
+        case 1:
+            await pline_The("headstones in the cemetery begin to move!");
+            break;
+        default:
+            await pline("Oh my!  Your name appears in the book!");
+        }
+    }
+    return;
+}
+
+// C ref: spell.c can_center_spell_location()
+function can_center_spell_location(x, y) {
+    const u = game.u;
+
+    if (distmin(u.ux, u.uy, x, y) > 10)
+        return false;
+    return (isok(x, y) && cansee(x, y) && !(IS_STWALL(game.level.at(x, y).typ)));
+}
+
+// C ref: spell.c display_spell_target_positions()
+async function display_spell_target_positions(on_off) {
+    const u = game.u;
+
+    let x, y, dx, dy;
+    let dist = 10;
+
+    if (on_off) {
+        /* on */
+        await tmp_at(DISP_BEAM, 0 /* cmap_to_glyph(S_goodpos) */);
+        for (dx = -dist; dx <= dist; dx++)
+            for (dy = -dist; dy <= dist; dy++) {
+                x = u.ux + dx;
+                y = u.uy + dy;
+                /* hero's location is allowed but highlighting the hero's
+                   spot makes map harder to read (if using '$' rather than
+                   by changing background color) */
+                if (u_at(x, y))
+                    continue;
+                if (can_center_spell_location(x, y))
+                    await tmp_at(x, y);
+            }
+    } else {
+        /* off */
+        await tmp_at(DISP_END, 0);
+    }
+}
+
+// C ref: spell.c deadbook_pacify_undead()
+async function deadbook_pacify_undead(mtmp) {
+    const u = game.u;
+
+    if ((is_undead(mtmp.data) || is_vampshifter(mtmp))
+        && cansee(mtmp.mx, mtmp.my)) {
+        mtmp.mpeaceful = true;
+        if (sgn(mtmp.data.maligntyp) === sgn(u.ualign.type)
+            && mdistu(mtmp) < 4)
+            if (mtmp.mtame) {
+                if (mtmp.mtame < 20)
+                    mtmp.mtame++;
+            } else
+                await tamedog(mtmp, null, true);
+        else
+            await monflee(mtmp, 0, false, true);
     }
 }

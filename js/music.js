@@ -399,14 +399,15 @@ export async function do_play_instrument(instr) {
                 for (x = u.ux - 1; x <= u.ux + 1; x++) {
                     if (!isok(x, y))
                         continue;
-                    if (find_drawbridge(x, y)) {
+                    const db = find_drawbridge(x, y);
+                    if (db) {
                         /* tune now fully known */
                         u.uevent.uheard_tune = 2;
                         record_achievement(ACH_TUNE);
-                        if (game.level.at(x, y).typ === DRAWBRIDGE_DOWN)
-                            await close_drawbridge(x, y);
+                        if (game.level.at(db.x, db.y).typ === DRAWBRIDGE_DOWN)
+                            await close_drawbridge(db.x, db.y);
                         else
-                            await open_drawbridge(x, y);
+                            await open_drawbridge(db.x, db.y);
                         return ECMD_TIME;
                     }
                 }

@@ -531,7 +531,7 @@ export function is_plural(o) {
             || (o.oartifact === ART_EYES_OF_THE_OVERWORLD
                 && !undiscovered_artifact(ART_EYES_OF_THE_OVERWORLD)));
 }
-function pair_of(o) {
+export function pair_of(o) {
     return (o.otyp === LENSES
             || (o.oclass === ARMOR_CLASS
                 && (objects[o.otyp].oc_armcat === ARM_GLOVES

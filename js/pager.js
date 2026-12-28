@@ -934,7 +934,7 @@ function trap_description(tnum, x, y) {
 }
 
 /* C ref: display.h glyph_is_*() for a glyph_at() glyph */
-function glyph_is_monster(glyph) { return glyph.kind === 'mon'; }
+export function glyph_is_monster(glyph) { return glyph.kind === 'mon'; }
 function glyph_is_object(glyph) { return glyph.kind === 'obj'; }
 function glyph_is_trap(glyph) { return glyph.kind === 'trap'; }
 function glyph_is_statue(glyph) {

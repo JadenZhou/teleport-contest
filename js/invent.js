@@ -157,6 +157,16 @@ import { instapetrify } from './trap.js';
 import { poly_when_stoned } from './mondata.js';
 import { CXN_PFX_THE, CXN_ARTICLE as CXN_ARTICLE_IV } from './const.js';
 import { dungeon_display_name } from './ext_events.js';
+import { Is_box } from './objects.js';
+import { ansimpleoname } from './iactions.js';
+import { safe_qbuf, query_objlist, allow_all } from './pickup.js';
+import { floor_pile_at } from './cmd.js';
+import { is_pool_or_lava } from './hack.js';
+import { Underwater } from './youprop.js';
+import { hliquid } from './potion.js';
+import { is_plural, pair_of } from './wield.js';
+import { BY_NEXTHERE } from './const.js';
+import { observe_object } from './o_init.js';
 
 const invlet_basic = 52;
 const GOLD_SYM = '$';
@@ -3831,4 +3841,88 @@ export function count_contents(
             count += quantity ? otmp.quan : 1;
     }
     return count;
+}
+
+// C ref: invent.c cinv_doname()
+/* query_objlist callback: return the name of 'obj', with "trapped" added
+   for a container that's known to be */
+function cinv_doname(obj) {
+    let result = doname(obj);
+
+    if (obj.otrapped && !(Is_box(obj) && obj.tknown && obj.dknown)) {
+        const p = result.indexOf(" locked"), q = result.indexOf(" unlocked");
+        if (p >= 0 && (q < 0 || p < q))
+            result = result.replace(" locked ", " trapped locked ");
+        else if (q >= 0)
+            result = result.replace(" unlocked ", " trapped unlocked ");
+        /* might have changed "an unlocked" to "an trapped unlocked" */
+        result = result.replace("an trapped ", "a trapped ");
+    }
+    return result;
+}
+
+// C ref: invent.c cinv_ansimpleoname()
+function cinv_ansimpleoname(obj) {
+    const result = ansimpleoname(obj);
+
+    if (obj.otrapped) /* [C's strncmp() tests are inverted] */
+        return result.startsWith("a ") ? result.replace("an ", "an trapped ")
+                                       : result.replace("a ", "a trapped ");
+    return result;
+}
+
+// C ref: invent.c display_cinventory()
+/*
+ * Display the contents of a container in inventory style.
+ * Currently, this is only used for statues, via wand of probing.
+ * [No longer true; also used for boxes when #force and #tip...]
+ */
+export async function display_cinventory(obj) {
+    const qbuf = safe_qbuf("Contents of ", ":", obj, cinv_doname,
+                           cinv_ansimpleoname, "that");
+
+    if (obj.cobj?.length)
+        await query_objlist(qbuf, obj.cobj, INVORDER_SORT, [], PICK_NONE,
+                            allow_all);
+    else
+        await invdisp_nothing(qbuf, "(empty)");
+    obj.cknown = 1;
+}
+
+// C ref: invent.c display_binventory()
+/*
+ * Display a list of buried items in inventory style.  Return a non-zero
+ * value if there were items at that spot.
+ */
+export async function display_binventory(x, y, as_if_seen) {
+    let underwhat = "here", n2 = 0;
+    const pile = floor_pile_at(x, y), obj = pile[0];
+
+    if (is_pool_or_lava(x, y) && !Underwater() && obj) {
+        const real_liquid = is_pool(x, y) ? "water" : "lava",
+            seen_liquid = hliquid(real_liquid);
+
+        if (pile.length === 1) {
+            let more_than_1 = is_plural(obj);
+            await There(`${more_than_1 ? "are" : "is"} ${doname(obj)} under the ${seen_liquid} here.`);
+            if (pair_of(obj)) /* pair of boots or gloves => "them" */
+                more_than_1 = true;
+            underwhat = more_than_1 ? "under them" : "beneath it";
+        } else {
+            await query_objlist(`Things that are under the ${seen_liquid} here:`,
+                                pile, BY_NEXTHERE, [], PICK_NONE, allow_all);
+            underwhat = "beneath them";
+        }
+        n2 = pile.length;
+    }
+
+    /* count # of objects here */
+    const here = (game.level.buriedobjlist || [])
+        .filter(o => o.ox === x && o.oy === y);
+    if (as_if_seen)
+        here.forEach(observe_object);
+    if (here.length)
+        await query_objlist(`Things that are buried ${underwhat}:`, here,
+                            INVORDER_SORT, [], PICK_NONE, allow_all);
+    return here.length + n2;
 }

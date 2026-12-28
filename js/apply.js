@@ -4585,7 +4585,7 @@ async function use_trap(otmp) {
     }
     ttyp = (otmp.otyp === LAND_MINE) ? LANDMINE : BEAR_TRAP;
     if (otmp === game.trapinfo.tobj && u_at(game.trapinfo.tx, game.trapinfo.ty)) {
-        await You(`resume setting ${shk_your(buf, otmp)}${trapname(ttyp, false)}.`);
+        await You(`resume setting ${shk_your(otmp)}${trapname(ttyp, false)}.`);
         set_occupation(set_trap, occutext, 0);
         return;
     }
@@ -4629,7 +4629,7 @@ async function use_trap(otmp) {
             return;
         }
     }
-    await You(`begin setting ${shk_your(buf, otmp)}${trapname(ttyp, false)}.`);
+    await You(`begin setting ${shk_your(otmp)}${trapname(ttyp, false)}.`);
     await use_unpaid_trapobj(otmp, u.ux, u.uy);
     set_occupation(set_trap, occutext, 0);
     return;

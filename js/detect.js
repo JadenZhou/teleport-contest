@@ -138,6 +138,12 @@ import { depth } from './dungeon.js';
 import { glyph_cmapidx, is_cmap_furniture } from './getpos.js';
 import { same_glyph } from './lock.js';
 import { tty_display_map_nhwindow } from './wintty.js';
+import { Clairvoyant, EDetect_monsters, uprop } from './youprop.js';
+import { IN_SIGHT, DETECT_MONSTERS, I_SPECIAL, OBJ_AT, u_at } from './const.js';
+import { vobj_at, see_monsters } from './display.js';
+import { observe_object } from './o_init.js';
+import { glyph_is_monster } from './pager.js';
+import { PM_LONG_WORM_TAIL } from './monsters.js';
 
 // C ref: lock.c cvt_sdoor_to_door()
 export function cvt_sdoor_to_door(lev) {
@@ -2176,4 +2182,134 @@ function level_distance(where) {
             res = "near you";
     }
     return res;
+}
+
+// C ref: detect.c do_vicinity_map()
+export async function do_vicinity_map(sobj) /* scroll--actually fake spellbook--object */
+{
+    const u = game.u;
+
+    let zx, zy;
+    let mtmp;
+    let otmp;
+    let save_EDetect_mons;
+    let save_viz_uyux;
+    let unconstrained, refresh = false, mdetected = false, odetected = false, extended = (sobj && (sobj.blessed || Clairvoyant())), random_farsight = !sobj;
+    let newglyph, oldglyph, lo_y = ((u.uy - 5 < 0) ? 0 : u.uy - 5), hi_y = ((u.uy + 6 >= ROWNO) ? ROWNO - 1 : u.uy + 6), lo_x = ((u.ux - 9 < 1) ? 1 : u.ux - 9), hi_x = ((u.ux + 10 >= COLNO) ? COLNO - 1 : u.ux + 10), ter_typ = TER_DETECT | TER_MAP | TER_TRP | TER_OBJ;
+
+    /*
+     * 3.6.0 attempted to emphasize terrain over transient map
+     * properties (monsters and objects) but that led to problems.
+     * Notably, known trap would be displayed instead of a monster
+     * on or in it and then the display remained that way after the
+     * clairvoyant snapshot finished.  That could have been fixed by
+     * issuing --More-- and then regular vision update, but we want
+     * to avoid that when having a clairvoyant episode every N turns
+     * (from donating to a temple priest or by carrying the Amulet).
+     * Unlike when casting the spell, it is much too intrusive when
+     * in the midst of walking around or combatting monsters.
+     *
+     * As of 3.6.2, show terrain, then object, then monster like regular
+     * map updating, except in this case the map locations get marked
+     * as seen from every direction rather than just from direction of
+     * hero.  Skilled spell marks revealed objects as 'seen up close'
+     * (but for piles, only the top item) and shows monsters as if
+     * detected.  Non-skilled and timed clairvoyance reveals non-visible
+     * monsters as 'remembered, unseen'.
+     */
+
+    /* if hero is engulfed, show engulfer at <u.ux,u.uy> */
+    save_viz_uyux = game.viz_array[u.uy][u.ux];
+    if (u.uswallow)
+        game.viz_array[u.uy][u.ux] |= IN_SIGHT; /* <x,y> are reversed, [y][x] */
+    save_EDetect_mons = EDetect_monsters();
+    /* for skilled spell, getpos() scanning of the map will display all
+       monsters within range; otherwise, "unseen creature" will be shown */
+    uprop(DETECT_MONSTERS).extrinsic |= I_SPECIAL;
+    unconstrained = unconstrain_map();
+    for (zx = lo_x; zx <= hi_x; zx++)
+        for (zy = lo_y; zy <= hi_y; zy++) {
+            oldglyph = glyph_at(zx, zy);
+            /* this will remove 'remembered, unseen mon' (and objects) */
+            show_map_spot(zx, zy, Confusion());
+            /* if there are any objects here, see the top one */
+            if (OBJ_AT(zx, zy)) {
+                /* not vobj_at(); this is not vision-based access;
+                   unlike object detection, we don't notice buried items */
+                otmp = vobj_at(zx, zy);
+                if (extended)
+                    observe_object(otmp);
+                map_object(otmp, true);
+                newglyph = glyph_at(zx, zy);
+                /* if otmp is underwater, we'll need to redisplay the water */
+                if (!same_glyph(newglyph, oldglyph) && covers_objects(zx, zy))
+                    odetected = true;
+            }
+            /* if there is a monster here, see or detect it,
+               possibly as "remembered, unseen monster" */
+            if ((mtmp = m_at(zx, zy)) 
+                && mtmp.mx === zx && mtmp.my === zy) { /* skip worm tails */
+                /* if we're going to offer browse_map()/getpos() scanning of
+                   the map and we're not doing extended/blessed clairvoyance
+                   (hence must be swallowed or underwater), show "unseen
+                   creature" unless map already displayed a monster here */
+                if ((unconstrained || !game.level.flags.hero_memory)
+                    && !extended && (zx !== u.ux || zy !== u.uy)
+                    && !glyph_is_monster(oldglyph))
+                    map_invisible(zx, zy);
+                else
+                    map_monst(mtmp, false);
+                newglyph = glyph_at(zx, zy);
+                if (extended && !same_glyph(newglyph, oldglyph)
+                    && !glyph_is_invisible(newglyph))
+                    mdetected = true;
+            }
+        }
+
+    /* when this instance of clairvoyance is random (see allmain()) and
+       the only reason to browse the map is that previously undetected
+       monster(s) or object(s) have been revealed, player can prevent
+       the you-sense-your-surroundings message and browse operation from
+       happening by setting 'quick_farsight' option; for clairvoyance
+       spell, that option is ignored because the message and the pause
+       for map browsing isn't as intrusive in that circumstance */
+    if (random_farsight && game.flags.quick_farsight)
+        mdetected = odetected = false;
+
+    if (!game.level.flags.hero_memory || unconstrained
+        || mdetected || odetected) {
+        await flush_screen(1);                 /* flush temp screen */
+        /* the getpos() prompt from browse_map() is only shown when
+           flags.verbose is set, but make this unconditional so that
+           not-verbose users become aware of the prompting situation */
+        await You("sense your surroundings.");
+        if (extended || glyph_is_monster(glyph_at(u.ux, u.uy)))
+            ter_typ |= TER_MON;
+        await browse_map(ter_typ, "anything of interest");
+        refresh = true;
+    }
+    reconstrain_map();
+    uprop(DETECT_MONSTERS).extrinsic = save_EDetect_mons;
+    game.viz_array[u.uy][u.ux] = save_viz_uyux;
+
+    /* replace monsters with remembered,unseen monster, then run
+       see_monsters() to update visible ones and warned-of ones */
+    for (zx = lo_x; zx <= hi_x; zx++)
+        for (zy = lo_y; zy <= hi_y; zy++) {
+            if (u_at(zx, zy))
+                continue;
+            newglyph = glyph_at(zx, zy);
+            if (glyph_is_monster(newglyph)
+                && newglyph.mndx !== PM_LONG_WORM_TAIL) {
+                /* map_invisible() was unconditional here but that made
+                   remembered objects be forgotten for the case where a
+                   monster is immediately redrawn by see_monsters() */
+                if ((mtmp = m_at(zx, zy)) === 0 || !canspotmon(mtmp))
+                    map_invisible(zx, zy);
+            }
+        }
+    see_monsters();
+
+    if (refresh)
+        await docrt();
 }

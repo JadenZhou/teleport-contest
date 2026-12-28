@@ -1536,7 +1536,7 @@ export function obj_to_glyph(obj, rng) {
 
 // C ref: display.h random_monster()
 /* won't return STRANGE_OBJECT or the generic objects */
-function random_monster(rng) {
+export function random_monster(rng) {
     return rng(NUMMONS);
 }
 

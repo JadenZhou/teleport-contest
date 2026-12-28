@@ -4242,8 +4242,9 @@ function doname_base(obj, doname_flags) {
                 if (obj.spe === 1)
                     bp += " (laid by you)";
             }
-        } else if (obj.otyp === O.MEAT_RING)
-            xn_not_ported('meat ring');
+        } else if (obj.otyp === O.MEAT_RING
+                   && (obj.owornmask & (W_RINGL | W_RINGR))) /* goto ring */
+            bp += ` (on ${(obj.owornmask & W_RINGR) ? "right" : "left"} ${body_part(HAND)})`;
         break;
     case O.BALL_CLASS:
     case O.CHAIN_CLASS:
