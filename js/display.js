@@ -2575,8 +2575,7 @@ export function feel_location(x, y) {
             if (game.flags.dark_room === false)
                 lev.remembered_glyph = room_cmap_glyph(0); /* S_stone */
             else
-                lev.remembered_glyph = { ...lev.remembered_glyph,
-                                         cmap: 'S_darkroom', cmapidx: 20 /* S_darkroom */ };
+                lev.remembered_glyph = darkroom_glyph(lev.remembered_glyph);
             show_glyph(x, y, lev.remembered_glyph);
         } else if (lev.typ === CORR && lev.remembered_glyph?.cmap === 'S_litcorr'
                    && !lev.waslit) {
