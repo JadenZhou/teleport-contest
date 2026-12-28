@@ -75,7 +75,7 @@ function zero_you() {
             unvegetarian: 0, unvegan: 0, food: 0, gnostic: 0, weaphit: 0,
             killer: 0, literate: 0, polypiles: 0, polyselfs: 0, wishes: 0,
             wisharti: 0, hf_reserved1: 0, sokocheat: 0, pets: 0,
-            reserved1: 0, reserved2: 0, reserved3: 0, reserved4: 0,
+            undos_used: 0, reserved2: 0, reserved3: 0, reserved4: 0,
         },
         uroleplay: {},
         acurr: attribs(), aexe: attribs(), abon: attribs(), amax: attribs(),

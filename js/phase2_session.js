@@ -268,7 +268,7 @@ class Session {
         // turn out to spell #undo or #redo, _restore() takes the mark back.)
         if (!this.typed && this.history.canRedo) {
             this.branching = true;
-            markBranch();
+            countUndoUsed();
         }
         this.typed += key;
         const observation = await this.engine.feed(key);
@@ -333,13 +333,13 @@ class Session {
     // then type the moves after it again.  It then keeps a checkpoint there,
     // since players tend to return to the same place.
     async _restore() {
-        const { checkpoint, moves } = this.history.route();
+        const { checkpoint, moves } = this.history.replayPlan();
         restoreCheckpoint(checkpoint.state);
         writeStorage(this.storage, checkpoint.files);
         await this.engine.resume();
         for (const { keys, branch } of moves) {
             if (branch)
-                markBranch();
+                countUndoUsed();
             for (const key of keys)
                 await this.engine.feed(key);
         }
@@ -370,11 +370,11 @@ function undoEnabled() {
     return game.iflags?.undo !== false;
 }
 
-// Count one more resumption of play after an undo (conduct.reserved1).  It is
+// Count one more resumption of play after an undo (C: conduct.reserved1).  It is
 // part of the game state, so undoing that move takes the mark back, and
 // _restore() makes it again when it retypes the move.
-function markBranch() {
-    game.u.uconduct.reserved1 = (game.u.uconduct.reserved1 || 0) + 1;
+function countUndoUsed() {
+    game.u.uconduct.undos_used = (game.u.uconduct.undos_used || 0) + 1;
 }
 
 export async function createSession(config, context = {}) {

@@ -7,7 +7,7 @@ OPTIONS=playmode:debug,!tutorial,!autopickup\nOPTIONS=suppress_alert:3.4.3\nOPTI
 let bad = 0;
 const top = o => o.screen.cells[0].map(c => c.ch).join('').trimEnd();
 const view = o => JSON.stringify([o.phase, o.turn, o.screen]);
-const conduct = () => game.u.uconduct.reserved1;
+const conduct = () => game.u.uconduct.undos_used;
 async function start(extra, more = {}) {
     const { session, observation } = await createSession({ seed: 2026, datetime: '20260115120000', tzOffset: 0, nethackrc: rc(extra), ...more });
     let last = observation;

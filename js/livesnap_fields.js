@@ -40,7 +40,7 @@ export const ENUMS = registry.enums;
 
 // put(engine value, refs) -> wire; get(wire, refs) -> engine value, also for
 // the undefined of a field left out.  Only references use `refs`: it is the
-// Entities of an export or the Things of an import.
+// Entities of an export or the LiveEntities of an import.
 const codec = (put, get) => ({ put, get });
 const raw = codec(v => v ?? null, v => v ?? null);
 export const int = codec(v => Number(v) || 0, v => v ?? 0);
@@ -159,7 +159,7 @@ const idOf = kind => codec(n => `${kind}:${n}`, idNumber);
 export const history = kind => codec(n => (n ? `${kind}:${n}` : null), id => (id ? idNumber(id) : 0));
 
 // References { $ref } to monsters and objects, for which the engine has
-// pointers: see Entities (export) and Things (import).
+// pointers: see Entities (export) and LiveEntities (import).
 const monsterRef = codec((m, refs) => refs.monster(m), (w, refs) => refs.ref(w));
 const objectRef = codec((o, refs) => refs.object(o), (w, refs) => refs.ref(w));
 // An occupation's object: a pointer, and an id in case that was cleared
@@ -354,7 +354,7 @@ export const HERO_PARTS = {
         literate=uconduct.literate objectPolymorphs=uconduct.polypiles
         selfPolymorphs=uconduct.polyselfs wishes=uconduct.wishes artifactWishes=uconduct.wisharti
         historicElbereth=uconduct.hf_reserved1 sokobanCheats=uconduct.sokocheat
-        petsObtained=uconduct.pets reserved1=uconduct.reserved1 reserved2=uconduct.reserved2
+        petsObtained=uconduct.pets reserved1=uconduct.undos_used reserved2=uconduct.reserved2
         reserved3=uconduct.reserved3 reserved4=uconduct.reserved4`),
     roleplay: [
         ...rows(bool, `blind=uroleplay.blind nudist=uroleplay.nudist deaf=uroleplay.deaf

@@ -71,7 +71,7 @@ export class History {
 
     // Drop the boundaries before the checkpoint that `oldest` is replayed from.
     _forgetUnreachable() {
-        const base = this._checkpointBefore(this.oldest);
+        const base = this._lastCheckpointUpTo(this.oldest);
         if (base > 0) {
             this.boundaries.splice(0, base);
             this.at -= base;
@@ -80,7 +80,7 @@ export class History {
     }
 
     // The last boundary up to i that has a checkpoint.
-    _checkpointBefore(i) {
+    _lastCheckpointUpTo(i) {
         while (i > 0 && !this.boundaries[i].checkpoint)
             i--;
         return i;
@@ -88,7 +88,7 @@ export class History {
 
     // Is a checkpoint due at the current boundary?
     get needsCheckpoint() {
-        return this.at - this._checkpointBefore(this.at) >= CHECKPOINT_EVERY
+        return this.at - this._lastCheckpointUpTo(this.at) >= CHECKPOINT_EVERY
             || !this.boundaries[0].checkpoint;
     }
 
@@ -108,8 +108,8 @@ export class History {
     }
 
     // How to reach the current boundary: a checkpoint, then these moves.
-    route() {
-        const from = this._checkpointBefore(this.at);
+    replayPlan() {
+        const from = this._lastCheckpointUpTo(this.at);
         return { checkpoint: this.boundaries[from].checkpoint,
                  moves: this.boundaries.slice(from + 1, this.at + 1) };
     }

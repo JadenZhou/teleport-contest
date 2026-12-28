@@ -83,11 +83,11 @@ export function has_listeners(event) {
     return !!game.extension_host?.listeners[event]?.length;
 }
 
-// Call the listeners until `ends(answer)`; each gets its own payload copy.
-async function ask(event, payload, ends) {
+// Call the listeners until `is_final(answer)`; each gets its own payload copy.
+async function call_listeners(event, payload, is_final) {
     for (const listener of game.extension_host?.listeners[event] ?? []) {
         const answer = await listener(structuredClone(payload));
-        if (ends(answer))
+        if (is_final(answer))
             return answer;
     }
     return undefined;
@@ -95,19 +95,19 @@ async function ask(event, payload, ends) {
 
 // Admission hooks: may NetHack go on?  The first false forbids it.
 export async function ext_admits(event, payload) {
-    return await ask(event, payload, a => a === false) !== false;
+    return await call_listeners(event, payload, a => a === false) !== false;
 }
 // cmd_before: false vetoes the command, 'handled' replaces it.
 export function ext_command(name) {
-    return ask('cmd_before', name, a => a === false || a === 'handled');
+    return call_listeners('cmd_before', name, a => a === false || a === 'handled');
 }
 // Offers: the first true (or 'used_up') takes the event over.
 export function ext_takes(event, payload) {
-    return ask(event, payload, a => a === true || a === 'used_up');
+    return call_listeners(event, payload, a => a === true || a === 'used_up');
 }
 // Announcements: everyone hears, no one answers.
 export async function ext_notify(event, payload) {
-    await ask(event, payload, () => false);
+    await call_listeners(event, payload, () => false);
 }
 
 // The module's use of an object: true, 'used_up' or undefined.
@@ -142,7 +142,7 @@ export async function door_says(x, y, action, command, say, ...args) {
 export async function door_words(message) {
     const host = game.extension_host, door = host.door;
     host.door = null; /* the listeners' own lines are not about it */
-    return await ask('door_message', { ...door, message },
+    return await call_listeners('door_message', { ...door, message },
                      a => typeof a === 'string' && a !== '') ?? message;
 }
 

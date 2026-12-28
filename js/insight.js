@@ -2555,8 +2555,8 @@ export async function show_conduct(final) {
             you_have_been(conduct);
     }
     /* Phase II (phase2/UNDO.md): play resumed after undoing moves */
-    if (cnd.reserved1)
-        enl_msg(You_, "have used", "used", ` undo ${N_times(cnd.reserved1)}`, "");
+    if (cnd.undos_used)
+        enl_msg(You_, "have used", "used", ` undo ${N_times(cnd.undos_used)}`, "");
 
     show_achievements(final);
 

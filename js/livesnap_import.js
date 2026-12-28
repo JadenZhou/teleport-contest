@@ -57,29 +57,29 @@ import { cell_from_wire, shopDamage, FAKE_CORRIDOR } from './livesnap_map.js';
 import { glyph_from_wire, glyph_to_wire, wall_set } from './livesnap_glyphs.js';
 
 // The id a reference { $ref: "<part>#/entities/<kind>/<id>" } names
-const targetOf = ref => (ref ? ref.$ref.slice(ref.$ref.lastIndexOf('/') + 1) : null);
+const entityIdOf = ref => (ref ? ref.$ref.slice(ref.$ref.lastIndexOf('/') + 1) : null);
 const bit = v => (v ? 1 : 0);
 
 // Every monster and object of the record.  Each is made as an engine structure
 // when it is first asked for, along with all it carries or contains, and kept
 // by its id, so that every reference to it gives the same structure.
-class Things {
+class LiveEntities {
     constructor(parts) {
         this.wire = new Map();      // id -> its record
-        this.home = new Map();      // id -> the part it is in
-        this.made = new Map();      // id -> the engine's structure
+        this.partOf = new Map();      // id -> the part it is in
+        this.built = new Map();      // id -> the engine's structure
         for (const { partId, entities } of parts)
             for (const [id, w] of Object.entries({ ...entities.objects, ...entities.monsters })) {
                 if (w.id !== id || this.wire.has(id))
                     throw new Error(`importLivesnap: ${id} is defined twice or under another name`);
                 this.wire.set(id, w);
-                this.home.set(id, partId);
+                this.partOf.set(id, partId);
             }
     }
     get(id) {
         if (!id)
             return null;
-        if (!this.made.has(id)) {
+        if (!this.built.has(id)) {
             const w = this.wire.get(id);
             if (!w)
                 throw new Error(`importLivesnap: ${id} is not in the record`);
@@ -88,16 +88,16 @@ class Things {
             else
                 this.monster(w);
         }
-        return this.made.get(id);
+        return this.built.get(id);
     }
-    ref(ref) { return this.get(targetOf(ref)); }
+    ref(ref) { return this.get(entityIdOf(ref)); }
     all(ids) { return (ids ?? []).map(id => this.get(id)); }
 
     object(w) {
         const { extra, placement } = w, otyp = F.objectType.get(w.type);
         const o = { o_id: idNumber(w.id), otyp, oclass: objects[otyp].oc_class, corpsenm: -1,
             nobj: null, where: WHERE[placement.kind] };
-        this.made.set(w.id, o);
+        this.built.set(w.id, o);
         fromWire(F.OBJECT, w, o);
         state_from_wire(w, o);
         [o.ox, o.oy] = w.position ?? [0, 0];
@@ -108,7 +108,7 @@ class Things {
             o.oextra = { ...(extra.givenName && { oname: extra.givenName }), ...(omid && { omid }),
                 ...(extra.attachedMonster && { omonst: this.monsterFields(extra.attachedMonster, true) }) };
         if (otyp === LEASH)
-            o.leashmon = w.leashedMonster ? idNumber(targetOf(w.leashedMonster)) : 0;
+            o.leashmon = w.leashedMonster ? idNumber(entityIdOf(w.leashedMonster)) : 0;
         const carrier = w.extensions?.[F.SADDLE_HISTORY]?.formerCarrier;
         if (otyp === SADDLE && carrier)
             o.corpsenm = idNumber(carrier);
@@ -131,7 +131,7 @@ class Things {
 
     monster(w) {
         const m = this.monsterFields(w, false);
-        this.made.set(w.id, m);
+        this.built.set(w.id, m);
         const pack = this.all(w.inventory).reverse(); // minvent is newest first
         for (const o of pack)
             o.ocarry = m;
@@ -240,7 +240,7 @@ function build_level(part, things) {
     g.fmon = link(monsters, 'nmon');
     build_worms(items('worms'), things);
     for (const m of monsters) {
-        if (m.mstate & MON_OFF_MAP_BITS || targetOf(g.livesnap_steed) === `monster:${m.m_id}`)
+        if (m.mstate & MON_OFF_MAP_BITS || entityIdOf(g.livesnap_steed) === `monster:${m.m_id}`)
             continue;
         const { mstate } = m;       // place_monster() would clear it
         place_monster(m, m.mx, m.my);
@@ -359,7 +359,7 @@ function region_from_wire(w, at) {
     const region = fromWire(F.REGION, w, create_region(w.rectangles.map(F.rect.get), w.rectangles.length));
     return Object.assign(region, {
         inside_f: INSIDE_GAS_CLOUD, expire_f: EXPIRE_GAS_CLOUD, glyph: F.mapSymbol.get(w.displaySymbol),
-        attach_2_u: kind === 'hero', attach_2_m: kind === 'monster' ? idNumber(targetOf(monster)) : 0,
+        attach_2_u: kind === 'hero', attach_2_m: kind === 'monster' ? idNumber(entityIdOf(monster)) : 0,
         ttl: (w.expirationMove ?? null) === null ? -1 : Number(w.expirationMove) - at,
         player_flags: (w.heroInside ? REG_HERO_INSIDE : 0) | (w.blamedOnHero ? 0 : REG_NOT_HEROS),
         monsters: inside, n_monst: inside.length, max_monst: w.monsterRosterCapacity ?? inside.length,
@@ -398,7 +398,7 @@ function build_water(w) {
 function timer_queue({ scheduler, entities }, things) {
     return scheduler.timerQueue.map(id => {
         const { kind, target, deadline, action } = entities.timers[id], onLevel = kind === 'level';
-        return [onLevel ? target.level : things.home.get(targetOf(target)), {
+        return [onLevel ? target.level : things.partOf.get(entityIdOf(target)), {
             timeout: Number(deadline), tid: idNumber(id), kind: onLevel ? TIMER_LEVEL : TIMER_OBJECT,
             func_index: F.timerAction.get(action), needs_fixup: 0,
             arg: onLevel ? { a_long: (target.position[0] << 16) | target.position[1] } : { a_obj: things.ref(target) },
@@ -408,14 +408,14 @@ function timer_queue({ scheduler, entities }, things) {
 function light_queue(parts, things) {
     return parts.global.ordering.lightSources.map(ref => {
         const part = ref.$ref.split('#')[0] || 'global';
-        const { heroAttached, target, radius } = parts[part].entities.lightSources[targetOf(ref)];
-        const isObject = !heroAttached && targetOf(target).startsWith('object');
+        const { heroAttached, target, radius } = parts[part].entities.lightSources[entityIdOf(ref)];
+        const isObject = !heroAttached && entityIdOf(target).startsWith('object');
         const source = heroAttached ? game.youmonst : things.ref(target);
         return [part, { x: 0, y: 0, range: radius, flags: 0, type: isObject ? LS_OBJECT : LS_MONSTER,
             id: isObject ? { a_obj: source } : { a_monst: source } }];
     });
 }
-const chain_of = (queue, ...parts) => link(queue.filter(([part]) => parts.includes(part)).map(([, t]) => t), 'next');
+const chain_for_parts = (queue, ...parts) => link(queue.filter(([part]) => parts.includes(part)).map(([, t]) => t), 'next');
 
 // ---- the game ----
 
@@ -570,7 +570,7 @@ function context_from_wire(C, things) {
 }
 
 // The message window's ring of rows and what was said last
-function history_from_wire(H) {
+function message_history_from_wire(H) {
     const g = game, win = g.tty_wins[g.WIN_MESSAGE], { rows } = win;
     const move = m => (m?.move ? Number(m.move) : null);
     fromWire(F.HISTORY_STATICS, H, g);
@@ -668,25 +668,25 @@ async function build_world(G) {
 function build_levels({ parts, manifest }, things) {
     const g = game, G = parts.global, timers = timer_queue(G, things), lights = light_queue(parts, things);
     const billOf = partId => (G.ordering.billObjects ?? [])
-        .filter(id => things.home.get(targetOf(things.wire.get(id).placement.shopkeeper)) === partId);
-    const build = ({ part: { partId } }, ...queued) => {
+        .filter(id => things.partOf.get(entityIdOf(things.wire.get(id).placement.shopkeeper)) === partId);
+    const build_one = ({ part: { partId } }, ...queued) => {
         g.u.uz = F.level.get(parts[partId].levelId);
         g.moves = build_level(parts[partId], things);
         g.billobjs = link(things.all(billOf(partId)));
-        g.timer_base = chain_of(timers, partId, ...queued);
-        g.light_base = chain_of(lights, partId, ...queued);
+        g.timer_base = chain_for_parts(timers, partId, ...queued);
+        g.light_base = chain_for_parts(lights, partId, ...queued);
     };
     g.livesnap_steed = G.hero.riding.steed; // build_level() leaves it off the map
     const isCurrent = l => l.levelId === manifest.currentLevel;
     for (const level of manifest.levels.filter(l => !isCurrent(l))) {
-        build(level);
+        build_one(level);
         g.omoves = g.moves;         // savelev() notes this as the time of leaving
         const n = idNumber(level.levelId), nhfp = create_levelfile(n, { v: '' });
         nhfp.mode = WRITING | FREEING;
         savelev(nhfp, n);
         nhfp.onclose(nhfp);
     }
-    build(manifest.levels.find(isCurrent), 'global');
+    build_one(manifest.levels.find(isCurrent), 'global');
     delete g.livesnap_steed;
 }
 
@@ -698,7 +698,7 @@ export async function restore_from_record(record) {
     await restore_modules(G.extensions[MODULES]);
     g.program_state.restoring = REST_LEVELS;
     await build_world(G);
-    const things = new Things(Object.values(parts).filter(p => p.entities));
+    const things = new LiveEntities(Object.values(parts).filter(p => p.entities));
     build_levels(record.game, things);
     g.program_state.restoring = 0;
 
@@ -720,7 +720,7 @@ export async function restore_from_record(record) {
     progress_from_wire(G.progress);
     g.ffruit = F.fruits.get(G.staticOverlays.fruits);
     context_from_wire(G.commandContext, things);
-    history_from_wire(G.history);
+    message_history_from_wire(G.history);
     tutorial_from_wire(G.tutorial, things);
 
     // derived state, as dorecover() rebuilds it

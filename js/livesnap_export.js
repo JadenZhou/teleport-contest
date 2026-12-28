@@ -224,7 +224,7 @@ function levelPart(entities, uz, at, isCurrent) {
         regionAllocationCapacity: isCurrent ? L.max_regions || 0 : regions.length,
         flags: toWire(F.LEVEL_FLAGS, L.flags),
         arrival: { upDestination: F.arrivalRegion.put(game.updest), downDestination: F.arrivalRegion.put(game.dndest) },
-        map: mapPart(L, uz), doors: (L.doors ?? []).slice(0, L.doorindex || 0).map(F.point.put),
+        map: mapColumns(L, uz), doors: (L.doors ?? []).slice(0, L.doorindex || 0).map(F.point.put),
         rooms: byId(rooms), roomOrder: ids(rooms),
         entities: { monsters: here.monsters, objects: here.objects, traps: byId(traps), engravings: byId(engravings),
             stairs: byId(stairs), regions: byId(regions), lightSources: lights.local, worms: byId(worms),
@@ -363,15 +363,15 @@ function timersOf(entities, levelId) {
 
 // The map as columns: one array per field of a square, in row-major order.  A
 // field that has its neutral value everywhere is left out.
-function mapPart(L, uz) {
+function mapColumns(L, uz) {
     const columns = {}, rememberedGlyph = [], lastSeenTerrain = [], walls = wall_set(uz);
-    const neutral = (field, value) => (field === 'terrain' ? 'stone' : value === true ? false
+    const emptyCellValue = (field, value) => (field === 'terrain' ? 'stone' : value === true ? false
         : field === 'seenDirections' || field === 'terrainTransitionResidue' ? 0 : null);
     for (let i = 0; i < COLNO * ROWNO; i++) {
         const x = i % COLNO, y = (i - x) / COLNO, loc = L.at(x, y);
         for (const [field, value] of Object.entries(cell_to_wire(loc))) {
             if (columns[field] || (value && value !== 'stone'))
-                (columns[field] ??= new Array(COLNO * ROWNO).fill(neutral(field, value)))[i] = value;
+                (columns[field] ??= new Array(COLNO * ROWNO).fill(emptyCellValue(field, value)))[i] = value;
         }
         rememberedGlyph.push(glyph_to_wire(loc.remembered_glyph, walls));
         lastSeenTerrain.push(F.terrain.put(L.lastseentyp?.[x]?.[y] || 0));
@@ -622,7 +622,7 @@ function globalPart(entities, config) {
         identity: { gameId: 'game:livesnap', nextLightSource: String(g.context.ident), ...toWire(F.IDENTITY, g) },
         time: { moves: String(g.moves), turnSequence: String(g.moves), elapsedSimulationSeconds: '0',
             birthDatetime: birthDatetime(config), realTimeSeconds: '0' },
-        rng: { core: generator(g.coreCtx), display: generator(g.dispCtx), lua: generator(luaStream(config.seed)) },
+        rng: { core: generator(g.coreCtx), display: generator(g.dispCtx), lua: generator(luaRngFromSeed(config.seed)) },
         player: { ...toWire(F.PLAYER, g), alignment: F.align.put(u.ualignbase[1]), gameSeed: String(config.seed),
             preferredPet: { c: 'kitten', d: 'little dog', h: 'pony' }[g.preferred_pet] ?? null },
         gameplayFlags: { ...toWire(F.GAMEPLAY_FLAGS, g), messageRules: [], commandBindings: changed_bindings(),
@@ -640,7 +640,7 @@ function globalPart(entities, config) {
     };
 }
 // The script's generator is seeded like the core one and never advanced.
-function luaStream(seed) {
+function luaRngFromSeed(seed) {
     let s = BigInt.asUintN(64, BigInt(seed));
     const bytes = new Uint8Array(8);
     for (let i = 0; i < 8; i++, s >>= 8n)
