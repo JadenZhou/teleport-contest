@@ -12,7 +12,7 @@ import * as O from './objects.js';
 import { materialnm } from './nhlobj.js';
 import { mstrength } from './mondata.js';
 import { artilist, SPFX_NOGEN, SPFX_RESTR } from './artifact.js';
-import { make_api } from './ext_api.js';
+import { make_api, find_otyp } from './ext_api.js';
 import { color_by_name } from './ext_map.js';
 import { A_NONE, NON_PM, NHW_MENU, PICK_ANY,
          MENU_ITEMFLAGS_SELECTED } from './const.js';
@@ -344,14 +344,8 @@ const OBJECT = {
 };
 function type_name_id(v) { return /^[a-z][\w-]*:[\w-]+$/.test(v); }
 
-// "wand of striking" names a wand; "large box" is its own name
-const CLASS_PREFIX = { potion: O.POTION_CLASS, scroll: O.SCROLL_CLASS, ring: O.RING_CLASS,
-                       wand: O.WAND_CLASS, spellbook: O.SPBOOK_CLASS };
 function native_object(id, like) {
-    const [, prefix, rest] = /^(\w+) of (.+)$/.exec(like) ?? [];
-    const oclass = CLASS_PREFIX[prefix];
-    const otyp = O.objects.findIndex((o, i) => i > 0 && i < O.NUM_OBJECTS
-        && O.obj_descr[i].oc_name === (oclass ? rest : like) && (!oclass || o.oc_class === oclass));
+    const otyp = find_otyp(like, O.NUM_OBJECTS);
     const barred = [O.COIN_CLASS, O.BALL_CLASS, O.CHAIN_CLASS, O.VENOM_CLASS, O.SPBOOK_CLASS];
     if (otyp < 0 || (otyp !== O.SPE_NOVEL && barred.includes(O.objects[otyp].oc_class)))
         refuse(id, `no type may be like '${like}'`);

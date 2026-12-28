@@ -11,7 +11,11 @@ import {
     In_sokoban, In_endgame, Is_sanctum, ACH_SOKO, W_WEP, W_QUIVER, W_SWAPWEP,
 } from './const.js';
 import { mons } from './monsters.js';
-import { objects, OBJ_NAME, BOULDER, BAG_OF_TRICKS, Is_box, Is_container } from './objects.js';
+import {
+    objects, OBJ_NAME, BOULDER, BAG_OF_TRICKS,
+    Is_box, Is_container, obj_descr, POTION_CLASS,
+    SCROLL_CLASS, RING_CLASS, WAND_CLASS, SPBOOK_CLASS,
+} from './objects.js';
 import { rn2, rn2_on_display_rng } from './rng.js';
 import { Blind, Hallucination } from './youprop.js';
 import { ACURR } from './attrib.js';
@@ -243,8 +247,20 @@ export async function land_transfer() {
 
 // --- Objects ---
 
+// Objects are named by type name, module id or, as the game prints it, with
+// the class first ("potion of sickness")
+const CLASS_OF = { potion: POTION_CLASS, scroll: SCROLL_CLASS, ring: RING_CLASS,
+                   wand: WAND_CLASS, spellbook: SPBOOK_CLASS };
+export function find_otyp(id, upto = objects.length) {
+    const [, word, rest] = /^(\w+) of (.+)$/.exec(id) ?? [];
+    const oclass = CLASS_OF[word];
+    /* obj_descr[]: a module's `like` is looked up before init_objects() */
+    return objects.findIndex((o, i) => i > 0 && i < upto
+        && (!oclass || o.oc_class === oclass)
+        && (o.mod_id ?? obj_descr[i]?.oc_name) === (oclass ? rest : id));
+}
 function find_type(id) {
-    const otyp = objects.findIndex((o, i) => i > 0 && (o.mod_id ?? OBJ_NAME(o)) === id);
+    const otyp = find_otyp(id);
     if (otyp < 0)
         throw new TypeError(`unknown object type '${id}'`);
     return otyp;
