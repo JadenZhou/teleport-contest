@@ -2899,15 +2899,11 @@ export async function cliparound(y) {
     }
 }
 
-// A DEC special-graphics character as the terminal grid holds it. The tty
-// recordings decode only the VT100 line-drawing set (box corners and
-// rules, checkerboard, centered dot) to Unicode; the other alternate
-// charset letters ('g' plus-minus for S_tree, '`' diamond, 'f' degree,
-// '|' not-equal, ...) stay as their ASCII letters (frozen/screen-decode.mjs
-// DEC_MAP), so only that subset is converted.
-const DEC_LINE_DRAWING = 'lqkxmjtuwvna~';
+// A character of the DEC special-graphics set as the terminal grid holds it:
+// its Unicode equivalent ('g' for S_tree is plus-minus, '`' for S_pool a
+// diamond, ...).
 export function dec_cell_char(ch) {
-    return DEC_LINE_DRAWING.includes(ch) ? (DEC_TO_UNICODE[ch] || ch) : ch;
+    return DEC_TO_UNICODE[ch] ?? ch;
 }
 
 // C ref: map_glyphinfo() glyphinfo.ttychar -- the screen symbol a glyph is
