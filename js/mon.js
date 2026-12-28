@@ -97,7 +97,7 @@ import { corpse_intrinsic, should_givit } from './eat.js';
 import { delobj } from './invent.js';
 import { unpunish } from './read.js';
 import { grow_up, goodpos, place_monster } from './makemon.js';
-import { enexto, rloc_to_core, rloc_to } from './teleport.js';
+import { enexto, rloc_to_core, rloc_to, noteleport_level } from './teleport.js';
 import { PICK_AXE, DWARVISH_MATTOCK, AXE, BATTLE_AXE, WEAPON_CLASS,
          TOOL_CLASS } from './objects.js';
 import { NO_WEAPON_WANTED, W_ARMS, SHOPBASE, P_AXE, P_PICK_AXE, WT_TOOMUCH_DIAGONAL } from './const.js';
@@ -3412,7 +3412,7 @@ export function mon_allowflags(mtmp) {
         allowflags |= ALLOW_SANCT;
     /* unicorn may not be able to avoid hero on a noteleport level */
     if (ptr.mlet === S_UNICORN && (ptr.mflags2 & M2_JEWELS) /* is_unicorn */
-        && !game.level.flags?.noteleport)
+        && !noteleport_level(mtmp))
         allowflags |= NOTONL;
     if (is_human(ptr) || ptr === mons[PM_MINOTAUR])
         allowflags |= ALLOW_SSM;
