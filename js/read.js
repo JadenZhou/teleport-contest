@@ -3080,7 +3080,9 @@ async function create_particular_creation(d) {
         if (d.invisible)
             mmflags |= MM_MINVIS;
 
+        game.makemon_want_msg = true; /* see makemon()'s Norep() comment */
         mtmp = makemon(whichpm, game.u.ux, game.u.uy, mmflags);
+        game.makemon_want_msg = false;
         await makemon_flush_msg();
         if (!mtmp) {
             /* quit trying if creation failed and is going to repeat */

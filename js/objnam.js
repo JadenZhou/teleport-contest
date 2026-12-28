@@ -4086,7 +4086,7 @@ function doname_base(obj, doname_flags) {
                rather than extrinsic condition of objects, but gloves
                are described as slippery when hero has slippery fingers */
             if (obj === game.uarmg && game.u.uprops[GLIB]?.intrinsic)
-                bp = bp.slice(0, -1) + "; slippery)";
+                bp += "; slippery)"; /* C's Strncat() leaves the paren */
             /* !Blind && obj->lamplit && artifact_light(obj): lit gold
                dragon armor */
             if (obj.lamplit)
@@ -4193,8 +4193,9 @@ function doname_base(obj, doname_flags) {
                 if (obj.spe === 1)
                     bp += " (laid by you)";
             }
-        } else if (obj.otyp === O.MEAT_RING)
-            xn_not_ported('meat ring');
+        } else if (obj.otyp === O.MEAT_RING
+                   && (obj.owornmask & (W_RINGL | W_RINGR))) /* goto ring */
+            bp += ` (on ${(obj.owornmask & W_RINGR) ? "right" : "left"} ${body_part(HAND)})`;
         break;
     case O.BALL_CLASS:
     case O.CHAIN_CLASS:
