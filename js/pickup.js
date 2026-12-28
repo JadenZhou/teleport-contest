@@ -5,6 +5,7 @@
 // when there's nothing at the hero's spot.  autopick(), query_objlist(),
 // check_here() and the rest of pickup.c are not ported yet.
 
+import { rider_cant_reach } from './steed.js';
 import { tiphat } from './sounds.js';
 import { scatter } from './explode.js';
 import { makemon_msg } from './makemon.js';
@@ -32,7 +33,7 @@ import { digests } from './mondata.js';
 import { CONTAINED_SYM } from './const.js';
 import { look_here, feel_cockatrice } from './invent.js';
 import { M1_NOTAKE, M1_CONCEAL } from './monsters.js';
-import { get_adjacent_loc, paranoid_ynq } from './cmd.js';
+import { get_adjacent_loc, paranoid_ynq, cmdq_add_ec } from './cmd.js';
 import { ParanoidConfirm } from './const.js';
 import { isok, IS_GRAVE, CONFUSION, STUNNED, ECMD_OK, ECMD_TIME, ECMD_CANCEL, GETOBJ_DOWNPLAY,
          ParanoidAutoAll } from './const.js';
@@ -54,7 +55,7 @@ import { CORPSE, BAG_OF_TRICKS, HORN_OF_PLENTY, WOODEN_FLUTE, MAGIC_FLUTE,
 import { cxname_singular } from './objnam.js';
 import { strcmpi, plur } from './hacklib.js';
 import { unbless } from './mkobj.js';
-import { trycall } from './potion.js';
+import { trycall, hliquid } from './potion.js';
 import { useupf, check_for_puzzling_nonmerge, nobj_chain } from './invent.js';
 import { P_BOW, P_CROSSBOW, P_SPEAR, P_DAGGER, P_KNIFE } from './const.js';
 import { t_at } from './trap.js';
@@ -2121,7 +2122,7 @@ async function pickup_prinv(obj, count, verb) {
 }
 
 /* C ref: pickup.c u_safe_from_fatal_corpse() test bits */
-const st_gloves = 0x1, st_corpse = 0x2, st_petrifies = 0x4, st_resists = 0x8;
+export const st_gloves = 0x1, st_corpse = 0x2, st_petrifies = 0x4, st_resists = 0x8;
 export const st_all = (st_gloves | st_corpse | st_petrifies | st_resists);
 
 // C ref: pickup.c u_safe_from_fatal_corpse()
@@ -2793,12 +2794,16 @@ async function able_to_loot(x, y, looting) { /* loot vs tip */
 
     if (!can_reach_floor(!!(t && is_pit(t.ttyp)))) {
         if (game.u.usteed && P_SKILL(P_RIDING) < P_BASIC)
-            throw new Error('able_to_loot(): rider_cant_reach() not ported yet');
+            await rider_cant_reach(); /* not skilled enough to reach */
         else
             await cant_reach_floor(x, y, false, true, false);
         return false;
     } else if ((is_pool(x, y) && (looting || !game.u.uinwater)) || is_lava(x, y)) {
-        throw new Error('able_to_loot(): looting in water/lava not ported yet');
+        /* at present, can't loot in water even when Underwater;
+           can tip underwater, but not when over--or stuck in--lava */
+        await You(`cannot ${verb} things that are deep in the ${
+            hliquid(is_lava(x, y) ? "lava" : "water")}.`);
+        return false;
     } else if ((game.youmonst.data.mflags1 & M1_NOLIMBS) === M1_NOLIMBS) {
         await pline(`Without limbs, you cannot ${verb} anything.`);
         return false;
@@ -2851,7 +2856,8 @@ async function do_loot_cont(cobj,
                 && ccount === 1 && u_have_forceable_weapon()) {
                 /* single container, and we could #force it open... */
                 /* note: doforce asks for confirmation */
-                throw new Error('do_loot_cont(): cmdq_add_ec(doforce) not ported yet');
+                cmdq_add_ec("doforce");
+                game.abort_looting = true;
             }
         }
         return res;

@@ -867,8 +867,8 @@ export async function nh_timeout() {
                        uswapwep case is always a no-op because two-weapon
                        combat is only possible with two one-handed weapons
                        or weapon tools, not corpses */
-                    wielding_corpse(game.uwep, null, false);
-                    wielding_corpse(game.uswapwep, null, false);
+                    await wielding_corpse(game.uwep, null, false);
+                    await wielding_corpse(game.uswapwep, null, false);
                 }
                 break;
             case DISPLACED:

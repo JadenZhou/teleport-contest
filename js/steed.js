@@ -5,10 +5,12 @@
 // stucksteed(); poly_steed() and the less common dismount cases stop
 // with "not ported yet".
 
+import { surface } from './iactions.js';
+import { cant_drown } from './do_wear.js';
 import { objdescr_is } from './o_init.js';
 import { remove_worn_item } from './steal.js';
 import { freeinv } from './invent.js';
-import { humanoid, verysmall, bigmonst, slithy, touch_petrifies, poly_when_stoned } from './mondata.js';
+import { humanoid, verysmall, bigmonst, slithy, touch_petrifies, poly_when_stoned, likes_lava } from './mondata.js';
 import { a_monnam, y_monnam } from './do_name.js';
 import { Lev_at_will, Underwater } from './youprop.js';
 import { is_metallic, greatest_erosion } from './objects.js';
@@ -28,9 +30,9 @@ import { mon_nam, Monnam, YMonnam, x_monnam, ARTICLE_A, SUPPRESS_IT,
          SUPPRESS_INVISIBLE, SUPPRESS_HALLUCINATION } from './do_name.js';
 import { SLT_ENCUMBER, M_AP_FURNITURE, M_AP_OBJECT, TEST_MOVE, W_SADDLE,
          HALLUC, WOUNDED_LEGS, BLINDED, TELEPAT, CONFUSION, FUMBLING, GLIB,
-         LEVITATION, HALF_PHDAM, MAXULEV, STONE_RES, Never_mind, A_WIS, A_DEX, A_CHA, P_BASIC, P_SKILLED, P_EXPERT, ARTICLE_YOUR, SUPPRESS_SADDLE } from './const.js';
+         LEVITATION, HALF_PHDAM, MAXULEV, STONE_RES, Never_mind, A_WIS, A_DEX, A_CHA, P_BASIC, P_SKILLED, P_EXPERT, ARTICLE_YOUR, SUPPRESS_SADDLE, RLOC_ERR, RLOC_NOMSG } from './const.js';
 import { mons, PM_LONG_WORM, PM_KNIGHT, M1_HUMANOID, MZ_SMALL, MZ_LARGE,
-         PM_COCKATRICE, PM_CHICKATRICE, PM_STONE_GOLEM, PM_AMOROUS_DEMON } from './monsters.js';
+         PM_COCKATRICE, PM_CHICKATRICE, PM_STONE_GOLEM, PM_AMOROUS_DEMON, PM_BAT, PM_GHOST } from './monsters.js';
 import { is_swimmer, is_flyer, is_floater, throws_rocks } from './mondata.js';
 
 import { ECMD_OK, ECMD_TIME, ECMD_CANCEL } from './const.js';
@@ -42,7 +44,7 @@ import { DISMOUNT_BYCHOICE, DISMOUNT_THROWN, DISMOUNT_KNOCKED, DISMOUNT_FELL,
          has_mgivenname } from './const.js';
 import { BOULDER, is_pole } from './objects.js';
 import { PM_GRID_BUG, M1_CLING, M2_ROCKTHROW } from './monsters.js';
-import { teleds, enexto, rloc_to } from './teleport.js';
+import { teleds, enexto, rloc_to, rloc } from './teleport.js';
 import { steed_vs_stealth, polymon } from './polyself.js';
 import { use_skill, P_SKILL } from './weapon.js';
 import { encumber_msg, u_handsy } from './pickup.js';
@@ -723,7 +725,12 @@ export async function dismount_steed(
         /* hero's spot has a monster in it; hero must have been plucked
            from saddle as engulfer moved into his spot--other dismounts
            shouldn't run into this situation; find nearest viable spot */
-        throw new Error('dismount_steed(): steed displaced by a monster at the hero\'s spot not ported yet');
+        if (!enexto(steedcc, u.ux, u.uy, mtmp.data)
+            /* no spot? must have been engulfed by a lurker-above over
+               water or lava; try requesting a location for a flyer */
+            && !enexto(steedcc, u.ux, u.uy, mons[PM_BAT]))
+            /* still no spot; last resort is any spot within bounds */
+            enexto(steedcc, u.ux, u.uy, mons[PM_GHOST]);
     }
 
     if (!(mtmp.mhp < 1)) { /* !DEADMONSTER(mtmp) */
@@ -734,7 +741,14 @@ export async function dismount_steed(
         /* if for bones, there's no reason to place the hero;
            we want to make room for potential ghost, so move steed */
         if (reason === DISMOUNT_BONES)
-            throw new Error('dismount_steed(): DISMOUNT_BONES not ported yet');
+{
+            /* move the steed to an adjacent square */
+            if (enexto(cc, u.ux, u.uy, mtmp.data))
+                await rloc_to(mtmp, cc.x, cc.y);
+            else /* evidently no room nearby; move steed elsewhere */
+                await rloc(mtmp, RLOC_ERR | RLOC_NOMSG);
+            return;
+        }
 
         /* Set hero's and/or steed's positions.  Usually try moving the
            hero first.  Note: for DISMOUNT_ENGULFED, caller hasn't set
@@ -746,9 +760,22 @@ export async function dismount_steed(
             if (!is_flyer(mdat) && !is_floater(mdat)
                 && (!(mdat.mflags1 & M1_CLING) || !has_ceiling(u.uz))) { /* grounded(mdat) */
                 if (is_pool(u.ux, u.uy))
-                    throw new Error('dismount_steed(): steed falls into water not ported yet');
+{
+                    if (!u.uinwater)
+                        await pline(`${Monnam(mtmp)} falls into the ${surface(u.ux, u.uy)}!`);
+                    if (!cant_drown(mdat)) {
+                        await killed(mtmp);
+                        adjalign(-1);
+                    }
+                }
                 else if (is_lava(u.ux, u.uy))
-                    throw new Error('dismount_steed(): steed pulled into lava not ported yet');
+{
+                    await pline(`${Monnam(mtmp)} is pulled into the ${hliquid("lava")}!`);
+                    if (!likes_lava(mdat)) {
+                        await killed(mtmp);
+                        adjalign(-1);
+                    }
+                }
             }
             /* Steed dismounting consists of two steps: being moved to another
              * square, and descending to the floor.  We have functions to do

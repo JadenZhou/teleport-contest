@@ -7,7 +7,7 @@
 // messages.  Portal/falling arrival and returning to a saved level are not
 // ported yet.
 
-import { costly_alteration, pudding_merge_message, obj_meld } from './mkobj.js';
+import { costly_alteration, pudding_merge_message, obj_meld, level_objects_at } from './mkobj.js';
 import { dismount_steed } from './steed.js';
 import { DISMOUNT_FELL, COST_DEGRD, TELEDS_NO_FLAGS, COLNO, ROWNO, SINK, FOUNTAIN, F_LOOTED, THRONE, T_LOOTED, ALTAR, AM_NONE, Align2amask } from './const.js';
 import { buried_ball_to_punishment, add_to_buried } from './dig.js';
@@ -2460,9 +2460,7 @@ async function dosinkring(obj) {
         break;
     case O.RIN_HUNGER: {
         ideed = false;
-        let otmp2;
-        for (let otmp = game.level.objects[ux][uy]; otmp; otmp = otmp2) {
-            otmp2 = otmp.nexthere;
+        for (const otmp of level_objects_at(ux, uy)) {
             if (otmp !== game.uball && otmp !== game.uchain
                 && !obj_resists(otmp, 1, 99)) {
                 if (!Blind()) {

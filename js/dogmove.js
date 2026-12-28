@@ -1205,7 +1205,7 @@ function best_target(mtmp, forced) {
 }
 
 // ── C ref: dogmove.c pet_ranged_attk() ──
-async function pet_ranged_attk(mtmp, forced) {
+export async function pet_ranged_attk(mtmp, forced) {
     let hungry = false;
 
     /* How hungry is the pet? */

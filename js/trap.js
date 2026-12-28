@@ -6,10 +6,11 @@
 // Not ported yet: shop damage,
 // set_levltyp()'s object/timer side effects, Sokoban bookkeeping.
 
+import { reset_faint } from './eat.js';
 import { ynq, stumble_on_door_mimic } from './lock.js';
 import { showdamage } from './mhitu.js';
-import { TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY, MAXULEV, TEST_MOVE, A_WIS, WT_TOOMUCH_DIAGONAL, P_RIDING, P_BASIC, NOWEBMSG, DISMOUNT_FELL, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT, FINGER, Is_waterlevel, ER_DESTROYED, CONTAINED_TOO, BURIED_TOO } from './const.js';
-import { add_damage, the_your } from './shk.js';
+import { TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY, MAXULEV, TEST_MOVE, A_WIS, WT_TOOMUCH_DIAGONAL, P_RIDING, P_BASIC, NOWEBMSG, DISMOUNT_FELL, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT, FINGER, Is_waterlevel, ER_DESTROYED, CONTAINED_TOO, BURIED_TOO, DIR_180, COST_DECHNT, has_mgivenname, ARTICLE_NONE, ARTICLE_THE, SUPPRESS_SADDLE } from './const.js';
+import { add_damage, the_your, shopdig, inside_shop, make_angry_shk } from './shk.js';
 import { obj_ice_effects, blank_novel } from './mkobj.js';
 import { spot_stop_timers } from './timeout.js';
 import { set_levltyp } from './mkmaze.js';
@@ -17,25 +18,25 @@ import { Is_box, is_blade, u_wield_art, BEARTRAP, LAND_MINE, POT_OIL } from './o
 import { adjattrib, ACURR } from './attrib.js';
 import { A_CHA, CONFUSION } from './const.js';
 import { tamedog, abuse_dog } from './dog.js';
-import { seffects } from './read.js';
+import { seffects, unpunish } from './read.js';
 import { SPE_REMOVE_CURSE, LAND_MINE as LAND_MINE_OBJ, BEARTRAP as BEARTRAP_OBJ } from './objects.js';
 import { fracture_rock } from './zap.js';
 import { change_luck } from './attrib.js';
 import { helpless } from './monmove.js';
-import { impossible, test_move, spoteffects, inv_weight, weight_cap, calc_capacity, check_capacity } from './hack.js';
+import { impossible, test_move, spoteffects, inv_weight, weight_cap, calc_capacity, check_capacity, movobj } from './hack.js';
 import { is_hole, is_pit } from './const.js';
 import { rehumanize } from './polyself.js';
 import { game } from './gstate.js';
 import { thitu, m_carrying as m_carrying_tr } from './mthrowu.js';
 import { count_wsegs } from './worm.js';
-import { obfree, getobj, useup } from './invent.js';
+import { obfree, getobj, useup, prinv, delete_contents } from './invent.js';
 import { get_obj_location } from './shk.js';
 import { tty_display_nhwindow } from './wintty.js';
 import { create_gas_cloud } from './region.js';
 import { A_STR, FREE_ACTION } from './const.js';
 import { the, bare_artifactname, simpleonames } from './iactions.js';
 import { xname, suit_simple_name, cloak_simple_name, gloves_simple_name,
-         helm_simple_name, otense } from './objnam.js';
+         helm_simple_name, otense, Yname2, Tobjnam } from './objnam.js';
 import { observe_object, makeknown } from './o_init.js';
 import { poisoned } from './attrib.js';
 import { A_CON, UNCHANGING } from './const.js';
@@ -61,7 +62,7 @@ import { is_flyer, is_floater, defended, resists_sleep, resists_fire,
          likes_gems, mindless, hides_under, amorphous, unsolid, is_whirly,
          metallivorous, breathless, acidic, extra_nasty, unique_corpstat,
          is_clinger, resists_ston, is_unicorn, flaming, webmaker, attacktype,
-         throws_rocks, nohands, likes_lava, bigmonst } from './mondata.js';
+         throws_rocks, nohands, likes_lava, bigmonst, digests, strongmonst } from './mondata.js';
 import { STATUE, BOULDER, objects, ARROW, DART, ROCK, CORPSE, TOWEL, GEMSTONE,
          MINERAL, RING_CLASS, IRON, stone_missile, Is_container,
          bimanual as bimanual_tr, bimanual, is_corrodeable,
@@ -104,14 +105,14 @@ import { crawl_destination } from './hack.js';
 import { linedup } from './monmove.js';
 import { xdir, ydir, N_DIRS, ZAP_POS, is_xport } from './const.js';
 import { mongone, wake_nearto, wake_nearby } from './mon.js';
-import { newsym, pline, urgent_pline, You_feel, You_hear, shieldeff, There, You_cant, under_water } from './display.js';
+import { newsym, pline, urgent_pline, You_feel, You_hear, shieldeff, There, You_cant, under_water, vobj_at } from './display.js';
 import { done } from './end.js';
 import { killer } from './topten.js';
 import { DIED, MIGR_RANDOM } from './const.js';
 import { cansee, couldsee, vision_recalc, unblock_point } from './vision.js';
 import { m_in_air } from './monmove.js';
 import { canseemon, set_msg_xy, pline_xy, flush_screen, nh_delay_output } from './display.js';
-import { mon_nam, Monnam, Amonnam, mon_pmname } from './do_name.js';
+import { mon_nam, Monnam, Amonnam, mon_pmname, x_monnam, hcolor } from './do_name.js';
 import { self_invis_message } from './potion.js';
 import { perceives, pm_invisible } from './mondata.js';
 import { INVIS, SEE_INVIS } from './const.js';
@@ -124,7 +125,7 @@ import { dist2, sgn, upstart, mdistu, plur } from './hacklib.js';
 import { rn1 } from './rng.js';
 import { nomul, end_running } from './hack.js';
 import { exercise, ATEMP } from './attrib.js';
-import { body_part } from './insight.js';
+import { body_part, currency } from './insight.js';
 import { encumber_msg, safe_qbuf } from './pickup.js';
 import { You, Your, pline_The, Norep } from './display.js';
 import { fill_pit } from './muse.js';
@@ -172,7 +173,7 @@ import { MAY_DESTROY as MAY_DESTROY_L, MAY_HIT as MAY_HIT_L,
          DRAWBRIDGE_UP as DRAWBRIDGE_UP_L, ICE as ICE_L,
          Is_waterlevel as Is_waterlevel_l, Is_airlevel as Is_airlevel_l
        } from './const.js';
-import { del_engr_at as del_engr_at_l } from './engrave.js';
+import { del_engr_at as del_engr_at_l, sticks } from './engrave.js';
 import { is_drawbridge_wall as is_drawbridge_wall_l } from './dbridge.js';
 import { find_drawbridge as find_drawbridge_l } from './zap.js';
 import { fillholetyp as fillholetyp_l, unearth_objs as unearth_objs_l,
@@ -302,7 +303,7 @@ import { mons as mons_dr, PM_FIRE_ELEMENTAL as PM_FIRE_ELEMENTAL_DR,
 import { remove_worn_item as remove_worn_item_dr } from './steal.js';
 import { dropx as dropx_dr } from './do.js';
 import { feel_newsym as feel_newsym_dr, update_lastseentyp as update_lastseentyp_dr } from './display.js';
-import { waterbody_name as waterbody_name_dr } from './pager.js';
+import { waterbody_name as waterbody_name_dr, ice_descr } from './pager.js';
 import { can_teleport as can_teleport_dr } from './mondata.js';
 import { unmul as unmul_dr } from './allmain.js';
 import { teleds as teleds_dr, safe_teleds as safe_teleds_dr } from './teleport.js';
@@ -329,7 +330,7 @@ import { POLY_NOFLAGS as POLY_NOFLAGS_TP, NC_SHOW_MSG as NC_SHOW_MSG_TP } from '
 import { WAND_CLASS as WAND_CLASS_TP } from './objects.js';
 import { resists_blnd as resists_blnd_tr } from './mondata.js';
 import { make_blinded as make_blinded_tr, incr_itimeout as incr_itimeout_tr } from './potion.js';
-import { monstseesu as monstseesu_tr, monstunseesu as monstunseesu_tr, stumble_onto_mimic } from './uhitm.js';
+import { monstseesu as monstseesu_tr, monstunseesu as monstunseesu_tr, stumble_onto_mimic, set_ustuck } from './uhitm.js';
 import { M_SEEN_SLEEP as M_SEEN_SLEEP_TR, NOWEBMSG as NOWEBMSG_TR,
          FAILEDUNTRAP as FAILEDUNTRAP_TR, VIASITTING as VIASITTING_TR,
          A_STR as A_STR_TR, TT_WEB as TT_WEB_TR } from './const.js';
@@ -766,7 +767,12 @@ export async function float_down(
 
         float_vs_flight();
         if (trapped && u.utrap) /* u.utrap => paranoia */
-            throw new Error('float_down(): no longer trying to float up not ported yet');
+            await You(`are no longer trying to float up from the ${
+                (u.utraptype === TT_BEARTRAP) ? "trap's jaws"
+                : (u.utraptype === TT_WEB) ? "web"
+                : (u.utraptype === TT_BURIEDBALL) ? "chain"
+                : (u.utraptype === TT_LAVA) ? "lava"
+                : "ground"}.`); /* TT_INFLOOR */
         await encumber_msg(); /* carrying capacity might have changed */
         return 0;
     }
@@ -782,15 +788,37 @@ export async function float_down(
             return 1;
         }
     }
-    if (u.uswallow)
-        throw new Error('float_down(): engulfed hero not ported yet');
+    if (u.uswallow) {
+        await You(`float down, but you are still ${
+            digests(u.ustuck.data) ? "swallowed" : "engulfed"}.`);
+        await encumber_msg();
+        return 1;
+    }
 
-    if (game.uball && game.uball.where !== 'OBJ_INVENT' /* !carried(uball) */)
-        throw new Error('float_down(): Punished ball in a pool or pit not ported yet');
+    const uball = game.uball;
+    if (uball && uball.where !== 'OBJ_INVENT' /* !carried(uball) */
+        && !m_at(uball.ox, uball.oy)
+        && (is_pool(uball.ox, uball.oy)
+            || ((trap = t_at(uball.ox, uball.oy))
+                && (is_pit(trap.ttyp) || is_hole(trap.ttyp))))) {
+        u.ux0 = u.ux;
+        u.uy0 = u.uy;
+        u.ux = uball.ox;
+        u.uy = uball.oy;
+        movobj(game.uchain, uball.ox, uball.oy);
+        newsym(u.ux0, u.uy0);
+        game.vision_full_recalc = 1; /* in case the hero moved. */
+    }
     /* check for falling into pool - added by GAN 10/20/86 */
     if (!Flying()) {
         if (!u.uswallow && u.ustuck)
-            throw new Error('float_down(): losing hold of u.ustuck not ported yet');
+{
+            if (sticks(game.youmonst.data))
+                await You(`aren't able to maintain your hold on ${mon_nam(u.ustuck)}.`);
+            else
+                await pline(`Startled, ${mon_nam(u.ustuck)} can no longer hold you!`);
+            set_ustuck(null);
+        }
         /* kludge alert:
          * drown() and lava_effects() print various messages almost
          * every time they're called which conflict with the "fall
@@ -819,7 +847,19 @@ export async function float_down(
         } else if (!u.uinwater && !no_msg) {
             if (!(emask & W_SADDLE)) {
                 if (game.level.flags.sokoban_rules && trap) { /* Sokoban */
-                    throw new Error('float_down(): Sokoban air currents not ported yet');
+                    /* Justification elsewhere for Sokoban traps is based
+                     * on air currents.  This is consistent with that.
+                     * The unexpected additional force of the air currents
+                     * once levitation ceases knocks you off your feet.
+                     */
+                    if (Hallucination())
+                        await pline("Bummer!  You've crashed.");
+                    else
+                        await You("fall over.");
+                    await losehp(rnd(2), "dangerous winds", KILLED_BY);
+                    if (u.usteed)
+                        await dismount_steed(DISMOUNT_FELL);
+                    await selftouch("As you fall, you");
                 } else if (u.usteed && (is_floater(u.usteed.data)
                                         || is_flyer(u.usteed.data))) {
                     await You("settle more firmly in the saddle.");
@@ -1469,12 +1509,25 @@ export async function trap_ice_effects(x, y, ice_is_melting) {
     }
 }
 
+// C ref: trap.c clear_conjoined_pits()
+function clear_conjoined_pits(trap) {
+    for (let diridx = 0; diridx < N_DIRS; ++diridx)
+        if (trap.conjoined & (1 << diridx)) {
+            const x = trap.tx + xdir[diridx], y = trap.ty + ydir[diridx];
+            const t = isok(x, y) ? t_at(x, y) : null;
+
+            if (t && is_pit(t.ttyp))
+                t.conjoined &= ~(1 << DIR_180(diridx));
+            trap.conjoined &= ~(1 << diridx);
+        }
+}
+
 // C ref: trap.c deltrap()
 export function deltrap(trap) {
     const traps = ftraps();
 
     if (is_pit(trap.ttyp) && trap.conjoined)
-        throw new Error('deltrap(): clear_conjoined_pits() not ported yet');
+        clear_conjoined_pits(trap);
     const i = traps.indexOf(trap);
     if (i < 0)
         throw new Error('deltrap: no preceding trap!');
@@ -3243,7 +3296,7 @@ export async function fall_through(
     }
 
     if (u.ushops && u.ushops.length) /* *u.ushops */
-        throw new Error('fall_through(): shopdig(1) not ported yet');
+        await shopdig(1);
     if (Is_stronghold(u.uz)) {
         find_hell(dtmp);
     } else {
@@ -3321,7 +3374,8 @@ async function mu_maybe_destroy_web(mtmp, domsg, trap) {
         if (flaming(mptr) || acidic(mptr)) {
             if (domsg) {
                 if (isyou)
-                    throw new Error('mu_maybe_destroy_web(): hero branch not ported yet');
+                    await You(`${(flaming(mptr)) ? "burn" : "dissolve"} ${
+                        a_your[trap.madeby_u ? 1 : 0]} spider web!`);
                 else
                     await pline_mon(mtmp, `${Monnam(mtmp)} ${
                         (flaming(mptr)) ? "burns" : "dissolves"} ${
@@ -3333,7 +3387,7 @@ async function mu_maybe_destroy_web(mtmp, domsg, trap) {
         }
         if (domsg) {
             if (isyou) {
-                throw new Error('mu_maybe_destroy_web(): hero branch not ported yet');
+                await You(`flow through ${a_your[trap.madeby_u ? 1 : 0]} spider web.`);
             } else {
                 await pline_mon(mtmp, `${Monnam(mtmp)} flows through ${
                     a_your[trap.madeby_u ? 1 : 0]} spider web.`);
@@ -3389,7 +3443,7 @@ async function trapeffect_web(mtmp, trap, trflags) {
         /* Time stuck in the web depends on your/steed's strength. */
         {
             let tim;
-            const str = ACURR_tr(A_STR_TR);
+            let str = ACURR_tr(A_STR_TR);
 
             /* If mounted, the steed gets trapped.  Use mintrap
              * to do all the work.  If mtrapped is set as a result,
@@ -3400,8 +3454,24 @@ async function trapeffect_web(mtmp, trap, trflags) {
              * This gets skipped for webmsgok, which implies that
              * the steed isn't a factor.
              */
-            if (u.usteed && webmsgok)
-                throw new Error('trapeffect_web(): steed caught in web (mintrap()) not ported yet');
+            if (u.usteed && webmsgok) {
+                /* mtmp location might not be up to date */
+                u.usteed.mx = u.ux;
+                u.usteed.my = u.uy;
+
+                /* mintrap currently does not return Trap_Killed_Mon
+                   (mon died) for webs */
+                if (await mintrap(u.usteed, trflags) !== Trap_Effect_Finished) {
+                    u.usteed.mtrapped = 0;
+                    if (strongmonst(u.usteed.data))
+                        str = 17;
+                } else {
+                    await reset_utrap(false);
+                    return Trap_Effect_Finished;
+                }
+
+                webmsgok = false; /* mintrap printed the messages */
+            }
             if (str <= 3)
                 tim = rn1(6, 6);
             else if (str < 6)
@@ -4035,8 +4105,11 @@ async function trapeffect_anti_magic(mtmp, /* monster, possibly youmonst */
            rather than the wearer */
         if (shoes.spe > 0) {
             /* no message if a monster does this, it isn't visible enough */
-            if (mtmp === game.youmonst)
-                throw new Error('trapeffect_anti_magic(): "lethargic aura" (yname(), costly_alteration()) not ported yet');
+            if (mtmp === game.youmonst) {
+                seetrap(trap);
+                await pline(`A lethargic aura surrounds ${yname(shoes)}.`);
+                await costly_alteration(shoes, COST_DECHNT);
+            }
             shoes.spe -= 1;
             /* update_inventory() */
             return Trap_Effect_Finished;
@@ -4744,14 +4817,21 @@ async function trapeffect_poly_trap(mtmp, trap, trflags) {
         if (viasitting)
             verbbuf = "trigger"; /* follows "You sit down." */
         else if (u.usteed)
-            /* x_monnam(u.usteed, steed_article, NULL, SUPPRESS_SADDLE) */
-            throw new Error('trapeffect_poly_trap(): steed onto a polymorph trap not ported yet');
+            /* suppress article in various steed messages when using its
+               name (which won't occur when hallucinating) */
+            verbbuf = `lead ${x_monnam(u.usteed,
+                has_mgivenname(u.usteed) && !Hallucination() ? ARTICLE_NONE : ARTICLE_THE,
+                null, SUPPRESS_SADDLE, false)} onto`;
         else
             verbbuf = `${u_locomotion("step")} onto`;
         await You(`${verbbuf} a polymorph trap!`);
         if (wearing_iron_shoes(mtmp)) {
-            /* deltrap(), "%s warps strangely.", poly_obj(uarmf), prinv() */
-            throw new Error('trapeffect_poly_trap(): iron shoes warping not ported yet');
+            const uarmf = game.uarmf;
+            deltrap(trap);
+            await pline(`${Yname2(uarmf)} warps strangely.`);
+            await poly_obj(uarmf, uarmf.otyp === IRON_SHOES ? KICKING_BOOTS : IRON_SHOES);
+            if (game.uarmf)
+                await prinv(null, game.uarmf, 0);
         } else if (Antimagic()
                    || (u.uprops[UNCHANGING].intrinsic
                        || u.uprops[UNCHANGING].extrinsic)) { /* Unchanging */
@@ -5503,7 +5583,61 @@ export async function chest_trap(obj, bodypart, disarm) {
         case 23:
         case 22:
         case 21:
-            throw new Error('chest_trap(): exploding chest not ported yet');
+{
+            const ox = obj.ox, oy = obj.oy, shproom = in_rooms(ox, oy, SHOPBASE)[0];
+            let loss = 0, chestgone = false;
+            /* the obj location need not be that of player */
+            const shkp = costly_spot(ox, oy) ? shop_keeper(shproom) : null,
+                costly = !!shkp,
+                insider = (u.ushops?.length && inside_shop(u.ux, u.uy)
+                           && shproom === u.ushops[0]);
+
+            await pline(`${Tobjnam(obj, "explode")}!`);
+            const buf = `exploding ${xname(obj)}`;
+
+            if (costly)
+                loss += await stolen_value(obj, ox, oy, !!shkp.mpeaceful, true);
+            delete_contents(obj);
+            /*
+             * Note:  the explosion is taking place at the chest's
+             * location, not necessarily at the hero's.  (Simplest
+             * case: kicking it from one step away and getting the
+             * chest_trap() outcome.)
+             */
+            /* unpunish() in advance if either ball or chain (or both)
+               is going to be destroyed */
+            const { uchain, uball } = game;
+            if (uchain && ((uchain.ox === ox && uchain.oy === oy)
+                           || (uball.where === 'OBJ_FLOOR'
+                               && uball.ox === ox && uball.oy === oy)))
+                await unpunish();
+            /* destroy everything at the spot (the Amulet, the
+               invocation tools, and Rider corpses will remain intact);
+               usually the chest will be destroyed along with the stuff at
+               this spot, but not if it is being carried */
+            for (const otmp of level_objects_at(ox, oy)) {
+                if (costly)
+                    loss += await stolen_value(otmp, otmp.ox, otmp.oy,
+                                               !!shkp.mpeaceful, true);
+                if (otmp === obj)
+                    chestgone = true;
+                delobj(otmp);
+            }
+            await wake_nearby(false);
+            await losehp(Maybe_Half_Phys(d(6, 6)), buf, KILLED_BY_AN);
+            await exercise(A_STR, false);
+            if (costly && loss) {
+                if (insider) {
+                    await You(`owe ${loss} ${currency(loss)} for objects destroyed.`);
+                } else {
+                    await You(`caused ${loss} ${currency(loss)} worth of damage!`);
+                    await make_angry_shk(shkp, ox, oy);
+                }
+            }
+            if (chestgone)
+                return true;
+            break; /* set tknown and return False */
+        }
         case 20:
         case 19:
         case 18:
@@ -6298,7 +6432,7 @@ export async function back_on_ground(rescued) {
 
     if (is_ice_bg(u.ux, u.uy)) {
         /* "on ice" */
-        throw new Error('back_on_ground(): ice_descr() not ported yet');
+        surf = ice_descr(u.ux, u.uy);
     } else if (!strcmpi_bg(surf, "floor") || !strcmpi_bg(surf, "ground")) {
         /* "on solid ground" */
         surf = "solid ground";
@@ -6525,7 +6659,7 @@ export async function drown() {
         await unmul_dr("Suddenly you wake up!");
     /* being doused will revive from fainting */
     if (u.uhs === 5 /* is_fainted() */)
-        throw new Error('drown(): reset_faint() not ported yet');
+        await reset_faint();
 
     x = u.ux, y = u.uy;
     const xy = { x, y };
@@ -6692,7 +6826,7 @@ export async function lava_effects() {
                 obj.in_use = 1; /* was cleared when recording protect_oid */
             } else if (obj.otyp === SPE_BOOK_OF_THE_DEAD_DR) {
                 if (usurvive && !Blind())
-                    throw new Error('lava_effects(): Book of the Dead glow not ported yet');
+                    await pline(`${The(xname(obj))} glows a strange ${hcolor("dark red")}, but remains intact.`);
             } else if (obj.in_use) {
                 /* taking off burning gloves while wielding a cockatrice
                    corpse turns the hero to stone, and life-saving then
@@ -6746,7 +6880,11 @@ export async function lava_effects() {
         if (burncount === 2) {
             /* life-saved twice and failed to be teleported to safety
                both times */
-            throw new Error('lava_effects(): surviving the lava twice not ported yet');
+            if (!Fire_resistance())
+                uprop(FIRE_RES).intrinsic = (uprop(FIRE_RES).intrinsic & ~TIMEOUT) | 5;
+            if (!Wwalking())
+                uprop(WWALKING).intrinsic = (uprop(WWALKING).intrinsic & ~TIMEOUT) | 5;
+            break burn_stuff;
         }
         await rescued_from_terrain(BURNING_DR);
 

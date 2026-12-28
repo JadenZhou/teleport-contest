@@ -1144,9 +1144,13 @@ export function carry_obj_effects(obj) {
 /* return the next object of the given type after obj in its list
    (the floor's nexthere chain when by_nexthere) */
 export function nxtobj(obj, type, by_nexthere) {
+    if (by_nexthere) {
+        const pile = level_objects_at(obj.ox, obj.oy);
+        return pile.find((o, i) => i > pile.indexOf(obj) && o.otyp === type) ?? null;
+    }
     let otmp = obj; /* start with the object after this one */
     do {
-        otmp = !by_nexthere ? otmp.nobj : otmp.nexthere;
+        otmp = otmp.nobj;
         if (!otmp)
             break;
     } while (otmp.otyp !== type);
@@ -1348,7 +1352,7 @@ export async function getobj(word, /* usually a direct verb such as "drop" */
         if (!cq)
             return null;
     }
-    if (cq) {
+    if (cq && cq.typ !== 'userinput') {
         /* user-input means pick something interactively now, with more
            in the command queue for after that; if not user-input, it
            has to be a key here */

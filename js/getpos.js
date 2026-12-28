@@ -550,6 +550,22 @@ export async function getpos(ccp, force, goal) {
     let cx, cy;
     let msg_given = true; /* clear message window by default */
     let show_goal_msg = false;
+
+    /* if we have a queued direction, return the adjacent spot in that
+       direction */
+    if (!game.in_doagain) {
+        const cq = cmdq_pop();
+        if (cq) {
+            if (cq.typ === 'dir' && !cq.dirz) {
+                ccp.x = u.ux + cq.dirx;
+                ccp.y = u.uy + cq.diry;
+            } else {
+                game.cmdq = []; /* cmdq_clear(CQ_CANNED) */
+                result = -1;
+            }
+            return result;
+        }
+    }
     const udx = u.dx, udy = u.dy, udz = u.dz;
     let dx, dy;
     let rushrun = false;

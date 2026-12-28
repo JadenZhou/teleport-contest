@@ -3,6 +3,7 @@
 // (commands_init()/reset_commands()) and the command functions ported so
 // far; hack.c domove() is in hack.js.
 
+import { pet_ranged_attk } from './dogmove.js';
 import { txt2key } from './options.js';
 import { tty_putmsghistory } from './wintty.js';
 import { dolookaround } from './lookaround.js';
@@ -411,6 +412,9 @@ export function cmdq_add_key(key) {
     if (!game.cmdq) game.cmdq = [];
     game.cmdq.push({ typ: 'key', key });
 }
+export function cmdq_add_userinput() {
+    (game.cmdq ??= []).push({ typ: 'userinput' });
+}
 export function cmdq_add_dir(dx, dy, dz) {
     if (!game.cmdq) game.cmdq = [];
     game.cmdq.push({ typ: 'dir', dirx: dx, diry: dy, dirz: dz });
@@ -753,8 +757,10 @@ function act_on_act(act, dx, dy) {
         cmdq_add_ec("dotravel_target");
         break;
     case MCMD_THROW_OBJ:
-        /* cmdq_add_ec(dothrow); cmdq_add_userinput(); cmdq_add_dir() */
-        throw new Error('act_on_act(): queued user-input for dothrow not ported yet');
+        cmdq_add_ec("dothrow");
+        cmdq_add_userinput();
+        cmdq_add_dir(dx, dy, 0);
+        break;
     case MCMD_OPEN_DOOR:
         cmdq_add_ec("doopen");
         cmdq_add_dir(dx, dy, 0);
@@ -766,10 +772,10 @@ function act_on_act(act, dx, dy) {
         if (!otmp)
             otmp = carrying(CREDIT_CARD);
         if (otmp) {
-            /* cmdq_add_ec(doapply), cmdq_add_key(invlet), cmdq_add_dir(),
-               then cmdq_add_key('y') answers "Lock it?" through
-               yn_function()'s command queue */
-            throw new Error('act_on_act(): queued yn_function() answer not ported yet');
+            cmdq_add_ec("doapply");
+            cmdq_add_key(otmp.invlet);
+            cmdq_add_dir(dx, dy, 0);
+            cmdq_add_key('y'); /* "Lock it?" */
         }
         break;
     case MCMD_UNTRAP_DOOR:
@@ -804,11 +810,12 @@ function act_on_act(act, dx, dy) {
         cmdq_add_dir(dx, dy, 0);
         break;
     case MCMD_REMOVE_SADDLE:
-        /* cmdq_add_ec(do_reqmenu) (m-prefix for #loot: skip any floor
-           containers), cmdq_add_ec(doloot), cmdq_add_dir(), then
-           cmdq_add_key('y') answers "Do you want to remove saddle?"
-           through yn_function()'s command queue */
-        throw new Error('act_on_act(): queued yn_function() answer not ported yet');
+        /* m-prefix for #loot: skip any floor containers */
+        cmdq_add_ec("do_reqmenu");
+        cmdq_add_ec("doloot");
+        cmdq_add_dir(dx, dy, 0);
+        cmdq_add_key('y'); /* "Do you want to remove saddle?" */
+        break;
     case MCMD_APPLY_SADDLE:
         if ((otmp = carrying(SADDLE)) != null) {
             cmdq_add_ec("doapply");
@@ -825,16 +832,19 @@ function act_on_act(act, dx, dy) {
         cmdq_add_dir(dx, dy, 0);
         break;
     case MCMD_NAME:
-        /* cmdq_add_ec(docallcmd); cmdq_add_key('m'); cmdq_add_dir(): the
-           direction is read by getpos() */
-        throw new Error('act_on_act(): queued direction for getpos() not ported yet');
+        cmdq_add_ec("docallcmd");
+        cmdq_add_key('m'); /* name a monster */
+        cmdq_add_dir(dx, dy, 0); /* getpos() will use this */
+        break;
     case MCMD_QUAFF:
-        /* cmdq_add_ec(dodrink); cmdq_add_key('y') answers "Drink from the
-           fountain?" through yn_function()'s command queue */
-        throw new Error('act_on_act(): queued yn_function() answer not ported yet');
+        cmdq_add_ec("dodrink");
+        cmdq_add_key('y'); /* "Drink from the fountain?" */
+        break;
     case MCMD_DIP:
-        /* cmdq_add_ec(dodip); cmdq_add_userinput(); cmdq_add_key('y') */
-        throw new Error('act_on_act(): queued user-input for dodip not ported yet');
+        cmdq_add_ec("dodip");
+        cmdq_add_userinput();
+        cmdq_add_key('y'); /* "Dip foo into the fountain?" */
+        break;
     case MCMD_SIT:
         cmdq_add_ec("dosit");
         break;
@@ -857,13 +867,13 @@ function act_on_act(act, dx, dy) {
         cmdq_add_ec("doloot");
         break;
     case MCMD_TIP:
-        /* cmdq_add_ec(dotip); cmdq_add_key('y') answers "There is foo
-           here; tip it?" through yn_function()'s command queue */
-        throw new Error('act_on_act(): queued yn_function() answer not ported yet');
+        cmdq_add_ec("dotip");
+        cmdq_add_key('y'); /* "There is foo here; tip it?" */
+        break;
     case MCMD_EAT:
-        /* cmdq_add_ec(doeat); cmdq_add_key('y') answers "There is foo
-           here; eat it?" through yn_function()'s command queue */
-        throw new Error('act_on_act(): queued yn_function() answer not ported yet');
+        cmdq_add_ec("doeat");
+        cmdq_add_key('y'); /* "There is foo here; eat it?" */
+        break;
     case MCMD_DROP:
         cmdq_add_ec("doddrop");
         break;
@@ -900,8 +910,9 @@ function act_on_act(act, dx, dy) {
         cmdq_add_dir(0, 0, 1);
         break;
     case MCMD_OFFER:
-        /* cmdq_add_ec(dosacrifice); cmdq_add_userinput() */
-        throw new Error('act_on_act(): queued user-input for dosacrifice not ported yet');
+        cmdq_add_ec("dosacrifice");
+        cmdq_add_userinput();
+        break;
     case MCMD_CAST_SPELL:
         cmdq_add_ec("docast");
         break;
@@ -1029,7 +1040,8 @@ async function domonability() {
     } else if (is_vampire(uptr) || is_vampshifter(game.youmonst)) {
         return await dopoly();
     } else if (u.usteed && can_breathe(u.usteed.data)) {
-        throw new Error('domonability(): pet_ranged_attk() not ported yet');
+        await pet_ranged_attk(u.usteed, true);
+        return ECMD_TIME;
     } else if (u.umonnum !== u.umonster) { /* Upolyd */
         await pline("Any special ability you may have is purely reflexive.");
     } else {

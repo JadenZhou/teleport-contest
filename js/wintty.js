@@ -1339,7 +1339,7 @@ export async function tty_yn_function(query, resp, def, addcmdq = !!resp) {
         return await ask_yn(query, resp, def);
     const cq = cmdq_pop();
     let res;
-    if (!cq) {
+    if (!cq || cq.typ === 'userinput') {
         res = await ask_yn(query, resp, def);
         cmdq_remember({ typ: 'key', key: res });
     } else if (cq.typ === 'key') {
@@ -1349,7 +1349,7 @@ export async function tty_yn_function(query, resp, def, addcmdq = !!resp) {
         res = '\x1b';
     }
     /* a remembered answer may not suit a context that has changed */
-    if (resp && res && res !== '\0' && !resp.includes(res) && cq)
+    if (resp && res && res !== '\0' && !resp.includes(res) && cq && cq.typ !== 'userinput')
         res = (def && def !== '\0') ? def : '\x1b';
     return res;
 }
