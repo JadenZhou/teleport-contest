@@ -154,6 +154,8 @@ import { LEFT_HANDED, RIGHT_HANDED } from './const.js';
 import { float_up as float_up_dw } from './trap.js';
 import { gulp_blnd_check } from './mhitu.js';
 import { rescham, restartcham } from './mon.js';
+import { uchangealign } from './attrib.js';
+import { A_NEUTRAL, A_CHAOTIC, A_LAWFUL, A_CG_HELM_ON, A_CURRENT, A_ORIGINAL, A_CG_HELM_OFF } from './const.js';
 
 /* C ref: decl.c c_armor ... c_that_ */
 const c_armor = "armor", c_suit = "suit", c_shirt = "shirt",
@@ -506,7 +508,17 @@ async function Helmet_on() {
         makeknown(g.uarmh.otyp);
         break;
     case O.HELM_OF_OPPOSITE_ALIGNMENT:
-        throw new Error('Helmet_on(): uchangealign() not ported yet');
+        g.uarmh.known = 1; /* do this here because uarmh could get cleared */
+        /* changing alignment can toggle off active artifact properties,
+           including levitation; uarmh could get dropped or destroyed here
+           by hero falling onto a polymorph trap or into water (emergency
+           disrobe) or maybe lava (probably not, helm isn't 'organic') */
+        await uchangealign(g.u.ualign.type !== A_NEUTRAL
+                           ? -g.u.ualign.type
+                           : (g.uarmh.o_id % 2) ? A_CHAOTIC : A_LAWFUL,
+                           A_CG_HELM_ON);
+        /* makeknown(HELM_OF_OPPOSITE_ALIGNMENT); -- below, after Tobjnam() */
+        /*FALLTHROUGH*/
     case O.DUNCE_CAP: {
         const uarmh = g.uarmh;
         if (uarmh && !uarmh.cursed) {
@@ -1520,8 +1532,16 @@ async function accessory_or_armor_on(obj) {
 
         const qstart_level = g.dungeon_topology?.d_qstart_level;
         if (obj.otyp === O.HELM_OF_OPPOSITE_ALIGNMENT
-            && qstart_level && qstart_level.dnum === u.uz.dnum) /* in quest */
-            throw new Error('accessory_or_armor_on(): helm of opposite alignment in the quest not ported yet');
+            && qstart_level && qstart_level.dnum === u.uz.dnum) { /* in quest */
+            if (u.ualignbase[A_CURRENT] === u.ualignbase[A_ORIGINAL])
+                await You("narrowly avoid losing all chance at your goal.");
+            else /* converted */
+                await You("are suddenly overcome with shame and change your mind.");
+            u.ublessed = 0; /* lose your god's protection */
+            makeknown(obj.otyp);
+            g.disp_botl = true; /* for AC after zeroing u.ublessed */
+            return ECMD_TIME;
+        }
     } else {
         /*
          * FIXME:
@@ -1865,7 +1885,11 @@ export async function Helmet_off() {
             adj_abon(g.uarmh, -g.uarmh.spe);
         break;
     case O.HELM_OF_OPPOSITE_ALIGNMENT:
-        throw new Error('Helmet_off(): uchangealign() not ported yet');
+        /* changing alignment can toggle off active artifact
+           properties, including levitation; uarmh could get
+           dropped or destroyed here */
+        await uchangealign(g.u.ualignbase[A_CURRENT], A_CG_HELM_OFF);
+        break;
     default:
         impossible(`Helmet_off(): unknown type of helmet (${g.uarmh.otyp})`);
     }

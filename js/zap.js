@@ -425,6 +425,14 @@ import { endmultishot } from './end.js';
 import { wake_nearto, maybe_set_terrain_effects } from './mon.js';
 import { throwit_mon_hit } from './dothrow.js';
 import { door_says, ext_attack } from './ext_events.js';
+import { freeinv_core, addinv_core1, addinv_core2 } from './invent.js';
+import { bimanual } from './objects.js';
+import { W_WEAPONS, W_SWAPWEP, W_QUIVER } from './const.js';
+import { wearslot, setworn } from './worn.js';
+import { remove_worn_item } from './steal.js';
+import { setuwep, set_twoweap, setuswapwep, setuqwep } from './wield.js';
+import { set_wear } from './do_wear.js';
+import { wearmask_to_obj } from './iactions.js';
 
 /* C ref: defsym.h S_boomleft, S_boomright (showsym[] indexes) */
 const S_boomleft = 80, S_boomright = 81;
@@ -1465,8 +1473,29 @@ function replace_object(obj, otmp) {
         obj.ocarry = null;
         break;
     }
+    case 'OBJ_INVENT':
+        otmp.nobj = obj.nobj;
+        if (game.invent === obj)
+            game.invent = otmp;
+        else
+            for (let o = game.invent; o; o = o.nobj)
+                if (o.nobj === obj) {
+                    o.nobj = otmp;
+                    break;
+                }
+        obj.nobj = null;
+        obj.where = 'OBJ_FREE';
+        break;
+    case 'OBJ_CONTAINED': {
+        const cobj = obj.ocontainer.cobj;
+        otmp.ocontainer = obj.ocontainer;
+        cobj.splice(cobj.indexOf(obj), 1, otmp);
+        obj.where = 'OBJ_FREE';
+        obj.ocontainer = null;
+        break;
+    }
     default:
-        throw new Error(`replace_object(): where=${obj.where} not ported yet`);
+        throw new Error("replace_object: obj position"); /* panic() */
     }
 }
 
@@ -1722,12 +1751,58 @@ export async function poly_obj(obj, id) {
     if (oloc)
         [ox, oy] = oloc;
     const old_wornmask = (obj.owornmask || 0) & ~(W_ART | W_ARTI);
-    if (obj_location !== 'OBJ_FLOOR' && obj_location !== 'OBJ_MINVENT')
-        /* OBJ_INVENT: freeinv_core(), addinv_core1/2() and the worn-item
-           handling (old_wornmask); OBJ_CONTAINED, OBJ_BURIED */
-        throw new Error(`poly_obj(): object at where=${obj_location} (worn ${old_wornmask}) not ported yet`);
+
     /* swap otmp for obj */
     replace_object(obj, otmp);
+    if (obj_location === 'OBJ_INVENT') {
+        /*
+         * We may need to do extra adjustments for the hero if we're
+         * messing with the hero's inventory.  The following calls are
+         * equivalent to calling freeinv() on obj and addinv_nomerge()
+         * on otmp, while doing an in-place swap of the actual objects.
+         */
+        freeinv_core(obj);
+        await addinv_core1(otmp);
+        await addinv_core2(otmp);
+        /*
+         * Handle polymorph of worn item.  Stone-to-flesh cast on self can
+         * affect multiple objects at once, but their new forms won't
+         * produce any side-effects.  A single worn item dipped into potion
+         * of polymorph can produce side-effects but those won't yield out
+         * of sequence messages because current polymorph is finished.
+         */
+        if (old_wornmask) {
+            let was_twohanded = bimanual(obj), was_twoweap = g.u.twoweap;
+
+            /* wearslot() expects us to deal with wielded/alt-wep/quivered
+               items in case they're not weapons; for other slots it might
+               return multiple bits (ring left|right); narrow that down to
+               the bit(s) currently in use */
+            const new_wornmask = (old_wornmask & W_WEAPONS) ? old_wornmask
+                           : (wearslot(otmp) & old_wornmask);
+            await remove_worn_item(obj, true);
+            /* if the new form can be worn in the same slot, make it so */
+            if ((new_wornmask & W_WEP) !== 0) {
+                if (was_twohanded || !bimanual(otmp) || !game.uarms)
+                    setuwep(otmp);
+                if (was_twoweap && game.uwep && !bimanual(game.uwep))
+                    set_twoweap(true); /* u.twoweap = TRUE */
+            } else if ((new_wornmask & W_SWAPWEP) !== 0) {
+                if (was_twohanded || !bimanual(otmp))
+                    setuswapwep(otmp);
+                if (was_twoweap && game.uswapwep)
+                    set_twoweap(true); /* u.twoweap = TRUE */
+            } else if ((new_wornmask & W_QUIVER) !== 0) {
+                setuqwep(otmp);
+            } else if (new_wornmask) {
+                setworn(otmp, new_wornmask);
+                /* set_wear() might result in otmp being destroyed if
+                   worn amulet has been turned into an amulet of change */
+                await set_wear(otmp);
+                otmp = wearmask_to_obj(new_wornmask); /* might be Null */
+            }
+        } /* old_wornmask */
+    }
     if (obj_location === 'OBJ_FLOOR') {
         if (obj.otyp === BOULDER && otmp.otyp !== BOULDER) {
             if (!does_block(ox, oy, g.level.at(ox, oy)))

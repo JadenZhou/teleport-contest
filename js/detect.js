@@ -111,6 +111,7 @@ import { PM_TENGU as PM_TENGU_DT } from './monsters.js';
 import { level_objects_at } from './mkobj.js';
 import { findgold } from './steal.js';
 import { detect_wsegs } from './worm.js';
+import { under_water, under_ground } from './display.js';
 
 // C ref: lock.c cvt_sdoor_to_door()
 export function cvt_sdoor_to_door(lev) {
@@ -348,9 +349,9 @@ async function map_redisplay() {
     reconstrain_map();
     await docrt(); /* redraw the screen to remove unseen traps from the map */
     if (game.u.uinwater && !Is_waterlevel(game.u.uz)) /* Underwater */
-        throw new Error('map_redisplay(): under_water() not ported yet');
+        await under_water(2);
     if (game.u.uburied)
-        throw new Error('map_redisplay(): under_ground() not ported yet');
+        await under_ground(2);
 }
 
 // C ref: detect.c browse_map()

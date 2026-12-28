@@ -62,6 +62,8 @@ import { NHW_MENU as NHW_MENU_D, NHW_TEXT as NHW_TEXT_D } from './const.js';
 import { paint_reflections, color_by_name } from './ext_map.js';
 import { door_words, ext_description } from './ext_events.js';
 import { cmap_index } from './symbols.js';
+import { mdistu, distu } from './hacklib.js';
+import { is_ice } from './dig.js';
 
 // C ref: display.h altar_to_glyph(), enum altar_colors (without
 // USE_GENERAL_ALTAR_COLORS); display.c altarcolors[]
@@ -1269,9 +1271,8 @@ export function MATCH_WARN_OF_MON(mon) {
 // C ref: display.h _sensemon()
 export function sensemon(mon) {
     const u = game.u;
-    if (u.uinwater)
-        throw new Error('sensemon(): Underwater not ported yet');
     return (!u.uswallow || mon === u.ustuck)
+           && (!u.uinwater || (mdistu(mon) <= 2 && is_pool(mon.mx, mon.my)))
            && (Detect_monsters() || tp_sensemon(mon)
                || MATCH_WARN_OF_MON(mon));
 }
@@ -2264,6 +2265,12 @@ export function newsym_native(x, y) {
             display_self();
         return;
     }
+    /* when underwater, don't do anything unless <x,y> is an
+       adjacent water or lava or ice position */
+    if (game.u?.uinwater && !Is_waterlevel(game.u.uz)
+        && (!(is_pool(x, y) || is_lava(x, y) || is_ice(x, y))
+            || distu(x, y) > 2))
+        return;
 
     /* C ref: display.c newsym(): when the spot can be seen, remember its
        lit condition (not templit, so that temporarily lit spots re-darken
@@ -2448,8 +2455,9 @@ export function feel_location(x, y) {
 
     /* The hero can't feel non pool locations while under water
        except for lava and ice. */
-    if (u.uinwater)
-        throw new Error('feel_location(): Underwater not ported yet');
+    if (u.uinwater && !Is_waterlevel(u.uz)
+        && !(is_pool(x, y) || is_lava(x, y)) && !is_ice(x, y))
+        return;
 
     /* Set the seen vector as if the hero had seen it.
        It doesn't matter if the hero is levitating or not. */
@@ -2707,9 +2715,9 @@ export async function docrt_flags(refresh_flags) {
     } else if (u.uswallow) {
         await swallowed(1);
     } else if (u.uinwater && !Is_waterlevel(u.uz)) { /* Underwater */
-        throw new Error('docrt_flags(): under_water() not ported yet');
+        await under_water(1);
     } else if (u.uburied) { /* [not implemented] */
-        throw new Error('docrt_flags(): under_ground() not ported yet');
+        await under_ground(1);
     } else {
         /* shut down vision */
         vision_recalc(2);
@@ -3618,6 +3626,58 @@ function swallow_to_glyph(mnum, loc) {
     if (loc < 0 || 7 < loc)
         throw new Error('swallow_to_glyph: bad swallow location');
     return m_3;
+}
+
+// C ref: display.c under_water()
+/* Similar to swallowed() in operation.  Shows hero when underwater
+ * except when in water level.  Special routines exist for that. */
+export async function under_water(mode) {
+    const u = game.u, clear = (x, y) => show_glyph_cell(x, y, ' ', NO_COLOR, false);
+
+    /* swallowing has a higher precedence than under water */
+    if (Is_waterlevel(u.uz) || u.uswallow)
+        return;
+
+    if (mode === 1 || game.underwater_dela) { /* full update */
+        await cls();
+        game.underwater_dela = false;
+    } else if (mode === 2) { /* delayed full update */
+        game.underwater_dela = true;
+        return;
+    } else { /* limited update */
+        for (let y = game.underwater_lasty - 1; y <= game.underwater_lasty + 1; y++)
+            for (let x = game.underwater_lastx - 1; x <= game.underwater_lastx + 1; x++)
+                if (isok(x, y))
+                    clear(x, y);
+    }
+    for (let x = u.ux - 1; x <= u.ux + 1; x++)
+        for (let y = u.uy - 1; y <= u.uy + 1; y++)
+            if (isok(x, y) && (is_pool(x, y) || is_lava(x, y) || is_ice(x, y))) {
+                if (Blind() && !(u.ux === x && u.uy === y))
+                    clear(x, y);
+                else
+                    newsym(x, y);
+            }
+    game.underwater_lastx = u.ux;
+    game.underwater_lasty = u.uy;
+}
+
+// C ref: display.c under_ground()
+/* Very restricted display.  You can only see yourself. */
+export async function under_ground(mode) {
+    /* swallowing has a higher precedence than under ground */
+    if (game.u.uswallow)
+        return;
+
+    if (mode === 1 || game.underground_dela) { /* full update */
+        await cls();
+        game.underground_dela = false;
+    } else if (mode === 2) { /* delayed full update */
+        game.underground_dela = true;
+        return;
+    } else { /* limited update */
+        newsym(game.u.ux, game.u.uy);
+    }
 }
 
 // C ref: display.c swallowed()

@@ -133,7 +133,7 @@ import { ext_description, ext_water_name } from './ext_events.js';
 
 /* C ref: defsym.h PCHAR()/PCHAR2() -- defsyms[] .sym and .explanation as
    drawing.c builds them (PCHAR_DRAWING), S_stone .. S_expl_br */
-const defsyms = [
+export const defsyms = [
     [' ', "stone"], ['|', "wall"], ['-', "wall"], ['-', "wall"],
     ['-', "wall"], ['-', "wall"], ['-', "wall"], ['-', "wall"],
     ['-', "wall"], ['-', "wall"], ['|', "wall"], ['|', "wall"],
@@ -174,7 +174,7 @@ const defsyms = [
     ['\\', ""], ['-', ""], ['/', ""],
 ];
 const MAXPCHARS = defsyms.length;
-const S_stone = 0, S_ndoor = 12, S_vodoor = 13, S_hodoor = 14,
+export const S_stone = 0, S_ndoor = 12, S_vodoor = 13, S_hodoor = 14,
     S_vcdoor = 15, S_hcdoor = 16, S_bars = 17, S_tree = 18, S_room = 19,
     S_darkroom = 20, S_engroom = 21, S_corr = 22, S_litcorr = 23,
     S_engrcorr = 24, S_upstair = 25,

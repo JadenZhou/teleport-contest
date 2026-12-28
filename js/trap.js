@@ -385,6 +385,13 @@ import { Stunned, Halluc_resistance, HHallucination } from './youprop.js';
 import { make_hallucinated } from './potion.js';
 import { map_trap } from './display.js';
 import { sokoban_adjective } from './ext_events.js';
+import { Is_waterlevel } from './const.js';
+import { unplacebc, placebc } from './ball.js';
+import { vision_recalc } from './vision.js';
+import { under_water } from './display.js';
+import { noteleport_level, dotele } from './teleport.js';
+import { reset_faint } from './eat.js';
+import { TT_WEB, TT_LAVA } from './const.js';
 
 
 // C ref: trap.c mk_trap_statue()
@@ -3482,7 +3489,7 @@ async function trapeffect_web(mtmp, trap, trflags) {
 }
 
 /* C ref: obj.h has_omonst(); mondata.h unique_corpstat(), hides_under() */
-function has_omonst(obj) { return !!obj.oextra?.omonst; }
+export function has_omonst(obj) { return !!obj.oextra?.omonst; }
 /* C ref: invent.c nxtobj(obj, type, TRUE) -- the floor's nexthere chain
    (level.objects, top first, restricted to obj's spot) */
 function nxtobj_here(obj, type) {
@@ -5236,6 +5243,15 @@ export function maketrap(x, y, typ) {
         if (undestroyable_trap(ttmp.ttyp))
             return null;
         oldplace = true;
+        const u = game.u;
+        if (u.utrap && u.ux === x && u.uy === y
+            && ((u.utraptype === TT_BEARTRAP && typ !== BEAR_TRAP)
+                || (u.utraptype === TT_WEB && typ !== WEB)
+                || (u.utraptype === TT_PIT && !is_pit(typ))
+                || (u.utraptype === TT_LAVA && !is_lava(x, y)))) {
+            u.utrap = u.utraptype = 0; /* reset_utrap(FALSE) */
+            float_vs_flight();
+        }
         /* u.utrap handling: the hero isn't on the level during mklev */
     } else if (!CAN_OVERWRITE_TERRAIN(lev.typ) /* stairs */
                || IS_POOL(lev.typ) || lev.typ === LAVAPOOL
@@ -5772,13 +5788,35 @@ export async function drown() {
     }
 
     if (Amphibious() || Breathless() || Swimming()) {
-        /* "But you aren't drowning.", touch bottom, set_uinwater(1),
-           under_water(1) */
-        throw new Error('drown(): staying under water (under_water()) not ported yet');
+        if (Amphibious() || Breathless()) {
+            if (game.flags.verbose)
+                await pline("But you aren't drowning.");
+            if (!Is_waterlevel(u.uz)) {
+                if (Hallucination())
+                    await Your("keel hits the bottom.");
+                else
+                    await You("touch bottom.");
+            }
+        }
+        if (Punished()) {
+            unplacebc();
+            await placebc();
+        }
+        vision_recalc(2); /* unsee old position */
+        await set_uinwater(1); /* u.uinwater = 1 */
+        await under_water(1);
+        game.vision_full_recalc = 1;
+        return false;
     }
     if ((Teleportation() || can_teleport_dr(g.youmonst.data)) && !Unaware_dr()
         && (Teleport_control() || rn2(3) < Luck() + 2)) {
-        throw new Error('drown(): teleport spell out of the water not ported yet');
+        await You("attempt a teleport spell."); /* utcsri!carroll */
+        if (!noteleport_level(g.youmonst)) {
+            await dotele(false);
+            if (!is_pool(u.ux, u.uy))
+                return true;
+        } else
+            await pline_The("attempted teleport spell fails.");
     }
     if (u.usteed) {
         await dismount_steed(DISMOUNT_GENERIC);
@@ -5792,7 +5830,7 @@ export async function drown() {
         await unmul_dr("Suddenly you wake up!");
     /* being doused will revive from fainting */
     if (u.uhs === 5 /* is_fainted() */)
-        throw new Error('drown(): reset_faint() not ported yet');
+        await reset_faint();
 
     x = u.ux, y = u.uy;
     const xy = { x, y };

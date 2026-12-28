@@ -700,7 +700,7 @@ export async function display_inventory(lets, want_reply) {
 }
 
 // C ref: invent.c freeinv_core()
-function freeinv_core(obj) {
+export function freeinv_core(obj) {
     const u = game.u;
 
     if (obj.oclass === O.COIN_CLASS) {
@@ -2568,6 +2568,9 @@ export function mergable(otmp, /* potential 'into' stack */
         || (!!obj.bknown !== !!otmp.bknown && !inv_Role_if(M.PM_CLERIC)
             && (Blind() || Hallucination()))
         || (obj.oeroded | 0) !== (otmp.oeroded | 0)
+        /* C's odiluted and orotten are oeroded, norevive is oeroded2 */
+        || !obj.odiluted !== !otmp.odiluted || !obj.orotten !== !otmp.orotten
+        || !obj.norevive !== !otmp.norevive
         || (obj.oeroded2 | 0) !== (otmp.oeroded2 | 0)
         || !!obj.greased !== !!otmp.greased)
         return false;

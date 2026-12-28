@@ -363,3 +363,6 @@ export function ordin(n) { /* note: should be non-negative */
     return (dd === 0 || dd > 3 || Math.trunc((n % 100) / 10) === 1) ? "th"
                : (dd === 1) ? "st" : (dd === 2) ? "nd" : "rd";
 }
+
+// C atoi()
+export const atoi = (s) => parseInt(s, 10) || 0;

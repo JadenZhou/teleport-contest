@@ -401,7 +401,7 @@ export function cmdq_add_dir(dx, dy, dz) {
 /* C ref: wintype.h CLICK_1, CLICK_2 */
 const CLICK_1 = 1, CLICK_2 = 2;
 /* C ref: defsym.h S_sink, S_fountain (defsyms[] indices) */
-const S_sink = 36, S_fountain = 37;
+export const S_sink = 36, S_fountain = 37;
 
 // C ref: cmd.c doherecmdmenu() -- #herecmdmenu command
 async function doherecmdmenu() {

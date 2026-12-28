@@ -117,6 +117,7 @@ import { tamedog as tamedog_cm } from './dog.js';
 import { hard_helmet } from './do_wear.js';
 import { mon_aligntyp } from './priest.js';
 import { obfree } from './invent.js';
+import { PM_ERINYS } from './monsters.js';
 export {
     NO_MM_FLAGS, NO_MINVENT, MM_NOWAIT, MM_NOCOUNTBIRTH, MM_IGNOREWATER,
     MM_ADJACENTOK, MM_NONAME, MM_EDOG, MM_ASLEEP, MM_NOGRP, MM_MALE,
@@ -1999,7 +2000,7 @@ export function can_hide_under_obj(obj) {
 
 // the objects at <x,y>, top of the pile first (C's level.objects[x][y]
 // chain); game.level.objects is fobj, newest first, in pile order
-function floor_pile(x, y) {
+export function floor_pile(x, y) {
     return level_objects_at(x, y);
 }
 
@@ -2940,3 +2941,15 @@ export function adj_lev(ptr) {
 // peace_minded(), set_malign(); muse.c rnd_defensive_item(),
 // rnd_offensive_item(), rnd_misc_item(); teleport.c goodpos().
 // ============================================================
+
+// C ref: makemon.c summon_furies()
+export function summon_furies(limit) /* number to create, or 0 to create until extinct */
+{
+    const u = game.u;
+
+    let i = 0;
+    while (mk_gen_ok(PM_ERINYS, G_GONE, 0) && (i < limit || !limit)) {
+        makemon(mons[PM_ERINYS], u.ux, u.uy, MM_ADJACENTOK | MM_NOWAIT);
+        i++;
+    }
+}

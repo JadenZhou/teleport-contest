@@ -82,6 +82,7 @@ import { S_VORTEX as S_VORTEX_SP, PM_AIR_ELEMENTAL as PM_AIR_ELEMENTAL_SP,
          M1_ANIMAL as M1_ANIMAL_SP } from './monsters.js';
 import { rndcurse } from './sit.js';
 import { shieldeff } from './display.js';
+import { take_gold } from './sit.js';
 
 const KEEN = 20000; /* C ref: spell.c */
 
@@ -348,7 +349,8 @@ async function cursed_book(bp) {
                            + rn1(100, 250), true);
         break;
     case 3:
-        throw new Error('cursed_book(): take_gold() not ported yet');
+        await take_gold();
+        break;
     case 4:
         await pline("These runes were just too much to comprehend.");
         await make_confused(u.uprops[CONFUSION].intrinsic + rn1(7, 16), false);

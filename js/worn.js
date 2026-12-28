@@ -71,6 +71,8 @@ import { Yname2, otense } from './objnam.js';
 import { simpleonames } from './iactions.js';
 import { hcolor } from './do_name.js';
 import { discover_object } from './o_init.js';
+import { AMULET_CLASS, RING_CLASS, ARMOR_CLASS, ARM_SUIT, ARM_SHIELD, ARM_HELM, ARM_GLOVES, ARM_BOOTS,
+         ARM_CLOAK, ARM_SHIRT, WEAPON_CLASS, TOOL_CLASS, BLINDFOLD, TOWEL, LENSES, TIN_OPENER, SADDLE, FOOD_CLASS, MEAT_RING, GEM_CLASS, BALL_CLASS, CHAIN_CLASS } from './objects.js';
 
 /* print each message a worn.c generator yields, in order; a yielded
    { newcham_async: () => promise, what } asks the driver to await an
@@ -1188,4 +1190,75 @@ export function nxt_unbypassed_obj(objchain) {
         }
     }
     return null;
+}
+
+// C ref: worn.c wearslot()
+export function wearslot(obj) {
+    let otyp = obj.otyp;
+    /* practically any item can be wielded or quivered; it's up to
+       our caller to handle such things--we assume "normal" usage */
+    let res = 0; /* default: can't be worn anywhere */
+
+    switch (obj.oclass) {
+    case AMULET_CLASS:
+        res = W_AMUL; /* WORN_AMUL */
+        break;
+    case RING_CLASS:
+        res = W_RINGL | W_RINGR; /* W_RING, BOTH_SIDES */
+        break;
+    case ARMOR_CLASS:
+        switch (objects[otyp].oc_armcat) {
+        case ARM_SUIT:
+            res = W_ARM;
+            break; /* WORN_ARMOR */
+        case ARM_SHIELD:
+            res = W_ARMS;
+            break; /* WORN_SHIELD */
+        case ARM_HELM:
+            res = W_ARMH;
+            break; /* WORN_HELMET */
+        case ARM_GLOVES:
+            res = W_ARMG;
+            break; /* WORN_GLOVES */
+        case ARM_BOOTS:
+            res = W_ARMF;
+            break; /* WORN_BOOTS */
+        case ARM_CLOAK:
+            res = W_ARMC;
+            break; /* WORN_CLOAK */
+        case ARM_SHIRT:
+            res = W_ARMU;
+            break; /* WORN_SHIRT */
+        }
+        break;
+    case WEAPON_CLASS:
+        res = W_WEP | W_SWAPWEP;
+        if (objects[otyp].oc_merge)
+            res |= W_QUIVER;
+        break;
+    case TOOL_CLASS:
+        if (otyp === BLINDFOLD || otyp === TOWEL || otyp === LENSES)
+            res = W_TOOL; /* WORN_BLINDF */
+        else if (is_weptool(obj) || otyp === TIN_OPENER)
+            res = W_WEP | W_SWAPWEP;
+        else if (otyp === SADDLE)
+            res = W_SADDLE;
+        break;
+    case FOOD_CLASS:
+        if (obj.otyp === MEAT_RING)
+            res = W_RINGL | W_RINGR;
+        break;
+    case GEM_CLASS:
+        res = W_QUIVER;
+        break;
+    case BALL_CLASS:
+        res = W_BALL;
+        break;
+    case CHAIN_CLASS:
+        res = W_CHAIN;
+        break;
+    default:
+        break;
+    }
+    return res;
 }

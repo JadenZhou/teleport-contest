@@ -162,6 +162,8 @@ import { hcolor } from './do_name.js';
 import { Fixed_abil } from './youprop.js';
 import { Lifesaved } from './youprop.js';
 import { costly_spot } from './shk.js';
+import { AMULET_CLASS, AMULET_OF_YENDOR } from './objects.js';
+import { Is_astralevel, GETOBJ_DOWNPLAY } from './const.js';
 
 const invlet_basic = 52; /* C ref: invent.c */
 const MAX_EGG_HATCH_TIME = 200; /* C ref: obj.h */
@@ -2567,9 +2569,9 @@ function eat_ok(obj) {
 
 // C ref: eat.c floorfood() -- returns an object to eat; for #eat only so
 // far (sacrifice and tinning aren't ported)
-async function floorfood(verb, corpsecheck) {
+export async function floorfood(verb, corpsecheck) {
     const uptr = game.youmonst.data;
-    const feeding = (verb === "eat");
+    const feeding = (verb === "eat"), offering = (verb === "sacrifice");
     let otmp;
     let c;
 
@@ -2662,7 +2664,7 @@ async function floorfood(verb, corpsecheck) {
             if (corpsecheck
                     ? (o.otyp === CORPSE
                        && (corpsecheck === 1
-                           || (() => { throw new Error('floorfood(): tinnable() not ported yet'); })()))
+                           || tinnable(o)))
                     : feeding ? (o.oclass !== COIN_CLASS && is_edible(o))
                               : o.oclass === FOOD_CLASS) {
                 const one = (o.quan === 1);
@@ -2697,7 +2699,13 @@ async function floorfood(verb, corpsecheck) {
     if (feeding) {
         otmp = await getobj("eat", eat_ok, GETOBJ_NOFLAGS);
     } else {
-        throw new Error('floorfood(): sacrifice/tinning not ported yet');
+        otmp = await getobj(verb, offering ? offer_ok : tin_ok, GETOBJ_NOFLAGS);
+    }
+    if (otmp && corpsecheck && !(offering && otmp.oclass === AMULET_CLASS)) {
+        if (otmp.otyp !== CORPSE || (corpsecheck === 2 && !tinnable(otmp))) {
+            await You_cant(`${verb} that!`);
+            otmp = null;
+        }
     }
     /* resetting 'getobj_else' here isn't essential; it will be cleared the
        next time it needs to be used */
@@ -3047,4 +3055,49 @@ export async function Finish_digestion() {
         game.corpsenm_digested = NON_PM;
     }
     return 0;
+}
+
+// C ref: eat.c offer_ok()
+function offer_ok(obj) {
+    const u = game.u;
+
+    if (!obj)
+        return getobj_else ? GETOBJ_EXCLUDE_NONINVENT : GETOBJ_EXCLUDE;
+
+    if (obj.oclass !== FOOD_CLASS && obj.oclass !== AMULET_CLASS)
+        return GETOBJ_EXCLUDE;
+
+    if (obj.otyp !== CORPSE && obj.otyp !== AMULET_OF_YENDOR
+        && obj.otyp !== FAKE_AMULET_OF_YENDOR)
+        return GETOBJ_EXCLUDE_SELECTABLE;
+
+    /* suppress corpses on astral, amulets elsewhere
+     * (!astral && amulet) || (astral && !amulet) */
+    if (Is_astralevel(u.uz) ^ (obj.oclass === AMULET_CLASS))
+        return GETOBJ_DOWNPLAY;
+
+    return GETOBJ_SUGGEST;
+}
+
+// C ref: eat.c tin_ok()
+function tin_ok(obj) {
+    if (!obj)
+        return getobj_else ? GETOBJ_EXCLUDE_NONINVENT : GETOBJ_EXCLUDE;
+
+    if (obj.oclass !== FOOD_CLASS)
+        return GETOBJ_EXCLUDE;
+
+    if (obj.otyp !== CORPSE || !tinnable(obj))
+        return GETOBJ_EXCLUDE_SELECTABLE;
+
+    return GETOBJ_SUGGEST;
+}
+
+// C ref: apply.c tinnable()
+function tinnable(corpse) {
+    if (corpse.oeaten)
+        return 0;
+    if (!mons[corpse.corpsenm].cnutrit)
+        return 0;
+    return 1;
 }

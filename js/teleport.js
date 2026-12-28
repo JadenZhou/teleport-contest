@@ -721,7 +721,7 @@ export async function dotelecmd() {
 }
 
 // C ref: teleport.c dotele()
-async function dotele(break_the_rules) { /* True: wizard mode ^T */
+export async function dotele(break_the_rules) { /* True: wizard mode ^T */
     const u = game.u;
     let trap;
     let trap_once = false;

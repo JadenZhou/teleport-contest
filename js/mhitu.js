@@ -202,6 +202,7 @@ import { initedog } from './dog.js';
 import { monsndx as monsndx_cu } from './mondata.js';
 import { NO_MINVENT, MM_EDOG, MM_NOMSG as MM_NOMSG_CU, G_EXTINCT as G_EXTINCT_CU } from './const.js';
 import { ext_admits, monster_view } from './ext_events.js';
+import { minuhpmax } from './attrib.js';
 
 /* C ref: global.h LARGEST_INT */
 const LARGEST_INT = 32767;
@@ -1286,8 +1287,38 @@ async function hitmu(mtmp, mattk) {
             mhm.damage = Math.trunc((mhm.damage + 1) / 2);
         /* Mitre of Holiness: is_quest_artifact() isn't ported yet */
 
-        if (mhm.permdmg) /* Death's life force drain */
-            throw new Error('hitmu(): permanent damage (Death) not ported yet');
+        if (mhm.permdmg) { /* Death's life force drain */
+            const m = Upolyd() ? 'mhmax' : 'uhpmax'; /* C's hpmax_p */
+            let lowerlimit;
+            /*
+             * Apply some of the damage to permanent hit points:
+             *  polymorphed         100% against poly'd hpmax
+             *  hpmax > 25*lvl      100% against normal hpmax
+             *  hpmax > 10*lvl  50..100%
+             *  hpmax >  5*lvl  25..75%
+             *  otherwise        0..50%
+             * Never reduces hpmax below 1 hit point per level.
+             */
+            mhm.permdmg = rn2(Math.trunc(mhm.damage / 2) + 1);
+            if (Upolyd() || u.uhpmax > 25 * u.ulevel)
+                mhm.permdmg = mhm.damage;
+            else if (u.uhpmax > 10 * u.ulevel)
+                mhm.permdmg += Math.trunc(mhm.damage / 2);
+            else if (u.uhpmax > 5 * u.ulevel)
+                mhm.permdmg += Math.trunc(mhm.damage / 4);
+
+            if (Upolyd())
+                lowerlimit = Math.min(game.youmonst.data.mlevel, u.ulevel);
+            else
+                lowerlimit = minuhpmax(1);
+            if (u[m] - mhm.permdmg > lowerlimit)
+                u[m] -= mhm.permdmg;
+            else if (u[m] > lowerlimit)
+                u[m] = lowerlimit;
+            /* else unlikely...
+             * already at or below minimum threshold, do nothing to hpmax */
+            game.disp_botl = true;
+        }
 
         await mdamageu(mtmp, mhm.damage);
     }

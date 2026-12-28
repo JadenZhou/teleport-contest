@@ -103,6 +103,9 @@ import { impossible as impossible_xn } from './hack.js';
 import { counter_were } from './were.js';
 import { CAN_OVERWRITE_TERRAIN } from './mkmaze.js';
 import { type_like } from './ext_events.js';
+import { BEAR_TRAP, LANDMINE } from './const.js';
+import { place_object, obj_extract_self } from './mkobj.js';
+import { begin_burn } from './timeout.js';
 
 // C ref: decl.c vowels[]
 const vowels = "aeiouAEIOU";
@@ -2362,7 +2365,26 @@ function readobjnam_postparse1(d) {
      */
     if (wizard() && (!strncmpi(d.bp, "bear", 4)
                      || !strncmpi(d.bp, "land", 4))) {
-        not_ported('wizard-mode bear trap/land mine wishes');
+        const beartrap = d.bp[0].toLowerCase() === 'b';
+        let zp = d.bp.slice(4); /* skip "bear"/"land" */
+
+        if (zp[0] === ' ')
+            zp = zp.slice(1); /* embedded space is optional */
+        if (!strncmpi(zp, beartrap ? "trap" : "mine", 4)) {
+            zp = zp.slice(4);
+            if (d.trapped === 2 || !strcmpi(zp, " object")) {
+                /* "untrapped <foo>" or "<foo> object" */
+                d.typ = beartrap ? O.BEARTRAP : O.LAND_MINE;
+                return 2; /*goto typfnd;*/
+            } else if (d.trapped === 1 || zp) {
+                /* "trapped <foo>" or "<foo> trap" (actually "<foo>*") */
+                /* use canonical trap spelling, skip object matching */
+                d.bp = trapname(beartrap ? BEAR_TRAP : LANDMINE, true);
+                return 5; /*goto wiztrap;*/
+            }
+            /* [no prefix or suffix; we're going to end up matching
+               the object name and getting a disarmed trap object] */
+        }
     }
 
     return 0;
@@ -2760,7 +2782,9 @@ function* readobjnam(bp, no_wish) {
     if (d.islit && (d.typ === O.OIL_LAMP || d.typ === O.MAGIC_LAMP
                     || d.typ === O.BRASS_LANTERN
                     || Is_candle(d.otmp) || d.typ === O.POT_OIL)) {
-        not_ported('begin_burn() for a lit light source');
+        place_object(d.otmp, game.u.ux, game.u.uy); /* make it viable light source */
+        begin_burn(d.otmp, false);
+        obj_extract_self(d.otmp); /* now release it for caller's use */
     }
 
     if (d.spesgn === 0) {
