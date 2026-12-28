@@ -101,7 +101,7 @@ import { monsndx, is_flyer, is_floater, passes_walls, haseyes,
          perceives, can_teleport, is_undead, is_human, is_vampshifter,
          dmgtype, Resists_Elem } from './mondata.js';
 import { mfndpos, monnear, mon_allowflags, check_gear_next_turn,
-         maybe_unhide_at } from './mon.js';
+         maybe_unhide_at, mongone_async } from './mon.js';
 import { gettrack } from './track.js';
 import { dog_move, can_carry, can_touch_safely, curr_mon_load,
          max_mon_load } from './dogmove.js';
@@ -2299,6 +2299,15 @@ export async function m_move(mtmp, after) {
                                  (xm !== 1) ? MMOVE_NOTHING : MMOVE_MOVED,
                                  seenflgs, can_tunnel, can_unlock, can_open);
         }
+    }
+
+    if (ptr === mons[M.PM_MAIL_DAEMON]) {
+        if (!Deaf() && canseemon(mtmp)) {
+            /* SetVoice(mtmp, 0, 80, 0) */
+            await verbalize("I'm late!");
+        }
+        await mongone_async(mtmp);
+        return MMOVE_DIED;
     }
 
     /* teleport if that lies in our nature */

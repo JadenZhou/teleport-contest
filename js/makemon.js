@@ -2762,7 +2762,9 @@ function mk_gen_ok(mndx, mvflagsmask, genomask) {
         return false;
     if (is_placeholder(ptr))
         return false;
-    /* PM_MAIL_DAEMON exists only with MAIL_STRUCTURES */
+    /* special levels might ask for random demon type; reject this one */
+    if (ptr === mons[M.PM_MAIL_DAEMON])
+        return false;
     return true;
 }
 

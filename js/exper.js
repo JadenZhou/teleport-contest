@@ -17,7 +17,7 @@ import { A_WIS, MAXULEV, NORMAL_SPEED, NATTK, MAGICAL_BREATHING, KILLED_BY,
 import { done } from './end.js';
 import { killer } from './topten.js';
 import { AT_BUTT, AT_WEAP, AT_MAGC, AD_PHYS, AD_BLND, AD_DRLI, AD_STON,
-         AD_SLIM, AD_WRAP, S_EEL, M2_NASTY, M1_AMPHIBIOUS } from './monsters.js';
+         AD_SLIM, AD_WRAP, S_EEL, M2_NASTY, M1_AMPHIBIOUS, PM_MAIL_DAEMON, mons } from './monsters.js';
 import { find_mac } from './worn.js';
 import {
     PM_CLERIC, PM_WIZARD, PM_HEALER, PM_KNIGHT, PM_BARBARIAN, PM_VALKYRIE,
@@ -152,7 +152,9 @@ export function experience(mtmp, nk) {
     if (mtmp.m_lev > 8)
         tmp += 50;
 
-    /* MAIL_STRUCTURES: no mail daemon in this build */
+    /* Mail daemons put up no fight. */
+    if (mtmp.data === mons[PM_MAIL_DAEMON])
+        tmp = 1;
 
     if (mtmp.mrevived || mtmp.mcloned) {
         /*

@@ -239,7 +239,7 @@ import { CORPSTAT_HISTORIC } from './const.js';
 import { a_monnam } from './do_name.js';
 import { an } from './objnam.js';
 import { impossible } from './hack.js';
-import { POTION_CLASS } from './objects.js';
+import { POTION_CLASS, SCR_MAIL } from './objects.js';
 import { pline_mon, set_msg_xy } from './display.js';
 /* see_monster_closeup() */
 import { Blind, Blind_telepat, Flying, Levitation } from './youprop.js';
@@ -994,7 +994,9 @@ export async function mondead(mtmp) {
     if (game.quest_status?.leader_m_id
         && mtmp.m_id === game.quest_status.leader_m_id)
         game.quest_status.leader_is_dead = true;
-    /* MAIL_STRUCTURES: no mail daemon in this build */
+    /* if the mail daemon dies, no more mail delivery.  -3. */
+    if (mndx === MM.PM_MAIL_DAEMON)
+        game.mvitals[mndx].mvflags |= G_GENOD;
 
     if (mtmp.data.mlet === S_KOP)
 {
@@ -1669,7 +1671,8 @@ export async function xkilled(
         do_cleanup = true; /* goto cleanup */
 
     if (!do_cleanup) {
-        /* MAIL_STRUCTURES: no mail daemon in this build */
+        if (mdat === MM.mons[MM.PM_MAIL_DAEMON])
+            stackobj(mksobj_at(SCR_MAIL, x, y, false, false));
         if (accessible(x, y) || is_pool(x, y)) {
             let cadaver;
             let otyp;
