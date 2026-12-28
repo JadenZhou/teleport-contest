@@ -7,7 +7,8 @@
 
 import { makemon_msg } from './makemon.js';
 import { ansimpleoname, simpleonames } from './iactions.js';
-import { short_oname } from './objnam.js';
+import { short_oname, makesingular } from './objnam.js';
+import { regex_match } from './posixregex.js';
 import { impossible } from './hack.js';
 import { FUMBLING, TIMEOUT, DRAWBRIDGE_UP, ICE, STONE, IS_POOL, IS_LAVA,
          IS_FURNITURE, PLNMSG_BACK_ON_GROUND, is_pit } from './const.js';
@@ -72,7 +73,7 @@ import { weight, splitobj, obj_extract_self, unsplitobj } from './mkobj.js';
 import { doname, otense } from './objnam.js';
 import { There, newsym, newsym_force } from './display.js';
 import { carrying, merge_choice, addinv, prinv, reset_justpicked,
-         will_feel_cockatrice, def_inv_order, let_to_name,
+         will_feel_cockatrice, inv_order, let_to_name,
          add_menu_heading } from './invent.js';
 import { doname_with_price } from './objnam.js';
 import { def_oc_syms } from './drawing.js';
@@ -596,13 +597,25 @@ export function autopick_testobj(otmp, calc_costly) {
         return false;
 
     /* check for pickup_types (object class numbers) */
-    const pickit = (!otypes || otypes.includes(String.fromCharCode(otmp.oclass)));
+    let pickit = (!otypes || otypes.includes(String.fromCharCode(otmp.oclass)));
 
-    /* check for autopickup exceptions: check_autopickup_exceptions() --
-       none can be configured yet (ga.apelist is always empty) */
-    if (game.apelist)
-        throw new Error('autopick_testobj(): check_autopickup_exceptions() not ported yet');
+    /* check for autopickup exceptions */
+    const ape = check_autopickup_exceptions(otmp);
+    if (ape)
+        pickit = ape.grab;
     return pickit;
+}
+
+// C ref: pickup.c check_autopickup_exceptions()
+function check_autopickup_exceptions(obj) {
+    let ape = game.apelist;
+
+    if (ape) {
+        const objdesc = makesingular(doname(obj));
+        while (ape && !regex_match(objdesc, ape.pattern))
+            ape = ape.next;
+    }
+    return ape;
 }
 
 // C ref: pickup.c autopick()
@@ -751,7 +764,7 @@ function loot_classify(sort_item, obj) {
         observe_object(obj, u_prop(HALLUC)); /* xname(obj) does this; we want it sooner */
     const seen = !!obj.dknown;
     /* class order */
-    const classorder = (game.flags.sortpack ?? true) ? def_inv_order
+    const classorder = (game.flags.sortpack ?? true) ? inv_order()
                                                      : def_srt_order;
     const p = classorder.indexOf(oclass);
     if (p >= 0)
@@ -1290,7 +1303,7 @@ export async function query_category(qstr, /* query string */
     const win = tty_create_nhwindow(NHW_MENU);
     tty_start_menu(win, MENU_BEHAVE_STANDARD);
 
-    const pack = def_inv_order.slice(); /* flags.inv_order */
+    const pack = inv_order().slice();
     if ((qflags & INCLUDE_VENOM) !== 0)
         pack.push(VENOM_CLASS); /* venom is not in inv_order */
 
@@ -1428,7 +1441,7 @@ function count_categories(olist, qflags) {
     let ccount = 0;
     const do_worn = (qflags & WORN_TYPES) !== 0;
 
-    for (const pack of def_inv_order) { /* flags.inv_order */
+    for (const pack of inv_order()) {
         let counted_category = false;
         for (const curr of objchain_items(olist)) {
             if (curr.oclass === pack) {
@@ -1523,7 +1536,7 @@ export async function query_objlist(qstr, /* query string */
      * each type so we can group them.  The allow function was
      * called by sortloot() and will be called once per item here.
      */
-    const pack = def_inv_order.slice(); /* flags.inv_order */
+    const pack = inv_order().slice();
     if (qflags & INCLUDE_VENOM)
         pack.push(VENOM_CLASS); /* venom is not in inv_order */
     let first = true;

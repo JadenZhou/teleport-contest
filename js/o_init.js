@@ -43,7 +43,7 @@ import { pline } from './display.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, add_menu_str,
          tty_end_menu, tty_select_menu, tty_destroy_nhwindow, tty_putstr,
          tty_display_nhwindow } from './wintty.js';
-import { let_to_name, def_inv_order } from './invent.js';
+import { let_to_name, inv_order } from './invent.js';
 import { obj_typename, Japanese_item_name } from './objnam.js';
 import { append_price_quote, gem_learned } from './shk.js';
 
@@ -667,7 +667,7 @@ export async function dodiscovered() { /* free after Robert Viduya */
     arti_ct = await disp_artifact_discoveries(tmpwin);
 
     /* several classes are omitted from packorder; one is of interest here */
-    const classes = def_inv_order.slice();
+    const classes = inv_order().slice();
     if (!classes.includes(VENOM_CLASS))
         classes.push(VENOM_CLASS); /* append char to string */
 
@@ -761,7 +761,7 @@ export async function doclassdisco() {
         choices.push(['u', 'r', unique_items]);
     if (await disp_artifact_discoveries(WIN_ERR) > 0)
         choices.push(['a', 0, artifact_items]);
-    const classes = (flags.inv_order || def_inv_order).slice();
+    const classes = inv_order().slice();
     if (!classes.includes(VENOM_CLASS))
         classes.push(VENOM_CLASS);
     for (const oclass of classes)

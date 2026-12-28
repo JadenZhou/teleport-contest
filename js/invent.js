@@ -320,8 +320,7 @@ const names = [
 const oth_symbols = CONTAINED_SYM;
 const oth_names = ["Bagged/Boxed items"];
 
-// C ref: options.c def_inv_order[] (flags.inv_order defaults to it;
-// the inv_order option is not parsed yet)
+// C ref: options.c def_inv_order[]
 export const def_inv_order = [
     O.COIN_CLASS, O.AMULET_CLASS, O.WEAPON_CLASS, O.ARMOR_CLASS,
     O.FOOD_CLASS, O.SCROLL_CLASS, O.SPBOOK_CLASS, O.POTION_CLASS,
@@ -329,7 +328,13 @@ export const def_inv_order = [
     O.BALL_CLASS, O.CHAIN_CLASS,
 ];
 
+// C ref: flag.h flags.inv_order -- the packorder option
+export function inv_order() {
+    return game.flags.inv_order || def_inv_order;
+}
+
 // C ref: invent.c let_to_name()
+const INVBUF_SYMPADDING = 8; /* arbitrary */
 export function let_to_name(let_, unpaid, showsym) {
     const oclass = (typeof let_ === 'number' && let_ >= 1
                     && let_ < O.MAXOCLASSES) ? let_ : 0;
@@ -344,7 +349,8 @@ export function let_to_name(let_, unpaid, showsym) {
 
     const invbuf = unpaid ? `Unpaid ${class_name}` : class_name;
     if (oclass && showsym)
-        throw new Error("let_to_name(): menu_head_objsym is not ported yet");
+        return `${invbuf}${"".padEnd(INVBUF_SYMPADDING - 1 - class_name.length)}  ('${
+            def_oc_syms[oclass]}')`;
     return invbuf;
 }
 
@@ -436,7 +442,7 @@ function sortloot_invent(sortpack) {
     const list = [];
     for (let o = game.invent; o; o = o.nobj)
         list.push({ obj: o, indx: list.length,
-                    orderclass: sortpack ? def_inv_order.indexOf(o.oclass) + 1 : 0 });
+                    orderclass: sortpack ? inv_order().indexOf(o.oclass) + 1 : 0 });
     list.sort((a, b) => {
         if (sortpack && a.orderclass !== b.orderclass)
             return a.orderclass - b.orderclass;
@@ -597,7 +603,7 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
             /* for showing a set of specific letters, skip ones not in the set */
             if (lets && !lets.includes(otmp.invlet))
                 continue;
-            if (!sortpack || otmp.oclass === def_inv_order[invlet]) {
+            if (!sortpack || otmp.oclass === inv_order()[invlet]) {
                 if (wizid && !not_fully_identified_iv(otmp))
                     continue;
                 if (inuse_only) {
@@ -611,7 +617,7 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
                     const withsym = (want_reply && game.iflags?.menu_head_objsym);
                     const class_header = inuse_only
                         ? inuse_header(srtinv.orderclass)
-                        : let_to_name(def_inv_order[invlet], false, withsym);
+                        : let_to_name(inv_order()[invlet], false, withsym);
 
                     add_menu_heading(win, class_header);
                     classcount++;
@@ -639,7 +645,7 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
         }
         if (!sortpack)
             break;
-        if (++invlet < def_inv_order.length)
+        if (++invlet < inv_order().length)
             continue;
         /* venom_inv (VENOM_CLASS) */
         if (sortedinvent.some(s => s.obj.oclass === O.VENOM_CLASS))

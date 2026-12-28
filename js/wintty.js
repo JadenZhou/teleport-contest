@@ -16,12 +16,13 @@ import { select_extensions } from './ext_host.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { game } from './gstate.js';
 import { nhgetch } from './input.js';
-import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD } from './terminal.js';
+import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD, ATR_UNDERLINE } from './terminal.js';
+import { get_menu_coloring } from './coloratt.js';
 import {
     NHW_MESSAGE, NHW_STATUS, NHW_MAP, NHW_MENU, NHW_TEXT, NHW_BASE, WIN_ERR,
     PICK_NONE, PICK_ONE, PICK_ANY, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE,
     MENU_BEHAVE_STANDARD,
-    MENU_ITEMFLAGS_SKIPINVERT, MENU_FIRST_PAGE, MENU_LAST_PAGE,
+    MENU_ITEMFLAGS_SKIPINVERT, MENU_ITEMFLAGS_SKIPMENUCOLORS, MENU_FIRST_PAGE, MENU_LAST_PAGE,
     MENU_NEXT_PAGE, MENU_PREVIOUS_PAGE, MENU_SELECT_ALL, MENU_UNSELECT_ALL,
     MENU_INVERT_ALL, MENU_SELECT_PAGE, MENU_UNSELECT_PAGE, MENU_INVERT_PAGE,
     MENU_SEARCH, COPYRIGHT_BANNER_A, COPYRIGHT_BANNER_B, COPYRIGHT_BANNER_D,
@@ -31,7 +32,7 @@ import { genl_player_setup } from './role.js';
 import { lowc, tabexpand, pmatchi } from './hacklib.js';
 import { help_files } from './help_files.js';
 import { StatusRows, row_refresh, bot, flush_screen, pline, docrt, dec_cell_char,
-         decode_mixed, a11y_msg_prefix, flush_deferred_plines } from './display.js';
+         decode_mixed, a11y_msg_prefix, flush_deferred_plines, hidden_by_msgtype } from './display.js';
 import { vision_recalc } from './vision.js';
 import { extcmds_match, readchar as core_readchar, key2txt } from './cmd.js';
 import { extcmdlist, ECM_NOFLAGS, ECM_IGNOREAC, ECM_EXACTMATCH } from './func_tab.js';
@@ -82,7 +83,8 @@ function xputc(ch) {
 }
 
 // C ref: termcap.c term_start_attr(), term_end_attr()
-function term_start_attr(attr) { tty().attrs = (attr === ATR_INVERSE) ? ATR_INVERSE : ATR_NONE; }
+/* the screen capture shows only these three attributes */
+function term_start_attr(attr) { tty().attrs = attr & (ATR_INVERSE | ATR_BOLD | ATR_UNDERLINE); }
 function term_end_attr(/*attr*/) { tty().attrs = ATR_NONE; }
 // C ref: termcap.c term_start_color(), term_end_color()
 /* hilites[CLR_GRAY] and hilites[NO_COLOR] are the empty string */
@@ -90,6 +92,18 @@ function term_start_color(color) {
     tty().color = (color === CLR_GRAY) ? NO_COLOR : color;
 }
 function term_end_color() { tty().color = NO_COLOR; }
+
+// C ref: wintty.c toggle_menu_attr()
+function toggle_menu_attr(on, color, attr) {
+    if (on) {
+        term_start_attr(attr);
+        if (color !== NO_COLOR)
+            term_start_color(color);
+    } else {
+        term_end_color();
+        term_end_attr(attr);
+    }
+}
 
 // C ref: termcap.c cl_end() -- clear to end of line
 function cl_end() {
@@ -1567,12 +1581,14 @@ async function hooked_tty_getlin(query, hook) {
 // optionally NO_CURS_ON_U): bring the map up to date, then put the text in
 // the message window; putmesg() passes ATR_NOHISTORY for SUPPRESS_HISTORY
 // (the tty has WC2_SUPPRESS_HIST)
-export async function custompline(line, no_curs_on_u = false) {
+export async function custompline(line, no_curs_on_u = false, override_msgtype = true) {
     if (game.deferred_plines) /* see display.js pline_deferred() */
         await flush_deferred_plines();
     /* vpline(): the a11y.msg_loc prefix (and reset) */
     line = a11y_msg_prefix(line);
     if (line === null)
+        return;
+    if (!override_msgtype && hidden_by_msgtype(line))
         return;
     /* vpline(): bring the map and status up to date before putmesg() */
     if (game.vision_full_recalc)
@@ -1649,6 +1665,14 @@ export function tty_add_menu(window, glyphinfo, identifier, ch, gch, attr, clr,
     if (str == null)
         return;
 
+    /* windows.c add_menu() */
+    if (game.iflags.use_menu_color
+        && !(itemflags & MENU_ITEMFLAGS_SKIPMENUCOLORS)) {
+        const coloring = get_menu_coloring(str);
+        if (coloring)
+            clr = coloring.color, attr = coloring.attr;
+    }
+
     cw.nitems++;
     if (identifier) {
         newstr = `${ch || '?'} - ${str}`;
@@ -1678,10 +1702,12 @@ export function tty_end_menu(window, prompt) {
 
     /* Put the prompt at the beginning of the menu. */
     if (prompt) {
-        /* tty_menu_promptstyle: menu headings are shown in inverse video */
+        /* tty_menu_promptstyle: adjust_menu_promptstyle() sets it to
+           iflags.menu_headings */
+        const style = game.iflags?.menu_headings
+                      ?? { attr: ATR_INVERSE, color: NO_COLOR };
         cw.mlist.unshift({ identifier: 0, count: -1, selected: false, itemflags: 0,
-                           selector: '', gselector: '', attr: ATR_INVERSE,
-                           color: NO_COLOR, str: prompt },
+                           selector: '', gselector: '', ...style, str: prompt },
                          { identifier: 0, count: -1, selected: false, itemflags: 0,
                            selector: '', gselector: '', attr: ATR_NONE,
                            color: NO_COLOR, str: "" });
@@ -1900,10 +1926,10 @@ function set_item_state(window, lineno, item) {
     const ch = item.selected ? (item.count === -1 ? '+' : '#') : '-';
 
     tty_curs(window, 4, lineno);
-    term_start_attr(item.attr);
+    toggle_menu_attr(true, item.color ?? NO_COLOR, item.attr);
     xputc(ch);
     tty().curx++;
-    term_end_attr(item.attr);
+    toggle_menu_attr(false, item.color ?? NO_COLOR, item.attr);
 }
 
 // C ref: wintty.c toggle_menu_curr()
@@ -2243,6 +2269,7 @@ async function process_menu_window(window, cw) {
                     ++t.curx;
 
                     attr = curr.attr;
+                    const color = curr.color ?? NO_COLOR;
 
                     /* which character to start attribute highlighting;
                        whole line for headers and such, after the selector
@@ -2255,8 +2282,8 @@ async function process_menu_window(window, cw) {
                         attr_n = 4; /* [4:N]=entry description */
 
                     for (n = 0; n < curr.str.length && ++t.curx < t.cols; n++) {
-                        if (n === attr_n && attr !== ATR_NONE)
-                            term_start_attr(attr);
+                        if (n === attr_n && (color !== NO_COLOR || attr !== ATR_NONE))
+                            toggle_menu_attr(true, color, attr);
                         t.curx--; /* xputc() writes at curx; NOMUX bookkeeping */
                         if (n === 2 && curr.identifier && curr.selected) {
                             /* all selected: '*' vs count selected: '#' */
@@ -2276,8 +2303,8 @@ async function process_menu_window(window, cw) {
                         }
                         t.curx++;
                     } /* for *cp */
-                    if (n > attr_n && attr !== ATR_NONE)
-                        term_end_attr(attr);
+                    if (n > attr_n && (color !== NO_COLOR || attr !== ATR_NONE))
+                        toggle_menu_attr(false, color, attr);
                 }
             } else {
                 page_start = 0;
