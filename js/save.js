@@ -38,7 +38,7 @@ import { objects, NUM_OBJECTS } from './objects.js';
 import { getlev } from './restore.js';
 import { save_timers as save_timers_to } from './timeout.js';
 import { save_light_sources as save_light_sources_to } from './light.js';
-import { RANGE_GLOBAL, RANGE_LEVEL } from './const.js';
+import { RANGE_GLOBAL, RANGE_LEVEL, REST_LEVELS } from './const.js';
 import { GameMap } from './game.js';
 import { setworn } from './worn.js';
 import { forget_temple_entry } from './priest.js';
@@ -283,7 +283,12 @@ function savegamestate(nhfp) {
     if (!g.urealtime) g.urealtime = { realtime: 0, start_timing: 0, finish_time: 0 };
     Sfo(nhfp, g.wreserve || 0, "wreserve");
     Sfo(nhfp, g.wtreserved || 0, "wtreserved");
+    /* youmonst isn't saved; carry the hero's disguise (hiding via #monster
+       or mimicking after eating a mimic) in a spare field */
+    g.u.uspare1 = ((g.youmonst.mappearance || 0) << 8)
+                  | (g.youmonst.m_ap_type || 0);
     Sfo(nhfp, g.u, "gamestate-you");
+    g.u.uspare1 = 0;
     Sfo(nhfp, g.ubirthday ?? 0, "gamestate-ubirthday");
     Sfo(nhfp, g.urealtime.realtime, "gamestate-realtime");
     Sfo(nhfp, g.urealtime.start_timing, "gamestate-start_timing");
@@ -501,14 +506,18 @@ function savelev_core(nhfp, lev) {
     if (nhfp.mode !== FREEING) {
         savelevl(nhfp);
         Sfo(nhfp, L.lastseentyp ?? null, "lastseentyp");
-        /* svm.moves will actually be read back into svo.omoves on restore */
-        Sfo(nhfp, g.moves, "lev-timestmp");
+        /* preserve idle time when copying levels; match getlev()'s
+           monster catch-up guard */
+        const timestamp = (!g.u.uz?.dlevel
+                           || g.program_state.restoring === REST_LEVELS)
+                              ? g.omoves : g.moves;
+        Sfo(nhfp, timestamp, "lev-timestmp");
         save_stairs(nhfp);
         Sfo(nhfp, g.updest ?? null, "lev-updest");
         Sfo(nhfp, g.dndest ?? null, "lev-dndest");
-        save_adjust_levelflags();
+        save_adjust_levelflags(timestamp);
         Sfo(nhfp, L.flags, "lev-level_flags");
-        rest_adjust_levelflags();
+        rest_adjust_levelflags(g.moves - timestamp, false);
 
         Sfo(nhfp, L.doors ?? [], "lev-doors");
         Sfo(nhfp, L.doorindex ?? 0, "lev-doorindex");
@@ -554,19 +563,20 @@ function savelev_core(nhfp, lev) {
 }
 
 // C ref: save.c save_adjust_levelflags()
-function save_adjust_levelflags() {
+function save_adjust_levelflags(timestamp) {
     const lf = game.level.flags;
-    /* adjust any timestamps */
+    /* use the same time base as lev-timestmp */
     if (lf.stasis_until !== undefined)
-        lf.stasis_until = moves_to_relative_time(lf.stasis_until);
+        lf.stasis_until -= timestamp;
 }
 
 // C ref: restore.c rest_adjust_levelflags()
-export function rest_adjust_levelflags() {
+export function rest_adjust_levelflags(elapsed, ghostly) {
     const lf = game.level.flags;
     /* adjust timestamps */
     if (lf.stasis_until !== undefined)
-        lf.stasis_until = relative_time_to_moves(lf.stasis_until);
+        lf.stasis_until = relative_time_to_moves(lf.stasis_until)
+                          - (ghostly ? 0 : elapsed);
 }
 
 /* struct rm fields that are the tty's screen buffer, not level data */

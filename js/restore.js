@@ -59,7 +59,7 @@ import { l_nhcore_init } from './nhlua.js';
 import { NHF_BONESFILE, REST_GSTATE, REST_LEVELS, REST_CURRENT_LEVEL, WRITING,
          FREEING, W_WEP, W_BALL, W_CHAIN, NON_PM,
          PROT_FROM_SHAPE_CHANGERS, ismnum, DEFUNCT_MONSTER, MAGIC_PORTAL,
-         TRICKED } from './const.js';
+         TRICKED, TERRAIN_FALLOUT_MASK } from './const.js';
 import { next_ident } from './mkobj.js';
 import { propagate, peace_minded, set_malign } from './makemon.js';
 import { Is_branchlev, on_level } from './dungeon.js';
@@ -467,6 +467,9 @@ async function restgamestate(nhfp) {
     g.u = Sfi(nhfp, "gamestate-you");
     const u = g.u;
     g.youmonst.cham = u.mcham;
+    g.youmonst.m_ap_type = u.uspare1 & 0xff;
+    g.youmonst.mappearance = u.uspare1 >> 8;
+    u.uspare1 = 0;
 
     g.ubirthday = Sfi(nhfp, "gamestate-ubirthday");
     if (!g.urealtime) g.urealtime = { realtime: 0, start_timing: 0, finish_time: 0 };
@@ -818,6 +821,15 @@ function rest_stairs(nhfp) {
         if (newst)
             newst.u_traversed = stway.u_traversed;
     }
+    /* stairway_add() prepends; reverse once so the rebuilt chain
+       keeps the order that was saved */
+    let sprev = null;
+    for (let scur = g.stairs, snxt; scur; scur = snxt) {
+        snxt = scur.next;
+        scur.next = sprev;
+        sprev = scur;
+    }
+    g.stairs = sprev;
 }
 
 // C ref: restore.c restcemetery()
@@ -905,7 +917,7 @@ export async function getlev(nhfp, pid, lev, fixups_from) {
     g.updest = Sfi(nhfp, "lev-updest");
     g.dndest = Sfi(nhfp, "lev-dndest");
     L.flags = Sfi(nhfp, "lev-level_flags");
-    rest_adjust_levelflags();
+    rest_adjust_levelflags(elapsed, ghostly);
     L.doors = Sfi(nhfp, "lev-doors");
     L.doorindex = Sfi(nhfp, "lev-doorindex");
     rest_rooms(nhfp); /* No joke :-) */
@@ -932,14 +944,13 @@ export async function getlev(nhfp, pid, lev, fixups_from) {
                 /* convert relative destination to absolute */
                 trap.dst.dlevel += u.uz.dlevel;
             }
-            /* trap->ntrap = gf.ftrap; gf.ftrap = trap; */
-            L.traps.unshift(trap);
+            /* C prepends, then reverses the chain back to the saved order */
+            L.traps.push(trap);
         } else
             break;
     }
 
     L.objects = restobjchn(nhfp, false) || [];
-    find_lev_obj();
     /* restobjchn()'s `frozen' argument probably ought to be a callback
        routine so that we can check for objects being buried under ice */
     const buried = restobjchn(nhfp, false);
@@ -950,9 +961,18 @@ export async function getlev(nhfp, pid, lev, fixups_from) {
     /* reset level.monsters for new level */
     L.monsters = [];
     L.wsegs = new Map(); /* worm tail cells, placed by place_wsegs() */
-    for (let mtmp = g.fmon; mtmp; mtmp = mtmp.nmon) {
+    /* find_lev_obj() needs set_residency() for shop_keeper(), and the
+       monster loop below needs level.objects for hideunder() */
+    for (let mtmp = g.fmon; mtmp; mtmp = mtmp.nmon)
         if (mtmp.isshk)
             set_residency(mtmp, false);
+    find_lev_obj();
+    for (let mtmp = g.fmon; mtmp; mtmp = mtmp.nmon) {
+        if (mtmp.mstate & TERRAIN_FALLOUT_MASK)
+            g.pending_terrain_effects |= (mtmp.mstate & TERRAIN_FALLOUT_MASK);
+        /* set some monst fields to sane values when coming from a bones file */
+        if (ghostly)
+            mtmp.movement = 0;
         if (u.usteed_mid && mtmp.m_id === u.usteed_mid) {
             /* steed is kept on fmon list but off the map */
             u.usteed = mtmp;
@@ -982,6 +1002,10 @@ export async function getlev(nhfp, pid, lev, fixups_from) {
                                  : (peace_minded(mtmp.data) ? 1 : 0);
             set_malign(mtmp);
         } else if (elapsed > 0) {
+            /* restmon() based hunger on now; account for time away */
+            const edog = edog_of(mtmp);
+            if (edog)
+                edog.hungrytime -= elapsed;
             mon_catchup_elapsed_time(mtmp, elapsed);
         }
         /* update shape-changers in case protection against
