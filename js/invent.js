@@ -156,6 +156,7 @@ import { killer_xname } from './mthrowu.js';
 import { instapetrify } from './trap.js';
 import { poly_when_stoned } from './mondata.js';
 import { CXN_PFX_THE, CXN_ARTICLE as CXN_ARTICLE_IV } from './const.js';
+import { dungeon_display_name } from './ext_events.js';
 
 const invlet_basic = 52;
 const GOLD_SYM = '$';
@@ -1020,7 +1021,7 @@ export function obfree(obj, merge) {
     }
     if (obj.cobj && obj.cobj.length) /* Has_contents(obj) */
         delete_contents(obj);
-    if (obj.otyp >= O.LARGE_BOX && obj.otyp <= O.BAG_OF_TRICKS) /* Is_container */
+    if (O.Is_container(obj))
         maybe_reset_pick(obj);
     if (obj.otyp === O.BOULDER)
         obj.next_boulder = 0;
@@ -1709,7 +1710,7 @@ function stairs_description(sway, stcase) {
               : "to the end game"}`;
     } else {
         /* known branch stairs; tacking on destination level is too verbose */
-        outbuf = `branch ${stairs} ${updown} to ${game.dungeons[tolev.dnum].dname}`;
+        outbuf = `branch ${stairs} ${updown} to ${dungeon_display_name(tolev.dnum)}`;
         /* dungeons[].dname is capitalized; undo that for "The <Branch>" */
         outbuf = outbuf.replace("The ", "the "); /* strsubst() */
     }

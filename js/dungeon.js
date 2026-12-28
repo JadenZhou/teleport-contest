@@ -82,6 +82,7 @@ import { Blind, Levitation } from './youprop.js';
 import { strstri as strstri_dg } from './hacklib.js';
 import { In_V_tower as In_V_tower_dg, VISITED as VISITED_DG } from './const.js';
 import { level_info as level_info_dg } from './files.js';
+import { dungeon_display_name, ext_level, branch_state } from './ext_events.js';
 
 // C's panic() (end.c) and impossible() (pline.c) are not ported yet.
 export function panic(msg) { throw new Error(`panic: ${msg}`); }
@@ -571,7 +572,7 @@ const level_map = [
     { lev_name: 'wizard2', lev_spec: 'd_wiz2_level' },
     { lev_name: 'wizard3', lev_spec: 'd_wiz3_level' },
     { lev_name: 'minend', lev_spec: 'd_mineend_level' },
-    { lev_name: 'soko1', lev_spec: 'd_sokoend_level' },
+    { lev_name: 'soko1', lev_spec: 'd_sokoend_level' }, /* or the replacement's top */
     { lev_name: X_START, lev_spec: 'd_qstart_level' },
     { lev_name: X_LOCATE, lev_spec: 'd_qlocate_level' },
     { lev_name: X_GOAL, lev_spec: 'd_nemesis_level' },
@@ -958,6 +959,18 @@ function fixup_level_locations() {
 function free_proto_dungeon(pd) {
 }
 
+// The dungeon list with an extension module's branch in Sokoban's place:
+// exactly its levels, entered at the bottom one (API.md, "Replacing Sokoban
+// during dungeon setup").
+function replace_sokoban(dungeons) {
+    const levels = game.extension_host?.branch?.definition.levels;
+    return !levels ? dungeons : dungeons.map(d => d.name !== 'Sokoban' ? d : {
+        name: 'Sokoban', base: levels.length, alignment: 'neutral',
+        flags: ['mazelike'], entry: -1,
+        levels: levels.map((l, i) => ({ name: l.id, base: levels.length - i })),
+    });
+}
+
 // C ref: dungeon.c init_dungeons()
 /* initialize the "dungeon" structs */
 export function init_dungeons() {
@@ -993,7 +1006,7 @@ export function init_dungeons() {
     game.sp_levchn = null;
 
     /* lua_settop(L, 0); lua_getglobal(L, "dungeon"); */
-    const dungeon = L.globals.dungeon;
+    const dungeon = replace_sokoban(L.globals.dungeon);
     if (!lua_istable(dungeon))
         panic('dungeon is not a lua table');
 
@@ -1428,7 +1441,7 @@ function print_branch(win, dnum, lower_bound, upper_bound, bymenu, lchoices_p) {
         if (br.end1.dnum === dnum && lower_bound < br.end1.dlevel
             && br.end1.dlevel <= upper_bound) {
             buf = `${bymenu ? chr_u_on_lvl(br.end1) : ' '} ${br_string(br.type)} to ${
-                    game.dungeons[br.end2.dnum].dname}: ${depth(br.end1)}`;
+                    dungeon_display_name(br.end2.dnum)}: ${depth(br.end1)}`;
             if (bymenu)
                 tport_menu(win, buf, lchoices_p, br.end1,
                            unreachable_level(br.end1, false));
@@ -1468,10 +1481,10 @@ export async function print_dungeon(bymenu) {
         descr = unplaced ? "depth" : "level";
         nlev = dptr.num_dunlevs;
         if (nlev > 1)
-            buf = `${dptr.dname}: ${makeplural(descr)} ${dptr.depth_start} to ${
+            buf = `${dungeon_display_name(i)}: ${makeplural(descr)} ${dptr.depth_start} to ${
                     dptr.depth_start + nlev - 1}`;
         else
-            buf = `${dptr.dname}: ${descr} ${dptr.depth_start}`;
+            buf = `${dungeon_display_name(i)}: ${descr} ${dptr.depth_start}`;
 
         /* Most entrances are uninteresting. */
         if (dptr.entry_lev !== 1) {
@@ -1497,7 +1510,7 @@ export async function print_dungeon(bymenu) {
             print_branch(win, i, last_level, slev.dlevel.dlevel, bymenu,
                          lchoices);
 
-            buf = `${chr_u_on_lvl(slev.dlevel)} ${slev.proto}: ${depth(slev.dlevel)}`;
+            buf = `${chr_u_on_lvl(slev.dlevel)} ${ext_level(slev.dlevel)?.displayName ?? slev.proto}: ${depth(slev.dlevel)}`;
             if (on_level(slev.dlevel, game.dungeon_topology.d_stronghold_level))
                 buf += ` (tune ${game.tune})`; /* Is_stronghold() */
             if (bymenu)
@@ -1536,7 +1549,7 @@ export async function print_dungeon(bymenu) {
                 tty_putstr_sync(win, 0, "Floating branches");
                 first = false;
             }
-            buf = `   ${br_string(br.type)} to ${game.dungeons[br.end2.dnum].dname}`;
+            buf = `   ${br_string(br.type)} to ${dungeon_display_name(br.end2.dnum)}`;
             tty_putstr_sync(win, 0, buf);
         }
     }
@@ -2510,12 +2523,12 @@ function print_mapseen(
         if (dptr.dunlev_ureached === dptr.entry_lev
             /* suppress the negative numbers in the endgame */
             || In_endgame(mptr.lev))
-            buf = `${dptr.dname}:`;
+            buf = `${dungeon_display_name(dnum)}:`;
         else if (builds_up(mptr.lev))
-            buf = `${dptr.dname}: levels ${depthstart + dptr.entry_lev - 1} up to ${
+            buf = `${dungeon_display_name(dnum)}: levels ${depthstart + dptr.entry_lev - 1} up to ${
                     depthstart + dptr.dunlev_ureached - 1}`;
         else
-            buf = `${dptr.dname}: levels ${depthstart} to ${
+            buf = `${dungeon_display_name(dnum)}: levels ${depthstart} to ${
                     depthstart + dptr.dunlev_ureached - 1}`;
 
         add_menu_heading(win, buf);
@@ -2533,7 +2546,7 @@ function print_mapseen(
         let slev;
 
         if ((slev = Is_special(mptr.lev)) !== null)
-            buf += ` [${slev.proto}]`;
+            buf += ` [${ext_level(mptr.lev)?.displayName ?? slev.proto}]`;
     }
     /* [perhaps print custom annotation on its own line when it's long] */
     if (mptr.custom)
@@ -2601,7 +2614,10 @@ function print_mapseen(
     if (mptr.flags.oracle) {
         buf = `${PREFIX}Oracle of Delphi.`;
     } else if (In_sokoban(mptr.lev)) {
-        buf = `${PREFIX}${mptr.flags.sokosolved ? "Solved" : "Unsolved"}.`;
+        const level = ext_level(mptr.lev);
+        const solved = level ? branch_state(level.completionState) === true
+                             : mptr.flags.sokosolved;
+        buf = `${PREFIX}${solved ? "Solved" : "Unsolved"}.`;
     } else if (mptr.flags.bigroom) {
         buf = `${PREFIX}A very big room.`;
     } else if (mptr.flags.roguelevel) {
@@ -2638,7 +2654,7 @@ function print_mapseen(
     /* print out branches */
     if (mptr.br) {
         buf = `${PREFIX}${br_string2(mptr.br)} to ${
-                game.dungeons[mptr.br.end2.dnum].dname}`;
+                dungeon_display_name(mptr.br.end2.dnum)}`;
 
         /* Since mapseen objects are printed out in increasing order
          * of dlevel, clarify which level this branch is going to

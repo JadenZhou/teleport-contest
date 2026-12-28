@@ -250,7 +250,8 @@ function bad_location(x, y, nlx, nly, nhx, nhy) {
 // C ref: mkmaze.c place_lregion()
 /* pick a location in area (lx, ly, hx, hy) but not in (nlx, nly, nhx, nhy)
    and place something (based on rtype) in that region */
-export async function place_lregion(lx, ly, hx, hy, nlx, nly, nhx, nhy, rtype, lev) {
+export async function place_lregion(lx, ly, hx, hy, nlx, nly, nhx, nhy, rtype, lev,
+                                    land = u_on_newpos) { /* api.teleport() */
     let trycnt;
     let oneshot;
     let x, y;
@@ -287,7 +288,7 @@ export async function place_lregion(lx, ly, hx, hy, nlx, nly, nhx, nhy, rtype, l
     for (trycnt = 0; trycnt < 200; trycnt++) {
         x = rn1((hx - lx) + 1, lx);
         y = rn1((hy - ly) + 1, ly);
-        if (await put_lregion_here(x, y, nlx, nly, nhx, nhy, rtype, oneshot, lev))
+        if (await put_lregion_here(x, y, nlx, nly, nhx, nhy, rtype, oneshot, lev, land))
             return;
     }
 
@@ -295,14 +296,14 @@ export async function place_lregion(lx, ly, hx, hy, nlx, nly, nhx, nhy, rtype, l
 
     for (x = lx; x <= hx; x++)
         for (y = ly; y <= hy; y++)
-            if (await put_lregion_here(x, y, nlx, nly, nhx, nhy, rtype, true, lev))
+            if (await put_lregion_here(x, y, nlx, nly, nhx, nhy, rtype, true, lev, land))
                 return;
 
     /* impossible("Couldn't place lregion type %d!", rtype) */
 }
 
 // C ref: mkmaze.c put_lregion_here()
-async function put_lregion_here(x, y, nlx, nly, nhx, nhy, rtype, oneshot, lev) {
+async function put_lregion_here(x, y, nlx, nly, nhx, nhy, rtype, oneshot, lev, land) {
     let mtmp;
 
     if (bad_location(x, y, nlx, nly, nhx, nhy)
@@ -338,7 +339,7 @@ async function put_lregion_here(x, y, nlx, nly, nhx, nhy, rtype, oneshot, lev) {
             } else
                 return false;
         }
-        await u_on_newpos(x, y);
+        await land(x, y);
         break;
     case LR_PORTAL:
         mkportal(x, y, lev.dnum, lev.dlevel);

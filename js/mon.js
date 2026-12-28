@@ -244,6 +244,7 @@ import { Blind, Blind_telepat, Flying, Levitation } from './youprop.js';
 import { M_AP_TYPE, Role_if } from './const.js';
 import { PM_LONG_WORM, PM_LONG_WORM_TAIL, PM_TOURIST } from './monsters.js';
 import { cant_drown } from './do_wear.js';
+import { ext_takes, ext_notify, monster_view } from './ext_events.js';
 
 /* monster inventory: makemon.js keeps mon->minvent as an array in pickup
    order; C prepends, so walk it newest first */
@@ -834,6 +835,12 @@ async function lifesaved_monster(mtmp) {
                 await pline(`Unfortunately, ${mon_nam(mtmp)} is still genocided...`);
             mtmp.mhp = 0;
         }
+    } else if (await ext_takes('monster_lifesave', monster_view(mtmp))) {
+        /* saved by an extension module, which says its own words */
+        mtmp.mcanmove = 1;
+        mtmp.mfrozen = 0;
+        set_mon_min_mhpmax(mtmp, 10);
+        mtmp.mhp = mtmp.mhpmax;
     }
 }
 
@@ -1494,6 +1501,7 @@ export async function monkilled(mdef, fltxt, how) {
         if (rxt)
             await pline(`May ${noit_mon_nam(mdef)} ${rxt} in peace.`);
     }
+    await ext_notify('monster_killed', { ...monster_view(mdef), how: 'other' });
 }
 
 /* C ref: align.h ALIGNLIM */
@@ -1749,6 +1757,7 @@ export async function xkilled(
 
     /* malign was already adjusted for u.ualign.type and randomization */
     adjalign(mtmp.malign);
+    await ext_notify('monster_killed', { ...monster_view(mtmp), how: 'hero' });
 }
 
 // C ref: mon.c seemimic()

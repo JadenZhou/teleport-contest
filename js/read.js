@@ -166,6 +166,7 @@ import { QBUFSZ as QBUFSZ_RD, G_EXTINCT as G_EXTINCT_RD, G_GENOD as G_GENOD_RD, 
 import { G_GENO as G_GENO_RD, G_NOCORPSE as G_NOCORPSE_RD } from './monsters.js';
 import { is_demon as is_demon_rd, is_human as is_human_rd, monsndx as monsndx_rd } from './mondata.js';
 import { killer } from './topten.js';
+import { ext_attack, ext_object_used, type_like } from './ext_events.js';
 
 /* C ref: color.h NH_* color names */
 const NH_BLACK = "black", NH_AMBER = "amber", NH_GOLDEN = "golden",
@@ -481,7 +482,7 @@ export async function doread() {
     } else if (Blind() && otyp !== O.SPE_BOOK_OF_THE_DEAD) {
         let what = null;
 
-        if (otyp === O.SPE_NOVEL)
+        if (type_like(scroll) === O.SPE_NOVEL)
             /* unseen novels are already distinguishable from unseen
                spellbooks so this isn't revealing any extra information */
             what = "words";
@@ -522,6 +523,14 @@ export async function doread() {
               : "something"}`);
 
     if (scroll.oclass === SPBOOK_CLASS) {
+        if (O.objects[otyp].mod_id) { /* its extension module knows the text */
+            const used = await ext_object_used(scroll, 'read');
+            if (used === 'used_up')
+                useup(scroll);
+            else if (!used)
+                await pline(nothing_happens);
+            return ECMD_TIME;
+        }
         return (await study_book(scroll)) ? ECMD_TIME : ECMD_OK;
     }
     scroll.in_use = 1; /* scroll, not spellbook, now being read */
@@ -712,6 +721,8 @@ async function forget(howmuch) {
 
 // C ref: read.c maybe_tame() -- monster is hit by scroll of taming's effect
 async function maybe_tame(mtmp, sobj) {
+    if (sobj.otyp === O.SPE_CHARM_MONSTER && !await ext_attack(mtmp, 'magic:charm', false))
+        return 0;
     const was_tame = mtmp.mtame;
     const was_peaceful = mtmp.mpeaceful;
 
@@ -1090,6 +1101,8 @@ async function seffect_scare_monster(sobjp) {
         if (DEADMONSTER(mtmp))
             continue;
         if (cansee(mtmp.mx, mtmp.my)) {
+            if (otyp === O.SPE_CAUSE_FEAR && !await ext_attack(mtmp, 'magic:fear', false))
+                continue;
             if (confused || scursed) {
                 mtmp.mflee = mtmp.mfrozen = mtmp.msleeping = 0;
                 mtmp.mcanmove = 1;
@@ -2302,6 +2315,11 @@ export async function seffects(sobj) { /* sobj - scroll or fake spellbook for sp
 
     if (objects[otyp].oc_magic)
         await exercise(A_WIS, true); /* just for trying */
+    if (O.objects[otyp].mod_id) { /* doread() uses the scroll up */
+        if (!await ext_object_used(sobj, 'read'))
+            await strange_feeling(null, null);
+        return 0;
+    }
 
     switch (otyp) {
     case O.SCR_MAIL:

@@ -7,6 +7,7 @@
 // ghitm(), kick_object()/really_kick_object(), the watchman helpers and the
 // object-delivery code.  Remaining stops are in callees elsewhere.
 
+import { Is_box } from './objects.js';
 import { find_drawbridge } from './zap.js';
 import { scatter } from './explode.js';
 import { VIS_EFFECTS, MAY_HIT, M_AP_TYPE } from './const.js';
@@ -180,6 +181,7 @@ import { snuff_candle } from './apply.js';
 import { bhit, thitmonst } from './dothrow.js';
 import { KICKED_WEAPON } from './const.js';
 import { costly_gold, subfrombill, contained_gold, donate_gold } from './shk.js';
+import { ext_admits, step_payload, door_says } from './ext_events.js';
 
 /* C ref: dokick.c is_bigfoot(), martial() */
 function is_bigfoot(x) { return x === mons[PM_SASQUATCH]; }
@@ -356,18 +358,18 @@ async function kick_door(x, y, avrg_attrib) {
         /* break the door */
         if (maploc.doormask & D_TRAPPED) {
             if (game.flags.verbose)
-                await You("kick the door.");
+                await door_says(x, y, 'kicked', 'kick', You, "kick the door.");
             await exercise(A_STR, false);
             maploc.doormask = D_NODOOR;
-            await b_trapped("door", FOOT);
+            await door_says(x, y, 'trapped', 'kick', b_trapped, "door", FOOT);
         } else if (ACURR(A_STR) > 18 && !rn2(5) && !shopdoor) {
             /* Soundeffect(se_kick_door_it_shatters, 50) */
-            await pline("As you kick the door, it shatters to pieces!");
+            await door_says(x, y, 'shattered', 'kick', pline, "As you kick the door, it shatters to pieces!");
             await exercise(A_STR, true);
             maploc.doormask = D_NODOOR;
         } else {
             /* Soundeffect(se_kick_door_it_crashes_open, 50) */
-            await pline("As you kick the door, it crashes open!");
+            await door_says(x, y, 'crashed_open', 'kick', pline, "As you kick the door, it crashes open!");
             await exercise(A_STR, true);
             maploc.doormask = D_BROKEN;
         }
@@ -386,7 +388,7 @@ async function kick_door(x, y, avrg_attrib) {
         /* note: this used to be unconditional "WHAMMM!!!" but that has a
            fairly strong connotation of noise that a deaf hero shouldn't
            hear; we've kept the extra 'm's and one of the extra '!'s */
-        await pline(`${(Deaf() || !rn2(3)) ? "Thwack" : "Whammm"}!!`);
+        await door_says(x, y, 'resisted', 'kick', pline, `${(Deaf() || !rn2(3)) ? "Thwack" : "Whammm"}!!`);
         if (in_town(x, y))
             /* (void) */ await get_iter_mons_xy(watchman_door_damage, x, y);
     }
@@ -402,7 +404,7 @@ async function kick_nondoor(x, y, avrg_attrib) {
         if (!Levitation() && rn2(30) < avrg_attrib) {
             cvt_sdoor_to_door(maploc); /* ->typ = DOOR */
             /* Soundeffect(se_crash_door, 40) */
-            await pline(`Crash!  ${
+            await door_says(x, y, 'revealed', 'kick', pline, `Crash!  ${
                 /* don't "kick open" when it's locked
                    unless it also happens to be trapped */
                 ((maploc.doormask & (D_LOCKED | D_TRAPPED)) === D_LOCKED)
@@ -410,7 +412,7 @@ async function kick_nondoor(x, y, avrg_attrib) {
             await exercise(A_DEX, true);
             if (maploc.doormask & D_TRAPPED) {
                 maploc.doormask = D_NODOOR;
-                await b_trapped("door", FOOT);
+                await door_says(x, y, 'trapped', 'kick', b_trapped, "door", FOOT);
             } else if (maploc.doormask !== D_NODOOR
                        && !(maploc.doormask & D_LOCKED))
                 maploc.doormask = D_ISOPEN;
@@ -1197,6 +1199,8 @@ export async function dokick() {
         return ECMD_TIME;
     }
     g.maploc = g.level.at(x, y);
+    if (!await ext_admits('hero_kick', step_payload(x, y)))
+        return ECMD_TIME;
 
     /*
      * The next five tests should stay in their present order:
@@ -1504,7 +1508,7 @@ async function really_kick_object(x, y) {
     }
 
     /* a box gets a chance of breaking open here */
-    if (kobj.otyp === LARGE_BOX || kobj.otyp === CHEST) { /* Is_box */
+    if (Is_box(kobj)) {
         const otrp = kobj.otrapped;
 
         if (range < 2)
@@ -1541,7 +1545,7 @@ async function really_kick_object(x, y) {
      * from its current position
      */
     if (range < 2) {
-        if (!(kobj.otyp === LARGE_BOX || kobj.otyp === CHEST))
+        if (!Is_box(kobj))
             await pline("Thump!");
         return (!rn2(3) || martial()) ? 1 : 0;
     }

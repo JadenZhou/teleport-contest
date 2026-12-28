@@ -50,7 +50,7 @@ import { def_char_to_objclass } from './drawing.js';
 import { genders } from './role.js';
 import {
     artifact_name, find_artifact, undiscovered_artifact, exist_artifact,
-    artifact_exists, nartifact_exist,
+    artifact_exists, nartifact_exist, artilist,
 } from './artifact.js';
 import { tin_details } from './eat.js';
 import { donning, doffing, hard_helmet } from './do_wear.js';
@@ -102,6 +102,7 @@ import { noit_mon_nam as noit_mon_nam_xn, mon_pmname as mon_pmname_xn } from './
 import { impossible as impossible_xn } from './hack.js';
 import { counter_were } from './were.js';
 import { CAN_OVERWRITE_TERRAIN } from './mkmaze.js';
+import { type_like } from './ext_events.js';
 
 // C ref: decl.c vowels[]
 const vowels = "aeiouAEIOU";
@@ -1316,7 +1317,7 @@ export function rnd_otyp_by_namedesc(
         hi = game.bases[oclass + 1] - 1;
     } else {
         lo = O.MAXOCLASSES; /* STRANGE_OBJECT + 1; */
-        hi = O.NUM_OBJECTS - 1;
+        hi = objects.length - 1; /* extension types too */
     }
     for (i = lo; i <= hi; ++i) {
         /* don't match extra descriptions (w/o real name) */
@@ -3689,7 +3690,7 @@ function xname_flags(obj, cxn_flags) {
             buf = `${dn} wand`;
         break;
     case O.SPBOOK_CLASS:
-        if (typ === O.SPE_NOVEL) { /* 3.6 tribute */
+        if (type_like(obj) === O.SPE_NOVEL) { /* 3.6 tribute */
             if (!dknown)
                 buf = "book";
             else if (nn)
@@ -3793,7 +3794,11 @@ export function obj_is_pname(obj) {
     if (!obj.oartifact || !has_oname(obj))
         return false;
     if (!game.program_state?.gameover && !game.iflags?.override_ID) {
-        if (not_fully_identified(obj))
+        /* an extension's identified artifact goes by its name though its
+           curse status and lock are unknown */
+        const seen = artilist()[obj.oartifact].mod_identified
+            ? { ...obj, bknown: 1, lknown: Is_box(obj) ? 1 : obj.lknown } : obj;
+        if (not_fully_identified(seen))
             return false;
     }
     return true;
@@ -4018,7 +4023,7 @@ function doname_base(obj, doname_flags) {
         && ((obj.otyp === O.BAG_OF_TRICKS || obj.otyp === O.HORN_OF_PLENTY)
             ? (obj.spe === 0 && !known)
             : ((Is_container(obj) || obj.otyp === O.STATUE)
-               && !Has_contents(obj))))
+               && objects[obj.otyp].mod_holds !== false && !Has_contents(obj))))
         prefix += "empty ";
 
     if (bknown && obj.oclass !== O.COIN_CLASS

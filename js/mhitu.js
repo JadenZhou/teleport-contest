@@ -201,6 +201,7 @@ import { christen_monst } from './do_name.js';
 import { initedog } from './dog.js';
 import { monsndx as monsndx_cu } from './mondata.js';
 import { NO_MINVENT, MM_EDOG, MM_NOMSG as MM_NOMSG_CU, G_EXTINCT as G_EXTINCT_CU } from './const.js';
+import { ext_admits, monster_view } from './ext_events.js';
 
 /* C ref: global.h LARGEST_INT */
 const LARGEST_INT = 32767;
@@ -979,6 +980,14 @@ export async function mattacku(mtmp) {
                 && mattk.adtyp === AD_DRIN))
             continue;
 
+        if (mtmp.data.mod_id && mattk.aatyp !== AT_NONE) {
+            const admitted = await ext_admits('monster_attack_hero',
+                                              { ...monster_view(mtmp), slot: i + 1 });
+            if (DEADMONSTER(mtmp))
+                return 1;
+            if (!admitted)
+                continue;
+        }
         switch (mattk.aatyp) {
         case AT_CLAW: /* "hand to hand" attacks */
         case AT_KICK:

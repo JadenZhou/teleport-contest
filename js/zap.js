@@ -52,17 +52,18 @@ import { GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, ECMD_OK,
          ECMD_CANCEL, ECMD_TIME, WAND_BACKFIRE_CHANCE, WAND_WREST_CHANCE,
          A_STR, A_WIS, KILLED_BY_AN, SLEEP_RES, M_SEEN_SLEEP,
          ZAPPED_WAND } from './const.js';
-import { objects, WAND_CLASS, SPBOOK_CLASS, DWARVISH_CLOAK, NODIR, IMMEDIATE,
-         WAN_SLEEP, SPE_SLEEP, WAN_NOTHING, WAN_OPENING, WAN_LOCKING,
-         WAN_STASIS, WAN_CREATE_MONSTER, WAN_WISHING, WAN_ENLIGHTENMENT,
-         WAN_LIGHT, WAN_SECRET_DOOR_DETECTION, WAN_DIGGING, SPE_DIG,
-         WAN_MAGIC_MISSILE, WAN_LIGHTNING, SPE_MAGIC_MISSILE,
-         SPE_FINGER_OF_DEATH, SPE_FORCE_BOLT, WAN_STRIKING, BOULDER,
-         WAN_CANCELLATION, SPE_CANCELLATION, SPE_KNOCK, SPE_WIZARD_LOCK,
-         WAN_PROBING, SchroedingersBox, Is_box,
-         Is_container as Is_container_bm, is_weptool as is_weptool_ci,
-         is_weptool as is_weptool_di, is_rustprone, is_crackable,
-         is_corrodeable } from './objects.js';
+import {
+    objects, WAND_CLASS, SPBOOK_CLASS, DWARVISH_CLOAK,
+    NODIR, IMMEDIATE, WAN_SLEEP, SPE_SLEEP,
+    WAN_NOTHING, WAN_OPENING, WAN_LOCKING, WAN_STASIS,
+    WAN_CREATE_MONSTER, WAN_WISHING, WAN_ENLIGHTENMENT, WAN_LIGHT,
+    WAN_SECRET_DOOR_DETECTION, WAN_DIGGING, SPE_DIG, WAN_MAGIC_MISSILE,
+    WAN_LIGHTNING, SPE_MAGIC_MISSILE, SPE_FINGER_OF_DEATH, SPE_FORCE_BOLT,
+    WAN_STRIKING, BOULDER, WAN_CANCELLATION, SPE_CANCELLATION,
+    SPE_KNOCK, SPE_WIZARD_LOCK, WAN_PROBING, SchroedingersBox,
+    Is_box, Is_container as Is_container_bm, is_weptool as is_weptool_ci, is_weptool as is_weptool_di,
+    is_rustprone, is_crackable, is_corrodeable, OBJ_NAME,
+} from './objects.js';
 import { PIT, SPIKED_PIT, STATUE_TRAP, HEADSTONE, DOOR, DBWALL,
          DB_DIR, DB_NORTH, DB_SOUTH, DB_EAST, DB_WEST, IS_DRAWBRIDGE,
          isok } from './const.js';
@@ -423,6 +424,7 @@ import { thitu } from './mthrowu.js';
 import { endmultishot } from './end.js';
 import { wake_nearto, maybe_set_terrain_effects } from './mon.js';
 import { throwit_mon_hit } from './dothrow.js';
+import { door_says, ext_attack } from './ext_events.js';
 
 /* C ref: defsym.h S_boomleft, S_boomright (showsym[] indexes) */
 const S_boomleft = 80, S_boomright = 81;
@@ -639,9 +641,25 @@ async function mimic_hit_msg(mtmp, otyp) {
     }
 }
 
+// What extension modules call the effects of bhitm() and of rays (ZT_xxx)
+const RAY_KINDS = ['magic-missile', 'fire', 'cold', 'sleep', 'death', 'lightning',
+                   'poison-gas', 'acid'].map(ray => `magic:${ray}`);
+const EFFECT_NAMES = {
+    'force bolt': 'striking', 'slow monster': 'slow', 'speed monster': 'speed',
+    'undead turning': 'turn-undead', 'teleport away': 'teleportation',
+    'make invisible': 'invisibility', 'wizard lock': 'locking', knock: 'opening',
+    'extra healing': 'healing',
+};
+function magic_kind(otyp) {
+    const name = OBJ_NAME(objects[otyp]);
+    return `magic:${EFFECT_NAMES[name] ?? name.replaceAll(' ', '-')}`;
+}
+
 // C ref: zap.c bhitm() -- monster mtmp was hit by the effect of wand or
 // spell otmp
 export async function bhitm(mtmp, otmp) {
+    if (!await ext_attack(mtmp, magic_kind(otmp.otyp)))
+        return 0;
     const g = game;
     const u = g.u;
     let ret = 0;
@@ -2095,7 +2113,7 @@ export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spel
             recalc_block_point(x, y);
             newsym(x, y);
             if (cansee(x, y)) {
-                await pline("Probing reveals a secret door.");
+                await door_says(x, y, 'revealed', 'magic', pline, "Probing reveals a secret door.");
                 learn_it = true;
             } else if (Is_rogue_level(u.uz)) { /* from zap_over_floor() */
                 await draft_message(false); /* "You feel a draft." (open doorway) */
@@ -4051,7 +4069,10 @@ export async function dobuzz(
             if (buzzmonst) {
                 /* buzzmonst: */
                 g.notonhead = (mon.mx !== g.bhitpos.x || mon.my !== g.bhitpos.y);
-                if (!forcemiss && zap_hit(find_mac(mon), spell_type)) {
+                if (!await ext_attack(mon, RAY_KINDS[damgtype],
+                                      type >= 0 && mon !== u.usteed)) {
+                    /* an extension module lets the ray pass through */
+                } else if (!forcemiss && zap_hit(find_mac(mon), spell_type)) {
                     if (await mon_reflects(mon, null)) {
                         if (cansee(mon.mx, mon.my)) {
                             await hit(flash_str(fltyp, false), mon, exclam(0));
@@ -4497,7 +4518,8 @@ export async function zap_over_floor(
            (except on rogue level) */
         newsym(x, y);
         if (see_it)
-            await pline(`${yourzap ? "Your" : "The"} ${zapverb} reveals a secret door.`);
+            await door_says(x, y, 'revealed', 'magic', pline,
+                            `${yourzap ? "Your" : "The"} ${zapverb} reveals a secret door.`);
         else if (Is_rogue_level_zp(g.u.uz))
             await draft_message(false); /* "You feel a draft." (open doorway) */
     }
@@ -4505,19 +4527,19 @@ export async function zap_over_floor(
     /* regular door absorbs remaining zap range, possibly gets destroyed */
     if (closed_door(x, y)) {
         let new_doormask = -1;
-        let see_txt = null, sense_txt = null, hear_txt = null;
+        let see_txt = null, sense_txt = null, hear_txt = null, action;
 
         rangemod = -1000;
         let def_case = false;
         switch (damgtype) {
         case ZT_FIRE:
             new_doormask = D_NODOOR_ZP;
-            see_txt = "The door is consumed in flames!";
+            see_txt = "The door is consumed in flames!", action = 'burned';
             sense_txt = "smell smoke.";
             break;
         case ZT_COLD:
             new_doormask = D_NODOOR_ZP;
-            see_txt = "The door freezes and shatters!";
+            see_txt = "The door freezes and shatters!", action = 'shattered';
             hear_txt = "a deep cracking sound.";
             break;
         case ZT_DEATH:
@@ -4527,12 +4549,12 @@ export async function zap_over_floor(
                 break;
             }
             new_doormask = D_NODOOR_ZP;
-            see_txt = "The door disintegrates!";
+            see_txt = "The door disintegrates!", action = 'disintegrated';
             hear_txt = "crashing wood.";
             break;
         case ZT_LIGHTNING:
             new_doormask = D_BROKEN_ZP;
-            see_txt = "The door splinters!";
+            see_txt = "The door splinters!", action = 'splintered';
             hear_txt = "crackling.";
             break;
         default:
@@ -4545,18 +4567,19 @@ export async function zap_over_floor(
                 /* Magical explosion from misc exploding wand */
                 && exploding_wand_typ === O_zy.WAN_STRIKING) {
                 new_doormask = D_BROKEN_ZP;
-                see_txt = "The door crashes open!";
+                see_txt = "The door crashes open!", action = 'crashed_open';
                 sense_txt = "feel a burst of cool air.";
             } else if (see_it) {
                 /* "the door absorbs the blast" would be
                    inaccurate for an exploding wand since
                    other adjacent locations still get hit */
                 if (exploding_wand_typ)
-                    await pline_The("door remains intact.");
+                    await door_says(x, y, 'absorbed', 'magic', pline_The, "door remains intact.");
                 else
-                    await pline_The(`door absorbs ${yourzap ? "your" : "the"} ${zapverb}!`);
+                    await door_says(x, y, 'absorbed', 'magic', pline_The,
+                                    `door absorbs ${yourzap ? "your" : "the"} ${zapverb}!`);
             } else
-                await You_feel("vibrations.");
+                await door_says(x, y, 'absorbed', 'magic', You_feel, "vibrations.");
         }
         if (new_doormask >= 0) { /* door gets broken */
             if (in_rooms_zp(x, y, SHOPBASE_ZP).length) {
@@ -4569,12 +4592,12 @@ export async function zap_over_floor(
             lev.doormask = new_doormask;
             recalc_block_point_zp(x, y); /* vision */
             if (see_it) {
-                await pline(see_txt);
+                await door_says(x, y, action, 'magic', pline, see_txt);
                 newsym(x, y);
             } else if (sense_txt) {
-                await You(sense_txt);
+                await door_says(x, y, action, 'magic', You, sense_txt);
             } else if (hear_txt)
-                await You_hear_zp(hear_txt);
+                await door_says(x, y, action, 'magic', You_hear_zp, hear_txt);
             if (picking_at_zp(x, y)) {
                 await stop_occupation();
                 reset_pick_zp();

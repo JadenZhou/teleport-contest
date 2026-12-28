@@ -5,7 +5,7 @@
 
 import { cmdq_pop } from './cmdq.js';
 import { docall } from './potion.js';
-import { set_artifact_intrinsic_sync } from './artifact.js';
+import { set_artifact_intrinsic_sync, artilist } from './artifact.js';
 import { livelog_printf } from './display.js';
 import { LL_CONDUCT, LL_ARTIFACT, has_mgivenname } from './const.js';
 import { ansimpleoname, bare_artifactname } from './iactions.js';
@@ -30,7 +30,7 @@ import { shkname } from './shknam.js';
 import { halu_gname } from './pray.js';
 import { rank_of } from './botl.js';
 
-import { getobj } from './invent.js';
+import { getobj, fully_identify_obj } from './invent.js';
 import { name_ok, call_ok } from './iactions.js';
 import { xname } from './objnam.js';
 import { You } from './display.js';
@@ -437,6 +437,11 @@ export function oname(
 
     if (lth)
         artifact_exists(obj, name, true, oflgs);
+    if (artilist()[obj.oartifact || 0].mod_identified) { /* an extension's own */
+        const { bknown } = obj;
+        fully_identify_obj(obj);
+        obj.bknown = bknown;
+    }
     if (obj.oartifact) {
         /* can't dual-wield with artifact as secondary weapon */
         if (obj === game.uswapwep)

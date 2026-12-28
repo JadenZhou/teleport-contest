@@ -92,6 +92,7 @@ import { strncmpi } from './hacklib.js';
 import { invault } from './vault.js';
 import { sink_into_lava as sink_into_lava_am } from './trap.js';
 import { check_special_room, pooleffects as pooleffects_am, overexert_hp } from './hack.js';
+import { ext_notify, has_listeners } from './ext_events.js';
 
 const MON_AT = (x, y) => !!m_at(x, y); /* C ref: display.h MON_AT() */
 
@@ -114,7 +115,7 @@ export async function newgame() {
     g.context.tribute = { enabled: true, bookstock: false }; /* turn on 3.6 tributes */
 
     g.mvitals = [];
-    for (i = LOW_PM; i < NUMMONS; i++)
+    for (i = LOW_PM; i < mons.length; i++) /* NUMMONS and extension types */
         g.mvitals[i] = { born: 0, died: 0, mvflags: mons[i].geno & G_NOCORPSE };
 
     init_objects(); /* must be before u_init() */
@@ -871,6 +872,10 @@ async function after_command() {
         /* lua_getglobal(gl.luacore, "nh_callback_run");
            nhl_pcall_handle(gl.luacore, 1, 0, "moveloop_core", NHLpa_panic) */
         await g.luacore.globals.nh_callback_run(nhcb_name[NHCB_END_TURN]);
+    }
+    if (has_listeners('end_turn')) {
+        await ext_notify('end_turn', { timeSpent: !!g.context.move });
+        await flush_screen(1);
     }
 
     // Clear message after command is processed

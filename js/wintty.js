@@ -11,6 +11,7 @@
 // the contest Terminal (game.nhDisplay) cell by cell; termcap
 // (term_start_attr() &c) is reduced to the inverse-video attribute.
 
+import { select_extensions } from './ext_host.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { game } from './gstate.js';
 import { nhgetch } from './input.js';
@@ -721,13 +722,17 @@ function g_putch(in_ch) {
 // C ref: wintty.c tty_display_file() -- the internal pager (no DEF_PAGER);
 // the files are the help texts of help_files.js
 export async function tty_display_file(fname, complain) {
-    tty_clear_nhwindow(game.WIN_MESSAGE);
     const f = help_files[fname];
     if (!f) {
         if (complain)
             throw new Error(`tty_display_file(): can't open "${fname}" not ported yet`);
         return;
     }
+    await tty_display_lines(f);
+}
+// page the lines of a file or of an extension's notice
+export async function tty_display_lines(f) {
+    tty_clear_nhwindow(game.WIN_MESSAGE);
     const datawin = tty_create_nhwindow(NHW_TEXT);
     let empty = true;
 
@@ -1153,6 +1158,9 @@ export async function tty_askname() {
                 ct = 0;
                 break;
             } /* continue outer loop */
+            /* the extension selector, if any module is installed */
+            if (c === '?' && ct === 0 && await select_extensions())
+                continue;
             /* some people get confused when their erase char is not ^H */
             if (c === '\b' || c === '\x7f') {
                 if (ct) {

@@ -98,6 +98,7 @@ import { BACKTRACK } from './const.js';
 import { snuff_candle } from './apply.js';
 import { obj_sheds_light } from './light.js';
 import { set_msg_xy, pline_mon, nh_delay_output } from './display.js';
+import { ext_attack } from './ext_events.js';
 
 /* C ref: youprop.h -- (H* || E*) && !B* */
 function verbose() { return game.flags.verbose ?? true; }
@@ -472,7 +473,12 @@ export async function ohitmon(
         if (mon_launcher && mon_launcher.oartifact)
             tmp += spec_abon(mon_launcher, mtmp);
     }
-    if (tmp < rnd(20)) {
+    if (!await ext_attack(mtmp, 'projectile', false)) {
+        if (!range) { /* evaded at the end of its flight */
+            await drop_throw(otmp, 0, mtmp.mx, mtmp.my);
+            return 1;
+        }
+    } else if (tmp < rnd(20)) {
         if (!ismimic) {
             if (vis)
                 await miss(distant_name(otmp, mshot_xname), mtmp);

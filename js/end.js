@@ -99,6 +99,7 @@ import { Monnam as Monnam_end } from './do_name.js';
 import { flush_screen as flush_screen_end } from './display.js';
 import { findgd } from './vault.js';
 import { lift_covet_and_placebc, override_restriction } from './ball.js';
+import { dungeon_display_name } from './ext_events.js';
 
 const EXIT_SUCCESS = 0;
 const BUFSZ = 256;
@@ -234,6 +235,10 @@ export async function done_in_by(mtmp, how) {
         }
     }
 
+    if (mptr.mod_killer) { /* an extension's own words for its monster */
+        buf = mptr.mod_killer;
+        killer().format = KILLED_BY_AN;
+    }
     killer().name = buf;
 
     /* might need to fix up multi_reason if 'mtmp' caused the reason */
@@ -1208,7 +1213,7 @@ async function really_done(how) {
                     } beyond the confines of the dungeon`;
         } else {
             /* more conventional demise */
-            let where = g.dungeons[u.uz.dnum].dname;
+            let where = dungeon_display_name(u.uz.dnum);
 
             if (Is_astralevel(u.uz))
                 where = "The Astral Plane";

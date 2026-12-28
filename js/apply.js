@@ -33,7 +33,7 @@ import { LEG as LEG_JP, FORCETRAP as FORCETRAP_JP, TOOKPLUNGE as TOOKPLUNGE_JP,
          TT_WEB as TT_WEB_JP, TT_LAVA as TT_LAVA_JP,
          TT_INFLOOR as TT_INFLOOR_JP } from './const.js';
 import { You, You_hear, pline_mon } from './display.js';
-import { getobj } from './invent.js';
+import { getobj, useup } from './invent.js';
 import { check_capacity } from './hack.js';
 import { pick_lock } from './lock.js';
 import * as O from './objects.js';
@@ -64,11 +64,15 @@ import { uprop } from './youprop.js';
 import { GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_EXCLUDE,
          GETOBJ_EXCLUDE_SELECTABLE, GETOBJ_NOFLAGS, ECMD_OK, ECMD_CANCEL,
          HALLUC, P_AXE } from './const.js';
-import { objects, TOOL_CLASS, WAND_CLASS, SPBOOK_CLASS, COIN_CLASS,
-         WEAPON_CLASS, POTION_CLASS, BULLWHIP, POT_OIL, CREAM_PIE,
-         EUCALYPTUS_LEAF, LUMP_OF_ROYAL_JELLY, BANANA, TOUCHSTONE, PICK_AXE,
-         DWARVISH_MATTOCK, OIL_LAMP, MAGIC_LAMP, BRASS_LANTERN, is_pick,
-         is_axe, is_graystone, is_pole, u_wield_art } from './objects.js';
+import {
+    objects, TOOL_CLASS, WAND_CLASS, SPBOOK_CLASS,
+    COIN_CLASS, WEAPON_CLASS, POTION_CLASS, BULLWHIP,
+    POT_OIL, CREAM_PIE, EUCALYPTUS_LEAF, LUMP_OF_ROYAL_JELLY,
+    BANANA, TOUCHSTONE, PICK_AXE, DWARVISH_MATTOCK,
+    OIL_LAMP, MAGIC_LAMP, BRASS_LANTERN, is_pick,
+    is_axe, is_graystone, is_pole, u_wield_art,
+    Is_box,
+} from './objects.js';
 import { M1_NOHANDS, M1_NOLIMBS, M1_SLITHY, M2_ROCKTHROW } from './monsters.js';
 import { pline, You_cant, There, canseemon } from './display.js';
 import { near_capacity, nomul } from './hack.js';
@@ -332,6 +336,7 @@ import { is_flyer, is_floater } from './mondata.js';
 import { Flying, Wwalking } from './youprop.js';
 import { is_pool } from './makemon.js';
 import { set_msg_xy } from './display.js';
+import { ext_object_used } from './ext_events.js';
 
 // C ref: apply.c its_dead() -- the stethoscope applied to a corpse or
 // statue at <rx,ry>; returns TRUE if it gave a message
@@ -1384,6 +1389,19 @@ export async function doapply() {
     if (!(await retouch_object(obj, false)))
         return ECMD_TIME; /* evading your grasp costs a turn; just be
                              grateful that you don't drop it as well */
+
+    const used = await ext_object_used(obj, 'apply');
+    if (used) {
+        if (used === 'used_up')
+            useup(obj);
+        return ECMD_TIME;
+    }
+    if (objects[obj.otyp].mod_id) { /* no one takes a module's own object */
+        if (Is_box(obj))
+            return await use_container(obj, true, false);
+        await pline("Sorry, I don't know how to use that.");
+        return ECMD_OK;
+    }
 
     if (obj.oclass === WAND_CLASS)
         return await do_break_wand(obj);

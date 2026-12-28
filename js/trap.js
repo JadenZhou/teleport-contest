@@ -6,6 +6,7 @@
 // Not ported yet: shop damage,
 // set_levltyp()'s object/timer side effects, Sokoban bookkeeping.
 
+import { Is_box } from './objects.js';
 import { adjattrib } from './attrib.js';
 import { A_CHA, CONFUSION } from './const.js';
 import { tamedog } from './dog.js';
@@ -383,6 +384,7 @@ import { stagger } from './uhitm.js';
 import { Stunned, Halluc_resistance, HHallucination } from './youprop.js';
 import { make_hallucinated } from './potion.js';
 import { map_trap } from './display.js';
+import { sokoban_adjective } from './ext_events.js';
 
 
 // C ref: trap.c mk_trap_statue()
@@ -1500,7 +1502,7 @@ function maybe_finish_sokoban() {
             /* log the completion event regardless of whether or not
                any normal in-game feedback has just been given */
             livelog_printf(LL_MINORAC | LL_DUMP,
-                           `completed ${sokonum}${ordin(sokonum)} Sokoban level`);
+                           `completed ${sokonum}${ordin(sokonum)} ${sokoban_adjective()} level`);
         }
     }
 }
@@ -2110,7 +2112,7 @@ function obj_location(obj) {
 /* C ref: obj.h Waterproof_container(), Is_box() */
 function Waterproof_container(o) {
     return o.otyp === OILSKIN_SACK || o.otyp === ICE_BOX
-           || o.otyp === LARGE_BOX || o.otyp === CHEST;
+           || Is_box(o);
 }
 
 

@@ -14,6 +14,7 @@ import { InMemoryStorage } from './storage.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
 import { export_livesnap } from './livesnap_export.js';
 import { History, parseHistoryCommand, countBeforeUndoKey } from './undo.js';
+import { ATTR_DARK_GRAY } from './display.js';
 
 const NO_COLOR = 8;                 // the terminal grid's "default" color
 const VISIBLE_ON_BLANK = 1 | 4;     // inverse and underline show on a space
@@ -23,6 +24,8 @@ function observedCell({ ch, color, attr }) {
     if (ch === ' ' && !(attr & VISIBLE_ON_BLANK))
         return { ch, color: 'default', attr: 0 };
     const isDefault = color === NO_COLOR || color < 0 || color > 15;
+    if (attr & ATTR_DARK_GRAY)
+        return { ch, color: 8, attr: attr & 7 };
     return { ch, color: isDefault ? 'default' : color, attr: attr & 7 };
 }
 

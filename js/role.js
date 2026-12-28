@@ -16,6 +16,7 @@
 // builders). Not ported: role_selection_prolog() (curses/X11 only).
 // The window calls go to wintty.js (C: the windowprocs of the tty port).
 
+import { select_extensions } from './ext_host.js';
 import { game } from './gstate.js';
 import { rn2, rn2_on_display_rng } from './rng.js';
 import { strncmpi, strcmpi } from './hacklib.js';
@@ -1955,6 +1956,9 @@ export async function genl_player_setup(screenheight) {
             do {
                 pick4u = await tty_yn_function(prompt, null, '\0');
                 pick4u = lowc(pick4u);
+                /* '?' opens the extension selector, if there are any modules */
+                if (pick4u === '?')
+                    await select_extensions();
                 if (pick4u === '\x1b' || pick4u === 'q') /* handle [q] */
                     break setup_done;
                 if (pick4u === ' ' || pick4u === '\n' || pick4u === '\r')

@@ -167,6 +167,9 @@ import { digests, is_animal } from './mondata.js';
 import { enfolds } from './mhitu.js';
 import { sticks } from './engrave.js';
 import { fingers_or_gloves } from './do_wear.js';
+import {
+    dungeon_display_name, sokoban_name, sokoban_rules_name, kept_module_conducts,
+} from './ext_events.js';
 
 // C ref: insight.c align_str()
 export function align_str(alignment) {
@@ -1156,9 +1159,9 @@ function background_enlightenment(unused_mode, final) {
                 tmpbuf.startsWith("Plane") ? "Elemental " : ""}${tmpbuf}`;
     } else if (Is_knox_level(u.uz)) {
         /* this gives away the fact that the knox branch is only 1 level */
-        buf = `on the ${game.dungeons[u.uz.dnum].dname} level`;
+        buf = `on the ${dungeon_display_name(u.uz.dnum)} level`;
     } else {
-        let dgnbuf = game.dungeons[u.uz.dnum].dname;
+        let dgnbuf = dungeon_display_name(u.uz.dnum);
         if (dgnbuf.slice(0, 4).toLowerCase() === "the ") /* !strncmpi() */
             dgnbuf = lowc(dgnbuf[0]) + dgnbuf.slice(1);
         tmpbuf = `level ${In_quest(u.uz) ? dunlev(u.uz) : depth(u.uz)}`;
@@ -2538,16 +2541,19 @@ export async function show_conduct(final) {
     /* only report Sokoban conduct if the Sokoban branch has been entered */
     if (sokoban_in_play()) {
         let presentverb = "have violated", pastverb = "violated";
+        const rules = sokoban_rules_name() ?? "special Sokoban";
 
         if (!cnd.sokocheat) {
             presentverb = "have not violated";
             pastverb = "did not violate";
-            buf = " any of the special Sokoban rules";
+            buf = sokoban_rules_name() ? ` any ${rules} rules` : ` any of the ${rules} rules`;
         } else {
-            buf = " the special Sokoban rules ";
+            buf = ` the ${rules} rules `;
             buf += N_times(cnd.sokocheat);
         }
         enl_msg(You_, presentverb, pastverb, buf, "");
+        for (const conduct of kept_module_conducts())
+            you_have_been(conduct);
     }
     /* Phase II (phase2/UNDO.md): play resumed after undoing moves */
     if (cnd.reserved1)
@@ -2635,10 +2641,10 @@ function show_achievements(final) {
             you_have_X("read from a Discworld novel");
             break;
         case ACH_SOKO:
-            you_have_X("entered Sokoban");
+            you_have_X(`entered ${sokoban_name()}`);
             break;
         case ACH_SOKO_PRIZE: /* hard to reach guaranteed bag or amulet */
-            you_have_X("completed Sokoban");
+            you_have_X(`completed ${sokoban_name()}`);
             break;
         case ACH_MINE_PRIZE: /* hidden guaranteed luckstone */
             you_have_X("completed the Gnomish Mines");
@@ -3080,7 +3086,9 @@ export function record_achievement(achidx) {
         livelog_printf(achieve_msg[achidx].llflag,
                        `${achieve_msg[achidx].msg} ${OBJ_NAME(objects[otyp])}`);
     } else {
-        livelog_printf(achieve_msg[absidx].llflag, achieve_msg[absidx].msg);
+        livelog_printf(achieve_msg[absidx].llflag,
+                       (absidx === ACH_SOKO) ? `entered ${sokoban_name()}`
+                                             : achieve_msg[absidx].msg);
     }
 }
 

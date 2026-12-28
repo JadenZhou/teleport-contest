@@ -1860,7 +1860,8 @@ export async function sellobj(obj, x, y) {
             const qbuf = `Will you accept ${tmpcr} ${currency(tmpcr)} in credit for `;
             record_price_quote(obj.otyp, Math.trunc(tmpcr / obj.quan), false);
             c = await tty_yn_function(safe_qbuf(qbuf, "?", obj, doname_sk,
-                                                (obj.quan === 1) ? "that" : "those"),
+                                                (obj.quan === 1) ? "that" : "those",
+                                                thesimpleoname),
                                       "ynaq", 'y'); /* ynaq() */
             if (c === 'a') {
                 c = 'y';

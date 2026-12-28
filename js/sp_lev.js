@@ -13,6 +13,8 @@
 // other des.* functions are registered by name but raise a Lua error until
 // they are ported (their C counterparts are listed in sp_lev_des_names).
 
+import { ext_level_builder } from './ext_events.js';
+import { nhl_init, nhl_done } from './nhlua.js';
 import { impossible } from './hack.js';
 import { panic } from './dungeon.js';
 import { game } from './gstate.js';
@@ -2311,6 +2313,7 @@ function create_monster(m, croom) {
             invent_carrying_monster = mtmp;
         }
     }
+    return mtmp;
 }
 
 // C ref: sp_lev.c get_table_monclass()
@@ -2328,9 +2331,10 @@ function find_montype(s, mgender) {
     let i;
     const g = { v: NEUTRAL };
 
-    i = name_to_monplus(s, null, g);
+    i = s.includes(':') ? mons.findIndex(pm => pm.mod_id === s)
+                        : name_to_monplus(s, null, g);
     let mgend = g.v;
-    if (i >= LOW_PM && i < NUMMONS) {
+    if (i >= LOW_PM && i < mons.length) {
         if (is_male(mons[i]) || is_female(mons[i]))
             mgend = is_female(mons[i]) ? FEMALE : MALE;
         else
@@ -2521,7 +2525,7 @@ export function lspo_monster(...args) {
     if (tmpmons.id !== NON_PM && tmpmons.class === -1)
         tmpmons.class = def_monsyms[mons[tmpmons.id].mlet]; /* monsym() */
 
-    create_monster(tmpmons, game.coder.croom);
+    const mtmp = create_monster(tmpmons, game.coder.croom);
 
     if ((tmpmons.has_invent & CUSTOM_INVENT)
         && lua_type(invfn) === LUA_TFUNCTION) {
@@ -2530,7 +2534,7 @@ export function lspo_monster(...args) {
         spo_end_moninvent();
     }
 
-    return 0;
+    return mtmp; /* for extension builders; Lua scripts get nothing */
 }
 
 // C ref: sp_lev.c spo_end_moninvent()
@@ -2779,8 +2783,13 @@ function find_objtype(s, oclass) {
             }
         }
 
+        /* an extension module's type */
+        i = objects.findIndex(o => o.mod_id === s);
+        if (s.includes(':') && i >= 0)
+            return i;
+
         /* find by object name */
-        for (i = 0; i < NUM_OBJECTS; i++) {
+        for (i = 0; i < objects.length; i++) {
             objname = OBJ_NAME(objects[i]);
             if ((!oc || oc === objects[i].oc_class)
                 && objname && !strcmpi(s, objname))
@@ -4871,7 +4880,10 @@ export async function load_special(name) {
     create_des_coder();
 
     give_up: {
-        if (!load_lua(name, sbi))
+        const builder = ext_level_builder(name);
+        if (builder)
+            await run_level_builder(builder, sbi);
+        else if (!load_lua(name, sbi))
             break give_up;
 
         link_doors_rooms();
@@ -4914,6 +4926,56 @@ export async function load_special(name) {
     return result;
 }
 
+
+// An extension's level builder in the .lua file's place: load_lua()'s own
+// set-up (whose nhlib.lua shuffle rolls come first), then build(api).
+async function run_level_builder({ id, build }, sbi) {
+    const L = nhl_init(sbi);
+    try {
+        await build(game.extension_host.apis[id]);
+    } finally {
+        nhl_done(L);
+    }
+}
+
+// api.des.object() and api.des.monster(): the lspo_ function places the thing
+// with nothing in it, then `fill` (the spec's own contents or inventory
+// function, which may be async here) runs with it as the current holder.
+export async function des_object(spec, view) {
+    const { contents: fill } = spec, nested = typeof fill === 'function';
+    let otmp = lspo_object(nested ? { ...spec, contents: () => {} } : spec);
+    otmp = otmp?.obj ?? otmp;
+    if (nested) {
+        container_obj[container_idx++] = otmp;
+        await fill(view(otmp));
+        spo_pop_container();
+    }
+    return otmp ? view(otmp) : null;
+}
+export async function des_monster(spec, view) {
+    const { inventory: fill } = spec, nested = typeof fill === 'function';
+    const mtmp = lspo_monster(nested ? { ...spec, inventory: () => {} } : spec);
+    if (nested) {
+        invent_carrying_monster = mtmp ?? null;
+        await fill(mtmp ? view(mtmp) : null);
+        spo_end_moninvent();
+    }
+    return mtmp ? view(mtmp) : null;
+}
+
+// Run one api.des call during play: whole-map coordinates, no room, and the
+// finished level's flags left alone.
+export async function des_at_runtime(call) {
+    const flags = { ...game.level.flags };
+    create_des_coder();
+    Object.assign(game.level.flags, flags);
+    Object.assign(game, { xstart: 0, ystart: 0, xsize: COLNO, ysize: ROWNO });
+    try {
+        return await call();
+    } finally {
+        game.coder = null;
+    }
+}
 
 // C ref: sp_lev.c l_register_des() — the des_functions[] names. The
 // ported ones are installed below; the others raise a Lua error when called.

@@ -40,6 +40,8 @@ const pchar_names = [
     'S_expl_ml', 'S_expl_mc', 'S_expl_mr', 'S_expl_bl', 'S_expl_bc',
     'S_expl_br',
 ];
+/* the index of an S_* map symbol name, or -1 */
+export function cmap_index(name) { return pchar_names.indexOf(name); }
 // C ref: sym.h MAXPCHARS
 const MAXPCHARS = pchar_names.length; /* 105 */
 

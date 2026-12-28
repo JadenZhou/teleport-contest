@@ -28,13 +28,13 @@ import {
     ONAME_LEVEL_DEF, ONAME_BONES, ONAME_RANDOM, ONAME_KNOW_ARTI,
 } from './const.js';
 import { aligns } from './role.js';
-import { NROFARTIFACTS, ART_EXCALIBUR, ART_NONARTIFACT,
+import { ART_EXCALIBUR, ART_NONARTIFACT,
          AFTER_LAST_ARTIFACT } from './artilist.js';
 import { rn2 } from './rng.js';
 import { P_MAX_SKILL } from './weapon.js';
 import { P_SKILLED, P_BASIC, ONAME_NO_FLAGS, GETOBJ_EXCLUDE, GETOBJ_SUGGEST,
          GETOBJ_PROMPT, ECMD_CANCEL } from './const.js';
-import { getobj, nxtobj } from './invent.js';
+import { getobj, nxtobj, useup } from './invent.js';
 import { mksobj, permapoisoned } from './mkobj.js';
 import { oname } from './do_name.js';
 import { obj_shuffle_range } from './o_init.js';
@@ -97,6 +97,7 @@ import { I_SPECIAL, TIMEOUT } from './const.js';
 import { IS_ALTAR } from './const.js';
 import { Antimagic, Hate_silver, Blind as Blind_art } from './youprop.js';
 import { objects as objects_ac, Is_container } from './objects.js';
+import { ext_object_used } from './ext_events.js';
 
 // C ref: artifact.h SPFX_*
 export const SPFX_NONE = 0x00000000;
@@ -325,9 +326,19 @@ function artilist_init() {
 // C ref: artifact.c artilist[] -- the per-game table (see artilist_init())
 export function artilist() {
     if (!game.artilist)
-        game.artilist = artilist_init();
+        game.artilist = all_artifacts();
     return game.artilist;
 }
+
+// NetHack's own, then the extension modules' before the terminator
+function all_artifacts() {
+    const list = artilist_init();
+    list.splice(-1, 0, ...(game.extension_host?.artifacts ?? []).map(a => ({ ...a })));
+    return list;
+}
+
+// NROFARTIFACTS, plus the artifacts of the game's extension modules
+function nrofartifacts() { return artilist().length - 2; }
 
 // C ref: artifact.h struct arti_info; artifact.c zero_artiexist
 function zero_artiexist() {
@@ -338,7 +349,7 @@ function zero_artiexist() {
 // C ref: artifact.c artiexist[] (indexed by ART_xx; [0] isn't used)
 function artiexist() {
     if (!game.artiexist)
-        game.artiexist = Array.from({ length: 1 + NROFARTIFACTS },
+        game.artiexist = Array.from({ length: 1 + nrofartifacts() },
                                     zero_artiexist);
     return game.artiexist;
 }
@@ -372,9 +383,9 @@ function hack_artifacts() {
 // C ref: artifact.c init_artifacts()
 /* zero out the artifact existence list */
 export function init_artifacts() {
-    game.artilist = artilist_init();
-    game.artiexist = Array.from({ length: 1 + NROFARTIFACTS }, zero_artiexist);
-    game.artidisco = new Array(NROFARTIFACTS).fill(0);
+    game.artilist = all_artifacts();
+    game.artiexist = Array.from({ length: 1 + nrofartifacts() }, zero_artiexist);
+    game.artidisco = new Array(nrofartifacts()).fill(0);
     hack_artifacts();
 }
 
@@ -416,7 +427,7 @@ export function mk_artifact(
     const by_align = (alignment !== A_NONE);
     const o_typ = (by_align || !otmp) ? 0 : otmp.otyp;
     const unique = !by_align && otmp && O.objects[o_typ].oc_unique;
-    const eligible = new Array(NROFARTIFACTS).fill(0);
+    const eligible = new Array(nrofartifacts()).fill(0);
     let skill_compatibility;
 
     n = altn = 0;    /* no candidates found yet */
@@ -543,7 +554,7 @@ export function mk_artifact(
 
 // C ref: artifact.c artiname()
 export function artiname(artinum) {
-    if (artinum <= 0 || artinum > NROFARTIFACTS)
+    if (artinum <= 0 || artinum > nrofartifacts())
         return "";
     return artilist()[artinum].name;
 }
@@ -589,7 +600,7 @@ export function discover_artifact(m) {
 
     /* look for this artifact in the discoveries list;
        if we hit an empty slot then it's not present, so add it */
-    for (i = 0; i < NROFARTIFACTS; i++)
+    for (i = 0; i < nrofartifacts(); i++)
         if (artidisco[i] === 0 || artidisco[i] === m) {
             artidisco[i] = m;
             return;
@@ -704,7 +715,7 @@ export function artifact_exists(
 export function found_artifact(a) {
     const arex = artiexist();
 
-    if (a < 1 || a > NROFARTIFACTS)
+    if (a < 1 || a > nrofartifacts())
         console.error(`impossible: found_artifact: invalid artifact index! (${a})`);
     else if (!arex[a].exists)
         console.error(`impossible: found_artifact: artifact doesn't exist yet? (${a})`);
@@ -745,10 +756,10 @@ export function find_artifact(otmp) {
 /* used to decide whether an artifact has been fully identified */
 export function undiscovered_artifact(m) {
     if (!game.artidisco)
-        game.artidisco = new Array(NROFARTIFACTS).fill(0);
+        game.artidisco = new Array(nrofartifacts()).fill(0);
     /* look for this artifact in the discoveries list;
        if we hit an empty slot then it's undiscovered */
-    for (let i = 0; i < NROFARTIFACTS; i++)
+    for (let i = 0; i < nrofartifacts(); i++)
         if (game.artidisco[i] === m)
             return false;
         else if (game.artidisco[i] === 0)
@@ -761,7 +772,7 @@ export function nartifact_exist() {
     const arex = artiexist();
     let a = 0;
 
-    for (let i = 1; i <= NROFARTIFACTS; ++i)
+    for (let i = 1; i <= nrofartifacts(); ++i)
         if (arex[i].exists)
             ++a;
 
@@ -1920,7 +1931,7 @@ function invoke_ok(obj) {
      * depending if it's a regular crystal ball, an artifact one that has an
      * invoke power, and a (theoretical) artifact one that doesn't have an
      * invoke power */
-    if (obj.otyp === O.CRYSTAL_BALL)
+    if (obj.otyp === O.CRYSTAL_BALL || O.objects[obj.otyp].mod_invokable)
         return GETOBJ_SUGGEST;
 
     return GETOBJ_EXCLUDE;
@@ -1941,6 +1952,14 @@ export async function doinvoke() {
 async function arti_invoke(obj) {
     if (!obj)
         throw new Error('arti_invoke without obj'); /* impossible() */
+    if (O.objects[obj.otyp].mod_invokable) {
+        const used = await ext_object_used(obj, 'invoke');
+        if (used === 'used_up')
+            useup(obj);
+        else if (!used)
+            await pline(nothing_happens);
+        return ECMD_TIME;
+    }
     const oart = get_artifact(obj);
     if (oart === artilist()[ART_NONARTIFACT] || !oart.inv_prop) {
         if (obj.otyp === O.CRYSTAL_BALL)

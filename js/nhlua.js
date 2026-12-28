@@ -258,6 +258,11 @@ export function splev_chr2typ(c) {
     return C.INVALID_TYPE;
 }
 
+// C ref: nhlua.c splev_typ2chr()
+export function typ2chr(typ) {
+    return char2typ.find(([, t]) => t === typ)?.[0] ?? 'x';
+}
+
 // C ref: nhlua.c check_mapchr()
 export function check_mapchr(s) {
     if (s && s.length === 1)

@@ -171,6 +171,7 @@ import { hard_helmet } from './do_wear.js';
 import { pline_mon } from './display.js';
 import { in_your_sanctuary } from './priest.js';
 import { shieldeff } from './display.js';
+import { ext_attack } from './ext_events.js';
 
 const WAND_BACKFIRE_CHANCE = 100; /* hack.h */
 const QBUFSZ = 128; /* global.h */
@@ -2414,6 +2415,8 @@ async function mbhitm(mtmp, otmp) {
     let tmp;
     let reveal_invis = false, learnit = false;
     const hits_you = (mtmp === game.youmonst);
+    if (!hits_you && !await ext_attack(mtmp, 'magic:wand', false))
+        return 0;
 
     if (!hits_you && otmp.otyp !== WAN_UNDEAD_TURNING) {
         mtmp.msleeping = 0;

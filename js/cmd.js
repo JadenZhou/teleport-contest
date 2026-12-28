@@ -123,6 +123,7 @@ import { is_were, is_vampire, is_vampshifter, hides_under, is_hider, webmaker,
 import { show_menu_controls as show_menu_controls_cm } from './pager.js';
 import { level_objects_at } from './mkobj.js';
 import { Jumping } from './youprop.js';
+import { ext_command } from './ext_events.js';
 export { domove };
 
 // C ref: cmd.c extcmds_match() -- the indices of the extcmdlist[]
@@ -358,8 +359,13 @@ async function doextcmd() {
             return 0; /* ECMD_OK: quit */
 
         func = extcmdlist[idx].ef_funct;
-        if (!(await can_do_extcmd(extcmdlist[idx])))
+        const allowed = await can_do_extcmd(extcmdlist[idx]);
+        if (!allowed)
             return ECMD_OK;
+        if (allowed === 'handled') {
+            game.ext_tlist = extcmdlist[idx];
+            return ECMD_TIME;
+        }
         if (game.iflags.menu_requested
             && !accept_menu_prefix(extcmdlist[idx])) {
             await pline(`'${visctrl(cmd_from_func("do_reqmenu"))}' prefix has no effect for the ${extcmdlist[idx].ef_txt} command.`);
@@ -1686,6 +1692,8 @@ function reset_cmd_vars(reset_cmdq) {
 const unavailcmd = (txt) => `Unavailable command '${txt}'.`;
 
 // C ref: cmd.c can_do_extcmd()
+// May this command run?  True, false, or 'handled' when an extension module
+// has done it already, for one turn.
 async function can_do_extcmd(extcmd) {
     const ecflags = extcmd.flags;
 
@@ -1698,6 +1706,9 @@ async function can_do_extcmd(extcmd) {
             return false;
         }
     }
+    const answer = await ext_command(extcmd.ef_txt);
+    if (answer !== undefined)
+        return answer;
 
     if (!game.flags?.debug && (ecflags & WIZMODECMD)) {
         await pline(unavailcmd(extcmd.ef_txt));
@@ -1781,10 +1792,13 @@ export async function rhack(key) {
             break; /* bad_command */
 
         let res;
-        if (!(await can_do_extcmd(tlist))) {
+        const allowed = await can_do_extcmd(tlist);
+        if (!allowed) {
             /* can_do_extcmd() already gave a message */
             reset_cmd_vars(true);
             res = ECMD_OK;
+        } else if (allowed === 'handled') {
+            res = ECMD_TIME;
         } else if (prefix_seen && !(tlist.flags & PREFIXCMD)
                    && !(tlist.flags & (was_m_prefix ? CMD_M_PREFIX
                                                     : CMD_gGF_PREFIX))) {

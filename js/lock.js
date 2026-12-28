@@ -93,6 +93,9 @@ import { WAN_POLYMORPH as WAN_POLYMORPH_LK, SPE_POLYMORPH as SPE_POLYMORPH_LK } 
 import {
     Stunned, Confusion, Blind, Deaf, Passes_walls, Protection_from_shape_changers, Unaware
 } from './youprop.js';
+import {
+    door_says, ext_admits, ext_object_used, object_view,
+} from './ext_events.js';
 
 /* C ref: flag.h AUTOUNLOCK_* */
 export const AUTOUNLOCK_UNTRAP = 1;
@@ -171,6 +174,7 @@ function lock_action() {
 async function picklock() {
     const u = game.u;
     const xl = xlock();
+    const at = [u.ux + u.dx, u.uy + u.dy]; /* the door */
 
     if (xl.box) {
         if (xl.box.where !== 'OBJ_FLOOR'
@@ -183,19 +187,20 @@ async function picklock() {
         }
         switch (xl.door.doormask) {
         case D_NODOOR:
-            await pline("This doorway has no door.");
+            await door_says(...at, 'is_doorway', 'lock', pline, "This doorway has no door.");
             return (xl.usedtime = 0);
         case D_ISOPEN:
-            await You("cannot lock an open door.");
+            await door_says(...at, 'is_open', 'lock', You, "cannot lock an open door.");
             return (xl.usedtime = 0);
         case D_BROKEN:
-            await pline("This door is broken.");
+            await door_says(...at, 'is_broken', 'lock', pline, "This door is broken.");
             return (xl.usedtime = 0);
         }
     }
 
     if (xl.usedtime++ >= 50 || nohands(game.youmonst.data)) {
-        await You(`give up your attempt at ${lock_action()}.`);
+        const line = `give up your attempt at ${lock_action()}.`;
+        await (xl.door ? door_says(...at, 'gave_up', 'lock', You, line) : You(line));
         await exercise(A_DEX, true); /* even if you don't succeed */
         return (xl.usedtime = 0);
     }
@@ -210,11 +215,17 @@ async function picklock() {
         && xl.magic_key)
         throw new Error('picklock(): magic key trap disarming not ported yet');
 
-    await You(`succeed in ${lock_action()}.`);
+    if (!xl.door) {
+        await You(`succeed in ${lock_action()}.`);
+    } else {
+        const act = lock_action();
+        const did = act.startsWith("pick") ? 'picked' : act.startsWith("un") ? 'unlocked' : 'locked';
+        await door_says(...at, did, 'lock', You, `succeed in ${act}.`);
+    }
     if (xl.door) {
         if (xl.door.doormask & D_TRAPPED) {
             const u = game.u;
-            await b_trapped("door", FINGER);
+            await door_says(...at, 'trapped', 'lock', b_trapped, "door", FINGER);
             xl.door.doormask = D_NODOOR;
             unblock_point_lk(u.ux + u.dx, u.uy + u.dy);
             if (in_rooms(u.ux + u.dx, u.uy + u.dy, SHOPBASE).length)
@@ -408,6 +419,11 @@ export async function pick_lock(pick, rx, ry, container) {
                     /* note: for !autounlock, apply already did touch check */
                     return PICKLOCK_DID_SOMETHING;
                 }
+                if (!await ext_admits('pick_lock', {
+                    tool: pick !== dummypick ? object_view(pick) : null,
+                    target: 'box', x: cc.x, y: cc.y, object: object_view(otmp),
+                }))
+                    return PICKLOCK_DID_NOTHING;
                 switch (picktyp) {
                 case CREDIT_CARD:
                     ch = ACURR(A_DEX) + 20 * (game.urole.mnum === PM_ROGUE ? 1 : 0);
@@ -476,18 +492,18 @@ export async function pick_lock(pick, rx, ry, container) {
             if (is_drawbridge_wall(cc.x, cc.y) >= 0)
                 await You(`${Blind() ? "feel" : "see"} no lock on the drawbridge.`);
             else
-                await You(`${Blind() ? "feel" : "see"} no door there.`);
+                await door_says(cc.x, cc.y, 'no_door', 'lock', You, `${Blind() ? "feel" : "see"} no door there.`);
             return res;
         }
         switch (door.doormask) {
         case D_NODOOR:
-            await pline("This doorway has no door.");
+            await door_says(cc.x, cc.y, 'is_doorway', 'lock', pline, "This doorway has no door.");
             return PICKLOCK_LEARNED_SOMETHING;
         case D_ISOPEN:
-            await You("cannot lock an open door.");
+            await door_says(cc.x, cc.y, 'is_open', 'lock', You, "cannot lock an open door.");
             return PICKLOCK_LEARNED_SOMETHING;
         case D_BROKEN:
-            await pline("This door is broken.");
+            await door_says(cc.x, cc.y, 'is_broken', 'lock', pline, "This door is broken.");
             return PICKLOCK_LEARNED_SOMETHING;
         default: {
             const autounlock_flags = game.flags.autounlock ?? AUTOUNLOCK_APPLY_KEY;
@@ -502,7 +518,7 @@ export async function pick_lock(pick, rx, ry, container) {
             }
             /* credit cards are only good for unlocking */
             if (picktyp === CREDIT_CARD && !(door.doormask & D_LOCKED)) {
-                await You_cant("lock a door with a credit card.");
+                await door_says(cc.x, cc.y, 'card_refused', 'lock', You_cant, "lock a door with a credit card.");
                 return PICKLOCK_LEARNED_SOMETHING;
             }
 
@@ -519,6 +535,11 @@ export async function pick_lock(pick, rx, ry, container) {
             if (autounlock && !(await touch_artifact(pick, game.youmonst)))
                 return PICKLOCK_DID_SOMETHING;
 
+            if (!await ext_admits('pick_lock', {
+                tool: pick !== dummypick ? object_view(pick) : null,
+                target: 'door', x: cc.x, y: cc.y,
+            }))
+                return PICKLOCK_DID_NOTHING;
             switch (picktyp) {
             case CREDIT_CARD:
                 ch = 2 * ACURR(A_DEX) + 20 * (game.urole.mnum === PM_ROGUE ? 1 : 0);
@@ -718,31 +739,31 @@ export async function doopen_indir(x, y) {
         else if (container_at(cc.x, cc.y, true))
             await pline(`${Blind() ? "Feels" : "Seems"} like something lootable over there.`);
         else
-            await You(`${Blind() ? "feel" : "see"} no door there.`);
+            await door_says(cc.x, cc.y, 'no_door', 'open', You, `${Blind() ? "feel" : "see"} no door there.`);
         return res;
     }
 
     if (!(door.doormask & D_CLOSED)) {
-        let mesg;
+        let mesg, state;
         let locked = false;
 
         switch (door.doormask) {
         case D_BROKEN:
-            mesg = " is broken";
+            mesg = " is broken", state = 'is_broken';
             break;
         case D_NODOOR:
-            mesg = "way has no door";
+            mesg = "way has no door", state = 'is_doorway';
             break;
         case D_ISOPEN:
-            mesg = " is already open";
+            mesg = " is already open", state = 'is_open';
             break;
         default:
-            mesg = " is locked";
+            mesg = " is locked", state = 'is_locked';
             locked = true;
             break;
         }
         set_msg_xy(cc.x, cc.y);
-        await pline(`This door${mesg}.`);
+        await door_says(cc.x, cc.y, state, 'open', pline, `This door${mesg}.`);
         const autounlock = game.flags.autounlock ?? AUTOUNLOCK_APPLY_KEY;
         if (locked && autounlock) {
             let unlocktool;
@@ -766,16 +787,16 @@ export async function doopen_indir(x, y) {
     }
 
     if (game.youmonst.data.msize < MZ_SMALL) { /* verysmall() */
-        await pline("You're too small to pull the door open.");
+        await door_says(cc.x, cc.y, 'too_small', 'open', pline, "You're too small to pull the door open.");
         return res;
     }
 
     /* door is known to be CLOSED */
     if (rnl(20) < Math.trunc((acurrstr() + ACURR(A_DEX) + ACURR(A_CON)) / 3)) {
         set_msg_xy(cc.x, cc.y);
-        await pline_The("door opens.");
+        await door_says(cc.x, cc.y, 'opened', 'open', pline_The, "door opens.");
         if (door.doormask & D_TRAPPED) {
-            await b_trapped("door", FINGER);
+            await door_says(cc.x, cc.y, 'trapped', 'open', b_trapped, "door", FINGER);
             door.doormask = D_NODOOR;
             if (in_rooms(cc.x, cc.y, SHOPBASE).length)
                 add_damage(cc.x, cc.y, SHOP_DOOR_COST_LK);
@@ -786,14 +807,14 @@ export async function doopen_indir(x, y) {
     } else {
         await exercise(A_STR, true);
         set_msg_xy(cc.x, cc.y);
-        await pline_The("door resists!");
+        await door_says(cc.x, cc.y, 'resisted', 'open', pline_The, "door resists!");
     }
 
     return ECMD_TIME;
 }
 
 // C ref: lock.c obstructed()
-async function obstructed(x, y, quietly) {
+export async function obstructed(x, y, quietly) {
     const mtmp = m_at(x, y);
 
     if (mtmp && (mtmp.m_ap_type || 0) !== M_AP_FURNITURE) {
@@ -892,7 +913,7 @@ export async function doorlock(otmp, x, y) {
             door.doormask = D_CLOSED | ((door.doormask || 0) & D_TRAPPED);
             newsym(x, y);
             if (cansee(x, y))
-                await pline("A door appears in the wall!");
+                await door_says(x, y, 'revealed', 'magic', pline, "A door appears in the wall!");
             if (otmp.otyp === WAN_OPENING || otmp.otyp === SPE_KNOCK)
                 return true;
             break; /* striking: continue door handling below */
@@ -914,8 +935,8 @@ export async function doorlock(otmp, x, y) {
         /* & trap doors, but is it ever OK for anything else? */
         if (t_at(x, y)) {
             /* maketrap() clears doormask, so it should be NODOOR */
-            await pline(`${dustcloud} springs up in the doorway, but ${
-                quickly_dissipates}.`);
+            await door_says(x, y, 'dissipated', 'magic', pline,
+                            `${dustcloud} springs up in the doorway, but ${quickly_dissipates}.`);
             return false;
         }
 
@@ -971,10 +992,10 @@ export async function doorlock(otmp, x, y) {
                     if (game.flags.verbose) {
                         /* Soundeffect(se_kaboom_door_explodes, 75); */
                         if ((sawit || seeit) && !Unaware()) {
-                            await pline("KABOOM!!  You see a door explode.");
+                            await door_says(x, y, 'exploded', 'magic', pline, "KABOOM!!  You see a door explode.");
                         } else if (!Deaf()) {
                             /* Soundeffect(se_explosion, 75); */
-                            await You_hear(`a ${
+                            await door_says(x, y, 'exploded', 'magic', You_hear, `a ${
                                 (dist2_lk(x, y, game.u.ux, game.u.uy) > 7 * 7)
                                     ? "distant" : "nearby"} explosion.`);
                         }
@@ -989,10 +1010,10 @@ export async function doorlock(otmp, x, y) {
             newsym(x, y);
             if (game.flags.verbose) {
                 if ((sawit || seeit) && !Unaware()) {
-                    await pline_The("door crashes open!");
+                    await door_says(x, y, 'crashed_open', 'magic', pline_The, "door crashes open!");
                 } else if (!Deaf()) {
                     /* Soundeffect(se_crashing_sound, 100) */
-                    await You_hear("a crashing sound.");
+                    await door_says(x, y, 'crashed_open', 'magic', You_hear, "a crashing sound.");
                 }
             }
             /* force vision recalc before printing more messages */
@@ -1007,7 +1028,7 @@ export async function doorlock(otmp, x, y) {
         break;
     }
     if (msg && cansee(x, y))
-        await pline(msg);
+        await door_says(x, y, msg.includes("unlock") ? 'unlocked' : 'locked', 'magic', pline, msg);
     if (loudness > 0) {
         /* door was destroyed */
         await wake_nearto(x, y, loudness);
@@ -1035,6 +1056,8 @@ export async function breakchestlock(box, destroyit) {
         box.olocked = 0;
         box.obroken = 1;
         box.lknown = 1;
+        if (objects[box.otyp].mod_id)
+            await ext_object_used(box, 'broken');
     } else { /* #force has destroyed this box (at <u.ux,u.uy>) */
         let otmp;
         const ushops0 = (u.ushops || '').charCodeAt(0) || 0; /* *u.ushops */
@@ -1117,7 +1140,9 @@ async function forcelock() {
     /* breakchestlock() might destroy xlock.box; if so, xlock context will
        be cleared (delobj -> obfree -> maybe_reset_pick); but it might not,
        so explicitly clear that manually */
-    await breakchestlock(xl.box, (!xl.picktyp && !rn2(3)));
+    const smash = (!xl.picktyp && !rn2(3));
+    /* an extension's artifact box only loses its lock */
+    await breakchestlock(xl.box, smash && !(xl.box.oartifact && objects[xl.box.otyp].mod_id));
     reset_pick(); /* lock-picking context is no longer valid */
 
     return 0;
@@ -1251,7 +1276,7 @@ export async function doclose() {
 
     if (!isok(x, y)) {
         /* goto nodoor */
-        await You(`${Blind() ? "feel" : "see"} no door there.`);
+        await door_says(x, y, 'no_door', 'close', You, `${Blind() ? "feel" : "see"} no door there.`);
         return res;
     }
 
@@ -1283,38 +1308,38 @@ export async function doclose() {
             await There("is no obvious way to close the drawbridge.");
         else {
             /* nodoor: */
-            await You(`${Blind() ? "feel" : "see"} no door there.`);
+            await door_says(x, y, 'no_door', 'close', You, `${Blind() ? "feel" : "see"} no door there.`);
         }
         return res;
     }
 
     if (door.doormask === D_NODOOR) {
-        await pline("This doorway has no door.");
+        await door_says(x, y, 'is_doorway', 'close', pline, "This doorway has no door.");
         return res;
     } else if (await obstructed(x, y, false)) {
         return res;
     } else if (door.doormask === D_BROKEN) {
-        await pline("This door is broken.");
+        await door_says(x, y, 'is_broken', 'close', pline, "This door is broken.");
         return res;
     } else if (door.doormask & (D_CLOSED | D_LOCKED)) {
-        await pline("This door is already closed.");
+        await door_says(x, y, 'is_closed', 'close', pline, "This door is already closed.");
         return res;
     }
 
     if (door.doormask === D_ISOPEN) {
         if (game.youmonst.data.msize < MZ_SMALL /* verysmall() */ && !u.usteed) {
-            await pline("You're too small to push the door closed.");
+            await door_says(x, y, 'too_small', 'close', pline, "You're too small to push the door closed.");
             return res;
         }
         if (u.usteed
             || rn2(25) < Math.trunc((acurrstr() + ACURR(A_DEX) + ACURR(A_CON)) / 3)) {
-            await pline_The("door closes.");
+            await door_says(x, y, 'closed', 'close', pline_The, "door closes.");
             door.doormask = D_CLOSED;
             feel_newsym(x, y); /* the hero knows she closed it */
             block_point(x, y); /* vision:  no longer see there */
         } else {
             await exercise(A_STR, true);
-            await pline_The("door resists!");
+            await door_says(x, y, 'resisted', 'close', pline_The, "door resists!");
         }
     }
 

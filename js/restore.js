@@ -75,6 +75,7 @@ import { S_UNICORN, M2_JEWELS, S_HUMAN } from './monsters.js';
 import { xname as xname_rs } from './objnam.js';
 import { useup as useup_rs } from './invent.js';
 import { restore_waterlevel } from './mkmaze.js';
+import { restore_extensions, rebuild_reflections } from './ext_host.js';
 
 // ---------------------------------------------------------------------
 // id links
@@ -685,6 +686,7 @@ export async function dorecover(nhfp) {
     g.program_state.restoring = REST_GSTATE;
 
     get_plname_from_file(nhfp, true);
+    await restore_extensions(Sfi(nhfp, "extensions"));
     /*
      * The position in the save file is now here:
      * --> current level (including pets)
@@ -745,6 +747,7 @@ export async function dorecover(nhfp) {
     rewind_nhfile(nhfp); /* return to beginning of file */
     validate(nhfp);
     get_plname_from_file(nhfp, true);
+    Sfi(nhfp, "extensions"); /* seen already */
 
     /* not 0 nor REST_GSTATE nor REST_LEVELS */
     g.program_state.restoring = REST_CURRENT_LEVEL;
@@ -794,6 +797,7 @@ export async function dorecover(nhfp) {
     g.u.usteed_mid = g.u.ustuck_mid = 0;
     g.program_state.beyond_savefile_load = 1;
 
+    rebuild_reflections();
     await docrt();
     tty_clear_nhwindow(g.WIN_MESSAGE);
 
