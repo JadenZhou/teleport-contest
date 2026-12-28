@@ -309,7 +309,7 @@ export async function restore_extensions(saved) {
             refuse(id, `its saved state is of version ${made}, not ${version}`);
     }
     await load_extensions();
-    game.ext = saved; /* over what install() has just set */
+    game.ext = { ...saved, modules: game.ext.modules }; /* over what install() has just set */
     game.artilist = null; /* made again with the modules' artifacts */
     artilist();
 }

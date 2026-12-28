@@ -13,7 +13,7 @@ import { resetInputState } from './input.js';
 import { InMemoryStorage } from './storage.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
 import { export_livesnap, recordConfig } from './livesnap_export.js';
-import { check_bundle } from './livesnap_schema.js';
+import { MODULES, check_bundle, requirements } from './livesnap_schema.js';
 import { restore_from_record } from './livesnap_import.js';
 import { History, parseHistoryCommand, countBeforeUndoKey } from './undo.js';
 import { ATTR_DARK_GRAY } from './display.js';
@@ -348,6 +348,15 @@ function readRecord(record) {
     const { levels, currentLevel } = game.manifest;
     if (levels.some(l => game.parts[l.part.partId]?.levelId !== l.levelId) || !levels.some(l => l.levelId === currentLevel))
         refuse('the manifest names a level the record lacks');
+    if (String(game.manifest.requirements) !== String(requirements(game.parts)))
+        refuse("the manifest's requirements are not the extensions the record carries");
+    const { modules = [], moduleState = {} } = game.parts.global.extensions[MODULES] ?? {};
+    const ids = String(modules.map(m => m.id));
+    if ((game.parts.global.extensions[MODULES] && !ids) || ids !== String((record.config.jsModules ?? []).map(m => m.id)))
+        refuse('its configuration and its game name different modules');
+    if (String(Object.keys(moduleState).sort()) !== String(modules.map(m => m.id).sort())
+        || Object.values(moduleState).some(s => s.__host_enabled !== true))
+        refuse("its modules' state is not of those modules");
     return game;
 }
 

@@ -77,3 +77,6 @@ export function check_bundle(bundle, elide = false) {
     }
     return visit({ $ref: '#/$defs/bundle' }, bundle, '');
 }
+
+// The extensions a record's parts carry, for its manifest to require.
+export const requirements = parts => [...new Set(Object.values(parts).flatMap(p => Object.keys(p.extensions ?? {})))].sort();

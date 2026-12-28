@@ -14,7 +14,7 @@ import { REST_LEVELS, NHCORE_ENTER_TUTORIAL, COLNO, ROWNO, MIGR_NOBREAK, MIGR_NO
 import { objects, obj_descr, STATUE, CORPSE, TIN, EGG, FIGURINE, SLIME_MOLD, SADDLE, LEASH } from './objects.js';
 import { level_objects_at } from './mkobj.js';
 import { extcmdlist } from './func_tab.js';
-import { MODULES, check_bundle } from './livesnap_schema.js';
+import { MODULES, check_bundle, requirements } from './livesnap_schema.js';
 import { level_key } from './ext_events.js';
 import { mons } from './monsters.js';
 import * as F from './livesnap_fields.js';
@@ -668,7 +668,7 @@ async function load_level(n) {
 }
 
 // The enabled modules, what they stored and the types they add.
-function modules() {
+export function modules() {
     const { modules: enabled, state } = game.ext;
     if (!enabled.length) return {};
     const types = (kind, table) => F.added_types(kind).map(({ key, cIndex }) => ({ key,
@@ -728,7 +728,7 @@ export async function export_livesnap(config, historyEnabled) {
                 checkpoint: { kind: 'top-level-command-boundary', moves, inputSequence: moves, turnSequence: moves },
                 currentLevel: `level:${here}`, global: part('global', 'global'),
                 levels: levels.map(([n, l]) => ({ levelId: l.levelId, part: part(l.partId, 'level'), roomOrder: l.roomOrder })),
-                presentation: part('presentation', 'presentation'), requirements: [...new Set([wire, ...levels.map(([, l]) => l)].flatMap(p => Object.keys(p.extensions)))].sort(), extensions: {},
+                presentation: part('presentation', 'presentation'), requirements: requirements([wire, ...levels.map(([, l]) => l)]), extensions: {},
             },
             parts: { global: wire, ...Object.fromEntries(levels.map(([, l]) => [l.partId, l])), presentation: presentation() },
         }, true)[1],

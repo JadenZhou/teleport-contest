@@ -40,7 +40,7 @@ const body = (extra = {}) => ({
 });
 const INT = 2 ** 31;
 const spe = (field, lo, hi, codec) => num(field, 'spe', lo, hi, codec);
-const studied = num('studyCount', 'usecount', 0, INT);
+const studied = num('studyCount', 'spestudied', 0, INT);
 const KINDS = {
     none: [],
     enchantment: [spe('enchantment', -INT, INT)],

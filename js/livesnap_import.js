@@ -25,12 +25,13 @@ import { l_nhcore_init, nhl_init, nhl_loadlua, nhl_callback } from './nhlua.js';
 import { set_uasmon } from './polyself.js';
 import { adj_erinys } from './attrib.js';
 import { max_rank_sz } from './botl.js';
+import { phase_of_the_moon, friday_13th } from './calendar.js';
 import { vision_reset, vision_recalc } from './vision.js';
 import { docrt, bot, flush_screen, show_glyph, show_glyph_cell, glyph_at } from './display.js';
 import { extcmdlist } from './func_tab.js';
 import { resume_message_window } from './wintty.js';
 import { MODULES } from './livesnap_schema.js';
-import { DESCRIPTIONS } from './livesnap_export.js';
+import { DESCRIPTIONS, modules } from './livesnap_export.js';
 import { restore_extensions, rebuild_reflections } from './ext_host.js';
 import { level_key } from './ext_events.js';
 import * as F from './livesnap_fields.js';
@@ -575,11 +576,8 @@ function player_from_wire(P) {
 }
 
 // game.ext as recorded; modules the record leaves out stay disabled
-function ext_from_wire({ modules = [], moduleState = {} } = {}) {
-    const { listed } = game.extension_host;
-    return { ...game.ext, enabled: modules.map(m => m.id), state: structuredClone(moduleState),
-        modules: modules.map(({ id, version, namespace }) => ({ id, version, name: listed.find(m => m.id === id)?.name, namespace })) };
-}
+const ext_from_wire = ({ modules = [], moduleState = {} } = {}) =>
+    ({ ...game.ext, enabled: modules.map(m => m.id), modules, state: structuredClone(moduleState) });
 
 // Fills in a game that jsmain.js has started as far as its options and
 // windows (NethackGame._start).
@@ -587,6 +585,9 @@ export async function restore_from_record(record) {
     const g = game, { parts, manifest } = record.game, G = parts.global, H = G.hero;
     getlock();
     await restore_extensions(ext_from_wire(G.extensions[MODULES]));
+    const facts = ({ moduleState, ...rest } = {}) => JSON.stringify(Object.entries(rest).sort().map(([k, list]) => [k, list.map(t => [t.id ?? t.key, t.version ?? t.like, t.namespace])]));
+    if (facts(modules()[MODULES]) !== facts(G.extensions[MODULES]))
+        throw new Error("importLivesnap: the record's modules or their types are not those configured");
     g.program_state.restoring = REST_LEVELS;
     // what newgame() sets up before it makes the first level
     g.mvitals = vitality_from_wire(G.progress.monsterVitality, G.knowledge.eggKnowledge);
@@ -675,13 +676,15 @@ export async function restore_from_record(record) {
     tutorial_from_wire(G.tutorial, things);
 
     // derived state, as dorecover() rebuilds it
+    g.flags.moonphase = phase_of_the_moon(); // without moveloop_preamble()'s remarks
+    g.flags.friday13 = friday_13th();
     rebuild_form();
     adj_erinys(g.u.ualign.abuse || 0);
     init_oclass_probs();
     max_rank_sz();
     vision_reset();
     g.vision_full_recalc = 1;
-    g.program_state.something_worth_saving = 1;
+    g.program_state.something_worth_saving = g.program_state.in_moveloop = 1;
     g.program_state.beyond_savefile_load = 1;
     rebuild_reflections();
     await redraw(parts.presentation);
