@@ -129,7 +129,7 @@ import { CORPSE } from './objects.js';
 import { is_flyer, is_floater, dmgtype, digests } from './mondata.js';
 import { float_vs_flight } from './polyself.js';
 import { pickup } from './pickup.js';
-import { shop_keeper, u_left_shop, u_entered_shop, costly_spot } from './shk.js';
+import { shop_keeper, u_left_shop, u_entered_shop, costly_spot, inhishop } from './shk.js';
 import { IS_THRONE, IS_GRAVE, IS_FOUNTAIN, IS_ALTAR, D_ISOPEN, STAIRS,
          ECMD_TIME, ECMD_OK } from './const.js';
 import { dotrap } from './trap.js';
@@ -151,8 +151,8 @@ import { worm_cross } from './worm.js';
 import {
     Fire_resistance, Cold_resistance, Punished, Stunned, Confusion, Blind, Hallucination,
     Fumbling, Warning, Stealth, Conflict, Levitation, Flying, HWwalking, EWwalking, Wwalking,
-    Swimming, Amphibious, Breathless, Underwater, Passes_walls, Protection_from_shape_changers
-} from './youprop.js';
+    Swimming, Amphibious, Breathless, Underwater, Passes_walls, Protection_from_shape_changers,
+    Invis } from './youprop.js';
 import { l_nhcore_call } from './nhlua.js';
 import { NUM_TIPS, TIP_ENHANCE, TIP_SWIM, TIP_UNTRAP_MON, TIP_GETPOS,
          NHCORE_GETPOS_TIP } from './const.js';
@@ -216,6 +216,7 @@ import { makeplural as makeplural_fw } from './objnam.js';
 import { You_cant as You_cant_fw } from './display.js';
 import { deltrap as deltrap_fw } from './trap.js';
 import { check_leash } from './apply.js';
+import { Shknam } from './shknam.js';
 
 // C's impossible() (pline.c) is not ported yet.
 export function impossible(msg) { console.error(`impossible: ${msg}`); }
@@ -1829,34 +1830,73 @@ function first_shop_rno(x, y) {
     return ptr.length ? ptr.charCodeAt(0) : 0;
 }
 
-// C ref: shk.c block_door() -- shopkeepers aren't created by the JS
-// port yet, so a shop door is never blocked
-function block_door(x, y) {
+// C ref: shk.c block_door()
+/*
+ * Used in domove to block diagonal shop-exit.
+ * x,y should always be a door.
+ */
+async function block_door(x, y) {
     const roomno = first_shop_rno(x, y);
 
-    if (roomno < 0 || !IS_SHOP(roomno))
+    if (roomno < ROOMOFFSET || !IS_SHOP(roomno - ROOMOFFSET))
         return false;
     if (!IS_DOOR(game.level.at(x, y).typ))
         return false;
     if (roomno !== ((game.u.ushops || '').charCodeAt(0) || 0))
         return false;
-    if (shop_keeper(roomno))
-        throw new Error('block_door(): shopkeepers not ported yet');
+
+    const shkp = shop_keeper(roomno);
+    if (!shkp || !inhishop(shkp))
+        return false;
+
+    const eshkp = shkp.mextra.eshk;
+    if (shkp.mx === eshkp.shk.x && shkp.my === eshkp.shk.y
+        /* Actually, the shk should be made to block _any_
+         * door, including a door the player digs, if the
+         * shk is within a 'jumping' distance.
+         */
+        && eshkp.shd.x === x && eshkp.shd.y === y
+        && !helpless(shkp)
+        && (eshkp.debit || eshkp.billct || eshkp.robbed)) {
+        await pline(`${Shknam(shkp)}${
+                     Invis() ? " senses your motion and" : ""} blocks your way!`);
+        return true;
+    }
     return false;
 }
 
 // C ref: shk.c block_entry()
-function block_entry(x, y) {
+/*
+ * Used in domove to block diagonal shop-entry;
+ * u.ux, u.uy should always be a door.
+ */
+async function block_entry(x, y) {
     const u = game.u;
     if (!(IS_DOOR(game.level.at(u.ux, u.uy).typ)
           && game.level.at(u.ux, u.uy).doormask === D_BROKEN))
         return false;
 
     const roomno = first_shop_rno(x, y);
-    if (roomno < 0 || !IS_SHOP(roomno))
+    if (roomno < ROOMOFFSET || !IS_SHOP(roomno - ROOMOFFSET))
         return false;
-    if (shop_keeper(roomno))
-        throw new Error('block_entry(): shopkeepers not ported yet');
+    const shkp = shop_keeper(roomno);
+    if (!shkp || !inhishop(shkp))
+        return false;
+
+    const eshkp = shkp.mextra.eshk;
+    if (eshkp.shd.x !== u.ux || eshkp.shd.y !== u.uy)
+        return false;
+
+    const sx = eshkp.shk.x, sy = eshkp.shk.y;
+
+    if (shkp.mx === sx && shkp.my === sy && !helpless(shkp)
+        && (x === sx - 1 || x === sx + 1 || y === sy - 1 || y === sy + 1)
+        && (Invis() || carrying(PICK_AXE) || carrying(DWARVISH_MATTOCK)
+            || u.usteed)) {
+        await pline(`${Shknam(shkp)}${
+                     Invis() ? " senses your motion and" : ""} blocks your way!`);
+        return true;
+    }
     return false;
 }
 
@@ -1912,7 +1952,7 @@ function can_ooze_u() {
 
 // C ref: hack.c crawl_destination() -- used by findtravelpath() when the
 // destination is one step away
-export function crawl_destination(x, y) {
+export async function crawl_destination(x, y) {
     const u = game.u;
     /* is location ok in general? */
     if (!goodpos(x, y, game.youmonst, 0))
@@ -1929,7 +1969,7 @@ export function crawl_destination(x, y) {
         return true; /* or a xorn... */
     /* pool could be next to a door, conceivably even inside a shop */
     if (IS_DOOR(game.level.at(x, y).typ)
-        && (!doorless_door(x, y) || block_door(x, y)))
+        && (!doorless_door(x, y) || await block_door(x, y)))
         return false;
     /* finally, are we trying to squeeze through a too-narrow gap? */
     return !(bad_rock(game.youmonst.data, u.ux, y)
@@ -1957,7 +1997,7 @@ async function findtravelpath(mode) {
         /* was '&& distmin(u.ux, u.uy, u.tx, u.ty) == 1' */
         && distmin(u.ux, u.uy, u.tx, u.ty) === 1 /* next2u(): one step away */
         /* handle restricted diagonals */
-        && crawl_destination(u.tx, u.ty)) {
+        && await crawl_destination(u.tx, u.ty)) {
         end_running(false);
         if (await test_move(u.ux, u.uy, u.tx - u.ux, u.ty - u.uy, TEST_MOVE)) {
             if (mode === TRAVP_TRAVEL) {
@@ -2309,7 +2349,7 @@ export async function test_move(ux, uy, dx, dy, mode) {
                 } else if (mode === TEST_TRAV || mode === TEST_TRAP) {
                     /* goto testdiag */
                     return !(dx && dy && !Passes_walls()
-                             && (!doorless_door(x, y) || block_door(x, y)))
+                             && (!doorless_door(x, y) || await block_door(x, y)))
                            && await test_move_rest(ux, uy, dx, dy, mode, x, y);
                 }
                 return false;
@@ -2317,7 +2357,7 @@ export async function test_move(ux, uy, dx, dy, mode) {
         } else {
             /* testdiag: */
             if (dx && dy && !Passes_walls()
-                && (!doorless_door(x, y) || block_door(x, y))) {
+                && (!doorless_door(x, y) || await block_door(x, y))) {
                 /* Diagonal moves into a door are not allowed. */
                 if (mode === DO_MOVE) {
                     if (Blind())
@@ -2400,7 +2440,7 @@ async function test_move_rest(ux, uy, dx, dy, mode, x, y) {
 
     /* Now see if other things block our way . . */
     if (dx && dy && !Passes_walls() && IS_DOOR(ust.typ)
-        && (!doorless_door(ux, uy) || block_entry(x, y))) {
+        && (!doorless_door(ux, uy) || await block_entry(x, y))) {
         /* Can't move at a diagonal out of a doorway with door. */
         if (mode === DO_MOVE && game.flags.mention_walls)
             await You_cant("move diagonally out of an intact doorway.");

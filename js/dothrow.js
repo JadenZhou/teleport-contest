@@ -22,7 +22,7 @@ import { hits_bars } from './mthrowu.js';
 import { glyph_at, glyph_is_warning, You_hear as
          You_hear_br, You_feel } from './display.js';
 import { noit_mhim } from './mhitu.js';
-import { shade_miss } from './uhitm.js';
+import { shade_miss, check_caitiff } from './uhitm.js';
 import { switch_terrain } from './hack.js';
 import { dotrap, trapname, is_waterwall } from './trap.js';
 import { cmdq_add_ec, cmdq_add_key } from './cmd.js';
@@ -101,7 +101,7 @@ import { sellobj } from './shk.js';
 import { ghitm } from './dokick.js';
 import { weapon_descr, skill_name, body_part } from './insight.js';
 import { xname, an, singular, The, Tobjnam } from './objnam.js';
-import { the, surface } from './iactions.js';
+import { the, surface, simpleonames } from './iactions.js';
 import { doname, otense } from './objnam.js';
 import { Yname2 as Yname2_bh } from './objnam.js';
 import { dropy, dropz, doaltarobj } from './do.js';
@@ -828,6 +828,8 @@ export async function thitmonst(mon,
 
     const dieroll = rnd(20);
 
+    await check_caitiff(mon);
+
     if (obj.oclass === WEAPON_CLASS || is_weptool(obj)
         || obj.oclass === GEM_CLASS) {
         if (hmode === HMON_KICKED_DT) {
@@ -995,6 +997,7 @@ export async function throwit(obj,
                     || Hallucination() || Fumbling());
     /* autoreturn_weapon(obj): only the aklys is a tethered weapon */
     const tethered_weapon = (obj.otyp === AKLYS && (wep_mask & W_WEP) !== 0);
+    let tether_released_msg = false;
 
     g.notonhead = false; /* reset potentially stale value */
     if ((obj.cursed || obj.greased) && (u.dx || u.dy) && !rn2(7)) {
@@ -1159,8 +1162,13 @@ export async function throwit(obj,
             /* bhit display cleanup was left with this caller
                for tethered_weapon, but clean it up now since
                we're about to return */
-            if (tethered_weapon)
+            if (tethered_weapon) {
+                if (!tether_released_msg) {
+                    await pline(`The tether comes off your ${body_part(ARM)}.`);
+                    tether_released_msg = true;
+                }
                 await tmp_at(DISP_END, 0);
+            }
             throwit_return(false);
             return;
         }
@@ -1173,8 +1181,13 @@ export async function throwit(obj,
 
     if (!g.thrownobj) {
         /* missile has already been handled */
-        if (tethered_weapon)
+        if (tethered_weapon) {
+            if (!tether_released_msg) {
+                await pline(`The tether comes off your ${body_part(ARM)}.`);
+                tether_released_msg = true;
+            }
             await tmp_at(DISP_END, 0);
+        }
     } else if (u.uswallow && !g.iflags.returning_missile) {
         swallowit(obj);
         return;
@@ -1203,13 +1216,32 @@ export async function throwit(obj,
                 } else {
                     let dmg = rn2(2);
 
-                    if (!dmg) {
+                    if (tethered_weapon) {
+                        /* It's tethered, so it usually returns to your
+                         * inventory, despite impairment */
+                        obj = await addinv_before(obj, oldslot);
+                        await encumber_msg();
+                        /* addinv autoquivers an aklys if quiver is empty;
+                          if obj is quivered, remove it before wielding */
+                        if (obj.owornmask & W_QUIVER)
+                            setuqwep(null);
+                        if (cansee(g.bhitpos.x, g.bhitpos.y))
+                            newsym(g.bhitpos.x, g.bhitpos.y);
+                    }
+                    if (!dmg && tethered_weapon) {
+                        /* Blind mods unnecessary; you know what you threw,
+                         * and it is tethered to your arm */
+                        await pline(`Your tethered ${simpleonames(obj)} snaps back but the tether slips from your ${body_part(ARM)}.`);
+                        tether_released_msg = true;
+                    } else if (!dmg) {
                         await pline(Blind()
                             ? `Something lands ${Levitation() ? "beneath" : "at"} your ${makeplural(body_part(FOOT))}.`
                             : `${Tobjnam(obj, "return")} back to you, landing ${Levitation() ? "beneath" : "at"} your ${makeplural(body_part(FOOT))}.`);
                     } else {
                         dmg += rnd(3);
-                        await pline(Blind()
+                        await pline(tethered_weapon
+                            ? `Your tethered ${simpleonames(obj)} returns and hits your ${body_part(ARM)}!`
+                            : Blind()
                             ? `${Tobjnam(obj, "hit")} your ${body_part(ARM)}!`
                             : `${Tobjnam(obj, "fly")} back toward you, hitting your ${body_part(ARM)}!`);
                         if (obj.oartifact) {
@@ -1221,18 +1253,28 @@ export async function throwit(obj,
                                      KILLED_BY);
                     }
 
-                    if (u.uswallow) {
-                        swallowit(obj);
-                        return;
+                    if (!tethered_weapon) {
+                        if (u.uswallow) {
+                            swallowit(obj);
+                            return;
+                        }
+                        if (!(await ship_object(obj, u.ux, u.uy, false)))
+                            await dropy(obj);
+                    } else if (!tether_released_msg) {
+                        await pline_The(`${s_suffix(simpleonames(obj))} tether comes off your ${body_part(ARM)}.`);
+                        tether_released_msg = true;
                     }
-                    if (!(await ship_object(obj, u.ux, u.uy, false)))
-                        await dropy(obj);
                 }
                 throwit_return(true);
                 return;
             } else {
-                if (tethered_weapon)
+                if (tethered_weapon) {
+                    if (!tether_released_msg) {
+                        await pline(`The tether comes off your ${body_part(ARM)}.`);
+                        tether_released_msg = true;
+                    }
                     await tmp_at(DISP_END, 0);
+                }
                 /* when this location is stepped on, the weapon will be
                    auto-picked up due to 'obj->how_lost' of LOST_THROWN;
                    addinv() prevents thrown Mjollnir from being placed
@@ -1240,7 +1282,8 @@ export async function throwit(obj,
                    that slot is empty at the time; since hero will need to
                    explicitly rewield the weapon to get throw-and-return
                    capability back anyway, quivered or not shouldn't matter */
-                await pline(`${Tobjnam(obj, "fail")} to return!`);
+                if (!tethered_weapon)
+                    await pline(`${Tobjnam(obj, "fail")} to return!`);
 
                 if (u.uswallow) {
                     swallowit(obj);

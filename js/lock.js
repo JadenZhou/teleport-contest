@@ -379,7 +379,7 @@ export async function pick_lock(pick, rx, ry, container) {
                            && (autounlock_flags & AUTOUNLOCK_APPLY_KEY) !== 0) {
                     c = 'q';
                     if (pick !== dummypick)
-                        c = await ynq(`Unlock it with ${yname(pick)}?`);
+                        c = await ynq(safe_qbuf("Unlock it with ", "?", pick, yname, "that"));
                     if (c !== 'y')
                         return PICKLOCK_DID_NOTHING;
                 } else {
@@ -506,8 +506,11 @@ export async function pick_lock(pick, rx, ry, container) {
                 return PICKLOCK_LEARNED_SOMETHING;
             }
 
-            const qbuf = `${(door.doormask & D_LOCKED) ? "Unlock" : "Lock"} it`
-                + `${autounlock ? " with " : ""}${autounlock ? yname(pick) : ""}?`;
+            const verb = (door.doormask & D_LOCKED) ? "Unlock" : "Lock";
+            /* a long key name gets shortened to fit */
+            const qbuf = autounlock ? safe_qbuf(`${verb} it with `, "?", pick,
+                                                yname, "that")
+                                    : `${verb} it?`;
             c = await ynq(qbuf);
             if (c !== 'y')
                 return PICKLOCK_DID_NOTHING;

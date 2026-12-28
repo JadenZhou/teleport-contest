@@ -12,7 +12,7 @@ import { db_under_typ, lastseentyp_array } from './display.js';
 import { dfeature_at } from './invent.js';
 import { waterbody_name } from './pager.js';
 import { back_on_ground, unconscious } from './trap.js';
-import { an } from './objnam.js';
+import { an, doname_with_price_and_cgender } from './objnam.js';
 import { game } from './gstate.js';
 import { is_pool, is_lava } from './makemon.js';
 import { engr_at, read_engr_at } from './engrave.js';
@@ -48,7 +48,7 @@ import { cxname_singular } from './objnam.js';
 import { strcmpi, plur } from './hacklib.js';
 import { unbless } from './mkobj.js';
 import { trycall } from './potion.js';
-import { useupf } from './invent.js';
+import { useupf, check_for_puzzling_nonmerge, nobj_chain } from './invent.js';
 import { P_BOW, P_CROSSBOW, P_SPEAR, P_DAGGER, P_KNIFE } from './const.js';
 import { t_at } from './trap.js';
 import { can_reach_floor, cant_reach_floor } from './engrave.js';
@@ -576,6 +576,9 @@ export function autopick_testobj(otmp, calc_costly) {
 
     /* first check: reject if an unpaid item in a shop */
     if (autopick_costly && !otmp.no_charge)
+        return false;
+    /* or if it's in use, such as a bag of holding blowing up */
+    if (otmp.in_use)
         return false;
 
     /* pickup_thrown/pickup_stolen/nopick_dropped override pickup_types and
@@ -1438,6 +1441,11 @@ function count_categories(olist, qflags) {
     return ccount;
 }
 
+/* obj_to_glyph() + map_glyphinfo() for an object's menu entry */
+function obj_glyphinfo(obj) {
+    return menu_glyphinfo(obj_to_glyph(obj, rn2_on_display_rng));
+}
+
 // C ref: pickup.c query_objlist()
 /*
  * Put up a menu using the given object list.  Only those objects on the
@@ -1487,6 +1495,8 @@ export async function query_objlist(qstr, /* query string */
         return 1;
     }
 
+    const puzzling_count = check_for_puzzling_nonmerge(
+        (olist[0]?.where === 'OBJ_FLOOR') ? nobj_chain(olist[0]) : olist);
     const sortloot_opt = game.flags.sortloot ?? 'l';
     const sortflags = (((sortloot_opt === 'f'
                          || (sortloot_opt === 'l' && !(qflags & USE_INVLET)))
@@ -1541,7 +1551,9 @@ export async function query_objlist(qstr, /* query string */
                              (qflags & USE_INVLET) ? curr.invlet
                                : (first && curr.oclass === COIN_CLASS) ? '$' : 0,
                              def_oc_syms[objects[curr.otyp].oc_class],
-                             ATR_NONE, NO_COLOR, doname_with_price(curr),
+                             ATR_NONE, NO_COLOR, puzzling_count
+                             ? doname_with_price_and_cgender(curr)
+                             : doname_with_price(curr),
                              MENU_ITEMFLAGS_NONE);
                 first = false;
             }
@@ -2203,7 +2215,7 @@ async function choose_tip_container_menu() {
     for (otmp of objects_at(u.ux, u.uy))
         if (Is_container(otmp)) {
             ++i;
-            tty_add_menu(win, null, otmp, 0, 0, ATR_NONE,
+            tty_add_menu(win, obj_glyphinfo(otmp), otmp, 0, 0, ATR_NONE,
                          clr, doname(otmp), MENU_ITEMFLAGS_NONE);
         }
     if (game.invent) {
@@ -2276,8 +2288,14 @@ export async function dotip() {
                 for (cobj of objects_at(cc.x, cc.y)) {
                     if (!Is_container(cobj))
                         continue;
+                    /* a third argument just obtains the count of eligible
+                       tip targets; no menu is displayed */
+                    const targets = { n: 0 };
+                    await tipcontainer_gettarget(cobj, { v: false }, targets);
+                    const prompt_part2 = ` here, tip it${
+                        !targets.n ? ` onto the ${surface(cobj.ox, cobj.oy)}` : ""}?`;
                     c = await tty_yn_function(
-                        safe_qbuf("There is ", " here, tip it?", cobj,
+                        safe_qbuf("There is ", prompt_part2, cobj,
                                   doname, "container"), "ynq", 'q'); /* ynq() */
                     if (typeof c === 'number')
                         c = String.fromCharCode(c);
@@ -2485,47 +2503,69 @@ async function tipcontainer(box) { /* or bag */
 /* ask user for a carried container into which they want box to be emptied;
    cancelled is TRUE if user cancelled the menu pick; hands aren't required
    when tipping to the floor but are when tipping into another container */
-async function tipcontainer_gettarget(box, cancelled) {
-    let n, n_conts;
-    let otmp;
-    let hands_available = true, exclude_it;
+async function tipcontainer_gettarget(box, cancelled, only_count_targets) {
+    let otmp, win, res = null;
+    let hands_available = true, exclude_it, count_tiptargets = 0;
     const clr = NO_COLOR;
     const dummyobj = {}; /* lint suppression; only its address matters */
 
-    const win = tty_create_nhwindow(NHW_MENU_QC);
-    tty_start_menu(win, MENU_BEHAVE_STANDARD);
+    /*
+     * looppass 0 : count the eligible drop targets
+     * looppass 1 : if there are eligible tip targets, besides the floor,
+     *              then build and present a menu of those targets, including
+     *              the floor.
+     */
+    for (let looppass = 0; looppass < 2; looppass++) {
+        if (looppass === 1) {
+            if (only_count_targets) {
+                only_count_targets.n = count_tiptargets;
+                break;
+            }
+            if (count_tiptargets === 0)
+                break; /* nothing but the floor */
+            win = tty_create_nhwindow(NHW_MENU_QC);
+            tty_start_menu(win, MENU_BEHAVE_STANDARD);
 
-    /* tip to floor does not require free hands */
-    tty_add_menu(win, null, dummyobj, '-', 0, ATR_NONE, clr,
-                 /* [TODO? vary destination string depending on surface()] */
-                 "on the floor", MENU_ITEMFLAGS_SELECTED);
-    add_menu_str(win, "");
+            /* tip to floor does not require free hands */
+            tty_add_menu(win, null, dummyobj, '-', 0, ATR_NONE, clr,
+                         `on the ${surface(game.u.ux, game.u.uy)}`,
+                         MENU_ITEMFLAGS_SELECTED);
+            add_menu_str(win, "");
+        }
 
-    n_conts = 0;
-    for (otmp = game.invent; otmp; otmp = otmp.nobj) {
-        if (otmp === box)
-            continue;
-        /* skip non-containers; bag of tricks passes Is_container() test,
-           only include it if it isn't known to be a bag of tricks */
-        if (!Is_container(otmp)
-            || (otmp.otyp === BAG_OF_TRICKS && otmp.dknown
-                && objects[otmp.otyp].oc_name_known))
-            continue;
-        if (!n_conts++)
-            hands_available = await u_handsy(); /* might issue message */
-        /* container-to-container tip requires free hands;
-           exclude container as possible target when known to be locked */
-        exclude_it = !hands_available || (otmp.olocked && otmp.lknown);
-        const buf = `${!exclude_it ? "" : "    "}${doname(otmp)}`;
-        tty_add_menu(win, null, !exclude_it ? otmp : null,
-                     !exclude_it ? otmp.invlet : 0, 0,
-                     ATR_NONE, clr, buf, MENU_ITEMFLAGS_NONE);
+        let n_conts = 0;
+        for (otmp = game.invent; otmp; otmp = otmp.nobj) {
+            if (otmp === box)
+                continue;
+            /* skip non-containers; bag of tricks passes Is_container() test,
+               only include it if it isn't known to be a bag of tricks */
+            if (!Is_container(otmp)
+                || (otmp.otyp === BAG_OF_TRICKS && otmp.dknown
+                    && objects[otmp.otyp].oc_name_known))
+                continue;
+            if (!n_conts++)
+                hands_available = await u_handsy(); /* might issue message */
+            /* container-to-container tip requires free hands;
+               exclude container as possible target when known to be locked */
+            exclude_it = !hands_available || (otmp.olocked && otmp.lknown);
+            if (looppass === 0) {
+                if (!exclude_it)
+                    count_tiptargets++;
+            } else {
+                const buf = `${!exclude_it ? "" : "    "}${doname(otmp)}`;
+                tty_add_menu(win, obj_glyphinfo(otmp), !exclude_it ? otmp : null,
+                             !exclude_it ? otmp.invlet : 0, 0,
+                             ATR_NONE, clr, buf, MENU_ITEMFLAGS_NONE);
+            }
+        }
     }
-
-    tty_end_menu(win, `Where to tip the contents of ${doname(box)}`);
-    const res = await tty_select_menu(win, PICK_ONE);
-    n = res.n;
-    tty_destroy_nhwindow(win);
+    let n = 0; /* don't flag as having been cancelled */
+    if (win !== undefined) {
+        tty_end_menu(win, `Where to tip the contents of ${doname(box)}`);
+        res = await tty_select_menu(win, PICK_ONE);
+        n = res.n;
+        tty_destroy_nhwindow(win);
+    }
 
     otmp = null;
     if (n > 0 && res.selected && res.selected.length) {
@@ -2903,7 +2943,7 @@ async function doloot_core() {
 
                     for (const cobj of objects_at(cc.x, cc.y))
                         if (Is_container(cobj))
-                            tty_add_menu(win, null, cobj, 0, 0, ATR_NONE, clr,
+                            tty_add_menu(win, obj_glyphinfo(cobj), cobj, 0, 0, ATR_NONE, clr,
                                          doname(cobj), MENU_ITEMFLAGS_NONE);
                     tty_end_menu(win, "Loot which containers?");
                     const res = await tty_select_menu(win, PICK_ANY);

@@ -203,7 +203,7 @@ export function selection_setpoint(x, y, sel, c) {
     if (x < 0 || y < 0 || x >= sel.wid || y >= sel.hei)
         return;
 
-    if (c && !sel.bounds_dirty) {
+    if (c) {
         if (sel.bounds.lx > x)
             sel.bounds.lx = x;
         if (sel.bounds.ly > y)
@@ -213,9 +213,9 @@ export function selection_setpoint(x, y, sel, c) {
         if (sel.bounds.hy < y)
             sel.bounds.hy = y;
 
-    /* only set bounds_dirty if changing a point from 1 to 0; if changing
-       a point from 0 to 0, nothing has really changed with the bounds */
-    } else if (sel.map[sel.wid * y + x] !== 0) {
+    /* only set bounds_dirty if clearing a point that was set; the bounds
+       are widened even when dirty, so they always contain every point */
+    } else if (selection_getpoint(x, y, sel)) {
         sel.bounds_dirty = true;
     }
 

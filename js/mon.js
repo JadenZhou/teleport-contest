@@ -2373,7 +2373,7 @@ function pick_animal() {
         res = game.animal_list[rn2(game.animal_list_count)];
     return res;
 }
-function is_shapeshifter(ptr) { return (ptr.mflags2 & MM.M2_SHAPESHIFTER) !== 0; }
+export function is_shapeshifter(ptr) { return (ptr.mflags2 & MM.M2_SHAPESHIFTER) !== 0; }
 /* C ref: mondata.h ismnum() */
 function ismnum(mndx) { return mndx >= LOW_PM && mndx < NUMMONS; }
 /* C ref: ncflags for newcham() (monst.h) */

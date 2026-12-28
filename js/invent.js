@@ -21,7 +21,7 @@ import { body_part, hidden_gold, currency, empty_handed } from './insight.js';
 import { money_cnt } from './u_init.js';
 import { welded } from './wield.js';
 import { stairway_at, obj_to_glyph, menu_glyphinfo, db_under_typ as db_under_typ_iv } from './display.js';
-import { an, vtense } from './objnam.js';
+import { an, vtense, doname_with_cgender, doname_with_price_and_cgender } from './objnam.js';
 import { t_at, trapname } from './trap.js';
 import { visible_region_at, reg_damg } from './region.js';
 import { is_pool, is_lava } from './makemon.js';
@@ -40,7 +40,7 @@ import {
     GETOBJ_EXCLUDE_SELECTABLE, GETOBJ_EXCLUDE_NONINVENT, GETOBJ_ALLOWCNT,
     GETOBJ_PROMPT, Never_mind, FINGERTIP, HAND, W_ARMOR, W_ACCESSORY,
     W_SADDLE, W_WEAPONS, W_TOOL,
-} from './const.js';
+    ismnum, CORPSTAT_MALE, CORPSTAT_FEMALE } from './const.js';
 import { objects, Is_container, is_ammo } from './objects.js';
 import * as M from './monsters.js';
 import { mons, PM_COCKATRICE, PM_CHICKATRICE } from './monsters.js';
@@ -344,6 +344,61 @@ export function let_to_name(let_, unpaid, showsym) {
 }
 
 // C ref: windows.c add_menu_heading()
+// C ref: invent.c invlet_index()
+export function invlet_index(ilet) {
+    const i = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz".indexOf(ilet || ' ');
+
+    return i < 0 ? invlet_basic : i;
+}
+
+/* the objects from obj to the end of its obj->nobj chain; a floor object's
+   chain is fobj, which is game.level.objects here */
+export function nobj_chain(obj) {
+    if (obj?.where === 'OBJ_FLOOR')
+        return game.level.objects.slice(game.level.objects.indexOf(obj));
+    const list = [];
+    for (; obj; obj = obj.nobj)
+        list.push(obj);
+    return list;
+}
+
+// C ref: invent.c check_for_puzzling_nonmerge()
+/* mark the puzzling items: corpses of one species which differ in gender */
+export function check_for_puzzling_nonmerge(objchn) {
+    const mnums = new Array(invlet_basic + 1).fill(0),
+          gndr = new Array(invlet_basic + 1).fill(0);
+    let puzzling_cnt = 0, at_least_one = false;
+
+    game.puzzling_criteria = 0;
+    game.puzzling_ilets = new Array(invlet_basic + 1).fill(0);
+
+    for (const obj of objchn) {
+        if (obj.otyp === O.CORPSE && ismnum(obj.corpsenm)) {
+            const idx = invlet_index(obj.invlet);
+
+            if (idx < invlet_basic) {
+                mnums[idx] = obj.corpsenm;
+                gndr[idx] = (obj.spe & CORPSTAT_MALE) ? CORPSTAT_MALE
+                                                      : CORPSTAT_FEMALE;
+                at_least_one = true;
+            }
+        }
+    }
+    if (at_least_one) {
+        for (let i = 0; i < invlet_basic; ++i) {
+            for (let k = i + 1; k < invlet_basic; ++k) {
+                if (mnums[k] === mnums[i] && gndr[k] !== gndr[i]) {
+                    ++puzzling_cnt;
+                    game.puzzling_ilets[i] = game.puzzling_ilets[k] = 1;
+                }
+            }
+        }
+        if (puzzling_cnt)
+            game.puzzling_criteria = 411;
+    }
+    return puzzling_cnt;
+}
+
 export function add_menu_heading(tmpwin, buf) {
     let attr = game.iflags?.menu_headings?.attr ?? ATR_INVERSE,
         color = game.iflags?.menu_headings?.color ?? NO_COLOR;
@@ -495,6 +550,7 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
     } else {
         sortedinvent = sortloot_invent(sortpack);
     }
+    const puzzling_count = check_for_puzzling_nonmerge(nobj_chain(game.invent));
     tty_start_menu(win, MENU_BEHAVE_STANDARD);
     const wizid_fakeobj = { wizid_fakeobj: true }; /* struct obj wizid_fakeobj */
     if (wizid) {
@@ -569,7 +625,9 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
                     tty_add_menu(win, menu_glyphinfo(tmpglyph),
                                  wizid ? otmp : ilet, ilet,
                                  wizid ? def_oc_syms[otmp.oclass] : '',
-                                 ATR_NONE, clr, doname(otmp), MENU_ITEMFLAGS_NONE);
+                                 ATR_NONE, clr, !puzzling_count ? doname(otmp)
+                                                : doname_with_cgender(otmp),
+                                 MENU_ITEMFLAGS_NONE);
                 }
             }
         }
@@ -1779,6 +1837,7 @@ export async function look_here(obj_cnt, /* obj_cnt > 0 implies that autopickup 
     }
 
     const here = level_objects_at(u.ux, u.uy);
+    const puzzling_count = check_for_puzzling_nonmerge(nobj_chain(here[0]));
     dfeature = dfeature_at(u.ux, u.uy);
     if (dfeature && dfeature === "pool of water" && u.uinwater)
         dfeature = null;
@@ -1885,10 +1944,13 @@ export async function look_here(obj_cnt, /* obj_cnt > 0 implies that autopickup 
         for (const otmp of here) {
             if (otmp.otyp === O.CORPSE && will_feel_cockatrice(otmp, false)) {
                 felt_cockatrice = otmp;
-                await tty_putstr(tmpwin, 0, `${doname(otmp)}...`);
+                await tty_putstr(tmpwin, 0, `${puzzling_count ? doname_with_cgender(otmp)
+                                                             : doname(otmp)}...`);
                 break;
             }
-            await tty_putstr(tmpwin, 0, doname_with_price(otmp));
+            await tty_putstr(tmpwin, 0, puzzling_count
+                                         ? doname_with_price_and_cgender(otmp)
+                                         : doname_with_price(otmp));
         }
         await tty_display_nhwindow(tmpwin, true);
         await tty_destroy_nhwindow(tmpwin);

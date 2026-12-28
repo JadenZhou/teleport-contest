@@ -72,7 +72,7 @@ import { dountrap } from './trap.js';
 import { doeat } from './eat.js';
 import { dowear, doputon, dotakeoff, ia_dotakeoff, doddoremarm } from './do_wear.js';
 import { dodrink, dodip, aggravate } from './potion.js';
-import { dopay } from './shk.js';
+import { dopay, ia_buy } from './shk.js';
 import { dotogglepickup, doset_simple, doset } from './options.js';
 import { doread } from './read.js';
 import { doengrave } from './engrave.js';
@@ -114,6 +114,7 @@ import { is_were, is_vampire, is_vampshifter, hides_under, is_hider, webmaker,
          attacktype } from './mondata.js';
 import { show_menu_controls as show_menu_controls_cm } from './pager.js';
 import { level_objects_at } from './mkobj.js';
+import { Jumping } from './youprop.js';
 export { domove };
 
 // C ref: cmd.c extcmds_match() -- the indices of the extcmdlist[]
@@ -202,6 +203,7 @@ const cmd_funcs = {
     doddoremarm: () => doddoremarm(),
     dodrink: () => dodrink(),
     dopay: () => dopay(),
+    ia_buy: () => ia_buy(),
     dolook: () => dolook(),
     doread: () => doread(),
     doengrave: () => doengrave(),
@@ -341,8 +343,6 @@ async function dotherecmdmenu() {
     const x = game.clicklook_cc.x;
     const y = game.clicklook_cc.y;
 
-    iflags.getdir_click = CLICK_1 | CLICK_2; /* allow 'far' click */
-
     if (isok(x, y)) {
         if (x === u.ux && y === u.uy)
             ch = await here_cmd_menu();
@@ -353,6 +353,7 @@ async function dotherecmdmenu() {
         return (ch !== '\0' && ch !== '\x1b') ? ECMD_TIME : ECMD_OK;
     }
 
+    iflags.getdir_click = CLICK_1 | CLICK_2; /* allow 'far' click in getdir */
     const dir = await getdir(null);
     const click = iflags.getdir_click;
     iflags.getdir_click = 0;
@@ -379,10 +380,12 @@ const MCMD_NOTHING = 0, MCMD_OPEN_DOOR = 1, MCMD_LOCK_DOOR = 2,
     MCMD_DOWN = 19, MCMD_DISMOUNT = 20, MCMD_MONABILITY = 21,
     MCMD_PICKUP = 22, MCMD_LOOT = 23, MCMD_TIP = 24, MCMD_EAT = 25,
     MCMD_DROP = 26, MCMD_REST = 27, MCMD_LOOK_HERE = 28, MCMD_LOOK_AT = 29,
-    MCMD_ATTACK_NEXT2U = 30, MCMD_UNTRAP_HERE = 31, MCMD_OFFER = 32,
-    MCMD_INVENTORY = 33, MCMD_CAST_SPELL = 34,
+    MCMD_PRAY = 30, MCMD_ENGRAVE = 31, MCMD_ATTRIBUTES = 32,
+    MCMD_PREVIOUS_MESSAGES = 33,
+    MCMD_ATTACK_NEXT2U = 34, MCMD_UNTRAP_HERE = 35, MCMD_OFFER = 36,
+    MCMD_INVENTORY = 37, MCMD_CAST_SPELL = 38, MCMD_JUMP = 39,
 
-    MCMD_THROW_OBJ = 35, MCMD_TRAVEL = 36;
+    MCMD_THROW_OBJ = 40, MCMD_TRAVEL = 41;
 
 // C ref: cmd.c mcmd_addmenu()
 function mcmd_addmenu(win, act, txt) {
@@ -467,6 +470,10 @@ function there_cmd_menu_self(win, x, y, act) {
     mcmd_addmenu(win, MCMD_REST, "Rest one turn"), ++K;
     mcmd_addmenu(win, MCMD_SEARCH, "Search around you"), ++K;
     mcmd_addmenu(win, MCMD_LOOK_HERE, "Look at what is here"), ++K;
+    mcmd_addmenu(win, MCMD_PRAY, "Pray here"), ++K;
+    mcmd_addmenu(win, MCMD_ENGRAVE, "Engrave here"), ++K;
+    mcmd_addmenu(win, MCMD_ATTRIBUTES, "View attributes"), ++K;
+    mcmd_addmenu(win, MCMD_PREVIOUS_MESSAGES, "Access memories"), ++K;
 
     if (num_spells() > 0)
         mcmd_addmenu(win, MCMD_CAST_SPELL, "Cast a spell"), ++K;
@@ -476,6 +483,8 @@ function there_cmd_menu_self(win, x, y, act) {
             mcmd_addmenu(win, MCMD_UNTRAP_HERE,
                          "Attempt to disarm trap"), ++K;
     }
+    if (Jumping())
+        mcmd_addmenu(win, MCMD_JUMP, "Jump"), ++K;
     return K;
 }
 
@@ -760,7 +769,7 @@ function act_on_act(act, dx, dy) {
            here; eat it?" through yn_function()'s command queue */
         throw new Error('act_on_act(): queued yn_function() answer not ported yet');
     case MCMD_DROP:
-        cmdq_add_ec("dodrop");
+        cmdq_add_ec("doddrop");
         break;
     case MCMD_INVENTORY:
         cmdq_add_ec("ddoinv");
@@ -778,6 +787,18 @@ function act_on_act(act, dx, dy) {
         game.clicklook_cc.y = u.uy + dy;
         cmdq_add_ec("doclicklook");
         break;
+    case MCMD_PRAY:
+        cmdq_add_ec("dopray");
+        break;
+    case MCMD_ENGRAVE:
+        cmdq_add_ec("doengrave");
+        break;
+    case MCMD_ATTRIBUTES:
+        cmdq_add_ec("doattributes");
+        break;
+    case MCMD_PREVIOUS_MESSAGES:
+        cmdq_add_key('\x10'); /* C('p') */
+        break;
     case MCMD_UNTRAP_HERE:
         cmdq_add_ec("dountrap");
         cmdq_add_dir(0, 0, 1);
@@ -787,6 +808,9 @@ function act_on_act(act, dx, dy) {
         throw new Error('act_on_act(): queued user-input for dosacrifice not ported yet');
     case MCMD_CAST_SPELL:
         cmdq_add_ec("docast");
+        break;
+    case MCMD_JUMP:
+        cmdq_add_ec("dojump");
         break;
     default:
         break;
@@ -2724,7 +2748,8 @@ export async function getdir(s) {
         const cmdq = game.cmdq.shift(); /* cmdq_pop() */
         if (cmdq.typ === 'dir') {
             if (!cmdq.dirz) {
-                dirsym = game.Cmd.dirchars.charCodeAt(xytodir(cmdq.dirx, cmdq.diry));
+                dirsym = game.Cmd.dirchars.charCodeAt(xytodir(sgn(cmdq.dirx),
+                                                               sgn(cmdq.diry)));
             } else {
                 /* gc.Cmd.dirchars[DIR_DOWN] '>' or [DIR_UP] '<' */
                 dirsym = game.Cmd.dirchars.charCodeAt((cmdq.dirz > 0) ? N_DIRS : N_DIRS + 1);

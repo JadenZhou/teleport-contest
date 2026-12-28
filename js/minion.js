@@ -48,7 +48,7 @@ import { ACURR } from './attrib.js';
 import { livelog_printf } from './display.js';
 import { x_monnam, mon_nam, ARTICLE_A, EXACT_NAME } from './do_name.js';
 import { mongone } from './mon.js';
-import { money2mon } from './shk.js';
+import { money2mon, says } from './shk.js';
 import { tty_getlin } from './wintty.js';
 import { In_hell } from './dungeon.js';
 import { ART_EXCALIBUR } from './artilist.js';
@@ -307,7 +307,7 @@ export async function demon_talk(mtmp) {
             await pline(`${Amonnam(mtmp)} says, "Good hunting, ${
                 game.flags.female ? "Sister" : "Brother"}."`);
         else if (canseemon(mtmp))
-            await pline(`${Amonnam(mtmp)} says something.`);
+            await pline(`${Amonnam(mtmp)} ${says()} something.`);
         if (!(await tele_restrict(mtmp)))
             /* (void) */ await rloc(mtmp, RLOC_MSG);
         return 1;

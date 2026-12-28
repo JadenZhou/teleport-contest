@@ -2245,6 +2245,7 @@ export async function shrink_glob(arg, /* glob (in arg->a_obj) */
     const contnr = (obj.where === 'OBJ_CONTAINED') ? obj.ocontainer : null;
     let topcontnr = null;
     let old_top_owt = 0;
+    const old_owt = obj.owt;
 
     if (!obj.globby) {
         /* impossible("shrink_glob for non-glob [%d: %s]?") */
@@ -2269,8 +2270,15 @@ export async function shrink_glob(arg, /* glob (in arg->a_obj) */
             obj.owt = 0; /* not required; accurately reflects obj's state */
             await shrinking_glob_gone(obj);
         } else {
-            /* shrank but not gone; reduce remaining weight */
+            /* shrank but not gone; reduce remaining weight
+               and food-content (if needed) */
             obj.owt -= delta;
+            if (old_owt && obj.oeaten) {
+                const percent_reduction = 100 - Math.trunc((obj.owt * 100) / old_owt);
+
+                /* reduce remaining nutrition by same percentage */
+                obj.oeaten -= Math.trunc((percent_reduction * obj.oeaten + 50) / 100);
+            }
             /* when contained, update container's weight (recursively if
                nested) */
             if (contnr)

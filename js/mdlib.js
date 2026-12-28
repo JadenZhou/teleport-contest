@@ -8,11 +8,10 @@
 // build satisfies, in mdlib.c order.
 
 import { game } from './gstate.js';
-import { COLNO, NHL_SB_VERSION } from './const.js';
+import { COLNO } from './const.js';
 import { tty_create_nhwindow, tty_putstr, tty_display_nhwindow,
          tty_destroy_nhwindow } from './wintty.js';
 import { NHW_TEXT, ECMD_OK } from './const.js';
-import { nhl_init, nhl_done } from './nhlua.js';
 import { tabexpand } from './hacklib.js';
 
 /* C ref: patchlevel.h */
@@ -29,11 +28,11 @@ const PINNED_BUILD_DATE = "May  2 2026 12:00:00";
 /* C ref: sys/share/posixregex.c regex_id[] */
 const regex_id = "posixregex";
 
-/* C ref: lib/lua-5.4.8/src/lua.h LUA_RELEASE, LUA_COPYRIGHT */
-const LUA_VERSION_MAJOR = "5", LUA_VERSION_MINOR = "4", LUA_VERSION_RELEASE = "8";
+/* C ref: lua-5.5.1 src/lua.h LUA_RELEASE, LUA_COPYRIGHT */
+const LUA_VERSION_MAJOR = "5", LUA_VERSION_MINOR = "5", LUA_VERSION_RELEASE = "1";
 const LUA_VERSION = `Lua ${LUA_VERSION_MAJOR}.${LUA_VERSION_MINOR}`;
 const LUA_RELEASE = `${LUA_VERSION}.${LUA_VERSION_RELEASE}`;
-const LUA_COPYRIGHT = `${LUA_RELEASE}  Copyright (C) 1994-2025 Lua.org, PUC-Rio`;
+const LUA_COPYRIGHT = `${LUA_RELEASE}  Copyright (C) 1994-2026 Lua.org, PUC-Rio`;
 
 // C ref: hacklib.c dm[], datamodel() -- dm[0] holds the build's sizes of
 // short, int, long, long long and pointer (a 64-bit unix build)
@@ -318,27 +317,8 @@ function getversionstring() {
 
 // C ref: nhlua.c get_lua_version()
 function get_lua_version() {
-    const sbi = { flags: NHL_SB_VERSION, memlimit: 1 * 1024 * 1024, steps: 0,
-                  perpcall: 1 * 1024 * 1024 };
-
     if (!game.lua_ver) {
-        const L = nhl_init(sbi);
-
-        if (L) {
-            /* LUA_VERSION yields "<major>.<minor>" although we check to see
-               whether it is "Lua-<major>.<minor>" and strip prefix if so;
-               LUA_RELEASE is <LUA_VERSION>.<LUA_VERSION_RELEASE> but doesn't
-               get set up as a lua global */
-            let vs = (typeof L.globals._RELEASE === 'string')
-                     ? L.globals._RELEASE : LUA_RELEASE;
-            if (vs.slice(0, 3).toLowerCase() === "lua") {
-                vs = vs.slice(3);
-                if (vs[0] === '-' || vs[0] === ' ')
-                    vs = vs.slice(1);
-            }
-            game.lua_ver = vs;
-        }
-        nhl_done(L);
+        game.lua_ver = LUA_RELEASE.slice(4);
         game.lua_copyright = LUA_COPYRIGHT;
     }
     return game.lua_ver;

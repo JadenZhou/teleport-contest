@@ -38,7 +38,7 @@ import { tty_create_nhwindow, tty_start_menu, tty_add_menu, add_menu_str,
          tty_display_nhwindow } from './wintty.js';
 import { let_to_name, def_inv_order } from './invent.js';
 import { obj_typename, Japanese_item_name } from './objnam.js';
-import { append_price_quote } from './shk.js';
+import { append_price_quote, gem_learned } from './shk.js';
 
 const BUFSZ = 256;
 
@@ -415,17 +415,6 @@ export function discover_object(oindx, mark_as_known, mark_as_encountered,
                 /* update_inventory(): no perm_invent */
             }
         }
-    }
-}
-
-// C ref: shk.c gem_learned() -- re-price unpaid gems on shop bills; the
-// bill repricing (get_cost()) isn't ported, so stop if any bill is open
-function gem_learned(oindx) {
-    void oindx;
-    for (const shkp of game.level?.monsters || []) {
-        if (shkp.isshk && !(shkp.dead || shkp.mhp <= 0)
-            && shkp.mextra?.eshk?.billct)
-            throw new Error('gem_learned(): repricing shop bills not ported yet');
     }
 }
 

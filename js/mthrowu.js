@@ -86,8 +86,8 @@ import { m_seenres } from './muse.js';
 import { spec_abon, artifact_hit } from './artifact.js';
 import {
     Sleep_resistance, Acid_resistance, Stone_resistance, Stunned, Confusion, BlindedTimeout,
-    Blind, Stoned, Hallucination, Deaf, Fumbling, Underwater, Hate_silver
-} from './youprop.js';
+    Blind, Stoned, Hallucination, Deaf, Fumbling, Underwater, Hate_silver,
+    Unaware } from './youprop.js';
 import { Role_if, u_at, MIGR_NOWHERE } from './const.js';
 import { munstone } from './muse.js';
 import { hero_breaks, breaks } from './dothrow.js';
@@ -649,7 +649,7 @@ async function u_catch_thrown_obj(otmp) {
     const catch_chance = 100 - ACURR(A_DEX)
                          - ((Role_if(M.PM_MONK) || Role_if(M.PM_ROGUE)) ? 20 : 0);
 
-    if (!Blind() && !Confusion() && !Stunned() && !Fumbling()
+    if (!Blind() && !Confusion() && !Stunned() && !Fumbling() && !Unaware()
         && otmp.oclass !== VENOM_CLASS
         && !nohands(game.youmonst.data) && freehand()
         && calc_capacity(otmp.owt) <= SLT_ENCUMBER && !rn2(catch_chance)) {

@@ -21,8 +21,7 @@ import {
     P_DAGGER, P_SABER, P_BOW, P_CROSSBOW, IS_ALTAR, IS_GRAVE, IS_FOUNTAIN,
     IS_WALL, IS_DOOR, IS_ROOM, SDOOR, STAIRS, LADDER, CORR,
     DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, CLOUD, IS_AIR, Is_waterlevel,
-    Is_earthlevel, HAND,
-} from './const.js';
+    Is_earthlevel, HAND, FM_FMON } from './const.js';
 import { db_under_typ, stairway_at } from './display.js';
 import { is_pool, is_lava } from './makemon.js';
 import { is_ice } from './dig.js';
@@ -43,6 +42,8 @@ import { strncmpi, lowc, strstri } from './hacklib.js';
 import { CapitalMon } from './rumors.js';
 import { cantwield, could_twoweap, metallivorous, vegan } from './mondata.js';
 import { body_part } from './insight.js';
+import { some_mon_nam } from './do_name.js';
+import { find_mid } from './light.js';
 
 const IA_NONE = 0,
     IA_UNWIELD = 1, /* hack for 'w-' */
@@ -545,11 +546,13 @@ function itemactions_pushkeys(otmp, act) {
         cmdq_add_key(otmp.invlet);
         break;
     case IA_SACRIFICE:
+        /* The selected corpse or amulet is in inventory. */
+        cmdq_add_ec("do_reqmenu");
         cmdq_add_ec("dosacrifice");
         cmdq_add_key(otmp.invlet);
         break;
     case IA_BUY_OBJ:
-        cmdq_add_ec("dopay");
+        cmdq_add_ec("ia_buy");
         cmdq_add_key(otmp.invlet);
         break;
     case IA_QUAFF_OBJ:
@@ -661,7 +664,9 @@ export async function itemactions(otmp) {
     else if (otmp.otyp === O.TINNING_KIT)
         ia_addmenu(win, IA_APPLY_OBJ, 'a', "Use this kit to tin a corpse");
     else if (otmp.otyp === O.LEASH)
-        ia_addmenu(win, IA_APPLY_OBJ, 'a', "Tie a pet to this leash");
+        ia_addmenu(win, IA_APPLY_OBJ, 'a', !otmp.leashmon
+                   ? "Attach this leash to a pet"
+                   : `Detach this leash from ${some_mon_nam(find_mid(otmp.leashmon, FM_FMON))}`);
     else if (otmp.otyp === O.SADDLE)
         ia_addmenu(win, IA_APPLY_OBJ, 'a', "Place this saddle on a pet");
     else if (otmp.otyp === O.MAGIC_WHISTLE
