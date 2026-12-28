@@ -1681,7 +1681,7 @@ export function learn_egg_type(mnum) {
 
 // C ref: mon.c egg_type_from_parent()
 /* type of egg laid by #sit; usually matches parent */
-function egg_type_from_parent(
+export function egg_type_from_parent(
     mnum, /* parent monster; caller must handle lays_eggs() check */
     force_ordinary) {
     if (force_ordinary || !BREEDER_EGG()) {

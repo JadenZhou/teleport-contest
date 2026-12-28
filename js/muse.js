@@ -3,6 +3,7 @@
 // C ref: muse.c.  Paths that aren't ported yet throw a 'not ported yet'
 // error instead of skipping their rolls.
 
+import { awaken_soldiers } from './music.js';
 import * as O from './objects.js';
 import { lightdamage, drop_boulder_on_monster, drop_boulder_on_player } from './read.js';
 import { explode } from './explode.js';

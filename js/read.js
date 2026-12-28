@@ -3498,5 +3498,5 @@ async function impact_arti_light(obj, worsen, seeit) {
         curse(otmp);
     else
         bless(otmp);
-    await H2Opotion_dip(otmp, obj, seeit, seeit ? Yobjnam2(obj, "glow") : "");
+    throw new Error('impact_arti_light(): H2Opotion_dip() not ported yet');
 }

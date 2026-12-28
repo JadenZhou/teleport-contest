@@ -4402,7 +4402,7 @@ export function billable(shkpp, obj, roomno, reset_nocharge) {
 }
 
 /* C ref: shk.c the_your[] */
-const the_your = ["the", "your"];
+export const the_your = ["the", "your"];
 
 // C ref: shk.c shk_your()
 /* "your " or "Foobar's " (note the trailing space) */
@@ -5192,4 +5192,17 @@ function is_izchak(shkp, override_hallucination) {
     if (!shkp.isshk || shkp.mextra.eshk.shoptype !== CANDLESHOP)
         return false;
     return shkname(shkp) === "Izchak";
+}
+// C ref: shk.c use_unpaid_trapobj()
+/* hero is setting an unpaid beartrap or land mine */
+export async function use_unpaid_trapobj(otmp, x, y) {
+    if (otmp.unpaid) {
+        if (!Deaf()) {
+            const shkp = find_objowner(otmp, x, y);
+
+            if (shkp && !muteshk(shkp))
+                await verbalize("You set it, you buy it!");
+        }
+        await bill_dummy_object(otmp);
+    }
 }

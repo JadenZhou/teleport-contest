@@ -5,17 +5,20 @@
 // stucksteed(); poly_steed() and the less common dismount cases stop
 // with "not ported yet".
 
-import { humanoid, verysmall, bigmonst, slithy } from './mondata.js';
-import { a_monnam } from './do_name.js';
-import { Lev_at_will } from './youprop.js';
+import { objdescr_is } from './o_init.js';
+import { remove_worn_item } from './steal.js';
+import { freeinv } from './invent.js';
+import { humanoid, verysmall, bigmonst, slithy, touch_petrifies, poly_when_stoned } from './mondata.js';
+import { a_monnam, y_monnam } from './do_name.js';
+import { Lev_at_will, Underwater } from './youprop.js';
 import { is_metallic, greatest_erosion } from './objects.js';
-import { Your } from './display.js';
+import { Your, canspotmon } from './display.js';
 import { sokoban_guilt } from './trap.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1 } from './rng.js';
 import { pline, You, You_cant } from './display.js';
 import { m_at, MON_AT, can_saddle, accessible, sobj_at,
-         place_monster, is_pool, is_lava } from './makemon.js';
+         place_monster, is_pool, is_lava, put_saddle_on_mon } from './makemon.js';
 import { isok, dist2 } from './hacklib.js';
 import { near_capacity, test_move, end_running, xytodir } from './hack.js';
 import { losehp, t_at, u_locomotion, set_wounded_legs, heal_legs, mintrap,
@@ -25,9 +28,9 @@ import { mon_nam, Monnam, YMonnam, x_monnam, ARTICLE_A, SUPPRESS_IT,
          SUPPRESS_INVISIBLE, SUPPRESS_HALLUCINATION } from './do_name.js';
 import { SLT_ENCUMBER, M_AP_FURNITURE, M_AP_OBJECT, TEST_MOVE, W_SADDLE,
          HALLUC, WOUNDED_LEGS, BLINDED, TELEPAT, CONFUSION, FUMBLING, GLIB,
-         LEVITATION, HALF_PHDAM, MAXULEV, STONE_RES, ARTICLE_YOUR, SUPPRESS_SADDLE } from './const.js';
+         LEVITATION, HALF_PHDAM, MAXULEV, STONE_RES, Never_mind, A_WIS, A_DEX, A_CHA, P_BASIC, P_SKILLED, P_EXPERT, ARTICLE_YOUR, SUPPRESS_SADDLE } from './const.js';
 import { mons, PM_LONG_WORM, PM_KNIGHT, M1_HUMANOID, MZ_SMALL, MZ_LARGE,
-         PM_COCKATRICE, PM_CHICKATRICE } from './monsters.js';
+         PM_COCKATRICE, PM_CHICKATRICE, PM_STONE_GOLEM, PM_AMOROUS_DEMON } from './monsters.js';
 import { is_swimmer, is_flyer, is_floater, throws_rocks } from './mondata.js';
 
 import { ECMD_OK, ECMD_TIME, ECMD_CANCEL } from './const.js';
@@ -40,9 +43,9 @@ import { DISMOUNT_BYCHOICE, DISMOUNT_THROWN, DISMOUNT_KNOCKED, DISMOUNT_FELL,
 import { BOULDER, is_pole } from './objects.js';
 import { PM_GRID_BUG, M1_CLING, M2_ROCKTHROW } from './monsters.js';
 import { teleds, enexto, rloc_to } from './teleport.js';
-import { steed_vs_stealth } from './polyself.js';
-import { use_skill } from './weapon.js';
-import { encumber_msg } from './pickup.js';
+import { steed_vs_stealth, polymon } from './polyself.js';
+import { use_skill, P_SKILL } from './weapon.js';
+import { encumber_msg, u_handsy } from './pickup.js';
 import { an } from './objnam.js';
 import { instapetrify } from './trap.js';
 import { pmname, Mgender } from './do_name.js';
@@ -60,7 +63,7 @@ import { mhe } from './mhitu.js';
 import { hliquid } from './potion.js';
 import { killed, monkilled } from './mon.js';
 import { AD_PHYS } from './monsters.js';
-import { adjalign } from './attrib.js';
+import { adjalign, exercise, ACURR } from './attrib.js';
 import { finish_meating } from './dogmove.js';
 import { helpless } from './monmove.js';
 import { highc } from './hacklib.js';
@@ -108,6 +111,110 @@ export async function stucksteed(checkfeeding) {
     return false;
 }
 
+
+// C ref: steed.c rider_cant_reach()
+/* caller has decided that hero can't reach something while mounted */
+export async function rider_cant_reach() {
+    await You(`aren't skilled enough to reach from ${y_monnam(game.u.usteed)}.`);
+}
+
+// C ref: steed.c use_saddle()
+export async function use_saddle(otmp) {
+    const g = game, u = g.u;
+
+    if (!(await u_handsy()))
+        return ECMD_OK;
+
+    /* Select an animal */
+    if (u.uswallow || Underwater() || !(await getdir(null))) {
+        await pline(Never_mind);
+        return ECMD_CANCEL;
+    }
+    if (!u.dx && !u.dy) {
+        await pline("Saddle yourself?  Very funny...");
+        return ECMD_OK;
+    }
+    const mtmp = isok(u.ux + u.dx, u.uy + u.dy)
+                 ? m_at(u.ux + u.dx, u.uy + u.dy) : null;
+    if (!mtmp || !canspotmon(mtmp)) {
+        await pline("I see nobody there.");
+        return ECMD_TIME;
+    }
+
+    /* Is this a valid monster? */
+    if ((mtmp.misc_worn_check & W_SADDLE) || which_armor(mtmp, W_SADDLE)) {
+        await pline(`${Monnam(mtmp)} doesn't need another one.`);
+        return ECMD_TIME;
+    }
+    const ptr = mtmp.data;
+    if (touch_petrifies(ptr) && !g.uarmg && !Stone_resistance()) {
+        await You(`touch ${mon_nam(mtmp)}.`);
+        if (!(poly_when_stoned(g.youmonst.data)
+              && await polymon(PM_STONE_GOLEM)))
+            await instapetrify(`attempting to saddle ${
+                an(pmname(ptr, Mgender(mtmp)))}`);
+    }
+    if (ptr === mons[PM_AMOROUS_DEMON]) {
+        await pline("Shame on you!");
+        exercise(A_WIS, false);
+        return ECMD_TIME;
+    }
+    if (mtmp.isminion || mtmp.isshk || mtmp.ispriest || mtmp.isgd
+        || mtmp.iswiz) {
+        await pline(`I think ${mon_nam(mtmp)} would mind.`);
+        return ECMD_TIME;
+    }
+    if (!can_saddle(mtmp)) {
+        await You_cant("saddle such a creature.");
+        return ECMD_TIME;
+    }
+
+    /* Calculate your chance */
+    let chance = ACURR(A_DEX) + Math.trunc(ACURR(A_CHA) / 2) + 2 * mtmp.mtame;
+    chance += u.ulevel * (mtmp.mtame ? 20 : 5);
+    if (!mtmp.mtame)
+        chance -= 10 * mtmp.m_lev;
+    if (Role_if(PM_KNIGHT))
+        chance += 20;
+    switch (P_SKILL(P_RIDING)) {
+    case P_BASIC:
+        break;
+    case P_SKILLED:
+        chance += 15;
+        break;
+    case P_EXPERT:
+        chance += 30;
+        break;
+    default: /* P_ISRESTRICTED, P_UNSKILLED */
+        chance -= 20;
+        break;
+    }
+    if (Confusion() || Fumbling() || Glib())
+        chance -= 20;
+    else if (g.uarmg && objdescr_is(g.uarmg, "riding gloves"))
+        /* Bonus for wearing "riding" (but not fumbling) gloves */
+        chance += 10;
+    else if (g.uarmf && objdescr_is(g.uarmf, "riding boots"))
+        /* ... or for "riding boots" */
+        chance += 10;
+    if (otmp.cursed)
+        chance -= 50;
+
+    /* [intended] steed becomes alert if possible */
+    await maybewakesteed(mtmp);
+
+    /* Make the attempt */
+    if (rn2(100) < chance) {
+        await You(`put the saddle on ${mon_nam(mtmp)}.`);
+        if (otmp.owornmask)
+            await remove_worn_item(otmp, false);
+        freeinv(otmp);
+        /* !can_saddle(mtmp) already eliminated above */
+        put_saddle_on_mon(otmp, mtmp);
+    } else
+        await pline(`${Monnam(mtmp)} resists!`);
+    return ECMD_TIME;
+}
 
 // C ref: steed.c doride() -- the #ride command
 export async function doride() {

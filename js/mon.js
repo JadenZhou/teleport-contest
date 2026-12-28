@@ -4,7 +4,6 @@
 // Ported so far: mcalcmove(), mcalcdistress(), movemon(), mfndpos(),
 // monnear(), mon_allowflags().
 
-import { NO_MM_FLAGS, SUPPRESS_HALLUCINATION, SUPPRESS_INVISIBLE, SUPPRESS_IT } from './const.js';
 import { tty_display_nhwindow } from './wintty.js';
 import { fill_pit } from './muse.js';
 import { may_dig } from './dig.js';

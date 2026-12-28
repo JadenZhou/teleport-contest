@@ -7,6 +7,7 @@
 // spelleffects(), dospellmenu(), spellsortmenu(), sortspells(),
 // percent_success() and spellretention().
 
+import { make_familiar } from './dog.js';
 import { explode } from './explode.js';
 import { cansee } from './vision.js';
 import { getpos_sethilite, getpos } from './getpos.js';

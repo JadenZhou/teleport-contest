@@ -190,6 +190,7 @@ export const defsyms_explanation = defsyms.map(d => d[1]);
 
 /* C ref: rm.h is_cmap_trap(), is_cmap_drawbridge() */
 function is_cmap_trap(i) { return i >= S_arrow_trap && i <= S_trapped_chest; }
+export function is_cmap_furniture(i) { return i >= S_upstair && i <= S_fountain; }
 export function is_cmap_drawbridge(i) { return i >= S_vodbridge && i <= S_hcdbridge; }
 
 /* C ref: dat/symbols "DECgraphics" -- the symbols it sets (meta forms of
@@ -2884,4 +2885,10 @@ async function hmenu_doextversion() {
 // C ref: pager.c hmenu_dowhatis()
 async function hmenu_dowhatis() {
     await dowhatis();
+}
+
+// C ref: drawing.c def_char_is_furniture()
+/* defsyms[] index of the first furniture symbol shown as 'ch', else -1 */
+export function def_char_is_furniture(ch) {
+    return defsyms.findIndex((d, i) => is_cmap_furniture(i) && d[0] === ch);
 }
