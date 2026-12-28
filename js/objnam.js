@@ -43,7 +43,7 @@ import { mons, LOW_PM, S_PUDDING, PM_GRAY_OOZE, PM_BLACK_PUDDING,
 import { name_to_mon, name_to_monplus, is_male, is_female, is_neuter, is_were,
          is_human, is_elf, is_dwarf, is_gnome, is_orc,
          verysmall } from './mondata.js';
-import { ismnum } from './const.js';
+import { ismnum, BEAR_TRAP, LANDMINE } from './const.js';
 import { dead_species, set_corpsenm, can_be_hatched, level_objects_at } from './mkobj.js';
 import { zombie_form } from './mon.js';
 import { def_char_to_objclass } from './drawing.js';
@@ -2362,7 +2362,26 @@ function readobjnam_postparse1(d) {
      */
     if (wizard() && (!strncmpi(d.bp, "bear", 4)
                      || !strncmpi(d.bp, "land", 4))) {
-        not_ported('wizard-mode bear trap/land mine wishes');
+        const beartrap = d.bp[0].toLowerCase() === 'b';
+        let zp = d.bp.slice(4); /* skip "bear"/"land" */
+
+        if (zp[0] === ' ')
+            zp = zp.slice(1); /* embedded space is optional */
+        if (!strncmpi(zp, beartrap ? "trap" : "mine", 4)) {
+            zp = zp.slice(4);
+            if (d.trapped === 2 || !strcmpi(zp, " object")) {
+                /* "untrapped <foo>" or "<foo> object" */
+                d.typ = beartrap ? O.BEARTRAP : O.LAND_MINE;
+                return 2; /*goto typfnd;*/
+            } else if (d.trapped === 1 || zp !== '') {
+                /* "trapped <foo>" or "<foo> trap" (actually "<foo>*") */
+                /* use canonical trap spelling, skip object matching */
+                d.bp = trapname(beartrap ? BEAR_TRAP : LANDMINE, true);
+                return 5; /*goto wiztrap;*/
+            }
+            /* [no prefix or suffix; we're going to end up matching
+               the object name and getting a disarmed trap object] */
+        }
     }
 
     return 0;
