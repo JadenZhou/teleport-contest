@@ -30,7 +30,8 @@ import { digests } from './mondata.js';
 import { CONTAINED_SYM } from './const.js';
 import { look_here, feel_cockatrice } from './invent.js';
 import { M1_NOTAKE, M1_CONCEAL } from './monsters.js';
-import { get_adjacent_loc } from './cmd.js';
+import { get_adjacent_loc, paranoid_ynq } from './cmd.js';
+import { ParanoidConfirm } from './const.js';
 import { isok, IS_GRAVE, CONFUSION, STUNNED, ECMD_OK, ECMD_TIME, ECMD_CANCEL, GETOBJ_DOWNPLAY,
          ParanoidAutoAll } from './const.js';
 import { W_QUIVER, W_SWAPWEP, W_WEP,
@@ -373,7 +374,7 @@ export async function pickup(what) /* should be a long */ {
                             oclasses = [obj.oclass];
                         }
                     } else if (c === '#') {
-                        throw new Error('pickup(): a count (yn_number) not ported yet');
+                        lcount = Math.min(game.yn_number, obj.quan);
                     }
                     /* default: 'y' */
                 }
@@ -1420,7 +1421,29 @@ export async function query_category(qstr, /* query string */
 
     /* handle ParanoidAutoAll by confirming 'A' choice if present */
     if (n > 0 && verify_All) {
-        throw new Error('query_category(): "Really autoselect All?" (ParanoidAutoAll) not ported yet');
+        const idx = pick_list.findIndex(pick => pick.item === 0x41 /* 'A' */);
+        if (idx >= 0) {
+            /* ParanoidAutoAll is set (otherwise verify_All is false);
+               if ParanoidConfirm is also set, require "yes" rather than
+               just "y" to accept (and "no" rather than "n" to decline;
+               accepts "quit" and ESC without converting them to 'n') */
+            const answer = await paranoid_ynq(
+                ParanoidConfirm(),
+                "Really autoselect All?", true);
+            if (answer === 'n' && n > 1) {
+                /* no => remove 'A' from the list */
+                pick_list.splice(idx, 1);
+                --n;
+            } else if (answer === 'n' && (qflags & ALL_TYPES) !== 0) {
+                /* 'A' was the only choice; convert it to 'a' and
+                   then let the next menu offer a choice of all */
+                pick_list[0].item = ALL_TYPES_SELECTED;
+            } else if (answer !== 'y') {
+                /* quit | ESC => cancel, no Auto-select and no 2nd menu */
+                n = 0;
+                pick_list.length = 0;
+            }
+        }
     } else if (n === 1 && !verify_All && pick_list[0].item === 0x41 /* 'A' */) {
         /* without paranoid_confirm:A, choosing 'A' by itself is rejected */
         n = 0;

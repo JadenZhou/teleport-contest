@@ -12,6 +12,7 @@ import { BATTLE_AXE } from './objects.js';
 import { ECMD_FAIL } from './const.js';
 import { cmdq_pop } from './cmdq.js';
 import { ggetobj as ggetobj_dw } from './invent.js';
+import { ALL_FINISHED } from './const.js';
 import { x_monnam, hcolor } from './do_name.js';
 import { ARTICLE_YOUR, SUPPRESS_SADDLE, SUPPRESS_HALLUCINATION, NECK,
          Is_waterlevel, Is_airlevel } from './const.js';
@@ -3370,8 +3371,11 @@ async function menu_remarm(retry) {
                 add_valid_menu_class_dw(pick_list[i].item);
         }
     } else if (menu_style === MENU_COMBINATION_DW) {
-        /* i = ggetobj("take off", select_off, 0, TRUE, &ggofeedback); */
-        throw new Error('menu_remarm(): ggetobj() (menustyle:combination) not ported yet');
+        const ggofeedback = { flags: 0 };
+        const i = await ggetobj_dw("take off", select_off, 0, true, ggofeedback);
+        if (ggofeedback.flags & ALL_FINISHED)
+            return 0;
+        all_worn_categories = (i === -2);
     }
     if (menu_class_present_dw('u'.charCodeAt(0))
         || menu_class_present_dw('B'.charCodeAt(0))

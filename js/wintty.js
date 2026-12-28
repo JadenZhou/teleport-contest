@@ -1247,6 +1247,50 @@ async function readchar() {
     return String.fromCharCode(await core_readchar());
 }
 
+// C ref: topl.c tty_yn_function() -- read the rest of a count after '#' or
+// a first digit; returns -1 when it's abandoned
+async function yn_count(q, preserve_case) {
+    let n_len = 1, value = 0;
+    const abandon = () => {
+        removetopl(n_len);
+        return -1;
+    };
+
+    addtopl("#");
+    if (q !== '#') {
+        addtopl(q), n_len++;
+        value = +q;
+    }
+    for (;;) { /* loop until we get a non-digit */
+        let z = await readchar();
+        if (!preserve_case)
+            z = lowc(z);
+        if (z >= '0' && z <= '9') {
+            value = value * 10 + +z;
+            if (value > Number.MAX_SAFE_INTEGER)
+                return abandon(); /* overflow: try again */
+            addtopl(z), n_len++;
+        } else if (z === '\x1b') {
+            return abandon();
+        } else if (z === 'y' || quitchars.includes(z)) {
+            return value;
+        } else if (z === erase_char || z === '\b') {
+            if (n_len <= 1)
+                return abandon();
+            value = Math.trunc(value / 10);
+            removetopl(1), n_len--;
+        } else {
+            return abandon(); /* tty_nhbell() */
+        }
+    }
+}
+
+// C ref: topl.c removetopl()
+function removetopl(n) {
+    while (n-- > 0)
+        putsyms("\b \b");
+}
+
 // C ref: topl.c tty_yn_function()
 /* C ref: cmd.c yn_menuable_resp() -- the responses that the query_menu
    option asks for with a menu: ynchars, ynqchars, ynaqchars,
@@ -1390,7 +1434,11 @@ async function ask_yn(query, resp, def) {
                 /* tty_nhbell(); */
                 q = '\0';
             } else if (q === '#' || digit_ok) {
-                throw new Error('tty_yn_function: # count responses not ported yet');
+                /* the number replaces the answer '#' */
+                const value = await yn_count(q, preserve_case);
+                game.yn_number = value;
+                q = (value > 0) ? '#' : (value === 0) ? 'n' /* 0 => "no" */
+                                                      : '\0'; /* try again */
             }
         } while (q === '\0');
         /* clean_up: */

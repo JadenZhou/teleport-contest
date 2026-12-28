@@ -120,6 +120,7 @@ import { query_category, query_objlist, add_valid_menu_class, allow_all,
 import { bypass_objlist, nxt_unbypassed_obj } from './worn.js';
 import { splitobj } from './mkobj.js';
 import { ggetobj as ggetobj_dd } from './invent.js';
+import { ALL_FINISHED } from './const.js';
 import { MENU_FULL, MENU_TRADITIONAL, MENU_COMBINATION, UNPAID_TYPES,
          ALL_TYPES, CHOOSE_ALL, BUC_BLESSED, BUC_CURSED, BUC_UNCURSED,
          BUC_UNKNOWN, JUSTPICKED, INCLUDE_VENOM, PICK_ANY, ALL_TYPES_SELECTED,
@@ -1620,7 +1621,15 @@ async function menu_drop(retry) {
                 }
             }
         } else if (menu_style === MENU_COMBINATION) {
-            throw new Error('menu_drop(): ggetobj() (menustyle:combination) not ported yet');
+            all_categories = false;
+            const ggoresults = { flags: 0 };
+            const i = await ggetobj_dd("drop", drop, 0, true, ggoresults);
+            if (i === -2)
+                all_categories = true;
+            if ((ggoresults.flags & ALL_FINISHED) !== 0) {
+                n_dropped = i;
+                break drop_done;
+            }
         }
 
         if (autopick) {
