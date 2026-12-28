@@ -1808,9 +1808,9 @@ export function magic_map_background(x, y, show) {
     }
     if (game.level.flags?.hero_memory
         /* glyph_is_unexplored(lev->glyph) || glyph_is_cmap(lev->glyph);
-           engraving glyphs (S_engroom, S_engrcorr) are cmap glyphs in C */
-        && (glyph_kind(lev.remembered_glyph) === 'cmap'
-            || glyph_kind(lev.remembered_glyph) === 'engr'))
+           engraving (S_engroom, S_engrcorr) and trap glyphs are cmap
+           glyphs in C */
+        && ['cmap', 'engr', 'trap'].includes(glyph_kind(lev.remembered_glyph)))
         lev.remembered_glyph = glyph;
     if (show)
         show_glyph(x, y, glyph);
