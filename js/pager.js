@@ -26,9 +26,11 @@ import { db_under_typ, glyph_is_warning,
 import { def_r_oc_syms } from './display.js';
 import { game } from './gstate.js';
 import { obj_stop_timers } from './timeout.js';
-import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
-         tty_select_menu, tty_destroy_nhwindow, add_menu_str,
-         tty_yn_function } from './wintty.js';
+import {
+    tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
+    tty_select_menu, tty_destroy_nhwindow, add_menu_str, tty_yn_function,
+    tty_display_lines,
+} from './wintty.js';
 import { tty_putstr, tty_display_nhwindow } from './wintty.js';
 import { NHW_TEXT, MENU_SELECT_ALL, MENU_SELECT_PAGE, MENU_INVERT_ALL,
          MENU_INVERT_PAGE, MENU_UNSELECT_ALL, MENU_UNSELECT_PAGE,
@@ -1838,17 +1840,21 @@ export async function dohelp() {
     let helpbuf;
     const clr = NO_COLOR;
 
+    /* the extension modules' notices follow the license */
+    const items = help_menu_items.flatMap(item => item.f !== 'dispfile_license' ? [item]
+        : [item, ...(game.extension_host?.notices ?? []).map(notice => ({ notice, text: notice.title }))]);
+
     tty_start_menu(tmpwin, MENU_BEHAVE_STANDARD);
 
-    for (let i = 0; i < help_menu_items.length; i++) {
-        if (!game.flags?.debug && help_menu_items[i].f === 'dispfile_debughelp')
+    for (let i = 0; i < items.length; i++) {
+        if (!game.flags?.debug && items[i].f === 'dispfile_debughelp')
             continue;
         /* sysopt.hideusage is off */
 
-        if (help_menu_items[i].f === 'dispfile_optmenu')
-            helpbuf = help_menu_items[i].text.replace('%s', setopt_cmd());
+        if (items[i].f === 'dispfile_optmenu')
+            helpbuf = items[i].text.replace('%s', setopt_cmd());
         else
-            helpbuf = help_menu_items[i].text;
+            helpbuf = items[i].text;
         /* any.a_int = i + 1 */
         tty_add_menu(tmpwin, null, i + 1, 0, 0, ATR_NONE, clr,
                      helpbuf, MENU_ITEMFLAGS_NONE);
@@ -1858,8 +1864,10 @@ export async function dohelp() {
     await tty_destroy_nhwindow(tmpwin);
     if (res.n > 0) {
         const sel = res.selected[0].item - 1;
-        const f = help_menu_items[sel].f;
-        if (f === 'hmenu_dowhatis')
+        const { f, notice } = items[sel];
+        if (notice)
+            await tty_display_lines(notice.text.replace(/\n$/, '').split('\n'));
+        else if (f === 'hmenu_dowhatis')
             await hmenu_dowhatis();
         else if (f === 'hmenu_doextversion')
             await hmenu_doextversion();

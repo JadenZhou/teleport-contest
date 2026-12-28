@@ -161,6 +161,7 @@ export async function dosave0() {
         nhfp.mode = WRITING | FREEING;
         store_version(nhfp);
         store_plname_in_file(nhfp);
+        Sfo(nhfp, g.ext, "extensions");
         /* savelev() might save uball and uchain, releasing their memory if
            FREEING, so we need to check their status now; if hero is
            swallowed, uball and uchain will persist beyond saving map floor

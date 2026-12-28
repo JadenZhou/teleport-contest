@@ -326,8 +326,15 @@ function artilist_init() {
 // C ref: artifact.c artilist[] -- the per-game table (see artilist_init())
 export function artilist() {
     if (!game.artilist)
-        game.artilist = artilist_init();
+        game.artilist = all_artifacts();
     return game.artilist;
+}
+
+// NetHack's own, then the extension modules' before the terminator
+function all_artifacts() {
+    const list = artilist_init();
+    list.splice(-1, 0, ...(game.extension_host?.artifacts ?? []).map(a => ({ ...a })));
+    return list;
 }
 
 // NROFARTIFACTS, plus the artifacts of the game's extension modules
@@ -376,9 +383,7 @@ function hack_artifacts() {
 // C ref: artifact.c init_artifacts()
 /* zero out the artifact existence list */
 export function init_artifacts() {
-    game.artilist = artilist_init();
-    /* the extension modules' artifacts go before the terminator */
-    game.artilist.splice(-1, 0, ...(game.extension_host?.artifacts ?? []).map(a => ({ ...a })));
+    game.artilist = all_artifacts();
     game.artiexist = Array.from({ length: 1 + nrofartifacts() }, zero_artiexist);
     game.artidisco = new Array(nrofartifacts()).fill(0);
     hack_artifacts();

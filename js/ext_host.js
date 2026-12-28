@@ -21,6 +21,7 @@ import {
     tty_create_nhwindow, tty_clear_nhwindow, tty_destroy_nhwindow, tty_start_menu,
     tty_add_menu, tty_end_menu, tty_select_menu, add_menu_str,
 } from './wintty.js';
+import { branch_state, ext_level } from './ext_events.js';
 
 // --- Checks: a broken rule refuses the module, naming both ---
 
@@ -132,8 +133,6 @@ export function init_extensions(listed, mods) {
     }));
 }
 
-// What the `mods` option reads as
-export function mods_value() { return game.ext.enabled.join(' ') || 'none'; }
 
 // A description line of the selector, wrapped at 72 columns
 function wrap(text, width = 72) {
@@ -297,6 +296,25 @@ export async function load_extensions() {
     for (const [id, content] of loaded)
         if (content)
             add_types(id, content);
+}
+
+// Resume a saved game with the modules it was played with, before anything of
+// their types is read.
+export async function restore_extensions(saved) {
+    game.ext.enabled = saved.enabled;
+    for (const { id, version } of saved.modules)
+        if (!game.extension_host.listed.some(m => m.id === id && m.version === version))
+            refuse(id, `the saved game needs version ${version} of it`);
+    await load_extensions();
+    game.ext = saved; /* over what install() has just set */
+    game.artilist = null; /* made again with the modules' artifacts */
+    artilist();
+}
+
+// The current level's mirror images, from what its module saved
+export function rebuild_reflections() {
+    game.ext.reflections = (branch_state(ext_level()?.reflectionState) ?? [])
+        .map(([sx, sy, tx, ty]) => ({ from: [sx, sy], to: [tx, ty], painted: false }));
 }
 
 // --- Types: a copy of a native type, then the module's own fields ---
