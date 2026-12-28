@@ -1607,11 +1607,8 @@ export async function pooleffects(newspot) /* true if called by spoteffects */ {
 }
 
 /* C ref: hack.c spoteffects() static locals */
-let inspoteffects = 0;
-let spotloc = { x: 0, y: 0 };
-let spotterrain = STONE;
-let spottrap = null;
-let spottraptyp = NO_TRAP;
+// (kept in the game: one abandoned halfway must not mark the next)
+const spot = () => (game.spoteffects_static ??= { depth: 0, loc: { x: 0, y: 0 }, terrain: STONE, trap: null, traptyp: NO_TRAP });
 
 // C ref: hack.c dosinkfall()
 async function dosinkfall() {
@@ -1711,25 +1708,25 @@ export async function spoteffects(pick) {
     /* prevent recursion from affecting the hero all over again
        [hero poly'd to iron golem enters water here, drown() inflicts
        damage that triggers rehumanize() which calls spoteffects()...] */
-    if (inspoteffects && u.ux === spotloc.x && u.uy === spotloc.y
+    if (spot().depth && u.ux === spot().loc.x && u.uy === spot().loc.y
         /* except when reason is transformed terrain (ice -> water) */
-        && spotterrain === game.level.at(u.ux, u.uy).typ
+        && spot().terrain === game.level.at(u.ux, u.uy).typ
         /* or transformed trap (land mine -> pit) */
-        && (!spottrap || !trap || trap.ttyp === spottraptyp))
+        && (!spot().trap || !trap || trap.ttyp === spot().traptyp))
         return;
     /* when float_down() puts hero into lava and she teleports out,
        defer spoteffects() until after "you are back on solid <surface>" */
     if (game.iflags?.in_lava_effects)
         return;
 
-    ++inspoteffects;
-    spotterrain = game.level.at(u.ux, u.uy).typ;
-    spotloc = { x: u.ux, y: u.uy };
+    ++spot().depth;
+    spot().terrain = game.level.at(u.ux, u.uy).typ;
+    spot().loc = { x: u.ux, y: u.uy };
 
     /* moving onto different terrain might cause Lev or Fly to toggle;
       level change sets <ux0,uy0> to <ux,uy>, so this spotterrain
       check always fails then, but it also sets iflags.terrain_typ */
-    if (spotterrain !== game.level.at(u.ux0, u.uy0).typ
+    if (spot().terrain !== game.level.at(u.ux0, u.uy0).typ
         || (game.iflags?.terrain_typ ?? MAX_TYPE) === MAX_TYPE)
         await switch_terrain();
 
@@ -1764,12 +1761,12 @@ export async function spoteffects(pick) {
                  * We track spottraptyp because some traps morph (landmine
                  * to pit) and any new trap type should get triggered.
                  */
-                if (!spottrap || spottraptyp !== trap.ttyp) {
-                    spottrap = trap;
-                    spottraptyp = trap.ttyp;
+                if (!spot().trap || spot().traptyp !== trap.ttyp) {
+                    spot().trap = trap;
+                    spot().traptyp = trap.ttyp;
                     await dotrap(trap, trapflag); /* fall into arrow trap, etc. */
-                    spottrap = null;
-                    spottraptyp = NO_TRAP;
+                    spot().trap = null;
+                    spot().traptyp = NO_TRAP;
                 }
             }
             if (pick && pit)
@@ -1831,9 +1828,9 @@ export async function spoteffects(pick) {
         }
     }
     /* spotdone: */
-    if (!--inspoteffects) {
-        spotterrain = STONE; /* 0 */
-        spotloc = { x: 0, y: 0 };
+    if (!--spot().depth) {
+        spot().terrain = STONE; /* 0 */
+        spot().loc = { x: 0, y: 0 };
     }
 }
 

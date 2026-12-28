@@ -1740,7 +1740,7 @@ async function untouchable(
 
 // C ref: artifact.c retouch_equipment()
 /* check all items currently in use (mostly worn) for touchability */
-let retouch_nesting = 0; /* recursion control */
+/* recursion control: game.retouch_nesting */
 export async function retouch_equipment(
     dropflag) /* 0==don't drop, 1==drop all, 2==drop weapon */ {
     const g = game;
@@ -1755,7 +1755,8 @@ export async function retouch_equipment(
      * an item causes worn helm of opposite alignment to come off or
      * be destroyed.
      */
-    if (!retouch_nesting++)
+    game.retouch_nesting ??= 0;
+    if (!game.retouch_nesting++)
         clear_bypasses(); /* init upon initial entry */
 
     dropit = (dropflag > 0); /* drop all or drop weapon */
@@ -1794,7 +1795,7 @@ export async function retouch_equipment(
     if (had_gloves && !g.uarmg)
         await selftouch("After losing your gloves, you");
 
-    if (!--retouch_nesting)
+    if (!--game.retouch_nesting)
         clear_bypasses(); /* reset upon final exit */
 }
 

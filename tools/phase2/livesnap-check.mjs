@@ -50,6 +50,8 @@ async function check(file) {
     await session.close();
     let good = 0;
     for (const { at, record, screen } of opt.exportOnly ? [] : marks) {
+        if (opt.only && at > opt.only) break;
+        if (opt.from && at < opt.from) continue;
         const say = m => problems.push(`key ${at}: ${m}`);
         try {
             const first = JSON.parse(record);
