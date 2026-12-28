@@ -68,7 +68,7 @@ import { the } from './iactions.js';
 import { xname } from './objnam.js';
 import { autokey, AUTOUNLOCK_APPLY_KEY, AUTOUNLOCK_UNTRAP,
          AUTOUNLOCK_FORCE } from './lock.js';
-import { costly_spot, addtobill, stolen_value, check_unpaid_usage } from './shk.js';
+import { costly_spot, addtobill, stolen_value, check_unpaid_usage, remote_burglary, pick_pick } from './shk.js';
 import { in_rooms } from './hack.js';
 import { SHOPBASE } from './const.js';
 import { money_cnt } from './u_init.js';
@@ -1233,8 +1233,8 @@ export function find_justpicked(olist) {
  *
  * If ParanoidAutoAll, requires confirmation when 'A' has been picked.
  *
- * olist is the hero's invent chain (FOLLOW() by nobj); BY_NEXTHERE piles
- * are not ported here. pick_list is filled with { item: a_int, count }.
+ * olist is the hero's invent chain (FOLLOW() by nobj) or a floor pile's
+ * array (BY_NEXTHERE). pick_list is filled with { item: a_int, count }.
  */
 export async function query_category(qstr, /* query string */
                                      olist, /* the list to pick from */
@@ -1253,8 +1253,6 @@ export async function query_category(qstr, /* query string */
     pick_list.length = 0;
     if (!olist || (Array.isArray(olist) && !olist.length))
         return 0;
-    if ((qflags & BY_NEXTHERE) !== 0)
-        throw new Error('query_category(): a floor pile (BY_NEXTHERE) not ported yet');
     if ((qflags & UNPAID_TYPES) !== 0 && count_unpaid(olist))
         do_unpaid = true;
     /* caller only passes BILLED_TYPES when there are some used up items
@@ -2091,7 +2089,7 @@ export async function pick_obj(otmp) {
     const result = await addinv(otmp);
     /* if you're taking a shop item from outside the shop, make shk notice */
     if (rob)
-        throw new Error('pick_obj(): remote_burglary() not ported yet');
+        await remote_burglary(ox, oy);
 
     return result;
 }
@@ -3357,6 +3355,7 @@ async function in_container(obj) {
     }
 
     freeinv(obj);
+    await sting_done();
 
     if (obj_is_burning(obj)) /* this used to be part of freeinv() */
         /* (void) */ await snuff_lit(obj);
@@ -3500,7 +3499,7 @@ async function out_container(obj) {
         await addtobill(obj, false, false, false);
     }
     if (is_pick(obj) && obj.unpaid)
-        throw new Error('out_container(): pick_pick() not ported yet');
+        await pick_pick(obj); /* shopkeeper feedback */
 
     otmp = await addinv(obj);
     await pickup_prinv(otmp, count, "removing");

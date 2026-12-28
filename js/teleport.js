@@ -16,10 +16,10 @@ import { game } from './gstate.js';
 import { make_blinded } from './potion.js';
 import { remove_worm, place_worm_tail_randomly } from './worm.js';
 import { rn2, rnl } from './rng.js';
-import { pline, pline_mon, verbalize } from './display.js';
+import { pline, pline_mon, verbalize, docrt } from './display.js';
 import { tty_getlin, tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
 import { In_endgame, In_quest, In_mines, TELEPORT_CONTROL, STUNNED, CONFUSION,
-         is_hole, is_pit, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE, PICK_ONE, I_SPECIAL, FORCETRAP } from './const.js';
+         is_hole, is_pit, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE, PICK_ONE, I_SPECIAL, FORCETRAP, u_at } from './const.js';
 import { dunlevs_in_dungeon, In_hell, depth, get_level, on_level, find_hell,
          print_dungeon, ledger_no, single_level_branch } from './dungeon.js';
 import { schedule_goto, UTOTYPE_NONE, UTOTYPE_ATSTAIRS, UTOTYPE_PORTAL } from './do.js';
@@ -37,7 +37,7 @@ import { newsym, canseemon, canspotmon, sensemon, see_monsters } from './display
 import { couldsee, vision_recalc } from './vision.js';
 import { u_on_newpos, somexyspace } from './mklev.js';
 import { search_special } from './sounds.js';
-import { nomul, spoteffects, switch_terrain, invocation_message } from './hack.js';
+import { nomul, spoteffects, switch_terrain, invocation_message, check_special_room } from './hack.js';
 import { VIBRATING_SQUARE, deltrap, unconscious } from './trap.js';
 import { PASSES_WALLS, ANTIMAGIC } from './const.js';
 import { M1_FLY } from './monsters.js';
@@ -100,7 +100,7 @@ import { inhishop, make_angry_shk, costly_spot, find_objowner,
 import { inhistemple } from './priest.js';
 import { in_rooms as in_rooms_utm } from './hack.js';
 import { vault_occupied, findgd, uleftvault } from './vault.js';
-import { unstuck as unstuck_utm } from './mhitu.js';
+import { unstuck as unstuck_utm, unstuck } from './mhitu.js';
 import { TEMPLE as TEMPLE_UTM, engulfing_u as engulfing_u_utm } from './const.js';
 import { hideunder, is_home_elemental } from './makemon.js';
 import { buried_ball_to_punishment } from './dig.js';
@@ -1505,8 +1505,15 @@ export async function rloc_to_core(mtmp, x, y, rlocflags) {
     if (mtmp.wormno) /* now put down tail */
         place_worm_tail_randomly(mtmp, x, y);
 
-    if (u.ustuck === mtmp)
-        throw new Error('rloc_to_core(): u.ustuck teleporting not ported yet');
+    if (u.ustuck === mtmp) {
+        if (u.uswallow) {
+            await u_on_newpos(mtmp.mx, mtmp.my);
+            await check_special_room(false);
+            await docrt();
+        } else if (dist2(mtmp.mx, mtmp.my, u.ux, u.uy) > 2) { /* !m_next2u() */
+            await unstuck(mtmp);
+        }
+    }
 
     maybe_unhide_at(x, y);
     newsym(x, y);      /* update new location */
@@ -1519,7 +1526,9 @@ export async function rloc_to_core(mtmp, x, y, rlocflags) {
 
         set_msg_xy(x, y);
         mtmp.mstrategy &= ~STRAT_APPEARMSG; /* one chance only */
-        if (telemsg && (couldsee(x, y) || sensemon(mtmp))) {
+        if (mtmp === u.ustuck && !u_at(u.ux0, u.uy0)) {
+            await You(`and ${mon_nam(mtmp)} teleport together.`);
+        } else if (telemsg && (couldsee(x, y) || sensemon(mtmp))) {
             await pline(`${Monnam(mtmp)} vanishes and reappears${
                 next ? next
                 : nearu ? nearu

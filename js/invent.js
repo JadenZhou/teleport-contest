@@ -2143,8 +2143,7 @@ export async function ddoinv() {
 export function tally_BUCX(list, by_nexthere) {
     const t = { bcnt: 0, ucnt: 0, ccnt: 0, xcnt: 0, ocnt: 0, jcnt: 0 };
 
-    if (by_nexthere && !Array.isArray(list))
-        throw new Error('tally_BUCX(): a floor pile (by_nexthere) not ported yet');
+    void by_nexthere;
     for (const o of objchain_items(list)) { /* a JS floor pile is an array */
         /* priests always know bless/curse state */
         if (game.urole.mnum === M.PM_CLERIC)

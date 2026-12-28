@@ -18,7 +18,7 @@ import { pline, newsym, newsym_force, flush_screen, glyph_at, glyph_kind,
          back_to_glyph } from './display.js';
 import { invocation_pos } from './mklev.js';
 import { t_at } from './trap.js';
-import { VIBRATING_SQUARE, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE } from './const.js';
+import { VIBRATING_SQUARE, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_DOOR } from './const.js';
 import { tty_putstr, tty_clear_nhwindow, custompline, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu } from './wintty.js';
 import { visctrl, sgn } from './hacklib.js';
 import { handle_tip, is_valid_travelpt } from './hack.js';
@@ -275,7 +275,13 @@ export async function gather_locs_interesting(x, y, gloc) {
     if (filter === GFILTER_VIEW && !cansee(x, y))
         return false;
     if (filter === GFILTER_AREA)
-        throw new Error('gather_locs_interesting(): GFILTER_AREA not ported yet');
+{
+        const same_area = (x, y) => game.gloc_filter_map?.has(x * ROWNO + y);
+
+        if (!same_area(x, y) && !same_area(x - 1, y) && !same_area(x, y - 1)
+            && !same_area(x + 1, y) && !same_area(x, y + 1))
+            return false;
+    }
 
     const glyph = glyph_at(x, y);
     const sym = gloc_cmap_sym(glyph);
@@ -346,14 +352,62 @@ async function gather_locs(gloc) {
      */
     const arr = [];
 
-    /* gloc_filter_init(): only GFILTER_AREA needs setting up */
+    gloc_filter_init();
     for (let x = 1; x < COLNO; x++)
         for (let y = 0; y < ROWNO; y++)
             if (u_at(x, y) || await gather_locs_interesting(x, y, gloc))
                 arr.push({ x, y });
     arr.sort(cmp_coord_distu); /* qsort() */
-    /* gloc_filter_done() */
+    game.gloc_filter_map = null; /* gloc_filter_done() */
     return arr;
+}
+
+// C ref: getpos.c gloc_filter_classify_glyph()
+function gloc_filter_classify_glyph(glyph) {
+    const c = gloc_cmap_sym(glyph);
+
+    if (c === null)
+        return 0;
+    if (is_cmap_room(c) || (c >= 25 && c <= 37)) /* is_cmap_furniture(): S_upstair..S_fountain */
+        return 1;
+    else if (is_cmap_wall(c) || c === S_tree)
+        return 2;
+    else if (is_cmap_corr(c))
+        return 3;
+    else if (is_cmap_water(c))
+        return 4;
+    else if (is_cmap_lava(c))
+        return 5;
+    return 0;
+}
+
+// C ref: getpos.c gloc_filter_init(), gloc_filter_floodfill()
+/* whatis_filter:area -- game.gloc_filter_map is the set of spots joined to
+   the hero's by terrain of the same sort */
+function gloc_filter_init() {
+    const u = game.u;
+    let x = u.ux, y = u.uy;
+
+    if (game.iflags.getloc_filter !== GFILTER_AREA)
+        return;
+    const map = game.gloc_filter_map = new Set();
+    /* special case: if we're in a doorway, try to figure out which
+       direction we're moving, and use that side of the doorway */
+    if (IS_DOOR(game.level.at(x, y).typ)) {
+        if (!(u.dx || u.dy) || !isok(x + u.dx, y + u.dy))
+            return;
+        x += u.dx, y += u.dy;
+    }
+    const kind_at = (x, y) => gloc_filter_classify_glyph(back_to_glyph(x, y));
+    const kind = kind_at(x, y), todo = [[x, y]];
+    while (todo.length) {
+        [x, y] = todo.pop();
+        map.add(x * ROWNO + y);
+        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
+            if (isok(nx, ny) && !map.has(nx * ROWNO + ny)
+                && game.level.at(nx, ny).seenv && kind_at(nx, ny) === kind)
+                todo.push([nx, ny]);
+    }
 }
 
 // C ref: getpos.c getpos_refresh()

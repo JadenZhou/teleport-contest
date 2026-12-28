@@ -28,11 +28,11 @@ import { tty_yn_function, tty_putstr, tty_display_nhwindow } from './wintty.js';
 import { body_part, record_achievement } from './insight.js';
 import { poly_gender } from './polyself.js';
 import { is_demon, type_is_pname, resist_conflict,
-         nolimbs } from './mondata.js';
+         nolimbs, haseyes } from './mondata.js';
 import { search_special } from './sounds.js';
 import { mons, PM_GRID_BUG, PM_ROGUE, MS_ANIMAL, M1_HUMANOID, S_DOG,
          S_FELINE, S_RODENT, S_YETI } from './monsters.js';
-import { PICK_AXE, DWARVISH_MATTOCK } from './objects.js';
+import { PICK_AXE, DWARVISH_MATTOCK, is_pick } from './objects.js';
 import { pline, You, Your, pline_The, canseemon, canspotmon, sensemon,
          verbalize, You_hear } from './display.js';
 import { dist2, s_suffix } from './hacklib.js';
@@ -5296,6 +5296,43 @@ export async function check_unpaid_usage(otmp, altusage) {
         await exercise(A_WIS, true); /* you just got info */
     }
     eshkp.debit = (eshkp.debit || 0) + tmp;
+}
+
+// C ref: shk.c remote_burglary()
+/* used when picking up shop goods from outside the shop (grappling hook) */
+export async function remote_burglary(x, y) {
+    const shkp = shop_keeper(in_rooms(x, y, SHOPBASE).charCodeAt(0) || 0);
+    if (!shkp || !inhishop(shkp))
+        return; /* shk died, teleported, changed levels... */
+
+    const eshkp = shkp.mextra.eshk;
+    if (!eshkp.billct && !eshkp.debit) /* bill is settled */
+        return;
+
+    if (await rob_shop(shkp)) {
+        /*[might want to set 2nd arg based on distance from shop doorway]*/
+        await call_kops(shkp, false);
+    }
+}
+
+// C ref: shk.c pick_pick()
+/* called when hero takes a pick-axe out of a container inside a shop */
+export async function pick_pick(obj) {
+    if (obj.unpaid || !is_pick(obj))
+        return;
+    const shkp = shop_keeper((game.u.ushops || '').charCodeAt(0) || 0);
+    if (shkp && inhishop(shkp)) {
+        /* if you bring a sack of N picks into a shop to sell,
+           don't repeat this N times when they're taken out */
+        if (game.moves !== game.pickmovetime) {
+            if (!Deaf() && !muteshk(shkp))
+                await verbalize(`You sneaky ${cad(false)}!  Get out of here with that pick!`);
+            else
+                await pline(`${Shknam(shkp)} ${haseyes(shkp.data) ? "glares at"
+                             : "is dismayed because of"} your pick!`);
+        }
+        game.pickmovetime = game.moves;
+    }
 }
 
 // C ref: shk.c replshk()

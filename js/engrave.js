@@ -18,7 +18,7 @@ import { livelog_printf } from './display.js';
 import { LL_CONDUCT, is_hole, is_pit } from './const.js';
 import { P_SKILL, dry_a_towel } from './weapon.js';
 import { P_RIDING, P_BASIC } from './const.js';
-import { rn2, rnd, rn2_fnptr } from './rng.js';
+import { rn2, rnd, rn2_fnptr, ROLL_FROM } from './rng.js';
 import { DUST, BURN, ENGR_BLOOD, HEADSTONE, N_ENGRAVE, ICE, ROOM, GRAVE } from './const.js';
 import { getrumor, get_rnd_text, ENGRAVEFILE, EPITAPHFILE, MD_PAD_RUMORS } from './rumors.js';
 import { t_at } from './trap.js';
@@ -585,6 +585,19 @@ function doengrave_ctx_init(de) {
     de.frosted = is_ice(u.ux, u.uy);
 }
 
+/* C ref: engrave.c blind_writing[], decoded -- engraving polymorphed while blind */
+const blind_writing = [
+    "Ediard Asadov",
+    "Pedro Bucaneg",
+    "Howard Hille Johnson",
+    "John Milton",
+    "Petronella Moens",
+    "Maria Josefa Mujia",
+    "Melchiorre Murenu",
+    "Edith Ranum",
+    "Edward Rushton",
+];
+
 // C ref: engrave.c doengrave_sfx_item_WAN()
 /* special engraving effects for WAND objects */
 async function doengrave_sfx_item_WAN(de) {
@@ -638,7 +651,7 @@ async function doengrave_sfx_item_WAN(de) {
                    you're a _blind writer_ */
                 if (de.oetype)
                     de.type = de.oetype;
-                throw new Error('doengrave_sfx_item_WAN(): xcrypt(blengr()) not ported yet');
+                de.buf = ROLL_FROM(blind_writing); /* xcrypt(blengr()) */
             }
             de.dengr = true;
         }

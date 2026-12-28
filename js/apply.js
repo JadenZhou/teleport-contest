@@ -35,7 +35,7 @@ import { LEG as LEG_JP, FORCETRAP as FORCETRAP_JP, TOOKPLUNGE as TOOKPLUNGE_JP,
          KILLED_BY as KILLED_BY_JP, TT_BEARTRAP as TT_BEARTRAP_JP,
          TT_WEB as TT_WEB_JP, TT_LAVA as TT_LAVA_JP,
          TT_INFLOOR as TT_INFLOOR_JP } from './const.js';
-import { You, You_hear, pline_mon, vobj_at } from './display.js';
+import { You, You_hear, pline_mon, vobj_at, You_see } from './display.js';
 import { getobj, useup, useupf, obfree, hands_obj, addinv_nomerge } from './invent.js';
 import { check_capacity, spoteffects } from './hack.js';
 import { pick_lock } from './lock.js';
@@ -747,7 +747,13 @@ async function flip_through_book(obj) {
     await You(`flip through the pages of ${thesimpleoname(obj)}.`);
 
     if (obj.otyp === O.SPE_BOOK_OF_THE_DEAD) {
-        throw new Error('flip_through_book(): the Book of the Dead not ported yet');
+        if (!Deaf())
+            await You_hear(`the pages make an unpleasant ${
+                            Hallucination() ? "chuckling" : "rustling"} sound.`);
+        else if (!Blind())
+            await You_see(`the pages glow faintly ${hcolor("red")}.`);
+        else
+            await You_feel("the pages tremble.");
     } else if (Blind()) {
         await pline(`The pages feel ${Hallucination() ? "freshly picked"
                                                       : "rough and dry"}.`);

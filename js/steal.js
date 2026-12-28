@@ -13,7 +13,7 @@ import { cansee } from './vision.js';
 import { newsym, pline } from './display.js';
 import { distant_name, doname } from './objnam.js';
 import { Monnam } from './do_name.js';
-import { stackobj, carry_obj_effects } from './invent.js';
+import { stackobj, carry_obj_effects, obfree } from './invent.js';
 import { flooreffects, obj_no_longer_held } from './do.js';
 import { droppables, obj_resists } from './dogmove.js';
 import { artifact_exists, artifact_light, sting_done } from './artifact.js';
@@ -939,7 +939,15 @@ export async function relobj(mtmp, show,
 
     /* vault guard's gold goes away rather than be dropped... */
     if (mtmp.isgd && (mtmp.minvent || []).some(o => o.oclass === O.COIN_CLASS))
-        throw new Error('relobj(): vault guard gold not ported yet');
+{
+        const otmp = mtmp.minvent.findLast(o => o.oclass === O.COIN_CLASS); /* findgold() */
+
+        if (canspotmon(mtmp))
+            await pline(`${s_suffix(Monnam(mtmp))} gold ${
+                  canseemon(mtmp) ? "vanishes" : "seems to vanish"}.`);
+        obj_extract_self(otmp);
+        obfree(otmp, null);
+    }
 
     /* C's minvent chain head is the newest object, the last one in the
        JS minvent array */

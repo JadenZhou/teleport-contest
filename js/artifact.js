@@ -7,14 +7,29 @@
 // mk_artifact(). Artifact powers (spec_abon, spec_dbon, touch_artifact,
 // invoke, ...) and artidisco[] are not ported yet.
 
-import { body_part, mbodypart } from './insight.js';
+import { nomul, impossible, spoteffects } from './hack.js';
+import { sticks } from './engrave.js';
+import { set_ustuck } from './uhitm.js';
+import { monflee } from './monmove.js';
+import { dismount_steed } from './steed.js';
+import { charge_ok, recharge, litroom, lightdamage, seffects } from './read.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
+import { ATR_NONE } from './terminal.js';
+import { depth, find_hell, dunlevs_in_dungeon, ledger_no } from './dungeon.js';
+import { next_to_u, u_teleport_mon, level_tele } from './teleport.js';
+import { hold_another_object } from './wizcmds.js';
+import { getdir } from './cmd.js';
+import { spell_skilltype, spelleffects } from './spell.js';
+import { do_blinding_ray } from './apply.js';
+import { use_crystal_ball } from './detect.js';
+import { body_part, mbodypart, enlightenment } from './insight.js';
 import { On_stairs } from './dogmove.js';
 import { game } from './gstate.js';
-import { livelog_printf, verbalize } from './display.js';
-import { LL_ARTIFACT, NO_ROOM, Upolyd, NECK } from './const.js';
+import { livelog_printf, verbalize, canspotmon, map_invisible, shieldeff, newsym, Your } from './display.js';
+import { LL_ARTIFACT, NO_ROOM, Upolyd, NECK, NOTELL, STUNNED, CONFUSION, DISMOUNT_THROWN, SICK, BLINDED, SICK_ALL, GETOBJ_ALLOWCNT, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, In_endgame, isok, In_quest, MIGR_RANDOM, Never_mind, P_EXPERT, nothing_seems_to_happen, MAGICENLIGHTENMENT, ENL_GAMEINPROGRESS } from './const.js';
 import { inside_shop } from './shk.js';
 import { bare_artifactname } from './iactions.js';
-import { strncmpi, strcmpi, fuzzymatch } from './hacklib.js';
+import { strncmpi, strcmpi, fuzzymatch, upstart } from './hacklib.js';
 import * as O from './objects.js';
 import * as M from './monsters.js';
 import {
@@ -31,12 +46,12 @@ import {
 import { aligns } from './role.js';
 import { ART_EXCALIBUR, ART_NONARTIFACT,
          AFTER_LAST_ARTIFACT, ART_STING, ART_ORCRIST } from './artilist.js';
-import { rn2 } from './rng.js';
+import { rn2, rnz } from './rng.js';
 import { P_MAX_SKILL } from './weapon.js';
 import { P_SKILLED, P_BASIC, ONAME_NO_FLAGS, GETOBJ_EXCLUDE, GETOBJ_SUGGEST,
          GETOBJ_PROMPT, ECMD_CANCEL } from './const.js';
 import { getobj, nxtobj, useup } from './invent.js';
-import { mksobj, permapoisoned } from './mkobj.js';
+import { mksobj, permapoisoned, uncurse, weight } from './mkobj.js';
 import { oname, hcolor, mon_nam, Monnam } from './do_name.js';
 import { obj_shuffle_range, observe_object } from './o_init.js';
 import { ART_SUNSWORD, ART_MASTER_KEY_OF_THIEVERY } from './artilist.js';
@@ -44,12 +59,12 @@ import { HALLUC, PROTECTION } from './const.js';
 import { see_monsters } from './display.js';
 import { recalc_telepat_range, clear_bypasses, bypass_obj, nxt_unbypassed_obj,
          which_armor } from './worn.js';
-import { make_hallucinated } from './potion.js';
-import { invocation_pos } from './mklev.js';
+import { make_hallucinated, make_stunned, make_confused, burn_away_slime, make_sick, make_slimed, make_blinded } from './potion.js';
+import { invocation_pos, Inhell } from './mklev.js';
 import { You_cant } from './display.js';
-import { yname, otense } from './objnam.js';
+import { yname, otense, vtense, aobjnam } from './objnam.js';
 import { killer_xname } from './mthrowu.js';
-import { Maybe_Half_Phys, losehp, selftouch } from './trap.js';
+import { Maybe_Half_Phys, losehp, selftouch, untrap, float_up, float_down } from './trap.js';
 import { exercise } from './attrib.js';
 import { rnd, d } from './rng.js';
 import { You } from './display.js';
@@ -67,33 +82,33 @@ import { nonliving as nonliving_art, monhp_per_lvl } from './makemon.js';
 import { distant_name as distant_name_art, The as The_art } from './objnam.js';
 import { hcolor as hcolor_art } from './do_name.js';
 import { healup as healup_art } from './potion.js';
-import { healmon as healmon_art } from './mon.js';
+import { healmon as healmon_art, migrate_mon } from './mon.js';
 import { losexp as losexp_art } from './exper.js';
 
 /* C ref: artifact.c FATAL_DAMAGE_MODIFIER */
 const FATAL_DAMAGE_MODIFIER = 200;
 /* C ref: color.h NH_BLACK */
 const NH_BLACK_ART = "black";
-import { cansee as cansee_art } from './vision.js';
+import { cansee as cansee_art, couldsee } from './vision.js';
 import { mon_nam as mon_nam_art } from './do_name.js';
-import { destroy_items as destroy_items_art } from './zap.js';
+import { destroy_items as destroy_items_art, cancel_monst, resist_async, probe_monster, flashburn } from './zap.js';
 import { ignite_items as ignite_items_art } from './trap.js';
 import { wake_nearto as wake_nearto_art } from './mon.js';
 import { ART_TSURUGI_OF_MURAMASA, ART_VORPAL_BLADE } from './artilist.js';
 import { SLIMED as SLIMED_ART } from './const.js';
 import { defended, resists_fire, resists_cold, resists_elec, resists_poison,
          resists_drli, Resists_Elem, is_mplayer,
-         resists_ston, bigmonst, has_head, noncorporeal, amorphous } from './mondata.js';
+         resists_ston, bigmonst, has_head, noncorporeal, amorphous, attacktype, is_demon, is_dprince, is_dlord } from './mondata.js';
 import { STONE_RES } from './const.js';
 import { ART_GRIMTOOTH } from './artilist.js';
 import { ART_STORMBRINGER } from './artilist.js';
 import { Tobjnam } from './objnam.js';
 import { remove_worn_item } from './steal.js';
 import { freeinv, obfree } from './invent.js';
-import { hitfloor } from './dothrow.js';
-import { dropx, maybe_lvltport_feedback } from './do.js';
+import { hitfloor, throwit } from './dothrow.js';
+import { dropx, maybe_lvltport_feedback, goto_level } from './do.js';
 import { surface } from './iactions.js';
-import { Levitation, Blind, Hallucination } from './youprop.js';
+import { Levitation, Blind, Hallucination, BInvis } from './youprop.js';
 import { I_SPECIAL, TIMEOUT } from './const.js';
 import { IS_ALTAR } from './const.js';
 import { Antimagic, Hate_silver, Blind as Blind_art } from './youprop.js';
@@ -1138,8 +1153,8 @@ export async function set_artifact_intrinsic(otmp, on, wp_mask) {
             val = await make_hallucinated(...req.args);
         else if (req.what === 'see_monsters')
             await see_monsters();
-        else /* arti_invoke(otmp): turning off an invoked power */
-            throw new Error('set_artifact_intrinsic(): arti_invoke() not ported yet');
+        else /* turning off an invoked power */
+            await arti_invoke(otmp);
         r = gen.next(val);
     }
 }
@@ -1166,8 +1181,9 @@ export function set_artifact_intrinsic_sync(otmp, on, wp_mask) {
                 game.u.uprops[HALLUC_RES].extrinsic |= mask;
             else
                 game.u.uprops[HALLUC_RES].extrinsic &= ~mask;
-        } else { /* arti_invoke(otmp): turning off an invoked power */
-            throw new Error('set_artifact_intrinsic(): arti_invoke() not ported yet');
+        } else { /* turning off an invoked power; sting_done() waits for it */
+            const prev = game.sting_pending;
+            game.sting_pending = prev ? prev.then(() => arti_invoke(otmp)) : arti_invoke(otmp);
         }
         r = gen.next(false);
     }
@@ -1283,6 +1299,181 @@ export function attacks(adtyp, otmp) {
 
 const MB_MAX_DIEROLL = 8; /* rolls above this aren't magical */
 
+const mb_verb = [
+    ["probe", "stun", "scare", "cancel"],
+    ["prod", "amaze", "tickle", "purge"],
+];
+const MB_INDEX_PROBE = 0, MB_INDEX_STUN = 1, MB_INDEX_SCARE = 2, MB_INDEX_CANCEL = 3;
+
+// C ref: artifact.c Mb_hit()
+/* called when someone is being hit by Magicbane */
+async function Mb_hit(magr,    /* attacker */
+                      mdef,    /* defender */
+                      mb,      /* Magicbane */
+                      dmgp,    /* extra damage target will suffer */
+                      dieroll, /* d20 that has already scored a hit */
+                      vis,     /* whether the action can be seen */
+                      hittee)  /* target's name: "you" or mon_nam(mdef) */ {
+    const g = game, u = g.u;
+    const youattack = (magr === g.youmonst), youdefend = (mdef === g.youmonst);
+    let resisted = false, do_stun, result = false; /* no message given yet */
+    let scare_dieroll = MB_MAX_DIEROLL / 2;
+
+    /* the most severe effects are less likely at higher enchantment */
+    if (mb.spe >= 3)
+        scare_dieroll = Math.trunc(scare_dieroll / (1 << Math.trunc(mb.spe / 3)));
+    /* if target successfully resisted the artifact damage bonus,
+       reduce overall likelihood of the assorted special effects */
+    if (!g.spec_dbon_applies)
+        dieroll += 1;
+
+    /* might stun even when attempting a more severe effect, but
+       in that case it will only happen if the other effect fails;
+       extra damage will apply regardless; 3.4.1: sometimes might
+       just probe even when it hasn't been enchanted */
+    do_stun = (Math.max(mb.spe, 0) < rn2(g.spec_dbon_applies ? 11 : 7));
+
+    /* the special effects also boost physical damage */
+    let attack_indx = MB_INDEX_PROBE;
+    dmgp.val += rnd(4); /* (2..3)d4 */
+    if (do_stun) {
+        attack_indx = MB_INDEX_STUN;
+        dmgp.val += rnd(4); /* (3..4)d4 */
+    }
+    if (dieroll <= scare_dieroll) {
+        attack_indx = MB_INDEX_SCARE;
+        dmgp.val += rnd(4); /* (3..5)d4 */
+    }
+    if (dieroll <= Math.trunc(scare_dieroll / 2)) {
+        attack_indx = MB_INDEX_CANCEL;
+        dmgp.val += rnd(4); /* (4..6)d4 */
+    }
+
+    /* give the hit message prior to inflicting the effects */
+    const verb = mb_verb[Hallucination() ? 1 : 0][attack_indx];
+    if (youattack || youdefend || vis) {
+        result = true;
+        await pline_The_art(`magic-absorbing blade ${vtense(null, verb)} ${hittee}!`);
+        /* assume probing has some sort of noticeable feedback
+           even if it is being done by one monster to another */
+        if (attack_indx === MB_INDEX_PROBE && !canspotmon(mdef))
+            map_invisible(mdef.mx, mdef.my);
+    }
+
+    /* now perform special effects */
+    switch (attack_indx) {
+    case MB_INDEX_CANCEL: {
+        const old_mdat = youdefend ? g.youmonst.data : mdef.data;
+        /* No mdef->mcan check: even a cancelled monster can be polymorphed
+         * into a golem, and the "cancel" effect acts as if some magical
+         * energy remains in spellcasting defenders to be absorbed later.
+         */
+        if (!await cancel_monst(mdef, mb, youattack, false, false)) {
+            resisted = true;
+        } else {
+            do_stun = false;
+            if (youdefend) {
+                if (g.youmonst.data !== old_mdat)
+                    dmgp.val = 0; /* rehumanized, so no more damage */
+                if (u.uenmax > 0) {
+                    u.uenmax--;
+                    if (u.uen > 0)
+                        u.uen--;
+                    g.disp_botl = true;
+                    await You("lose magical energy!");
+                }
+            } else {
+                /* canceled shapeshifter/vamp may have changed forms, so
+                   update its name if necessary */
+                if (mdef.data !== old_mdat)
+                    hittee = mon_nam(mdef);
+                if (mdef.data === M.mons[M.PM_CLAY_GOLEM])
+                    mdef.mhp = 1; /* cancelled clay golems will die */
+                if (youattack && attacktype(mdef.data, M.AT_MAGC)) {
+                    u.uenmax++;
+                    if (u.uenmax > u.uenpeak)
+                        u.uenpeak = u.uenmax;
+                    u.uen++;
+                    g.disp_botl = true;
+                    await You("absorb magical energy!");
+                }
+            }
+        }
+        break;
+    }
+    case MB_INDEX_SCARE:
+        if (youdefend) {
+            if (Antimagic()) {
+                resisted = true;
+            } else {
+                nomul(-3);
+                g.multi_reason = "being scared stiff";
+                g.nomovemsg = "";
+                if (magr && magr === u.ustuck && sticks(g.youmonst.data)) {
+                    set_ustuck(null);
+                    await You(`release ${mon_nam(magr)}!`);
+                }
+            }
+        } else {
+            if (rn2(2) && await resist_async(mdef, O.WEAPON_CLASS, 0, NOTELL))
+                resisted = true;
+            else
+                await monflee(mdef, 3, false, (mdef.mhp > dmgp.val));
+        }
+        if (!resisted)
+            do_stun = false;
+        break;
+
+    case MB_INDEX_STUN:
+        do_stun = true; /* (this is redundant...) */
+        break;
+
+    case MB_INDEX_PROBE:
+        if (youattack && (mb.spe === 0 || !rn2(3 * Math.abs(mb.spe)))) {
+            await pline_The_art(`${verb} is insightful.`);
+            /* pre-damage status */
+            await probe_monster(mdef);
+        }
+        break;
+    }
+    /* stun if that was selected and a worse effect didn't occur */
+    if (do_stun) {
+        if (youdefend)
+            await make_stunned((u.uprops[STUNNED].intrinsic & TIMEOUT) + 3, false);
+        else
+            mdef.mstun = 1;
+        /* avoid extra stun message below if we used mb_verb["stun"] above */
+        if (attack_indx === MB_INDEX_STUN)
+            do_stun = false;
+    }
+    /* lastly, all this magic can be confusing... */
+    const do_confuse = !rn2(12);
+    if (do_confuse) {
+        if (youdefend)
+            await make_confused((u.uprops[CONFUSION].intrinsic & TIMEOUT) + 4, false);
+        else
+            mdef.mconf = 1;
+    }
+
+    /* now give message(s) describing side-effects; Use fakename
+       so vtense() won't be fooled by assigned name ending in 's' */
+    const fakename = youdefend ? "you" : "mon";
+    if (youattack || youdefend || vis) {
+        hittee = upstart(hittee); /* capitalize */
+        if (resisted) {
+            await pline(`${hittee} ${vtense(fakename, "resist")}!`);
+            await shieldeff(youdefend ? u.ux : mdef.mx, youdefend ? u.uy : mdef.my);
+        }
+        if ((do_stun || do_confuse) && g.flags.verbose) {
+            await pline(`${hittee} ${vtense(fakename, "are")} ${do_stun ? "stunned" : ""}${
+                  (do_stun && do_confuse) ? " and " : ""}${do_confuse ? "confused" : ""}${
+                  (do_stun && do_confuse) ? '!' : '.'}`);
+        }
+    }
+
+    return result;
+}
+
 // C ref: artifact.c artifact_hit()
 /* Function used when someone attacks someone else with an artifact
  * weapon.  Only adds the special (artifact) damage, and returns a 1 if it
@@ -1340,7 +1531,7 @@ export async function artifact_hit(
             await ignite_items_art(mdef.minvent);
         }
         if (youdefend && game.u.uprops[SLIMED_ART].intrinsic)
-            throw new Error('artifact_hit(): burn_away_slime() not ported yet');
+            await burn_away_slime();
         return realizes_damage;
     }
     if (attacks(M.AD_COLD, otmp)) {
@@ -1381,7 +1572,7 @@ export async function artifact_hit(
 
     if (attacks(M.AD_STUN, otmp) && dieroll <= MB_MAX_DIEROLL) {
         /* Magicbane's special attacks (possibly modifies hittee[]) */
-        throw new Error('artifact_hit(): Mb_hit() not ported yet');
+        return await Mb_hit(magr, mdef, otmp, dmgp, dieroll, vis, hittee);
     }
 
     if (!game.spec_dbon_applies) {
@@ -1739,8 +1930,8 @@ async function untouchable(
                and possibly dropped (depending upon caller); if dropped,
                carried effect was turned off, else we leave that alone;
                we turn off invocation property here if still carried */
-            if (invoked && obj)
-                throw new Error('untouchable(): arti_invoke() not ported yet');
+            if (invoked && obj.where === 'OBJ_INVENT')
+                await arti_invoke(obj); /* reverse #invoke */
             return true;
         }
     }
@@ -1786,7 +1977,7 @@ export async function retouch_equipment(
            hero's inventory, but remove_worn_item() will be harmless for
            saddle and we're suppressing drop, so this works as intended */
         if (await untouchable(obj, false))
-            throw new Error('retouch_equipment(): dismount_steed(DISMOUNT_THROWN) not ported yet');
+            await dismount_steed(DISMOUNT_THROWN);
     }
 
     dropit = (dropflag === 1); /* all untouchable items */
@@ -1800,7 +1991,7 @@ export async function retouch_equipment(
 
     if (had_rings !== ((g.uleft ? 1 : 0) + (g.uright ? 1 : 0))
         && g.uarmg && g.uarmg.cursed)
-        throw new Error('retouch_equipment(): uncurse(uarmg) not ported yet');
+        await uncurse(g.uarmg); /* temporary? hack for ring removal plausibility */
     if (had_gloves && !g.uarmg)
         await selftouch("After losing your gloves, you");
 
@@ -1957,11 +2148,327 @@ export async function doinvoke() {
     return await arti_invoke(obj);
 }
 
-// C ref: artifact.c arti_invoke() -- objects without an invoke power;
-// the invoke powers themselves aren't ported yet
+// C ref: artifact.c nothing_special()
+async function nothing_special(obj) {
+    if (obj.where === 'OBJ_INVENT') /* carried(obj) */
+        await You_feel_art("a surge of power, but nothing seems to happen.");
+}
+
+// C ref: artifact.c invoke_healing()
+async function invoke_healing(obj) {
+    const u = game.u, P = u.uprops;
+    let healamt = Math.trunc((u.uhpmax + 1 - u.uhp) / 2);
+    const creamed = u.ucreamed || 0;
+
+    if (Upolyd())
+        healamt = Math.trunc((u.mhmax + 1 - u.mh) / 2);
+    const Sick = P[SICK].intrinsic, Slimed = P[SLIMED_ART].intrinsic,
+          BlindedTimeout = P[BLINDED].intrinsic & TIMEOUT;
+    if (healamt || Sick || Slimed || P[BLINDED].intrinsic > creamed)
+        await You_feel_art("better.");
+    if (healamt || Sick || Slimed || BlindedTimeout > creamed) {
+        await You_feel_art(`${
+                 (!healamt && !Sick && !Slimed
+                  /* when healing temporary blindness (aside from
+                     goop covering face), might still be blind
+                     due to PermaBlind or eyeless polymorph;
+                     vary the message in that situation */
+                  && (P[BLINDED].intrinsic & ~TIMEOUT) !== 0) ? "slightly " : ""}better.`);
+    } else {
+        await nothing_special(obj);
+        return ECMD_TIME;
+    }
+    if (healamt > 0) {
+        if (Upolyd())
+            u.mh += healamt;
+        else
+            u.uhp += healamt;
+    }
+    if (P[SICK].intrinsic)
+        await make_sick(0, null, false, SICK_ALL);
+    if (P[SLIMED_ART].intrinsic)
+        await make_slimed(0, null);
+    if ((P[BLINDED].intrinsic & TIMEOUT) > creamed)
+        await make_blinded(creamed, false);
+    game.disp_botl = true;
+    return ECMD_TIME;
+}
+
+// C ref: artifact.c invoke_energy_boost()
+async function invoke_energy_boost(obj) {
+    const u = game.u;
+    let epboost = Math.trunc((u.uenmax + 1 - u.uen) / 2);
+
+    if (epboost > 120)
+        epboost = 120; /* arbitrary */
+    else if (epboost < 12)
+        epboost = u.uenmax - u.uen;
+    if (epboost) {
+        u.uen += epboost;
+        game.disp_botl = true;
+        await You_feel_art("re-energized.");
+    } else {
+        await nothing_special(obj);
+    }
+    return ECMD_TIME;
+}
+
+// C ref: artifact.c invoke_charge_obj()
+async function invoke_charge_obj(obj) {
+    const oart = get_artifact(obj);
+    const otmp = await getobj("charge", charge_ok, GETOBJ_PROMPT | GETOBJ_ALLOWCNT);
+
+    if (!otmp) {
+        obj.age = 0;
+        return ECMD_CANCEL;
+    }
+    const b_effect = (obj.blessed && (oart.role === game.urole.mnum
+                                      || oart.role === NON_PM));
+    await recharge(otmp, b_effect ? 1 : obj.cursed ? -1 : 0);
+    return ECMD_TIME;
+}
+
+// C ref: artifact.c invoke_create_portal()
+async function invoke_create_portal(obj) {
+    const u = game.u, dungeons = game.dungeons;
+    let i, num_ok_dungeons = 0, last_ok_dungeon = 0;
+    const newlev = { dnum: 0, dlevel: 0 };
+    const tmpwin = tty_create_nhwindow(NHW_MENU);
+
+    tty_start_menu(tmpwin, MENU_BEHAVE_STANDARD);
+    /* use index+1 (can't use 0) as identifier */
+    for (i = 0; i < game.n_dgns; i++) {
+        if (!dungeons[i].dunlev_ureached)
+            continue;
+        if (i === game.dungeon_topology.d_tutorial_dnum) /* can't portal into tutorial */
+            continue;
+        tty_add_menu(tmpwin, null, i + 1, 0, 0, ATR_NONE, NO_COLOR,
+                     dungeons[i].dname, MENU_ITEMFLAGS_NONE);
+        num_ok_dungeons++;
+        last_ok_dungeon = i;
+    }
+    tty_end_menu(tmpwin, "Open a portal to which dungeon?");
+    if (num_ok_dungeons > 1) {
+        /* more than one entry; display menu for choices */
+        const { n, selected } = await tty_select_menu(tmpwin, PICK_ONE);
+        if (n <= 0) {
+            await tty_destroy_nhwindow(tmpwin);
+            await nothing_special(obj);
+            return ECMD_TIME;
+        }
+        i = selected[0].item - 1;
+    } else
+        i = last_ok_dungeon; /* also first & only OK dungeon */
+    await tty_destroy_nhwindow(tmpwin);
+
+    /*
+     * i is now index into dungeon structure for the new dungeon.
+     * Find the closest level in the given dungeon, open
+     * a use-once portal to that dungeon and go there.
+     * The closest level is either the entry or dunlev_ureached.
+     */
+    newlev.dnum = i;
+    if (dungeons[i].depth_start >= depth(u.uz))
+        newlev.dlevel = dungeons[i].entry_lev;
+    else
+        newlev.dlevel = dungeons[i].dunlev_ureached;
+
+    if (u.uhave.amulet || In_endgame(u.uz) || In_endgame(newlev)
+        || newlev.dnum === u.uz.dnum || !await next_to_u()) {
+        await You_feel_art("very disoriented for a moment.");
+    } else {
+        if (!Blind_art())
+            await You("are surrounded by a shimmering sphere!");
+        else
+            await You_feel_art("weightless for a moment.");
+        await goto_level(newlev, false, false, false);
+    }
+    return ECMD_TIME;
+}
+
+// C ref: artifact.c invoke_create_ammo()
+async function invoke_create_ammo(obj) {
+    const otmp = mksobj(O.ARROW, true, false);
+
+    otmp.blessed = obj.blessed;
+    otmp.cursed = obj.cursed;
+    otmp.bknown = obj.bknown;
+    otmp.oeroded = otmp.oeroded2 = 0;
+    if (obj.blessed) {
+        if (otmp.spe < 0)
+            otmp.spe = 0;
+        otmp.quan += rnd(10);
+    } else if (obj.cursed) {
+        if (otmp.spe > 0)
+            otmp.spe = 0;
+    } else
+        otmp.quan += rnd(5);
+    otmp.owt = weight(otmp);
+    await hold_another_object(otmp, "Suddenly %s out.", aobjnam(otmp, "fall"), null);
+    return ECMD_TIME;
+}
+
+// C ref: artifact.c invoke_banish()
+async function invoke_banish() {
+    const u = game.u;
+    let nvanished = 0, nstayed = 0;
+    let mtmp, mtmp2;
+    const dest = { dnum: 0, dlevel: 0 };
+
+    find_hell(dest);
+
+    for (mtmp = game.fmon; mtmp; mtmp = mtmp2) {
+        let chance = 1;
+
+        mtmp2 = mtmp.nmon;
+        if (mtmp.mhp < 1 || !isok(mtmp.mx, mtmp.my))
+            continue;
+        if (!is_demon(mtmp.data) && mtmp.data.mlet !== M.S_IMP)
+            continue;
+        if (!couldsee(mtmp.mx, mtmp.my))
+            continue;
+        if (mtmp.data.msound === M.MS_NEMESIS)
+            continue;
+
+        if (In_quest(u.uz) && !game.quest_status.killed_nemesis)
+            chance += 10;
+        if (is_dprince(mtmp.data))
+            chance += 2;
+        if (is_dlord(mtmp.data))
+            chance++;
+
+        mtmp.msleeping = mtmp.mtame = mtmp.mpeaceful = 0;
+        if (chance <= 1 || !rn2(chance)) {
+            if (!Inhell()) {
+                nvanished++;
+                /* banish to a random level in Gehennom */
+                dest.dlevel = rn2(dunlevs_in_dungeon(dest));
+                await migrate_mon(mtmp, ledger_no(dest), MIGR_RANDOM);
+            } else {
+                await u_teleport_mon(mtmp, false);
+            }
+        } else {
+            nstayed++;
+        }
+    }
+
+    if (nvanished) {
+        const subject = nvanished === 1 ? "demon" : "demons";
+
+        await pline(`${nstayed ? ((nvanished > nstayed)
+                                  ? "Most of the"
+                                  : "Some of the")
+                               : "The"} ${subject} ${
+              vtense(subject, "disappear")} in a cloud of brimstone!`);
+    }
+    return ECMD_TIME;
+}
+
+// C ref: artifact.c invoke_fling_poison()
+async function invoke_fling_poison(obj) {
+    if (await getdir(null)) {
+        const venom = rn2(2) ? O.BLINDING_VENOM : O.ACID_VENOM;
+        const otmp = mksobj(venom, true, false);
+
+        otmp.spe = 1; /* the poison is yours */
+        await throwit(otmp, 0, false, null);
+    } else {
+        /* no direction picked */
+        await pline(Never_mind);
+        obj.age = game.moves;
+        return ECMD_CANCEL;
+    }
+    return ECMD_TIME;
+}
+
+// C ref: artifact.c invoke_storm_spell()
+async function invoke_storm_spell(obj) {
+    const storm = get_artifact(obj).inv_prop === SNOWSTORM ? O.SPE_CONE_OF_COLD
+                                                           : O.SPE_FIREBALL;
+    const sk = game.u.weapon_skills[spell_skilltype(storm)];
+    const expertise = sk.skill;
+
+    sk.skill = P_EXPERT;
+    await spelleffects(storm, false, true);
+    sk.skill = expertise;
+    return ECMD_TIME;
+}
+
+// C ref: artifact.c invoke_blinding_ray()
+async function invoke_blinding_ray(obj) {
+    const u = game.u;
+
+    if (await getdir(null)) {
+        if (u.dx || u.dy) {
+            await do_blinding_ray(obj);
+        } else if (u.dz) {
+            /* up or down => light this map spot; litroom() uses
+               radius 0 for Sunsword, except on Rogue level where
+               whole room gets lit and corridor spots remain unlit */
+            await litroom(true, obj);
+            const lev = game.level.at(u.ux, u.uy);
+            await pline((!Blind_art() && lev.lit && !lev.waslit)
+                        ? "It is lit here now." : nothing_seems_to_happen);
+        } else { /* zapyourself() */
+            const vulnerable = (u.umonnum === M.PM_GREMLIN);
+            const damg = obj.blessed ? 15 : !obj.cursed ? 10 : 5;
+
+            if (vulnerable) /* could be fatal if Unchanging */
+                await lightdamage(obj, true, 2 * damg);
+
+            if (!await flashburn(damg + rnd(damg), false) && !vulnerable)
+                await pline(nothing_seems_to_happen);
+        }
+    } else {
+        /* no direction picked */
+        await pline(Never_mind);
+        obj.age = game.moves;
+        return ECMD_CANCEL;
+    }
+    return ECMD_TIME;
+}
+
+// C ref: artifact.c arti_invoke_cost(), arti_invoke_cost_pw()
+/* return TRUE if artifact object's invoke cost can be paid (and pay it) */
+async function arti_invoke_cost(obj) {
+    const u = game.u;
+
+    if (obj.age > game.moves) {
+        const { inv_prop } = get_artifact(obj);
+        /* pretend it's a level 5 spell */
+        const pw_cost = (inv_prop === FLING_POISON || inv_prop === BLINDING_RAY)
+                        ? 5 * 5 /* SPELL_LEV_PW(5) */ : -1;
+
+        if (pw_cost < 0 || u.uen < pw_cost) {
+            await arti_tired(obj);
+            return false;
+        } else {
+            /* you pay invoke cost with your own magic */
+            await You_feel_art("drained...");
+            u.uen -= pw_cost;
+            game.disp_botl = true;
+        }
+    } else {
+        obj.age = game.moves + rnz(100);
+    }
+    return true;
+}
+
+async function arti_tired(obj) {
+    /* the artifact is tired :-) */
+    await You_feel_art(`that ${the(xname(obj))} ${otense(obj, "are")} ignoring you.`);
+    /* and just got more so; patience is essential... */
+    obj.age += d(3, 10);
+}
+
+// C ref: artifact.c arti_invoke()
 async function arti_invoke(obj) {
-    if (!obj)
-        throw new Error('arti_invoke without obj'); /* impossible() */
+    const u = game.u;
+
+    if (!obj) {
+        impossible("arti_invoke without obj");
+        return ECMD_OK;
+    }
     if (O.objects[obj.otyp].mod_invokable) {
         const used = await ext_object_used(obj, 'invoke');
         if (used === 'used_up')
@@ -1971,16 +2478,107 @@ async function arti_invoke(obj) {
         return ECMD_TIME;
     }
     const oart = get_artifact(obj);
-    if (oart === artilist()[ART_NONARTIFACT] || !oart.inv_prop) {
+    const { inv_prop } = oart;
+    if (oart === artilist()[ART_NONARTIFACT] || !inv_prop) {
         if (obj.otyp === O.CRYSTAL_BALL)
-            throw new Error('arti_invoke(): use_crystal_ball() not ported yet');
+            await use_crystal_ball({ obj });
         else
             await pline(nothing_happens);
         return ECMD_TIME;
     }
 
     /* It's a special power, not "just" a property */
-    throw new Error('arti_invoke(): artifact invoke powers (arti_invoke_cost(), invoke_*()) not ported yet');
+    if (inv_prop > LAST_PROP) {
+        if (!await arti_invoke_cost(obj))
+            return ECMD_TIME;
+
+        switch (inv_prop) {
+        case TAMING: /* neither cursed nor blessed */
+            await seffects({ otyp: O.SCR_TAMING, oclass: 0, quan: 0, spe: 0,
+                             blessed: false, cursed: false });
+            return ECMD_TIME;
+        case HEALING:
+            return await invoke_healing(obj);
+        case ENERGY_BOOST:
+            return await invoke_energy_boost(obj);
+        case UNTRAP:
+            if (!await untrap(true, 0, 0, null)) {
+                obj.age = 0; /* don't charge for changing their mind */
+                return ECMD_CANCEL;
+            }
+            return ECMD_TIME;
+        case CHARGE_OBJ:
+            return await invoke_charge_obj(obj);
+        case LEV_TELE:
+            await level_tele();
+            return ECMD_TIME;
+        case CREATE_PORTAL:
+            return await invoke_create_portal(obj);
+        case ENLIGHTENING:
+            await enlightenment(MAGICENLIGHTENMENT, ENL_GAMEINPROGRESS);
+            return ECMD_TIME;
+        case CREATE_AMMO:
+            return await invoke_create_ammo(obj);
+        case BANISH:
+            return await invoke_banish();
+        case FLING_POISON:
+            return await invoke_fling_poison(obj);
+        case SNOWSTORM:
+        case FIRESTORM:
+            return await invoke_storm_spell(obj);
+        case BLINDING_RAY:
+            return await invoke_blinding_ray(obj);
+        }
+        return ECMD_OK;
+    }
+
+    const prop = u.uprops[inv_prop];
+    const eprop = (prop.extrinsic ^= W_ARTI), iprop = prop.intrinsic;
+    const on = (eprop & W_ARTI) !== 0; /* true if prop just set */
+
+    if (on && obj.age > game.moves) {
+        prop.extrinsic ^= W_ARTI;
+        await arti_tired(obj); /* can't just keep repeatedly trying */
+        return ECMD_TIME;
+    } else if (!on) {
+        /* when turning off property, determine downtime */
+        /* arbitrary for now until we can tune this -dlc */
+        obj.age = game.moves + rnz(100);
+    }
+
+    if ((eprop & ~W_ARTI) || iprop) {
+        /* you had the property from some other source too */
+        await nothing_special(obj);
+        return ECMD_TIME;
+    }
+    switch (inv_prop) {
+    case CONFLICT:
+        if (on)
+            await You_feel_art("like a rabble-rouser.");
+        else
+            await You_feel_art("the tension decrease around you.");
+        break;
+    case LEVITATION:
+        if (on) {
+            await float_up();
+            await spoteffects(false);
+        } else
+            await float_down(I_SPECIAL | TIMEOUT, W_ARTI);
+        break;
+    case INVIS:
+        if (BInvis() || Blind_art()) {
+            await nothing_special(obj);
+            return ECMD_TIME;
+        }
+        newsym(u.ux, u.uy);
+        if (on)
+            await Your(`body takes on a ${
+                        Hallucination() ? "normal" : "strange"} transparency...`);
+        else
+            await Your("body seems to unfade...");
+        break;
+    }
+    return ECMD_TIME;
 }
 
 // C ref: artifact.c is_magic_key()

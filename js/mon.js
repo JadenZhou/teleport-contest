@@ -194,7 +194,7 @@ import { m_unleash, leashable } from './apply.js';
 import { obj_extract_self } from './mkobj.js';
 import { possibly_unwield } from './weapon.js';
 import { split_mon } from './potion.js';
-import { hot_pursuit } from './shk.js';
+import { hot_pursuit, replshk } from './shk.js';
 import { safe_oname } from './do_name.js';
 import { artifact_exists } from './artifact.js';
 import { DISMOUNT_GENERIC, EXPL_FIERY } from './const.js';
@@ -667,7 +667,7 @@ export function replmon(mtmp, mtmp2) {
     if (u.usteed === mtmp)
         u.usteed = mtmp2;
     if (mtmp2.isshk)
-        throw new Error('replmon(): replshk() not ported yet');
+        replshk(mtmp, mtmp2);
 
     /* discard the old monster: dealloc_monst(mtmp) */
 }

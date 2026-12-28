@@ -5452,7 +5452,7 @@ export async function montraits(
         if (mtmp2.isshk) {
             /* neweshk(mtmp); *ESHK(mtmp) = *ESHK(mtmp2); ...; and
                replmon()'s replshk() */
-            throw new Error('montraits(): shopkeeper traits (replshk()) not ported yet');
+            mtmp.mextra = { ...mtmp.mextra, eshk: { ...mtmp2.mextra.eshk } };
         }
         replmon_rv(mtmp, mtmp2);
         newsym(mtmp2.mx, mtmp2.my); /* Might now be invisible */

@@ -553,6 +553,7 @@ async function throw_gold(obj) {
         return ECMD_CANCEL;
     }
     freeinv(obj);
+    await sting_done();
     if (u.uswallow) {
         let swallower = mon_nam(u.ustuck);
 

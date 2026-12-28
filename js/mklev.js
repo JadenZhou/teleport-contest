@@ -5,7 +5,10 @@
 // room placement, corridors, doors, stairs, niches, and fill.
 // Uses the real game PRNG (not a separate layout PRNG) for bit-exact parity.
 
-import { revive } from './zap.js';
+import { tty_display_nhwindow } from './wintty.js';
+import { obfree } from './invent.js';
+import { does_block, unblock_point } from './vision.js';
+import { revive, fracture_rock } from './zap.js';
 import { game } from './gstate.js';
 import { begin_burn } from './timeout.js';
 import { GameMap } from './game.js';
@@ -31,7 +34,7 @@ import { create_des_coder, reset_xystart_size, fill_special_room, inside_room,
          SPLEV_LEFT, SPLEV_CENTER, SPLEV_RIGHT, TOP, BOTTOM } from './sp_lev.js';
 import { getbones } from './bones.js';
 import { u_on_rndspot } from './do.js';
-import { set_wall_state, see_nearby_objects, map_location, gbuf_keep, cliparound } from './display.js';
+import { set_wall_state, see_nearby_objects, map_location, gbuf_keep, cliparound, pline_The, flush_screen, nh_delay_output, newsym } from './display.js';
 import {
     COLNO, ROWNO, STONE, ROOM, CORR, DOOR, STAIRS,
     HWALL, VWALL, TLCORNER, TRCORNER, BLCORNER, BRCORNER,
@@ -51,12 +54,11 @@ import {
     MKTRAP_MAZEFLAG, MKTRAP_NOSPIDERONWEB, MKTRAP_NOVICTIM, LA_UP, LA_DOWN,
     BR_PORTAL, BR_NO_END1, BR_NO_END2, Is_botlevel, Is_stronghold, In_mines,
     In_quest, In_V_tower, Is_oracle_level, Is_rogue_level, In_endgame,
-    Is_waterlevel, is_hole, is_pit, CLOUD } from './const.js';
+    Is_waterlevel, is_hole, is_pit, CLOUD, TT_BURIEDBALL, IN_SIGHT, COULD_SEE, NO_TRAP_FLAGS } from './const.js';
 import {
     SPBOOK_no_NOVEL, next_ident, blessorcurse, curse, mksobj, mksobj_at,
     mkobj, mkobj_at, mkgold, mkcorpstat, rndmonnum, set_corpsenm,
-    CORPSTAT_INIT, weight, add_to_container, mk_tt_object, dealloc_obj,
-} from './mkobj.js';
+    CORPSTAT_INIT, weight, add_to_container, mk_tt_object, dealloc_obj, obj_extract_self } from './mkobj.js';
 import { breaktest } from './dothrow.js';
 import { mkclass, makemon, m_at, sobj_at, set_malign, mongets, ndemon, is_pool,
          is_lava, set_mimic_sym, makemon_msg } from './makemon.js';
@@ -79,15 +81,14 @@ import {
 import { rloc, enexto } from './teleport.js';
 import { MACE, LUMP_OF_ROYAL_JELLY } from './objects.js';
 import { makeroguerooms, makerogueghost } from './extralev.js';
-import { add_to_buried } from './dig.js';
+import { add_to_buried, buried_ball_to_punishment } from './dig.js';
 import { shtypes } from './shknam.js';
 import {
     NO_TRAP, TRAPNUM, ARROW_TRAP, DART_TRAP, ROCKTRAP, SQKY_BOARD, LANDMINE,
     ROLLING_BOULDER_TRAP, SLP_GAS_TRAP, RUST_TRAP, FIRE_TRAP, PIT, SPIKED_PIT,
     HOLE, TRAPDOOR, TELEP_TRAP, LEVEL_TELEP, MAGIC_PORTAL, WEB, STATUE_TRAP,
     MAGIC_TRAP, POLY_TRAP, VIBRATING_SQUARE, TRAPPED_DOOR, TRAPPED_CHEST,
-    BEAR_TRAP, maketrap, t_at, deltrap, undestroyable_trap,
-} from './trap.js';
+    BEAR_TRAP, maketrap, t_at, deltrap, undestroyable_trap, reset_utrap, mintrap } from './trap.js';
 import { Blind, Hallucination, Flying, Levitation } from './youprop.js';
 import { Race_if, Upolyd, u_at, FOOT } from './const.js';
 import { You } from './display.js';
@@ -95,7 +96,7 @@ import { makeplural } from './objnam.js';
 import { body_part } from './insight.js';
 import { oinit } from './o_init.js';
 import { Is_earthlevel as Is_earthlevel_mk, W_NONPASSWALL as W_NONPASSWALL_MK } from './const.js';
-import { m_into_limbo as m_into_limbo_mk } from './mon.js';
+import { m_into_limbo as m_into_limbo_mk, seemimic, minliquid } from './mon.js';
 
 // Object classes and object numbers: objects.js
 import {
@@ -2284,6 +2285,160 @@ function generate_stairs_find_room() {
         }
     }
     return g.level.rooms[rn2(g.level.nroom)];
+}
+
+// C ref: mklev.c mkinvk_check_wall()
+function mkinvk_check_wall(x, y) {
+    if (!isok(x, y))
+        return 0;
+    const ltyp = game.level.at(x, y).typ;
+    return (IS_STWALL(ltyp) || ltyp === IRONBARS) ? 1 : 0;
+}
+
+// C ref: mklev.c mkinvokearea()
+export async function mkinvokearea() {
+    const g = game, u = g.u;
+    let dist, i;
+    let xmin = g.inv_pos.x, xmax = xmin, ymin = g.inv_pos.y, ymax = ymin;
+
+    /* slightly odd if levitating, but not wrong */
+    await pline_The("floor shakes violently under you!");
+    /* decide whether to issue the crumbling walls message: this replicates
+       the loop below, stopping early when walls are found */
+    let wallct = mkinvk_check_wall(xmin, ymin);
+    for (dist = 1; !wallct && dist < 7; ++dist) {
+        xmin--, xmax++;
+        /* top and bottom */
+        if (dist !== 3) { /* the area is wider that it is high */
+            ymin--, ymax++;
+            for (i = xmin + 1; i < xmax; i++)
+                wallct += mkinvk_check_wall(i, ymin) + mkinvk_check_wall(i, ymax);
+        }
+        /* left and right */
+        for (i = ymin; !wallct && i <= ymax; i++)
+            wallct += mkinvk_check_wall(xmin, i) + mkinvk_check_wall(xmax, i);
+    }
+    /* message won't appear if the maze 'walls' on this level are lava
+       or if all the walls within range have been dug away; when it does
+       appear, it will describe iron bars as "walls" (which is ok) */
+    if (wallct)
+        await pline_The("walls around you begin to bend and crumble!");
+    await tty_display_nhwindow(g.WIN_MESSAGE, true);
+
+    /* any trap hero is stuck in will be going away now */
+    if (u.utrap) {
+        if (u.utraptype === TT_BURIEDBALL)
+            await buried_ball_to_punishment();
+        await reset_utrap(false);
+    }
+
+    xmin = xmax = g.inv_pos.x; /* reset after the check for walls */
+    ymin = ymax = g.inv_pos.y;
+    await mkinvpos(xmin, ymin, 0); /* middle, before placing stairs */
+
+    for (dist = 1; dist < 7; dist++) {
+        xmin--;
+        xmax++;
+
+        /* top and bottom */
+        if (dist !== 3) { /* the area is wider that it is high */
+            ymin--;
+            ymax++;
+            for (i = xmin + 1; i < xmax; i++) {
+                await mkinvpos(i, ymin, dist);
+                await mkinvpos(i, ymax, dist);
+            }
+        }
+
+        /* left and right */
+        for (i = ymin; i <= ymax; i++) {
+            await mkinvpos(xmin, i, dist);
+            await mkinvpos(xmax, i, dist);
+        }
+
+        await flush_screen(1); /* make sure the new glyphs shows up */
+        await nh_delay_output();
+    }
+
+    await You("are standing at the top of a stairwell leading down!");
+    mkstairs(u.ux, u.uy, 0, null, false); /* down */
+    newsym(u.ux, u.uy);
+    g.vision_full_recalc = 1; /* everything changed */
+}
+
+// C ref: mklev.c mkinvpos()
+/* Change level topology.  Boulders in the vicinity are eliminated.
+ * Temporarily overrides vision in the name of a nice effect. */
+async function mkinvpos(x, y, dist) {
+    const g = game, lev = isok(x, y) ? g.level.at(x, y) : null;
+    let ttmp, otmp;
+
+    /* clip at existing map borders if necessary */
+    if (!lev || !within_bounded_area(x, y, 2, 2, g.x_maze_max, g.y_maze_max))
+        return;
+
+    /* clear traps */
+    if ((ttmp = t_at(x, y)))
+        deltrap(ttmp);
+
+    /* clear boulders; leave some rocks for non-{moat|trap} locations */
+    let make_rocks = (dist !== 1 && dist !== 4 && dist !== 5);
+    while ((otmp = sobj_at(BOULDER, x, y))) {
+        if (make_rocks) {
+            await fracture_rock(otmp);
+            make_rocks = false; /* don't bother with more rocks */
+        } else {
+            obj_extract_self(otmp);
+            obfree(otmp, null);
+        }
+    }
+
+    /* fake out saved state */
+    lev.seenv = 0;
+    lev.doormask = 0;
+    if (dist < 6)
+        lev.lit = true;
+    lev.waslit = true;
+    lev.horizontal = false;
+    /* short-circuit vision recalc */
+    g.viz_array[y][x] = (dist < 6) ? (IN_SIGHT | COULD_SEE) : COULD_SEE;
+
+    switch (dist) {
+    case 1: /* fire traps */
+        if (is_pool(x, y))
+            break;
+        lev.typ = ROOM;
+        ttmp = maketrap(x, y, FIRE_TRAP);
+        if (ttmp)
+            ttmp.tseen = true;
+        break;
+    case 4: /* pools (aka a wide moat) */
+    case 5:
+        lev.typ = MOAT;
+        /* No kelp! */
+        break;
+    default: /* 0, 2, 3: lit room locations; 6: unlit room locations */
+        lev.typ = ROOM;
+        break;
+    }
+
+    const mon = m_at(x, y);
+    if (mon) {
+        /* wake up mimics, don't want to deal with them blocking vision */
+        if (mon.m_ap_type)
+            seemimic(mon);
+
+        if (t_at(x, y))
+            await mintrap(mon, NO_TRAP_FLAGS);
+        else
+            await minliquid(mon);
+    }
+
+    if (!does_block(x, y, lev))
+        unblock_point(x, y); /* make sure vision knows location is open */
+
+    /* display new value of position; could have a monster/object on it */
+    newsym(x, y);
 }
 
 // C ref: mklev.c mkstairs()

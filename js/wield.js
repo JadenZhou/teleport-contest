@@ -6,14 +6,14 @@
 
 import { retouch_object, arti_speak, undiscovered_artifact,
          artifact_light, sting_done } from './artifact.js';
-import { ART_EYES_OF_THE_OVERWORLD } from './artilist.js';
+import { ART_EYES_OF_THE_OVERWORLD, ART_OGRESMASHER, ART_SNICKERSNEE } from './artilist.js';
 import { game } from './gstate.js';
 import { P_NONE, P_BOW, P_CROSSBOW, P_DART, P_BOOMERANG, P_POLEARMS, P_LANCE,
          W_WEP, W_SWAPWEP, W_QUIVER } from './const.js';
 import { objects, WEAPON_CLASS, TOOL_CLASS, GEM_CLASS, TIN_OPENER,
          HEAVY_IRON_BALL, IRON_CHAIN, TOWEL, CORPSE, AKLYS, SILVER, is_weptool,
          bimanual, is_launcher, is_ammo, ammo_and_launcher, is_missile,
-         is_pole, is_wet_towel, is_sword } from './objects.js';
+         is_pole, is_wet_towel, is_sword, u_wield_art } from './objects.js';
 import { ECMD_OK, ECMD_TIME, ECMD_FAIL, W_ARMOR, W_ACCESSORY,
          W_SADDLE, W_RINGL, W_RINGR, W_TOOL, W_ARM, W_ARMC, W_ARMH, W_ARMS,
          W_ARMG, W_ARMF, W_ARMU, W_AMUL, W_BALL, W_CHAIN, I_SPECIAL } from './const.js';
@@ -70,12 +70,23 @@ export function setuwep(obj) {
     if (obj === game.uwep)
         return; /* necessary to not set gu.unweapon */
     setworn(obj, W_WEP);
-    /* Ogresmasher/Sunsword handling: setworn() refuses artifacts so far */
-    void olduwep;
+    if (u_wield_art(ART_OGRESMASHER)
+        || (olduwep && olduwep.oartifact === ART_OGRESMASHER))
+        game.disp_botl = true; /* gaining or losing Con bonus */
+    /* This message isn't printed in the caller because it happens
+     * *whenever* Sunsword is unwielded, from whatever cause.
+     * (sting_done() waits for it) */
+    if (olduwep && artifact_light(olduwep) && olduwep.lamplit) {
+        end_burn(olduwep, false);
+        if (!Blind()) {
+            const prev = game.sting_pending, msg = `${Tobjnam(olduwep, "stop")} shining.`;
+            game.sting_pending = prev ? prev.then(() => pline(msg)) : pline(msg);
+        }
+    }
     if (obj) {
         game.unweapon = (obj.oclass === WEAPON_CLASS)
             ? is_launcher(obj) || is_ammo(obj) || is_missile(obj)
-              || (is_pole(obj) && !game.u.usteed)
+              || (is_pole(obj) && !game.u.usteed && obj.oartifact !== ART_SNICKERSNEE)
             : !is_weptool(obj) && !is_wet_towel(obj);
     } else
         game.unweapon = true; /* for "bare hands" message */

@@ -7,7 +7,7 @@
 // grddead() (mongone_async()/mondead() of a guard),
 // paygd() (end.js), vault_summon_gd(), vault_gd_watching().
 
-import { an } from './objnam.js';
+import { an, mimic_obj_name } from './objnam.js';
 import { You_see, verbalize, You_hear } from './display.js';
 import { simpleonames } from './iactions.js';
 import { fracture_rock } from './zap.js';
@@ -34,7 +34,7 @@ import { isok, ROOM, CORR, STONE, SCORR, DOOR, HWALL, VWALL, TLCORNER,
 import { mons, PM_GUARD, PM_CROESUS } from './monsters.js';
 import { GOLD_PIECE, ROCK, BOULDER, TIN_WHISTLE, objects } from './objects.js';
 import { makemon, set_malign, place_monster, sobj_at, m_at, makemon_flush_msg } from './makemon.js';
-import { rloc, mnexto, enexto } from './teleport.js';
+import { rloc, mnexto, enexto, tele } from './teleport.js';
 import { mongone, mongone_async, setmangry, m_into_limbo } from './mon.js';
 import { yelp } from './sounds.js';
 import { deltrap, t_at } from './trap.js';
@@ -53,12 +53,12 @@ import { Monnam, noit_Monnam, Some_Monnam, x_monnam, pmname, Mgender,
 import { sticks } from './engrave.js';
 import { makeplural } from './objnam.js';
 import { mon_wield_item } from './weapon.js';
-import { is_fainted } from './eat.js';
+import { is_fainted, reset_faint } from './eat.js';
 import { mon_track_clear, m_canseeu } from './monmove.js';
 import { on_level } from './dungeon.js';
 import { Deaf, Strangled, Blind } from './youprop.js';
 import { u_at, VAULT_GUARD_TIME } from './const.js';
-import { noit_mhis } from './mhitu.js';
+import { noit_mhis, mhe } from './mhitu.js';
 import { m_carrying } from './mthrowu.js';
 
 /* C ref: invent.c g_at() */
@@ -279,11 +279,25 @@ export function findgd() {
         }
     }
     /* if not on fmon, look for a guard waiting to migrate to this level */
-    for (mtmp = game.migrating_mons; mtmp; mtmp = mtmp.nmon) {
-        if (mtmp.isgd && mtmp.egd && on_level(mtmp.egd.gdlevel, game.u.uz))
-            throw new Error('findgd(): a guard migrating to this level not ported yet');
+    let prev = null;
+    for (mtmp = game.migrating_mons; mtmp; prev = mtmp, mtmp = mtmp.nmon) {
+        if (mtmp.isgd && mtmp.egd && on_level(mtmp.egd.gdlevel, game.u.uz)) {
+            /* take out of migrating_mons and place at <0,0>;
+               simplified mon_arrive(); avoid that because it would
+               send mtmp into limbo if no regular map spot is available */
+            if (prev)
+                prev.nmon = mtmp.nmon;
+            else
+                game.migrating_mons = mtmp.nmon;
+            mtmp.nmon = game.fmon;
+            game.fmon = mtmp;
+            mon_track_clear(mtmp);
+            mtmp.mux = game.u.ux, mtmp.muy = game.u.uy;
+            mtmp.mx = mtmp.my = 0; /* not on map (note: mx is already 0) */
+            parkguard(mtmp);
+            return mtmp;
+        }
     }
-    void mon_track_clear;
     return null;
 }
 
@@ -363,7 +377,8 @@ async function find_guard_dest(guard) {
         }
     }
     impossible("Not a single corridor on this level?");
-    throw new Error('find_guard_dest(): tele() when there is no corridor not ported yet');
+    await tele();
+    return null;
 }
 
 // C ref: vault.c invault()
@@ -489,7 +504,7 @@ export async function invault() {
 
         /* reset_faint(): if fainted - wake up */
         if (is_fainted())
-            throw new Error('invault(): reset_faint() not ported yet');
+            await reset_faint();
         /* if there are any boulders in the guard's way, destroy them;
            perhaps the guard knows a touch equivalent of force bolt;
            otherwise the hero wouldn't be able to push one to follow the
@@ -533,7 +548,15 @@ export async function invault() {
         }
         const U_AP_TYPE = (u.umonnum !== u.umonster) ? (g.youmonst.m_ap_type || 0) : 0;
         if (U_AP_TYPE === M_AP_OBJECT || u.uundetected)
-            throw new Error('invault(): hero mimicking or hiding not ported yet');
+{
+            if (U_AP_TYPE === M_AP_OBJECT && g.youmonst.mappearance !== GOLD_PIECE
+                && !Deaf())
+                await verbalize(`Hey!  Who left that ${mimic_obj_name(g.youmonst)} in here?`);
+            /* You're mimicking some object or you're hidden. */
+            await pline(`Puzzled, ${mhe(guard)} turns around and leaves.`);
+            await mongone_async(guard);
+            return;
+        }
         if (Strangled() || (g.youmonst.data.msound === 0 /* is_silent() */)
             || g.multi < 0) {
             /* [we ought to record whether this message has already

@@ -1880,6 +1880,7 @@ async function drop(obj) {
             if (game.flags?.verbose ?? true)
                 await You(`drop ${doname(obj)}.`);
             freeinv(obj);
+            await sting_done();
             await hitfloor(obj, true);
             if (levhack)
                 await float_down(I_SPECIAL | TIMEOUT, W_ARTI | W_ART);
@@ -1932,6 +1933,7 @@ export async function doaltarobj(obj) {
 // several places - may produce output
 export async function dropx(obj) {
     freeinv(obj);
+    await sting_done();
     if (!game.u.uswallow) {
         if (await ship_object(obj, game.u.ux, game.u.uy, false))
             return;

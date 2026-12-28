@@ -7,19 +7,22 @@
 // spelleffects(), dospellmenu(), spellsortmenu(), sortspells(),
 // percent_success() and spellretention().
 
-import { make_familiar } from './dog.js';
+import { monflee } from './monmove.js';
+import { invocation_pos, mkinvokearea, mkundead } from './mklev.js';
+import { On_stairs } from './dogmove.js';
+import { make_familiar, tamedog } from './dog.js';
 import { explode } from './explode.js';
 import { cansee } from './vision.js';
 import { getpos_sethilite, getpos } from './getpos.js';
-import { m_at } from './makemon.js';
+import { m_at, makemon_msg, set_malign } from './makemon.js';
 import { walk_path } from './dothrow.js';
 import { DEADMONSTER, xkilled, wakeup } from './mon.js';
 import { remove_worn_item } from './steal.js';
-import { BClairvoyant, Hallucination } from './youprop.js';
+import { BClairvoyant, Hallucination, Blind } from './youprop.js';
 import { do_vicinity_map } from './detect.js';
-import { HEAD, EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, DISP_END, DISP_BEAM, u_at, ZAP_POS, DOOR, D_ISOPEN, Is_waterlevel, SPACE_POS, POOL, MOAT, DRAWBRIDGE_UP, LAVAPOOL, D_CLOSED, D_LOCKED, xdir, ydir, DISP_CHANGE, XKILL_GIVEMSG } from './const.js';
+import { HEAD, EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, DISP_END, DISP_BEAM, u_at, ZAP_POS, DOOR, D_ISOPEN, Is_waterlevel, SPACE_POS, POOL, MOAT, DRAWBRIDGE_UP, LAVAPOOL, D_CLOSED, D_LOCKED, xdir, ydir, DISP_CHANGE, XKILL_GIVEMSG, SPINE, ACH_INVK, NO_MINVENT } from './const.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
-import { check_unpaid, exclam, spell_damage_bonus, zhitm } from './zap.js';
+import { check_unpaid, exclam, spell_damage_bonus, zhitm, unturn_dead } from './zap.js';
 import { impossible } from './hack.js';
 import { game } from './gstate.js';
 import {
@@ -37,21 +40,21 @@ import {
     SPE_CURE_SICKNESS, SPE_RESTORE_ABILITY, SPE_REMOVE_CURSE, is_metallic, COIN_CLASS, SPE_TELEPORT_AWAY, SPE_DIG } from './objects.js';
 import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { PM_KNIGHT, PM_WIZARD, MS_SILENT, MS_BUZZ, MS_BURBLE,
-         M1_NOHEAD, AD_ELEC } from './monsters.js';
-import { pline, tmp_at, canspotmon, zapdir_to_glyph, nh_delay_output, canseemon, map_invisible } from './display.js';
+         M1_NOHEAD, AD_ELEC, PM_MASTER_LICH, PM_NALFESHNEE } from './monsters.js';
+import { pline, tmp_at, canspotmon, zapdir_to_glyph, nh_delay_output, canseemon, map_invisible, You_hear } from './display.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
          tty_select_menu, tty_destroy_nhwindow, tty_clear_nhwindow } from './wintty.js';
 import { add_menu_heading, delobj } from './invent.js';
 import { ACURR } from './attrib.js';
 import { weight } from './mkobj.js';
-import { strcmpi, isqrt, distmin } from './hacklib.js';
+import { strcmpi, isqrt, distmin, sgn, mdistu } from './hacklib.js';
 import { P_SKILL } from './weapon.js';
-import { discover_object } from './o_init.js';
+import { discover_object, observe_object } from './o_init.js';
 import { freehand } from './wield.js';
 import { Blind as Blind_sp } from './youprop.js';
 import { Role_if } from './const.js';
 import { uhim, enfolds } from './mhitu.js';
-import { rn2, rnd, rn1, rnl, rn2_on_display_rng } from './rng.js';
+import { rn2, rnd, rn1, rnl, rn2_on_display_rng, d } from './rng.js';
 import * as O from './objects.js';
 import { SPE_BOOK_OF_THE_DEAD, SPE_BLANK_PAPER, SPE_NOVEL, SPE_DETECT_FOOD,
          LENSES, NODIR } from './objects.js';
@@ -61,7 +64,7 @@ import { aggravate, make_blinded, make_confused, make_stunned, trycall,
          peffects, healup, make_slimed } from './potion.js';
 import { erode_obj, losehp, Maybe_Half_Phys } from './trap.js';
 import { poison_strdmg, exercise } from './attrib.js';
-import { body_part } from './insight.js';
+import { body_part, record_achievement } from './insight.js';
 import { tty_display_nhwindow, tty_yn_function } from './wintty.js';
 import { useup, obfree } from './invent.js';
 import { Tobjnam, makeplural } from './objnam.js';
@@ -69,7 +72,7 @@ import { set_occupation, stop_occupation } from './allmain.js';
 import { nomul, check_capacity } from './hack.js';
 import { objdescr_is } from './o_init.js';
 import { fall_asleep } from './timeout.js';
-import { haseyes, eyecount, is_whirly, is_animal, resists_elec, defended } from './mondata.js';
+import { haseyes, eyecount, is_whirly, is_animal, resists_elec, defended, is_undead, is_vampshifter } from './mondata.js';
 import { mons as mons_sp, PM_CYCLOPS, PM_FLOATING_EYE } from './monsters.js';
 import { morehungry } from './eat.js';
 import { mksobj } from './mkobj.js';
@@ -426,6 +429,127 @@ function spbook() {
     return ctx.spbook;
 }
 
+// C ref: spell.c deadbook_pacify_undead()
+async function deadbook_pacify_undead(mtmp) {
+    if ((is_undead(mtmp.data) || is_vampshifter(mtmp)) && cansee(mtmp.mx, mtmp.my)) {
+        mtmp.mpeaceful = 1;
+        if (sgn(mtmp.data.maligntyp) === sgn(game.u.ualign.type) && mdistu(mtmp) < 4) {
+            if (mtmp.mtame) {
+                if (mtmp.mtame < 20)
+                    mtmp.mtame++;
+            } else
+                await tamedog(mtmp, null, true);
+        } else
+            await monflee(mtmp, 0, false, true);
+    }
+}
+
+// C ref: spell.c deadbook()
+async function deadbook(book2) {
+    const g = game, u = g.u;
+    let raise_dead = !!book2.cursed;
+
+    await You("turn the pages of the Book of the Dead...");
+    discover_object(O.SPE_BOOK_OF_THE_DEAD, true, true, true); /* makeknown() */
+    observe_object(book2); /* in case blind now and hasn't been seen yet */
+    /* KMH -- Need ->known to avoid "_a_ Book of the Dead" */
+    book2.known = 1;
+    if (invocation_pos(u.ux, u.uy) && !On_stairs(u.ux, u.uy)) {
+        let arti1_primed = false, arti2_primed = false, arti_cursed = false;
+
+        if (book2.cursed) {
+            await pline_The(`${Blind() ? "Book seems to be ignoring you"
+                          : "runes appear scrambled.  You can't read them"}!`);
+            return;
+        }
+
+        if (!u.uhave.bell || !u.uhave.menorah) {
+            await pline(`A chill runs down your ${body_part(SPINE)}.`);
+            if (!u.uhave.bell)
+                await You_hear("a faint chime...");
+            if (!u.uhave.menorah)
+                await pline("Vlad's doppelganger is amused.");
+            return;
+        }
+
+        for (let otmp = g.invent; otmp; otmp = otmp.nobj) {
+            if (otmp.otyp === O.CANDELABRUM_OF_INVOCATION && otmp.spe === 7
+                && otmp.lamplit) {
+                if (!otmp.cursed)
+                    arti1_primed = true;
+                else
+                    arti_cursed = true;
+            }
+            if (otmp.otyp === O.BELL_OF_OPENING
+                && (g.moves - otmp.age) < 5) { /* you rang it recently */
+                if (!otmp.cursed)
+                    arti2_primed = true;
+                else
+                    arti_cursed = true;
+            }
+        }
+
+        if (arti_cursed) {
+            await pline_The("invocation fails!");
+            /* this used to say "your artifacts" but the invocation tools
+               are not artifacts */
+            await pline("At least one of your relics is cursed...");
+            return;
+        } else if (arti1_primed && arti2_primed) {
+            const soon = d(2, 6); /* time til next intervene() */
+
+            /* successful invocation */
+            await mkinvokearea();
+            u.uevent.invoked = 1;
+            record_achievement(ACH_INVK);
+            /* in case you haven't killed the Wizard yet, behave as if
+               you just did */
+            u.uevent.udemigod = 1; /* wizdeadorgone() */
+            if (!u.udg_cnt || u.udg_cnt > soon)
+                u.udg_cnt = soon;
+            return;
+        }
+        /* at least one relic not prepared properly */
+        await You("have a feeling that something is amiss...");
+        raise_dead = true;
+    }
+
+    /* when not an invocation situation */
+    if (raise_dead) {
+        await You("raised the dead!");
+        /* first maybe place a dangerous adversary */
+        let mtmp;
+        if (!rn2(3) && ((mtmp = await makemon_msg(mons_sp[PM_MASTER_LICH], u.ux, u.uy,
+                                                  NO_MINVENT))
+                        || (mtmp = await makemon_msg(mons_sp[PM_NALFESHNEE], u.ux, u.uy,
+                                                     NO_MINVENT)))) {
+            mtmp.mpeaceful = 0;
+            set_malign(mtmp);
+        }
+        /* next handle the affect on things you're carrying */
+        await unturn_dead(g.youmonst);
+        /* last place some monsters around you */
+        await mkundead({ x: u.ux, y: u.uy }, true, NO_MINVENT);
+    } else if (book2.blessed) {
+        for (let mtmp = g.fmon, nmon; mtmp; mtmp = nmon) { /* iter_mons() */
+            nmon = mtmp.nmon;
+            if (!(mtmp.mhp < 1))
+                await deadbook_pacify_undead(mtmp);
+        }
+    } else {
+        switch (rn2(3)) {
+        case 0:
+            await Your("ancestors are annoyed with you!");
+            break;
+        case 1:
+            await pline_The("headstones in the cemetery begin to move!");
+            break;
+        default:
+            await pline("Oh my!  Your name appears in the book!");
+        }
+    }
+}
+
 // C ref: spell.c book_cursed()
 /* 'book' has just become cursed; if we're reading it, interrupt */
 export async function book_cursed(book) {
@@ -486,8 +610,10 @@ async function learn() {
     }
     await exercise(A_WIS, true); /* you're studying. */
     booktype = book.otyp;
-    if (booktype === SPE_BOOK_OF_THE_DEAD)
-        throw new Error('learn(): deadbook() not ported yet');
+    if (booktype === SPE_BOOK_OF_THE_DEAD) {
+        await deadbook(book);
+        return 0;
+    }
 
     splname = objects[booktype].oc_name_known
               ? `"${OBJ_NAME(objects[booktype])}"`

@@ -48,8 +48,7 @@ import {
     REGENERATION, SLOW_DIGESTION, HALF_PHDAM, HALF_SPDAM, PROTECTION,
     PROT_FROM_SHAPE_CHANGERS, POLYMORPH, POLYMORPH_CONTROL, UNCHANGING, FAST,
     REFLECTING, FREE_ACTION, LIFESAVED, INTRINSIC, NO_SPELL, MALE, FEMALE,
-    NEUTRAL, ismnum, Is_rogue_level, Is_knox_level,
-} from './const.js';
+    NEUTRAL, ismnum, Is_rogue_level, Is_knox_level, TT_BURIEDBALL } from './const.js';
 import {
     tty_create_nhwindow, tty_start_menu, add_menu_str, tty_end_menu,
     tty_select_menu, tty_destroy_nhwindow, tty_yn_function, tty_putstr_sync,
@@ -72,11 +71,11 @@ import { objects, OBJ_NAME, WEAPON_CLASS, GEM_CLASS,
          SPEAR, TRIDENT, LANCE, BOW, SLING, CROSSBOW, DART, SHURIKEN,
          BOOMERANG, UNICORN_HORN, RIN_ADORNMENT, RIN_PROTECTION,
          AMULET_OF_GUARDING, ROBE, is_metallic, is_ammo, is_wet_towel,
-         is_graystone, u_wield_art } from './objects.js';
+         is_graystone, u_wield_art, RIN_SUSTAIN_ABILITY } from './objects.js';
 import * as M from './monsters.js';
 import { rank_of, rank_to_xlev } from './botl.js';
 import { an, just_an, makeplural, makesingular,
-         shield_simple_name } from './objnam.js';
+         shield_simple_name, suit_simple_name } from './objnam.js';
 import { strstri, highc, lowc, mungspaces } from './hacklib.js';
 import { align_gname, u_gname, can_pray } from './pray.js';
 import { genders } from './role.js';
@@ -166,7 +165,7 @@ import { ROLL_FROM as ROLL_FROM_is } from './rng.js';
 import { digests, is_animal } from './mondata.js';
 import { enfolds } from './mhitu.js';
 import { sticks } from './engrave.js';
-import { fingers_or_gloves } from './do_wear.js';
+import { fingers_or_gloves, stuck_ring } from './do_wear.js';
 import {
     dungeon_display_name, sokoban_name, sokoban_rules_name, kept_module_conducts,
 } from './ext_events.js';
@@ -1349,7 +1348,9 @@ function one_characteristic(mode, final, attrindx) {
     if (Upolyd()) {
         hide_innate_value = true;
     } else if (Fixed_abil()) {
-        throw new Error('one_characteristic(): stuck_ring() not ported yet');
+        if (stuck_ring(game.uleft, RIN_SUSTAIN_ABILITY)
+            || stuck_ring(game.uright, RIN_SUSTAIN_ABILITY))
+            hide_innate_value = true;
     }
     switch (attrindx) {
     case A_STR:
@@ -1473,7 +1474,7 @@ function status_enlightenment(mode, final) {
     if (Underwater()) {
         you_are("underwater", "");
     } else if (u.uinwater) {
-        throw new Error('status_enlightenment(): swimming not ported yet');
+        you_are(Swimming() ? "swimming" : "in water", from_what(SWIMMING));
     } else if (walking_on_water()) {
         /* show active Wwalking here, potential Wwalking elsewhere */
         buf = `walking on ${is_pool(u.ux, u.uy) ? "water"
@@ -1565,9 +1566,13 @@ function status_enlightenment(mode, final) {
     if (u.utrap) {
         const predicament = trap_predicament(final, wizard());
 
-        if (u.usteed) /* not `Riding' here */
-            throw new Error('status_enlightenment(): trapped steed not ported yet');
-        else
+        if (u.usteed) { /* not `Riding' here */
+            const anchored = (u.utraptype === TT_BURIEDBALL);
+
+            enl_msg(upstart(`${anchored ? "you and " : ""}${steedname} `),
+                    anchored ? "are " : "is ", anchored ? "were " : "was ",
+                    predicament, "");
+        } else
             you_are(predicament, "");
     } /* (u.utrap) */
     let heldmon = ''; /* lint suppression */
@@ -1695,7 +1700,8 @@ function status_enlightenment(mode, final) {
     /* unlike ring of increase accuracy's effect, the monk's suit penalty
        is too blatant to be restricted to magical enlightenment */
     if (game.iflags.tux_penalty && !Upolyd())
-        throw new Error('status_enlightenment(): suit penalty (enlght_combatinc) not ported yet');
+        you_have(`${enlght_combatinc("to hit", -game.urole.spelarmr, final)
+                  } due to your ${suit_simple_name(game.uarm)}`, "");
     /* report 'nudity' */
     if (!game.uarm && !game.uarmu && !game.uarmc && !game.uarms && !game.uarmg
         && !game.uarmf && !game.uarmh) {
@@ -2896,8 +2902,15 @@ export async function mstatusline(mtmp) {
                 : (!sticks(game.youmonst.data) ? ", holding you"
                                                : ", held by you");
     }
-    if (mtmp === u.usteed)
-        throw new Error('mstatusline(): steed text not ported yet');
+    if (mtmp === u.usteed) {
+        info += ", carrying you";
+        if (Wounded_legs()) {
+            const legs = u.uprops[WOUNDED_LEGS].extrinsic & BOTH_SIDES;
+            const what = mbodypart(mtmp, LEG);
+
+            info += `, injured ${legs === BOTH_SIDES ? makeplural(what) : what}`;
+        }
+    }
     if (mtmp.mleashed)
         info += ", leashed";
 
