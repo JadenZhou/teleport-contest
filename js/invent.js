@@ -450,6 +450,11 @@ function sortloot_invent(sortpack) {
     for (let o = game.invent; o; o = o.nobj)
         list.push({ obj: o, indx: list.length,
                     orderclass: sortpack ? inv_order().indexOf(o.oclass) + 1 : 0 });
+    /* loot_classify(), for each item once two are compared by class:
+       xname() observes it too, but the menu's symbol needs it sooner */
+    if (sortpack && list.length > 1 && !Blind())
+        for (const { obj } of list)
+            observe_object(obj);
     list.sort((a, b) => {
         if (sortpack && a.orderclass !== b.orderclass)
             return a.orderclass - b.orderclass;
