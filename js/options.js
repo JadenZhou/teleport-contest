@@ -1071,6 +1071,8 @@ export function txt2key(txt) {
         return 0x20;
     if (txt === "<esc>")
         return 0x1b;
+    if (txt === "<del>") /* key2txt() writes it for #saveoptions */
+        return 0x7f;
 
     /* handle things like \b and \7 and \mX */
     if (txt[0] === '\\') {
