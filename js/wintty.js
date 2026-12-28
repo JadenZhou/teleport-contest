@@ -1024,8 +1024,10 @@ async function update_topl(bp) {
     /* But messages like "You die..." deserve their own line */
     n0 = bp.length;
     if ((t.toplin === TOPLINE_NEED_MORE || skip)
-        && cw.cury === 0
-        && n0 + game.toplines.length + 3 < CO - 8 /* room for --More-- */
+        /* text shown by show_topl() isn't in toplines, so don't append */
+        && cw.cury === 0 && game.toplines
+        /* room for --More-- */
+        && n0 + game.toplines.length + 3 < Math.min(CO - 8, 256 /* TBUFSZ */)
         && (notdied = !bp.startsWith("You die"))) {
         game.toplines += "  " + bp;
         cw.curx += 2;

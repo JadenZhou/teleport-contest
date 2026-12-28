@@ -128,7 +128,6 @@ import { Your } from './display.js';
 import { deferred_decor } from './pickup.js';
 /* slimed_to_death() */
 import { polymon as polymon_st } from './polyself.js';
-import { emits_light as emits_light_st } from './mondata.js';
 import { Upolyd as Upolyd_st } from './const.js';
 import { LS_MONSTER as LS_MONSTER_ST, TURNED_SLIME as TURNED_SLIME_ST,
          GENOCIDED as GENOCIDED_ST,
@@ -649,13 +648,11 @@ async function slimed_to_death(kptr) {
      * Despite lack of Unchanging, neither done() nor savelife() calls
      * rehumanize() if hero dies while polymorphed.
      * polymon() undoes the slime countdown's mimick-green-slime hack
-     * but does not perform polyself()'s light source bookkeeping.
+     * and updates the hero's light source to match the new form.
      * No longer need to manually increment uconduct.polyselfs to reflect
      * [formerly implicit] change of form; polymon() takes care of that.
      * Temporarily ungenocide if necessary.
      */
-    if (emits_light_st(g.youmonst.data))
-        del_light_source(LS_MONSTER_ST, monst_to_any(g.youmonst));
     const save_mvflags = g.mvitals[PM_GREEN_SLIME].mvflags;
     g.mvitals[PM_GREEN_SLIME].mvflags = save_mvflags & ~G_GENOD_HE;
     /* become a green slime; also resets youmonst.m_ap_type+.mappearance */

@@ -936,6 +936,13 @@ export async function moveloop_preamble(resuming) {
     g.program_state.in_moveloop = 1;
 }
 
+// C ref: cfgfiles.c rcfile_only_this_option(opt_mention_decor)
+/* read the config file again, heeding only its mention_decor option */
+export function rcfile_mention_decor() {
+    if (game.rc_mention_decor !== undefined)
+        game.flags.mention_decor = game.rc_mention_decor;
+}
+
 // C ref: allmain.c maybe_do_tutorial()
 export async function maybe_do_tutorial() {
     const sp = find_level("tut-1");
@@ -962,6 +969,9 @@ export async function moveloop(resuming) {
 
     if (!resuming)
         await maybe_do_tutorial();
+
+    /* process one deferred option post-tutorial */
+    rcfile_mention_decor();
 
     for (;;) {
         await moveloop_core();

@@ -12,7 +12,8 @@
 import { game, resetGame } from './gstate.js';
 import { initRng, enableRngLog, getRngLog } from './rng.js';
 import { pushKey, nhgetch } from './input.js';
-import { early_init, newgame, moveloop_preamble, moveloop_core, maybe_do_tutorial } from './allmain.js';
+import { early_init, newgame, moveloop_preamble, moveloop_core, maybe_do_tutorial,
+    rcfile_mention_decor } from './allmain.js';
 import { optfn_boulder_set, optfn_fruit_initial } from './options.js';
 import { parseNethackrc, set_playmode, parsebindings,
          initoptions_init_defaults, fruitadd } from './options.js';
@@ -183,6 +184,10 @@ export class NethackGame {
                     tutorial: true, safe_dog: true, autoopen: true,
                     pickup_thrown: true, ...opts.flags };
         g.iflags = { ...dflt.iflags, ...opts.iflags };
+        /* C ref: options.c initoptions_finish() --
+           disregard_this_option(opt_mention_decor): defer this */
+        g.rc_mention_decor = opts.flags?.mention_decor;
+        g.flags.mention_decor = dflt.flags.mention_decor;
         g.a11y = { ...dflt.a11y, ...opts.a11y };
         /* petname_optfn(): gc.catname, gd.dogname, gh.horsename */
         if (opts.horsename !== undefined) g.horsename = opts.horsename;
@@ -199,7 +204,8 @@ export class NethackGame {
         if (opts.preferred_pet) g.preferred_pet = opts.preferred_pet;
         if (opts.tutorial_set) g.tutorial_set_in_config = true;
         /* opt_set_in_config[]: for duplicate_opt_detection() */
-        g.opt_set_in_config_names = opts.set_in_config || [];
+        g.opt_set_in_config_names = (opts.set_in_config || [])
+            .filter(n => n !== 'mention_decor'); /* (deferred) */
         /* C ref: options.c initoptions_init() -- set up the command
            parsing; then the config file's BIND= lines (parsebindings()) */
         reset_commands(true); /* init */
@@ -327,6 +333,8 @@ export class NethackGame {
         await moveloop_preamble(resuming);
         if (!resuming)
             await maybe_do_tutorial();
+        /* process one deferred option post-tutorial */
+        rcfile_mention_decor();
     }
 
     _installCaptureHook() {

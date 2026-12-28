@@ -1951,8 +1951,8 @@ function opt_get_val(o, req) {
     case "optfn_pile_limit":
         return `${flags.pile_limit}`;
     case "optfn_roguesymset":
-        /* gs.symset[ROGUESET].name: no rogue symset loaded */
-        return "default";
+        /* gs.symset[ROGUESET].name */
+        return game.rogue_symset_name || "default";
     case "optfn_runmode":
         return runmodes[flags.runmode];
     case "optfn_scores": {
@@ -2530,6 +2530,71 @@ function doset_add_menu(win, option, fmtstr, idx, indexoffset) {
                  ATR_NONE, clr, buf, MENU_ITEMFLAGS_SKIPINVERT);
 }
 
+/* C ref: dat/symbols -- each symbol set's name, description and
+   restriction, except the H_MAC one, which do_symset() leaves out */
+const symset_list = [
+    ["plain", "same as default symbols, except '+' for corner walls"],
+    ["Blank", "completely blank symbols"],
+    ["IBMgraphics", "special line-drawing characters used for walls"],
+    ["IBMGraphics_1"],
+    ["IBMGraphics_2"],
+    ["RogueIBM", , "rogue"],
+    ["RogueEpyx", "rogue level color symbol set like Epyx Rogue", "rogue"],
+    ["RogueWindows", , "rogue"],
+    ["curses", "approximation of IBMgraphics using DECgraphics", "primary"],
+    ["DECgraphics", "special line-drawing characters used for walls", "primary"],
+    ["Enhanced1", "Enhanced with Unicode glyphs and 24-bit color", "primary"],
+    ["Enhanced2", "Enhanced with more Unicode glyphs and 24-bit color", "primary"],
+    ["AmigaFont", "Amiga hack.font line-drawing and effect characters"],
+];
+
+// C ref: options.c handler_symset(), symbols.c do_symset() -- of the sets'
+// symbols only DECgraphics is ported; a rogue level set is kept by name
+async function handler_symset(rogueflag) {
+    const symset_name = (rogueflag ? game.rogue_symset_name : game.symset_name)
+                        || null;
+    const list = symset_list.filter(sl => sl[2] !== (rogueflag ? "primary" : "rogue"));
+    const biggest = Math.max("Default Symbols".length, ...list.map(sl => sl[0].length));
+    let defindx = !symset_name ? 1 : 0, chosen = 0;
+
+    const win = tty_create_nhwindow(NHW_MENU);
+    tty_start_menu(win, MENU_BEHAVE_STANDARD);
+    tty_add_menu(win, null, 1, 0, 0, ATR_NONE, NO_COLOR, "Default Symbols",
+                 defindx === 1 ? MENU_ITEMFLAGS_SELECTED : MENU_ITEMFLAGS_NONE);
+    list.forEach((sl, i) => {
+        if (symset_name && !strcmpi(sl[0], symset_name))
+            defindx = i + 2;
+        tty_add_menu(win, null, i + 2, 0, 0, ATR_NONE, NO_COLOR,
+                     `${sl[0].padEnd(biggest + 2)} ${sl[1] || ""}`,
+                     i + 2 === defindx ? MENU_ITEMFLAGS_SELECTED
+                                       : MENU_ITEMFLAGS_NONE);
+    });
+    tty_end_menu(win, `Select ${rogueflag ? "rogue level " : ""}symbol set:`);
+    const { n, selected } = await tty_select_menu(win, PICK_ONE);
+    if (n > 0) {
+        chosen = selected[0].item;
+        /* if picking non-preselected entry yields 2, make sure
+           that we're going with the non-preselected one */
+        if (n === 2 && chosen === defindx)
+            chosen = selected[1].item;
+    } else if (n === 0) {
+        chosen = defindx;
+    }
+    await tty_destroy_nhwindow(win);
+    if (chosen) { /* else nothing_to_do */
+        const name = chosen > 1 ? list[chosen - 2][0] : null;
+
+        if (rogueflag)
+            game.rogue_symset_name = name;
+        else if (name && name !== "DECgraphics")
+            throw new Error(`do_symset(): symset ${name} not ported yet`);
+        else
+            game.symset_name = name;
+    }
+    game.opt_need_redraw = true;
+    return true;
+}
+
 // C ref: options.c (*allopt[k].optfn)(allopt[k].idx, do_handler, ...) --
 // the handlers of the compound options ported so far
 async function optfn_do_handler(o) {
@@ -2538,6 +2603,9 @@ async function optfn_do_handler(o) {
         return await handler_pickup_types();
     case "optfn_perminv_mode":
         return await handler_perminv_mode();
+    case "optfn_roguesymset":
+    case "optfn_symset":
+        return await handler_symset(o.optfn === "optfn_roguesymset");
     case "optfn_sortdiscoveries":
         /* return handler_sortdiscoveries(); */
         await choose_disco_sort(0); /* o_init.c */

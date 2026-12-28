@@ -2991,7 +2991,7 @@ function has_contents(obj) {
 }
 
 // C ref: invent.c o_on()
-function o_on(id, objchn) {
+export function o_on(id, objchn) {
     for (const otmp of objchain(objchn)) {
         let temp;
         if (otmp.o_id === id)
