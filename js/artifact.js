@@ -7,10 +7,11 @@
 // mk_artifact(). Artifact powers (spec_abon, spec_dbon, touch_artifact,
 // invoke, ...) and artidisco[] are not ported yet.
 
+import { body_part, mbodypart } from './insight.js';
 import { On_stairs } from './dogmove.js';
 import { game } from './gstate.js';
 import { livelog_printf, verbalize } from './display.js';
-import { LL_ARTIFACT, NO_ROOM } from './const.js';
+import { LL_ARTIFACT, NO_ROOM, Upolyd, NECK } from './const.js';
 import { inside_shop } from './shk.js';
 import { bare_artifactname } from './iactions.js';
 import { strncmpi, strcmpi, fuzzymatch } from './hacklib.js';
@@ -36,8 +37,8 @@ import { P_SKILLED, P_BASIC, ONAME_NO_FLAGS, GETOBJ_EXCLUDE, GETOBJ_SUGGEST,
          GETOBJ_PROMPT, ECMD_CANCEL } from './const.js';
 import { getobj, nxtobj, useup } from './invent.js';
 import { mksobj, permapoisoned } from './mkobj.js';
-import { oname, hcolor } from './do_name.js';
-import { obj_shuffle_range } from './o_init.js';
+import { oname, hcolor, mon_nam, Monnam } from './do_name.js';
+import { obj_shuffle_range, observe_object } from './o_init.js';
 import { ART_SUNSWORD, ART_MASTER_KEY_OF_THIEVERY } from './artilist.js';
 import { HALLUC, PROTECTION } from './const.js';
 import { see_monsters } from './display.js';
@@ -82,7 +83,7 @@ import { ART_TSURUGI_OF_MURAMASA, ART_VORPAL_BLADE } from './artilist.js';
 import { SLIMED as SLIMED_ART } from './const.js';
 import { defended, resists_fire, resists_cold, resists_elec, resists_poison,
          resists_drli, Resists_Elem, is_mplayer,
-         resists_ston } from './mondata.js';
+         resists_ston, bigmonst, has_head, noncorporeal, amorphous } from './mondata.js';
 import { STONE_RES } from './const.js';
 import { ART_GRIMTOOTH } from './artilist.js';
 import { ART_STORMBRINGER } from './artilist.js';
@@ -92,7 +93,7 @@ import { freeinv, obfree } from './invent.js';
 import { hitfloor } from './dothrow.js';
 import { dropx, maybe_lvltport_feedback } from './do.js';
 import { surface } from './iactions.js';
-import { Levitation, Blind } from './youprop.js';
+import { Levitation, Blind, Hallucination } from './youprop.js';
 import { I_SPECIAL, TIMEOUT } from './const.js';
 import { IS_ALTAR } from './const.js';
 import { Antimagic, Hate_silver, Blind as Blind_art } from './youprop.js';
@@ -1392,10 +1393,12 @@ export async function artifact_hit(
     /* We really want "on a natural 20" but Nethack does it in */
     /* reverse from AD&D. */
     if (spec_ability(otmp, SPFX_BEHEAD)) {
-        if ((otmp.oartifact === ART_TSURUGI_OF_MURAMASA && dieroll === 1)
-            || (otmp.oartifact === ART_VORPAL_BLADE
-                && (dieroll === 1 || mdef.data === M.mons[M.PM_JABBERWOCK])))
-            throw new Error('artifact_hit(): beheading/bisecting not ported yet');
+        const args = [magr, mdef, otmp, dmgp, vis, hittee];
+        if (otmp.oartifact === ART_TSURUGI_OF_MURAMASA && dieroll === 1)
+            return await tsurugi_bisects(...args);
+        if (otmp.oartifact === ART_VORPAL_BLADE
+            && (dieroll === 1 || mdef.data === M.mons[M.PM_JABBERWOCK]))
+            return await vorpal_beheads(...args);
     }
     if (spec_ability(otmp, SPFX_DRLI)) {
         /* some non-living creatures (golems, vortices) are vulnerable to
@@ -2130,4 +2133,78 @@ export function artifact_has_invprop(otmp, inv_prop) {
     const arti = get_artifact(otmp);
 
     return arti !== artilist()[ART_NONARTIFACT] && arti.inv_prop === inv_prop;
+}
+
+/* damage which kills even if low AC reduces it */
+function fatal_damage(mdef) {
+    const u = game.u;
+    const hp = (mdef !== game.youmonst) ? mdef.mhp : Upolyd() ? u.mh : u.uhp;
+    return 2 * hp + FATAL_DAMAGE_MODIFIER;
+}
+
+// C ref: artifact.c artifact_hit(), SPFX_BEHEAD by the Tsurugi of Muramasa
+/* not really beheading, but so close, why add another SPFX */
+async function tsurugi_bisects(magr, mdef, otmp, dmgp, vis, hittee) {
+    const wepdesc = "The razor-sharp blade";
+    const youattack = (magr === game.youmonst),
+        youdefend = (mdef === game.youmonst);
+
+    if (youattack && game.u.uswallow && game.u.ustuck === mdef) {
+        await You(`slice ${mon_nam(mdef)} wide open!`);
+        dmgp.val = fatal_damage(mdef);
+        return true;
+    }
+    /* allow normal cutworm() call to add extra damage */
+    if (!youdefend && game.notonhead)
+        return false;
+
+    if (bigmonst(mdef.data)) {
+        if (youdefend)
+            await pline(`${magr ? Monnam(magr) : wepdesc} cuts deeply into you!`);
+        else if (youattack)
+            await You(`slice deeply into ${mon_nam(mdef)}!`);
+        else if (vis)
+            await pline(`${Monnam(magr)} cuts deeply into ${hittee}!`);
+        dmgp.val *= 2;
+        return true;
+    }
+    dmgp.val = fatal_damage(mdef);
+    await pline(`${wepdesc} cuts ${youdefend ? "you" : mon_nam(mdef)} in half!`);
+    observe_object(otmp);
+    return true;
+}
+
+// C ref: artifact.c artifact_hit(), SPFX_BEHEAD by Vorpal Blade
+async function vorpal_beheads(magr, mdef, otmp, dmgp, vis) {
+    const u = game.u, wepdesc = "Vorpal Blade";
+    const youattack = (magr === game.youmonst),
+        youdefend = (mdef === game.youmonst);
+
+    if (youattack && u.uswallow && u.ustuck === mdef)
+        return false;
+    if (!has_head(mdef.data)
+        || (!youdefend && (game.notonhead || u.uswallow))) {
+        dmgp.val = 0;
+        if (youdefend)
+            await pline(`Somehow, ${
+                magr ? mon_nam(magr) : wepdesc} misses you wildly.`);
+        else if (youattack)
+            await pline(`Somehow, you miss ${mon_nam(mdef)} wildly.`);
+        else if (vis)
+            await pline(`Somehow, ${mon_nam(magr)} misses wildly.`);
+        return !!(youdefend || youattack || vis);
+    }
+    if (noncorporeal(mdef.data) || amorphous(mdef.data)) {
+        await pline(`${wepdesc} slices through ${
+            youdefend ? `your ${body_part(NECK)}`
+                      : `${s_suffix(mon_nam(mdef))} ${mbodypart(mdef, NECK)}`}.`);
+        return true;
+    }
+    dmgp.val = fatal_damage(mdef);
+    const verb = rn2(2) ? "decapitates" : "beheads"; /* ROLL_FROM(behead_msg) */
+    await pline(`${wepdesc} ${verb} ${youdefend ? "you" : mon_nam(mdef)}!`);
+    if (!youdefend && Hallucination() && !game.flags.female)
+        await pline("Good job Henry, but that wasn't Anne.");
+    observe_object(otmp);
+    return true;
 }

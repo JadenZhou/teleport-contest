@@ -802,10 +802,12 @@ export async function float_down(
         const wwalk = uprop(WWALKING), swim = uprop(SWIMMING);
         if (is_pool(u.ux, u.uy) && !(wwalk.intrinsic || wwalk.extrinsic)
             && !(swim.intrinsic || swim.extrinsic) && !u.uinwater)
-            throw new Error('float_down(): drown() not ported yet');
+            no_msg = await drown();
 
-        if (is_lava(u.ux, u.uy) && !game.iflags.in_lava_effects)
-            throw new Error('float_down(): lava_effects() not ported yet');
+        if (is_lava(u.ux, u.uy) && !game.iflags.in_lava_effects) {
+            await lava_effects();
+            no_msg = true;
+        }
     }
     if (!trap) {
         trap = t_at(u.ux, u.uy);

@@ -16,22 +16,23 @@
 // display.c set_mimic_blocking(), see_objects(), see_traps(); eat.c
 // eatmupdate()).  Dipping into water (H2Opotion_dip()) is not ported yet.
 
+import { explode } from './explode.js';
 import { rider_cant_reach } from './steed.js';
 import { is_plural } from './wield.js';
 import { thesimpleoname } from './iactions.js';
 import { impossible } from './hack.js';
-import { ECMD_FAIL } from './const.js';
+import { ECMD_FAIL, M_AP_OBJECT, COST_UNCURS, COST_UNBLSS, ER_NOTHING, PLNMSG_enum, EXPL_FIERY, ERODE_CORRODE, EF_GREASE, nothing_happens, LL_CONDUCT, nothing_seems_to_happen } from './const.js';
 import { DEADMONSTER } from './mon.js';
 import { resists_poison, breathless, is_silent, has_head, is_human, likes_fire,
          resists_acid, eyecount } from './mondata.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1, rnl, d, ROLL_FROM, rn2_on_display_rng } from './rng.js';
-import { swallowed, verbalize, see_objects, see_traps } from './display.js';
+import { swallowed, verbalize, see_objects, see_traps, livelog_printf } from './display.js';
 import { pline, You, Your, You_feel, pline_The, newsym, see_monsters,
          canseemon, canspotmon, map_invisible, flush_screen,
          glyph_at, glyph_is_invisible, unmap_object, tmp_at, DISP_ALWAYS,
          DISP_END } from './display.js';
-import { getobj, useup, obfree, hands_obj } from './invent.js';
+import { getobj, useup, obfree, hands_obj, prinv } from './invent.js';
 /* potion_dip() */
 import { body_part as body_part_pd } from './insight.js';
 import { HAND as HAND_PD } from './const.js';
@@ -40,13 +41,13 @@ import { POT_WATER as POT_WATER_PD, POT_POLYMORPH as POT_POLYMORPH_PD,
          POT_HEALING as POT_HEALING_PD, POT_EXTRA_HEALING as POT_EXTRA_HEALING_PD,
          POT_FULL_HEALING as POT_FULL_HEALING_PD, POT_OIL as POT_OIL_PD,
          CORPSE as CORPSE_PD, UNICORN_HORN as UNICORN_HORN_PD,
-         AMETHYST as AMETHYST_PD, POTION_CLASS as POTION_CLASS_PD } from './objects.js';
+         AMETHYST as AMETHYST_PD, POTION_CLASS as POTION_CLASS_PD, ORANGE, GOLD_PIECE, WEAPON_CLASS, is_weptool, OIL_LAMP, MAGIC_LAMP, is_rustprone, is_corrodeable, is_ammo, STRANGE_OBJECT } from './objects.js';
 import { PM_LICHEN as PM_LICHEN_PD } from './monsters.js';
-import { The as The_pd, cxname as cxname_pd, otense as otense_pd } from './objnam.js';
+import { The as The_pd, cxname as cxname_pd, otense as otense_pd, Yname2, otense, Yobjnam2 } from './objnam.js';
 import { the as the_pd } from './iactions.js';
-import { hcolor as hcolor_pd } from './do_name.js';
+import { hcolor as hcolor_pd, hcolor } from './do_name.js';
 import { is_poisonable as is_poisonable_pd,
-         permapoisoned as permapoisoned_pd } from './mkobj.js';
+         permapoisoned as permapoisoned_pd, uncurse, bless, unbless, curse, costly_alteration } from './mkobj.js';
 /* C ref: color.h NH_RED, NH_ORANGE (hcolor() color names) */
 const NH_RED_PD = "red", NH_ORANGE_PD = "orange";
 import { ART_EYES_OF_THE_OVERWORLD } from './artilist.js';
@@ -56,7 +57,7 @@ import { GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_EXCLUDE_NONINVENT,
          GETOBJ_NOFLAGS, ECMD_OK, ECMD_CANCEL, ECMD_TIME, STRANGLED,
          IS_FOUNTAIN, IS_SINK, GETOBJ_DOWNPLAY, GETOBJ_EXCLUDE_INACCESS,
          GETOBJ_PROMPT, GLIB } from './const.js';
-import { inaccessible_equipment, inaccessible_equipment_msg } from './do_wear.js';
+import { inaccessible_equipment, inaccessible_equipment_msg, fingers_or_gloves } from './do_wear.js';
 import { is_pool } from './makemon.js';
 import * as O from './objects.js';
 import { objects, POTION_CLASS, COIN_CLASS, SPBOOK_CLASS } from './objects.js';
@@ -81,8 +82,8 @@ import { mons, PM_GHOST, PM_DJINNI, PM_PESTILENCE, PM_GREMLIN,
          PM_IRON_GOLEM, PM_HEALER, AD_DISE, AD_PEST, AD_ACID } from './monsters.js';
 import { exercise, adjattrib, ACURR, poisontell } from './attrib.js';
 import { pluslvl, more_experienced, newuexp } from './exper.js';
-import { newuhs } from './eat.js';
-import { losehp, Maybe_Half_Phys, heal_legs, sleep_monst } from './trap.js';
+import { newuhs, fix_petrification } from './eat.js';
+import { losehp, Maybe_Half_Phys, heal_legs, sleep_monst, fire_damage, erode_obj } from './trap.js';
 import { bcsign, splitobj } from './mkobj.js';
 import { remove_worn_item } from './steal.js';
 import { objdescr_is, discover_object, makeknown } from './o_init.js';
@@ -99,10 +100,10 @@ import { cansee } from './vision.js';
 import { healmon, wakeup, wake_nearto, killed, monkilled, mongone } from './mon.js';
 import { makewish } from './wizcmds.js';
 import { which_armor, mon_set_minvis, mon_adjust_speed } from './worn.js';
-import { bhitm, resist, do_enlightenment_effect } from './zap.js';
+import { bhitm, resist, do_enlightenment_effect, check_unpaid, obj_unpolyable, poly_obj } from './zap.js';
 import { mcureblindness } from './muse.js';
 import { paralyze_monst, slept_monst } from './mhitm.js';
-import { shop_keeper, subfrombill, stolen_value } from './shk.js';
+import { shop_keeper, subfrombill, stolen_value, alter_cost } from './shk.js';
 import { tty_getlin } from './wintty.js';
 import { safe_qbuf } from './pickup.js';
 import { surface } from './iactions.js';
@@ -125,8 +126,7 @@ import {
     Acid_resistance, Sick_resistance, Stunned, Confusion, PermaBlind, Blindfolded, Blind, Sick,
     Stoned, Strangled, Vomiting, Glib, Slimed, Halluc_resistance, Hallucination, Deaf,
     Wounded_legs, See_invisible, Detect_monsters, BInvis, Invis, Invisible, Levitation,
-    Underwater, Unchanging, Fast, Very_fast, Free_action, Fixed_abil, Unaware, Half_gas_damage
-} from './youprop.js';
+    Underwater, Unchanging, Fast, Very_fast, Free_action, Fixed_abil, Unaware, Half_gas_damage, Blindfolded_only } from './youprop.js';
 import { Upolyd, Role_if } from './const.js';
 import { uprop } from './youprop.js';
 import { yname } from './objnam.js';
@@ -149,13 +149,13 @@ import { BLevitation as BLevitation_po } from './youprop.js';
 import { float_up as float_up_po } from './trap.js';
 import { I_SPECIAL as I_SPECIAL_PO } from './const.js';
 import { stairway_at as stairway_at_po } from './display.js';
-import { doup as doup_po } from './do.js';
+import { doup as doup_po, goto_level } from './do.js';
 import { has_ceiling as has_ceiling_po } from './insight.js';
-import { ceiling as ceiling_po } from './dungeon.js';
+import { ceiling as ceiling_po, ledger_no, Can_rise_up, assign_level, get_level, depth, on_level, ceiling } from './dungeon.js';
 import { In_W_tower } from './dungeon.js';
 import { hard_helmet as hard_helmet_po } from './do_wear.js';
 import { spoteffects as spoteffects_po } from './hack.js';
-import { cloneu } from './mhitu.js';
+import { cloneu, uhis } from './mhitu.js';
 import { ext_object_used } from './ext_events.js';
 
 /* C ref: monst.h ismnum() */
@@ -471,7 +471,18 @@ export async function make_blinded(xtime, talk) {
 function eatmupdate() {
     if (!game.eatmbuf || game.nomovemsg !== game.eatmbuf)
         return;
-    throw new Error('eatmupdate(): mimicking an orange/gold not ported yet');
+    const you = game.youmonst;
+    const was_orange = you.mappearance === ORANGE;
+
+    if (you.m_ap_type !== M_AP_OBJECT || was_orange === !!Hallucination())
+        return;
+    /* replace end-of-mimicking message */
+    game.nomovemsg = game.eatmbuf = was_orange
+        ? "You now prefer mimicking yourself."
+        : "Your rind escaped intact.";
+    /* update current image */
+    you.mappearance = was_orange ? GOLD_PIECE : ORANGE;
+    newsym(game.u.ux, game.u.uy);
 }
 
 // C ref: potion.c make_hallucinated()
@@ -1180,8 +1191,28 @@ async function peffect_blindness(otmp) {
 async function peffect_gain_level(otmp) {
     const u = game.u;
     if (otmp.cursed) {
-        /* ledger_no(), Can_rise_up(), goto_level() upward */
-        throw new Error('peffect_gain_level(): cursed potion (rising up) not ported yet');
+        const on_lvl_1 = (ledger_no(u.uz) === 1);
+
+        game.potion_unkn++;
+        /* they went up a level */
+        if (on_lvl_1 ? u.uhave.amulet : Can_rise_up(u.ux, u.uy, u.uz)) {
+            const newlevel = {};
+
+            if (on_lvl_1) {
+                assign_level(newlevel, game.dungeon_topology.d_earth_level);
+            } else {
+                get_level(newlevel, depth(u.uz) - 1);
+                if (on_level(newlevel, u.uz)) {
+                    await pline("It tasted bad.");
+                    return;
+                }
+            }
+            await You(`rise up, through the ${ceiling(u.ux, u.uy)}!`);
+            await goto_level(newlevel, false, false, false);
+        } else {
+            await You("have an uneasy feeling.");
+        }
+        return;
     }
     await pluslvl(false);
     /* blessed potions place you at a random spot in the
@@ -1371,7 +1402,7 @@ async function peffect_acid(otmp) {
         await exercise(A_CON, false);
     }
     if (Stoned())
-        throw new Error('peffect_acid(): fix_petrification() not ported yet');
+        await fix_petrification();
     game.potion_unkn++; /* holy/unholy water can burn like acid too */
 }
 
@@ -2658,6 +2689,149 @@ export async function dip_into() {
     return await potion_dip(obj, potion);
 }
 
+// C ref: potion.c H2Opotion_dip()
+/* returns true if the water had an effect on the item */
+export async function H2Opotion_dip(potion, /* water */
+                                    targobj, /* item being dipped into the water */
+                                    useeit, /* will hero see the glow/aura? */
+                                    objphrase) { /* "Your widget glows" or "Steed's saddle glows" */
+    let func = null, glowcolor, costchange = null; /* null: new higher price */
+
+    if (potion.otyp !== POT_WATER_PD)
+        return false;
+
+    if (potion.blessed) {
+        if (targobj.cursed)
+            [func, glowcolor, costchange] = [uncurse, "amber", COST_UNCURS];
+        else if (!targobj.blessed)
+            [func, glowcolor] = [bless, "light blue"];
+    } else if (potion.cursed) {
+        if (targobj.blessed)
+            [func, glowcolor, costchange] = [unbless, "brown", COST_UNBLSS];
+        else if (!targobj.cursed)
+            [func, glowcolor] = [curse, "black"];
+    } else if (targobj.where === 'OBJ_INVENT') {
+        /* dipping into uncursed water; carried() check skips steed saddle */
+        game.mentioned_water = false; /* water_damage() might set this */
+        const res = await water_damage(targobj, null, true) !== ER_NOTHING;
+        if (game.mentioned_water)
+            makeknown(POT_WATER_PD);
+        game.mentioned_water = false;
+        return res;
+    }
+    if (!func)
+        return false;
+
+    /* give feedback before altering the target object */
+    if (useeit) {
+        glowcolor = hcolor(glowcolor);
+        await pline(costchange === null
+                    ? `${objphrase} with ${an(glowcolor)} aura.`
+                    : `${objphrase} ${glowcolor}.`);
+        game.iflags.last_msg = PLNMSG_enum.PLNMSG_OBJ_GLOWS;
+        targobj.bknown = Hallucination() ? 0 : 1;
+    } else if (!potion.bknown || !potion.dknown) {
+        /* didn't see what happened:  forget the BUC state if that was
+           known unless the bless/curse state of the water is known */
+        targobj.bknown = 0;
+    }
+    /* potions of water are the only shop goods whose price depends
+       on their curse/bless state */
+    if (targobj.unpaid && targobj.otyp === POT_WATER_PD) {
+        if (costchange === null)
+            /* added blessing or cursing; update shop
+               bill to reflect item's new higher price */
+            alter_cost(targobj, 0);
+        else
+            /* removed blessing or cursing; you
+               degraded it, now you'll have to buy it... */
+            await costly_alteration(targobj, costchange);
+    }
+    /* finally, change curse/bless state */
+    func(targobj);
+    return true;
+}
+
+/* C ref: potion.c potion_dip(), the POT_OIL cases; false: nothing happened */
+async function dip_into_oil(potion, obj) {
+    const u = game.u;
+    let wisx = false;
+
+    if (potion.lamplit) { /* burning */
+        await fire_damage(obj, true, u.ux, u.uy);
+    } else if (potion.cursed) {
+        await pline_The(`potion spills and covers your ${
+            fingers_or_gloves(true)} with oil.`);
+        make_glib((Glib() & TIMEOUT) + d(2, 10));
+    } else if (obj.oclass !== WEAPON_CLASS && !is_weptool(obj)) {
+        /* the other cases apply only to weapons */
+        if (obj.otyp !== OIL_LAMP && obj.otyp !== MAGIC_LAMP)
+            return false;
+        await fill_lamp(obj, potion);
+        return true;
+    } else if ((!is_rustprone(obj) && !is_corrodeable(obj))
+               || is_ammo(obj) || (!obj.oeroded && !obj.oeroded2)) {
+        /* uses up potion, doesn't set obj->greased */
+        if (!Blind())
+            await pline(`${Yname2(obj)} ${
+                otense(obj, "gleam")} with an oily sheen.`);
+        else
+            await pline(`${Yname2(obj)} ${otense(obj, "feel")} oily.`);
+    } else {
+        /* Oil removes rust and corrosion, but doesn't unburn or repair
+         * cracks. */
+        await pline(`${Yname2(obj)} ${
+            otense(obj, !Blind() ? "are" : "feel")} less ${
+            (obj.oeroded && obj.oeroded2) ? "corroded and rusty"
+            : obj.oeroded ? "rusty" : "corroded"}.`);
+        if (obj.oeroded > 0)
+            obj.oeroded--;
+        if (obj.oeroded2 > 0)
+            obj.oeroded2--;
+        wisx = true;
+    }
+    exercise(A_WIS, wisx);
+    if (potion.dknown)
+        makeknown(potion.otyp);
+    useup(potion);
+    return true;
+}
+
+/* C ref: potion.c potion_dip() more_dips: */
+/* Allow filling of MAGIC_LAMPs to prevent identification by player */
+async function fill_lamp(obj, potion) {
+    /* Turn off engine before fueling, turn off fuel too :-)  */
+    if (obj.lamplit) {
+        useup(potion);
+        await explode(game.u.ux, game.u.uy, 11, d(6, 6), 0, EXPL_FIERY);
+        exercise(A_WIS, false);
+        return;
+    }
+    /* Adding oil to an empty magic lamp renders it into an oil lamp */
+    if (obj.otyp === MAGIC_LAMP && obj.spe === 0) {
+        obj.otyp = OIL_LAMP;
+        obj.age = 0;
+    }
+    if (obj.age > 1000) {
+        await pline(`${Yname2(obj)} ${otense(obj, "are")} full.`);
+        potion.in_use = false; /* didn't go poof */
+    } else {
+        await You(`fill ${yname(obj)} with oil.`);
+        check_unpaid(potion); /* Yendorian Fuel Tax */
+        /* burns more efficiently in a lamp than in a bottle;
+           diluted potion provides less benefit but we don't attempt
+           to track that the lamp now also has some non-oil in it */
+        obj.age += Math.trunc((!potion.odiluted ? 4 : 3) * potion.age / 2);
+        if (obj.age > 1500)
+            obj.age = 1500;
+        useup(potion);
+        exercise(A_WIS, true);
+    }
+    if (potion.dknown)
+        makeknown(potion.otyp);
+    obj.spe = 1;
+}
+
 // C ref: potion.c potion_dip() -- dip obj into potion; the branches that
 // need H2Opotion_dip(), poly_obj() or oil stop explicitly
 async function potion_dip(obj, potion) {
@@ -2676,9 +2850,39 @@ async function potion_dip(obj, potion) {
     obj.pickup_prev = 0; /* no longer 'recently picked up' */
     potion.in_use = true; /* assume it will be used up */
     if (potion.otyp === POT_WATER_PD) {
-        throw new Error('potion_dip(): H2Opotion_dip() not ported yet');
+        const useeit = !Blind() || (obj === game.ublindf && Blindfolded_only());
+
+        if (await H2Opotion_dip(potion, obj, useeit, Yobjnam2(obj, "glow"))) {
+            await poof(potion);
+            return ECMD_TIME;
+        }
     } else if (obj.otyp === POT_POLYMORPH_PD || potion.otyp === POT_POLYMORPH_PD) {
-        throw new Error('potion_dip(): dipping with polymorph (poly_obj()) not ported yet');
+        /* some objects can't be polymorphed */
+        if (obj_unpolyable(obj.otyp === POT_POLYMORPH_PD ? potion : obj)) {
+            await pline(nothing_happens);
+        } else {
+            const save_otyp = obj.otyp;
+
+            /* KMH, conduct */
+            if (!game.u.uconduct.polypiles++)
+                livelog_printf(LL_CONDUCT, `polymorphed ${uhis()} first item`);
+
+            const newobj = await poly_obj(obj, STRANGE_OBJECT);
+
+            /* newobj might be gone:
+             *  poly_obj() -> set_wear() -> Amulet_on() -> useup() */
+            if (!newobj) {
+                makeknown(POT_POLYMORPH_PD);
+            } else if (newobj.otyp !== save_otyp) {
+                makeknown(POT_POLYMORPH_PD);
+                useup(potion);
+                await prinv(null, newobj, 0);
+            } else {
+                await pline(nothing_seems_to_happen);
+                await poof(potion);
+            }
+            return ECMD_TIME;
+        }
     } else if (obj.oclass === POTION_CLASS_PD && obj.otyp !== potion.otyp) {
         let amt = obj.quan;
         let qbuf;
@@ -2803,11 +3007,14 @@ async function potion_dip(obj, potion) {
             return ECMD_TIME;
         }
     }
-    if (potion.otyp === POT_ACID_PD)
-        throw new Error('potion_dip(): dipping into acid (erode_obj()) not ported yet');
-    if (potion.otyp === POT_OIL_PD)
-        throw new Error('potion_dip(): dipping into oil not ported yet');
-    /* more_dips: lamp filling needs POT_OIL, which stops above */
+    if (potion.otyp === POT_ACID_PD
+        && await erode_obj(obj, null, ERODE_CORRODE, EF_GREASE)
+           !== ER_NOTHING) {
+        await poof(potion);
+        return ECMD_TIME;
+    }
+    if (potion.otyp === POT_OIL_PD && await dip_into_oil(potion, obj))
+        return ECMD_TIME;
     potion.in_use = false; /* didn't go poof */
     if ((obj.otyp === UNICORN_HORN_PD || obj.otyp === AMETHYST_PD)
         && (mixture = mixtype(obj, potion)) !== O.STRANGE_OBJECT) {

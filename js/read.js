@@ -69,7 +69,7 @@ import {
 import { useup, useupall, prinv, identify_pack, stackobj, obfree,
          silly_thing } from './invent.js';
 import { strange_feeling, trycall, make_confused, make_stunned,
-         burn_away_slime, hliquid } from './potion.js';
+         burn_away_slime, hliquid, H2Opotion_dip } from './potion.js';
 import { exercise, ACURR } from './attrib.js';
 import { more_experienced } from './exper.js';
 import { discover_object, makeknown } from './o_init.js';
@@ -3498,5 +3498,5 @@ async function impact_arti_light(obj, worsen, seeit) {
         curse(otmp);
     else
         bless(otmp);
-    throw new Error('impact_arti_light(): H2Opotion_dip() not ported yet');
+    await H2Opotion_dip(otmp, obj, seeit, seeit ? Yobjnam2(obj, "glow") : "");
 }

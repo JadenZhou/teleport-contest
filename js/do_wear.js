@@ -12,22 +12,22 @@ import { shk_your } from './shk.js';
 import { BATTLE_AXE } from './objects.js';
 import { ECMD_FAIL, A_NEUTRAL, A_CHAOTIC, A_LAWFUL, A_CG_HELM_ON, A_CURRENT, A_CG_HELM_OFF } from './const.js';
 import { cmdq_pop } from './cmdq.js';
-import { ggetobj as ggetobj_dw } from './invent.js';
+import { ggetobj as ggetobj_dw, useup } from './invent.js';
 import { ALL_FINISHED } from './const.js';
 import { x_monnam, hcolor } from './do_name.js';
 import { ARTICLE_YOUR, SUPPRESS_SADDLE, SUPPRESS_HALLUCINATION, NECK,
          Is_waterlevel, Is_airlevel } from './const.js';
 import { curse } from './mkobj.js';
-import { Hallucination, Underwater, Swimming, Breathless } from './youprop.js';
+import { Hallucination, Underwater, Swimming, Breathless, See_invisible, Unchanging } from './youprop.js';
 import { ACURR, ABASE, ABON, ATEMP, uchangealign } from './attrib.js';
 import { begin_burn, end_burn } from './timeout.js';
-import { hliquid, incr_itimeout } from './potion.js';
+import { hliquid, incr_itimeout, trycall } from './potion.js';
 import { drown } from './trap.js';
 import { is_pool_or_lava } from './hack.js';
 import { set_bc } from './ball.js';
 import { M1_SWIM, M1_AMPHIBIOUS } from './monsters.js';
 import { cantweararm, WrappingAllowed, setworn } from './worn.js';
-import { has_horns } from './polyself.js';
+import { has_horns, poly_gender, change_sex } from './polyself.js';
 import { impossible } from './hack.js';
 import { is_flyer, nohands, verysmall, bigmonst, humanoid, slithy,
          is_whirly, mindless, has_head, breathless,
@@ -460,8 +460,23 @@ async function Cloak_on() {
         await toggle_displacement(g.uarmc, oldprop, true);
         break;
     case O.MUMMY_WRAPPING:
+        /* Note: it's already being worn, so we have to cheat here. */
+        if ((HInvis_rg() || uprop(INVIS).extrinsic) && !Blind()) {
+            newsym(g.u.ux, g.u.uy);
+            await You(`can ${See_invisible() ? "no longer see through yourself"
+                                             : "see yourself"}!`);
+        }
+        break;
     case O.CLOAK_OF_INVISIBILITY:
-        throw new Error('Cloak_on(): invisibility cloaks not ported yet');
+        /* since cloak of invisibility was worn, we know mummy wrapping
+           wasn't, so no need to check `oldprop' against blocked */
+        if (!oldprop && !HInvis_rg() && !Blind()) {
+            makeknown(g.uarmc.otyp);
+            newsym(g.u.ux, g.u.uy);
+            await pline(`Suddenly you can${
+                See_invisible() ? " see through" : "not see"} yourself.`);
+        }
+        break;
     case O.OILSKIN_CLOAK:
         await pline(`${Tobjnam(g.uarmc, "fit")} very tightly.`);
         break;
@@ -694,11 +709,49 @@ async function Amulet_on(amul) {
             await make_slimed(0, null);
         break;
     case O.AMULET_OF_CHANGE:
-        throw new Error('Amulet_on(): amulet of change (change_sex()) not ported yet');
+        {
+        const orig_sex = poly_gender();
+
+        /* in normal play it's not possible to put on an amulet of change
+           while already wearing an amulet of unchanging, but in wizard
+           mode the Unchanging attribute can be set via #wizintrinsic */
+        if (!Unchanging())
+            change_sex();
+
+        const changed = poly_gender() !== orig_sex;
+        if (changed)
+            makeknown(O.AMULET_OF_CHANGE);
+        await on_msg(g.uamul); /* show 'z - amulet of change (being worn)' */
+        on_msg_done = true;
+
+        /* Don't use same message as polymorph */
+        if (changed) {
+            newsym(g.u.ux, g.u.uy); /* glyphmon flag and tile have changed */
+            g.disp_botl = true; /* role name or rank title might have changed */
+            await You(`are suddenly very ${
+                g.flags.female ? "feminine" : "masculine"}!`);
+        } else {
+            /* already polymorphed into single-gender monster; only
+               changed the character's base sex */
+            await You("don't feel like yourself.");
+        }
+        /* livelog_newform(): only for the chronicle, not ported */
+        await pline_The("amulet disintegrates!");
+        if (!changed && g.uamul.dknown)
+            await trycall(g.uamul);
+        useup(g.uamul);
+        break;
+    }
     case O.AMULET_OF_STRANGULATION:
         /* note: might already be Strangled (via #wizintrinsic) */
-        if (can_be_strangled_you() && !uprop(STRANGLED).intrinsic)
-            throw new Error('Amulet_on(): amulet of strangulation not ported yet');
+        if (can_be_strangled_you() && !uprop(STRANGLED).intrinsic) {
+            makeknown(O.AMULET_OF_STRANGULATION);
+            uprop(STRANGLED).intrinsic = 6;
+            g.disp_botl = true;
+            await on_msg(g.uamul);
+            on_msg_done = true;
+            await pline("It constricts your throat!");
+        }
         break;
     case O.AMULET_OF_RESTFUL_SLEEP: {
         const newnap = rnd(98) + 2, oldnap = (uprop(SLEEPY).intrinsic & TIMEOUT);
@@ -1824,8 +1877,21 @@ export async function Cloak_off() {
         await toggle_displacement(otmp, oldprop, false);
         break;
     case O.MUMMY_WRAPPING:
+        if (Invis_rg() && !Blind()) {
+            newsym(game.u.ux, game.u.uy);
+            await You(`can ${See_invisible() ? "see through yourself"
+                                             : "no longer see yourself"}.`);
+        }
+        break;
     case O.CLOAK_OF_INVISIBILITY:
-        throw new Error('Cloak_off(): invisibility cloaks not ported yet');
+        if (!oldprop && !HInvis_rg() && !Blind()) {
+            makeknown(O.CLOAK_OF_INVISIBILITY);
+            newsym(game.u.ux, game.u.uy);
+            await pline(`Suddenly you can ${
+                See_invisible() ? "no longer see through yourself"
+                                : "see yourself"}.`);
+        }
+        break;
     /* Alchemy smock gives poison _and_ acid resistance */
     case O.ALCHEMY_SMOCK:
         uprop(ACID_RES).extrinsic &= ~W_ARMC;
