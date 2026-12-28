@@ -26,7 +26,7 @@ import { rnd } from './rng.js';
 import { authorize_wizard_mode, authorize_explore_mode } from './sys.js';
 import { bind_key } from './cmd.js';
 import { def_char_to_objclass, def_oc_syms, def_oc_explain } from './drawing.js';
-import { pline, flush_screen, docrt, bot } from './display.js';
+import { pline, flush_screen, docrt, bot, cliparound } from './display.js';
 import { vision_recalc } from './vision.js';
 import { condtests, classify_terrain } from './botl.js';
 import { def_inv_order, add_menu_heading, reassign } from './invent.js';
@@ -798,6 +798,7 @@ export function parseNethackrc(rc) {
                 else if (key === 'suppress_alert') optfn_suppress_alert(result, negated, val);
                 else if (key === 'disclose') optfn_disclose(result, negated, val);
                 else if (key === 'msg_window') optfn_msg_window(result, negated, val);
+                else if (key === 'statuslines' && !negated && /^[23]$/.test(val)) result.iflags.wc2_statuslines = +val;
                 else if (key === 'perminv_mode') set_perminv_mode(result.iflags, negated, val);
                 else if (key === 'runmode') optfn_runmode(result, negated, val);
                 else if (key === 'pickup_burden') optfn_pickup_burden(result, val);
@@ -2148,7 +2149,7 @@ async function doset_simple_menu() {
             if (k >= 0 && abuf[0] !== '\x1b'
                 && (wc_supported(allopt[k].name)
                     || wc2_supported(allopt[k].name)))
-                preference_update(allopt[k].name);
+                await preference_update(allopt[k].name);
         }
         /* tear down this instance of the menu; if pick_cnt is 1, caller
            will immediately call us back to put up another instance */
@@ -2384,7 +2385,7 @@ export async function doset() {
                     }
                 }
                 if (wc_supported(o.name) || wc2_supported(o.name))
-                    preference_update(o.name);
+                    await preference_update(o.name);
             }
         }
 
@@ -2493,6 +2494,20 @@ const perminv_modes = {
     8: ["in-use", "inuse-only", "subset: items currently in use"],
 };
 
+// C ref: options.c optfn_statuslines() do_set
+async function optfn_statuslines(iflags, op) {
+    const n = parseInt(op, 10); /* atoi() */
+
+    if (n !== 2 && n !== 3) {
+        /* config_error_add(): for an interactive command it's a pline() */
+        await pline(`'statuslines:${op}' is invalid; must be 2 or 3.`);
+        return false;
+    }
+    iflags.wc2_statuslines = n;
+    game.opt_need_redraw = true;
+    return true;
+}
+
 // C ref: options.c optfn_perminv_mode() do_set, for a config file line
 function set_perminv_mode(iflags, negated, op) {
     if (!op === !negated)
@@ -2555,9 +2570,14 @@ async function handler_pickup_types() {
 
 // C ref: windows.c preference_update() -> tty_preference_update(): only
 // "statuslines" does anything for tty
-function preference_update(pref) {
-    if (pref === "statuslines" && game.iflags.window_inited)
-        throw new Error('tty_preference_update(): statuslines not ported yet');
+async function preference_update(pref) {
+    if (pref === "statuslines" && game.iflags.window_inited) {
+        /* new_status_window(), newclipping() */
+        game._status_lines = undefined;
+        game.disp_botlx = true;
+        game.clipy = 0;
+        await cliparound(game.u.uy);
+    }
 }
 
 // C ref: options.c parseoptions() -- the in-game call from the options
@@ -2603,6 +2623,8 @@ async function parseoptions(opts, tinitial, tfrom_file) {
         optresult = await optfn_boolean(o, do_set, negated, opts, op);
     else if (o.optfn === "optfn_pickup_types")
         optresult = await optfn_pickup_types_set(o, negated, opts, op);
+    else if (o.optfn === "optfn_statuslines")
+        optresult = await optfn_statuslines(game.iflags, op) ? optn_ok : optn_silenterr;
     else if (o.optfn === "optfn_fruit")
         optresult = optfn_fruit(o, do_set, negated, opts, op);
     else

@@ -2726,14 +2726,46 @@ const MON_STILL_ARRIVING = 0x100; /* C ref: monst.h */
 // per-location disp_* fields) onto the map window (offy 1, offx 0).
 export function row_refresh(start, stop, y) {
     const display = game?.nhDisplay;
-    if (!display || !game.level) return;
+    const row = map_screen_row(y);
+    if (!display || !game.level || row < 0) return;
     for (let x = Math.max(start, 1); x <= stop && x < COLNO; x++) {
         const loc = game.level.at(x, y);
         /* a blank shown with a video attribute (a detected or tame ghost,
            MG_DETECT/MG_PET) is printed by tty_print_glyph() like any glyph */
         if (!loc?.disp_ch || (loc.disp_ch === ' ' && !tty_glyph_attr(loc))) continue;
         const ch = loc.disp_decgfx ? dec_cell_char(loc.disp_ch) : loc.disp_ch;
-        display.setCell(x - 1, y + 1, ch, tty_color(loc.disp_color), tty_glyph_attr(loc));
+        display.setCell(x - 1, row, ch, tty_color(loc.disp_color), tty_glyph_attr(loc));
+    }
+}
+
+// C ref: wintty.c StatusRows() -- the statuslines option, 2 or 3
+export function StatusRows() {
+    return (game.iflags?.wc2_statuslines > 2) ? 3 : 2;
+}
+
+// C ref: wintty.c tty_curs() and tty_print_glyph() clipping -- the screen
+// row of map row y, or -1 when it is clipped off.  A third status line
+// leaves room for only 20 of the 21 map rows; game.clipy is the first shown.
+export function map_screen_row(y) {
+    const row = y + 1 - (game.clipy || 0);
+    return (StatusRows() === 3 && (row < 1 || row > ROWNO - 1)) ? -1 : row;
+}
+
+// C ref: wintty.c tty_cliparound() -- scroll the clipped map to show row y
+export async function cliparound(y) {
+    const clipy = game.clipy || 0;
+
+    if (StatusRows() !== 3)
+        return;
+    if (y < clipy + 2)
+        game.clipy = 0;
+    else if (y > clipy + ROWNO - 1 - 2)
+        game.clipy = 1;
+    if ((game.clipy || 0) !== clipy) {
+        for (let r = 1; r < ROWNO; r++)
+            for (let c = 0; c < game.nhDisplay.cols; c++)
+                game.nhDisplay.setCell(c, r, ' ', NO_COLOR, 0);
+        await redraw_map(true); /* resend the map window's data */
     }
 }
 
@@ -2920,6 +2952,11 @@ function get_strength_str() {
     return String(st);
 }
 
+function align_str() {
+    const type = game.u.ualign?.type;
+    return type === 0 ? 'Neutral' : type > 0 ? 'Lawful' : 'Chaotic';
+}
+
 function _statusLine1() {
     const u = game.u;
     if (!u) return '';
@@ -2943,23 +2980,27 @@ function _statusLine1() {
     /* C ref: botl.c do_statusline1(): ACURR() of each attribute, in
        A_STR, A_DEX, A_CON, A_INT, A_WIS, A_CHA display order */
     const stats = `St:${get_strength_str()} Dx:${ACURR(A_DEX)} Co:${ACURR(A_CON)} In:${ACURR(A_INT)} Wi:${ACURR(A_WIS)} Ch:${ACURR(A_CHA)}`;
-    const align = u.ualign?.type === 0 ? 'Neutral' : u.ualign?.type > 0 ? 'Lawful' : 'Chaotic';
+    /* BL_ALIGN starts the second of three lines */
+    const align = (StatusRows() === 3) ? '' : ` ${align_str()}`;
     // C uses cursor-forward for gap between title and stats
     // C pads to align stats starting at a fixed column
     const gap = Math.max(1, 31 - title.length);
-    if (gap > 4) return `${title}\x1b[${gap}C${stats} ${align}`;
-    return `${title}${' '.repeat(gap)}${stats} ${align}`;
+    if (gap > 4) return `${title}\x1b[${gap}C${stats}${align}`;
+    return `${title}${' '.repeat(gap)}${stats}${align}`;
 }
 
 // timeonly: botl.c stat_update_time() -- only BL_TIME is re-evaluated; the
 // tty status window renders every other field from the values it was given
-// by the previous bot() (game.tty_st2_fields).
+// by the previous bot() (game.tty_st2_fields).  Returns the lines after the
+// first: one, or two with statuslines:3.
 function _statusLine2(timeonly = false) {
     const u = game.u;
-    if (!u) return '';
+    if (!u) return [''];
     if (timeonly && game.tty_st2_fields) {
         const f = game.tty_st2_fields;
         const tmmv = game.flags?.time ? ` T:${game.moves}` : '';
+        if (StatusRows() === 3)
+            return threeline_rows(f, tmmv);
         return make_things_fit(f.leveldesc, `${f.midpre}${tmmv}${f.hunger}`, f.conds, f.extra);
     }
     /* C ref: botl.c do_statusline2(): experience is "Xp:N/pts" only with
@@ -2999,7 +3040,9 @@ function _statusLine2(timeonly = false) {
     }
     const conds = status_conditions();
     const extra = extra_status(); /* BL_WEAPON, BL_ARMOR, BL_TERRAIN */
-    game.tty_st2_fields = { leveldesc, midpre, hunger, conds, extra };
+    game.tty_st2_fields = { align: align_str(), leveldesc, midpre, hunger, conds, extra };
+    if (StatusRows() === 3)
+        return threeline_rows(game.tty_st2_fields, tmmv);
     return make_things_fit(leveldesc, mid, conds, extra);
 }
 
@@ -3084,7 +3127,34 @@ function make_things_fit(leveldescval, mid, conds, extra) {
     let condtext = '';
     for (const ci of conds)
         condtext += ` ${STAT_CONDITIONS[ci][1][cond_shrinklvl]}`;
-    return `${leveldesc}${mid}${game.tty_capval}${condtext}${extra}`.slice(0, cols - 1);
+    return [`${leveldesc}${mid}${game.tty_capval}${condtext}${extra}`.slice(0, cols - 1)];
+}
+
+// C ref: wintty.c threelineorder[1..2], make_things_fit() and
+// render_status() for statuslines:3 -- the last row's conditions are
+// shortened until they fit, then lined up with the hunger field of the row
+// above, or right justified if there isn't room for that.  Each row is
+// composed whole, so a condition that shrinks leaves nothing behind.
+function threeline_rows(f, tmmv) {
+    const cols = 80; /* wins[WIN_STATUS]->cols */
+    const before_hunger = f.align + f.midpre;
+    let left = f.leveldesc + tmmv + f.extra;
+    const condtext = (lvl) => f.conds.map(
+        ci => ` ${STAT_CONDITIONS[ci][1][lvl]}`).join('');
+    const lvl = [0, 1, 2].find(
+        i => left.length + condtext(i).length <= cols - 1) ?? 3;
+    const conds = condtext(Math.min(lvl, 2));
+
+    if (lvl > 2)
+        left = left.replace("Dlvl:", "Dl:"); /* shrink_dlvl(1) */
+    if (conds) {
+        const x = left.length + 1, hx = before_hunger.length + 1; /* 1-based */
+        const cstart = (x < hx && hx + conds.length < cols - 1) ? hx
+                       : (x + conds.length < cols - 1) ? cols - conds.length : x;
+        left = left.padEnd(cstart - 1) + conds;
+    }
+    return [`${before_hunger}${f.hunger}${game.tty_capval}`, left]
+        .map(row => row.slice(0, cols - 1));
 }
 
 /* C ref: eat.c hu_stat[], botl.c enc_stat[] */
@@ -3238,10 +3308,7 @@ function _buildScreenOutput(cursor_on_u, printed = null) {
 
     // Row 22-23: status, as long as no screen clear has erased them
     // since bot() last drew them
-    const [st1, st2] = (game.status_shown !== false && game._status_lines)
-                       || ['', ''];
-    output += st1 + '\n';
-    output += st2;
+    output += ((game.status_shown !== false && game._status_lines) || ['', '']).join('\n');
 
     game._screen_output = output;
 
@@ -3256,13 +3323,14 @@ function _buildScreenOutput(cursor_on_u, printed = null) {
             w && w.active && (w.type === NHW_MENU_D || w.type === NHW_TEXT_D));
         // Map — write characters to grid (DEC → Unicode for browser display)
         for (let y = 0; y < ROWNO; y++) {
-            if (y + 1 < msgrows) continue;
+            const row = map_screen_row(y);
+            if (row < msgrows) continue;
             for (let x = 1; x < COLNO; x++) {
                 if (overlay && !printed.has(y * COLNO + x))
                     continue;
                 const loc = game.level?.at(x, y);
                 if (!loc?.disp_ch || (loc.disp_ch === ' ' && !tty_glyph_attr(loc))) {
-                    display.setCell(x - 1, y + 1, ' ', NO_COLOR, 0);
+                    display.setCell(x - 1, row, ' ', NO_COLOR, 0);
                     continue;
                 }
                 const ch = loc.disp_decgfx ? dec_cell_char(loc.disp_ch) : loc.disp_ch;
@@ -3271,28 +3339,22 @@ function _buildScreenOutput(cursor_on_u, printed = null) {
                    the color option is toggled, unchanged spots keep their
                    colors until the next redraw) */
                 if (printed && !printed.has(y * COLNO + x)
-                    && display.grid[y + 1]?.[x - 1]?.ch === ch)
+                    && display.grid[row]?.[x - 1]?.ch === ch)
                     continue;
-                display.setCell(x - 1, y + 1, ch, tty_color(loc.disp_color), tty_glyph_attr(loc));
+                display.setCell(x - 1, row, ch, tty_color(loc.disp_color), tty_glyph_attr(loc));
             }
         }
         // Status lines (left alone while erased; with a menu or text
         // window up, only bot() itself draws them)
-        if (game.status_shown !== false && !overlay) {
-            const s1 = st1.replace(/\x1b\[[0-9;]*[A-Za-z]/g, m =>
-                m.match(/\x1b\[\d+C/) ? ' '.repeat(parseInt(m.slice(2))) : '');
-            for (let c = 0; c < display.cols; c++)
-                display.setCell(c, 22, c < s1.length ? s1[c] : ' ', NO_COLOR, 0);
-            const s2 = st2;
-            for (let c = 0; c < display.cols; c++)
-                display.setCell(c, 23, c < s2.length ? s2[c] : ' ', NO_COLOR, 0);
-        }
+        if (game.status_shown !== false && !overlay)
+            put_status_lines(display);
         // C ref: display.c flush_screen(): if (cursor_on_u) curs(WIN_MAP, u.ux, u.uy)
         if (cursor_on_u && game.u?.ux > 0) {
-            display.setCursor(game.u.ux - 1, game.u.uy + 1);
+            const row = map_screen_row(game.u.uy);
+            display.setCursor(game.u.ux - 1, row);
             if (game.ttyDisplay) {
                 game.ttyDisplay.curx = game.u.ux - 1;
-                game.ttyDisplay.cury = game.u.uy + 1;
+                game.ttyDisplay.cury = row;
             }
         }
     }
@@ -3322,10 +3384,11 @@ export async function flush_screen(cursor_on_u) {
     const last = await flush_gbuf(printed);
     if (last && !cursor_on_u) {
         const display = game?.nhDisplay;
-        display?.setCursor?.(last.x, last.y + 1);
+        const row = map_screen_row(last.y);
+        display?.setCursor?.(last.x, row);
         if (game.ttyDisplay) {
             game.ttyDisplay.curx = last.x;
-            game.ttyDisplay.cury = last.y + 1;
+            game.ttyDisplay.cury = row;
         }
     }
     _buildScreenOutput(cursor_on_u, printed);
@@ -3348,7 +3411,8 @@ async function flush_gbuf(printed = null) {
                 continue;
             if (loc.gnew || (framed && await mapxy_valid(x, y))) {
                 loc.gnew = 0;
-                last = { x, y };
+                if (map_screen_row(y) >= 0)
+                    last = { x, y };
                 printed?.add(y * COLNO + x);
             }
         }
@@ -3574,20 +3638,20 @@ function render_status(timeonly) {
     if (game.u && game.u.uhp !== -1) {
         const st1 = (timeonly && game._status_lines) ? game._status_lines[0]
                                                      : _statusLine1();
-        const st2 = _statusLine2(timeonly && !!game._status_lines);
-        game._status_lines = [st1, st2];
+        game._status_lines = [st1, ..._statusLine2(timeonly && !!game._status_lines)];
         game.status_shown = true;
-        if (display?.grid) {
-            const s1 = st1.replace(/\x1b\[[0-9;]*[A-Za-z]/g, m =>
-                m.match(/\x1b\[\d+C/) ? ' '.repeat(parseInt(m.slice(2))) : '');
-            const rows = [s1, st2];
-            for (let r = 0; r < 2; r++) {
-                for (let c = 0; c < display.cols; c++)
-                    display.setCell(c, 22 + r, c < rows[r].length ? rows[r][c] : ' ',
-                                    NO_COLOR, 0);
-            }
-        }
+        if (display?.grid)
+            put_status_lines(display);
     }
+}
+
+// Draw the 2 or 3 composed status lines on the bottom rows
+function put_status_lines(display) {
+    (game._status_lines || ['', '']).forEach((line, r, lines) => {
+        const text = line.replace(/\x1b\[(\d+)C/g, (m, n) => ' '.repeat(+n));
+        for (let c = 0; c < display.cols; c++)
+            display.setCell(c, display.rows - lines.length + r, text[c] ?? ' ', NO_COLOR, 0);
+    });
 }
 
 // C ref: botl.c timebot() -- special purpose status update: move counter

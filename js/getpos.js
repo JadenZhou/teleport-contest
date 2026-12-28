@@ -24,7 +24,7 @@ import { do_screen_description, coord_desc } from './pager.js';
 import { COLNO, ROWNO, TIP_GETPOS, TOPLINE_NEED_MORE, TOPLINE_NON_EMPTY } from './const.js';
 import { tty_create_nhwindow, tty_display_nhwindow, tty_destroy_nhwindow } from './wintty.js';
 import { NHW_MENU, TER_MON, TER_OBJ, TER_MAP, TER_DETECT, isok, u_at } from './const.js';
-import { docrt_flags, docrtRefresh } from './display.js';
+import { docrt_flags, docrtRefresh, map_screen_row, cliparound } from './display.js';
 import { cansee } from './vision.js';
 import { PM_LONG_WORM_TAIL } from './monsters.js';
 import { BOULDER, ROCK } from './objects.js';
@@ -388,14 +388,14 @@ function gp() {
 }
 
 // C ref: tty curs(WIN_MAP, x, y) -- map column x is screen column x - 1,
-// map row y is screen row y + 1
+// map row y is screen row map_screen_row(y)
 function curs_map(x, y) {
     const display = game.nhDisplay;
     if (display?.setCursor)
-        display.setCursor(x - 1, y + 1);
+        display.setCursor(x - 1, map_screen_row(y));
     if (game.ttyDisplay) {
         game.ttyDisplay.curx = x - 1;
-        game.ttyDisplay.cury = y + 1;
+        game.ttyDisplay.cury = map_screen_row(y);
     }
 }
 
@@ -570,6 +570,7 @@ export async function getpos(ccp, force, goal) {
     }
     cx = game.getposx = ccp.x;
     cy = game.getposy = ccp.y;
+    await cliparound(cy);
     curs_map(cx, cy);
     await flush_screen(0);
     for (;;) {
@@ -841,6 +842,7 @@ export async function getpos(ccp, force, goal) {
         /* nxtc: */
         game.getposx = cx;
         game.getposy = cy;
+        await cliparound(cy);
         curs_map(cx, cy);
         await flush_screen(0);
     }
