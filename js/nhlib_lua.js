@@ -249,7 +249,8 @@ export function nhlib_lua(L) {
 
     // local tutorial_events = {
     // (a Lua sequence; tutorial_events[k] = nil leaves a hole at k)
-    const tutorial_events = [
+    // (kept with the other globals, so that it is part of the game's state)
+    const tutorial_events = G.tutorial_events = [
         {
             func: async function () {
                 if (G.u.uhunger < 148) {

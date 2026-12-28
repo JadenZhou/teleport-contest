@@ -340,15 +340,18 @@ const rngStream = c => ({
 
 const TRAPPED_IN = F.labels('none', 'bear trap', 'pit', 'web', 'lava', 'embedded in floor', 'buried ball');
 
-function heroRecord(entities, inventory) {
-    const u = game.u, w = F.toWire(F.HERO, u);
+const LIVE_SLOTS = slot => game[slot];
+// `slots(name)` finds the object in an equipment slot
+function heroRecord(entities, u, inventory, spell_book, slots = LIVE_SLOTS) {
+    const suspended = slots !== LIVE_SLOTS, w = F.toWire(F.HERO, u);
     for (const part in F.HERO_PARTS) w[part] = F.toWire(F.HERO_PARTS[part], u);
-    w.travelTarget = game.context.travel ? [u.tx || 0, u.ty || 0] : null;
+    w.travelTarget = game.context.travel && !suspended ? [u.tx || 0, u.ty || 0] : null;
     const how = u.utotype || 0;
     w.destinationLevel = how && u.utolev ? F.level.put(u.utolev) : null;
     w.destinationType = { mechanism: how & 1 ? 'stairs' : how & 4 ? 'portal' : how & 2 ? 'falling' : 'ordinary',
                           removePortal: !!(how & 0x10), deferred: !!(how & 0x20) };
-    w.polymorph.appearance = appearance_to_wire(game.youmonst, mextra(game.youmonst, 'mcorpsenm'));
+    w.polymorph.appearance = suspended ? { kind: 'self', value: null }
+        : appearance_to_wire(game.youmonst, mextra(game.youmonst, 'mcorpsenm'));
     w.attributes = Object.fromEntries(F.ATTRIBUTES.map((k, i) => [k, { current: u.acurr.a[i], maximum: u.amax.a[i],
         bonus: u.abon.a[i], exercise: u.aexe.a[i], temporary: u.atemp.a[i], temporaryTimeout: u.atime.a[i] }]));
     w.properties = Object.fromEntries(F.ENUMS.property.map(e => [e.key, F.toWire(F.PROPERTY, u.uprops[e.cIndex])]));
@@ -357,11 +360,11 @@ function heroRecord(entities, inventory) {
     w.riding = { steed: entities.monster(u.usteed), gallopTurns: u.ugallop || 0, totalRidingTurns: String(u.urideturns || 0) };
     const under = g => (g === 0 ? { kind: 'monster', species: F.species.put(0), gender: 'male', presentation: 'normal' }
         : glyph_to_wire(g === -1 ? null : g, wall_set(u.uz)));
-    w.punishment = { ball: entities.object(game.uball), chain: entities.object(game.uchain), feltMask: u.bc_felt || 0,
+    w.punishment = { ball: entities.object(slots('uball')), chain: entities.object(slots('uchain')), feltMask: u.bc_felt || 0,
         displayOrder: [[], ['ball', 'chain'], ['chain', 'ball']][u.bc_order || 0] ?? [],
         ballUnderlyingGlyph: under(u.bglyph), chainUnderlyingGlyph: under(u.cglyph) };
-    w.equipment = Object.fromEntries(Object.entries(F.EQUIPMENT).map(([k, slot]) => [k, entities.object(game[slot])]));
-    w.equipment.showBashingReminder = !!game.unweapon;
+    w.equipment = Object.fromEntries(Object.entries(F.EQUIPMENT).map(([k, slot]) => [k, entities.object(slots(slot))]));
+    w.equipment.showBashingReminder = !!game.unweapon && !suspended;
     w.inventory = inventory;
     w.skills = { slots: u.weapon_slots || 0, advances: u.skills_advanced || 0, twoWeaponing: !!u.twoweap,
         advancementHistory: (u.skill_record ?? []).slice(0, u.skills_advanced || 0).map(F.skill.put),
@@ -369,13 +372,13 @@ function heroRecord(entities, inventory) {
             const s = u.weapon_skills[e.cIndex];
             return [e.key, { current: s.skill || 0, maximum: s.max_skill || 0, advance: s.advance || 0 }];
         })) };
-    w.spells = spells();
+    w.spells = spells(spell_book);
     w.achievements = achievements(u.uachieved);
     w.extensions = {};
     return w;
 }
-const spells = () => {
-    const book = game.spl_book ?? [], end = book.findIndex(s => !s.sp_id);
+const spells = (book = []) => {
+    const end = book.findIndex(s => !s.sp_id);
     return book.slice(0, end < 0 ? book.length : end).map(s => ({ spell: F.objectType.put(s.sp_id), level: s.sp_lev, knowledge: s.sp_know }));
 };
 // Ranks reached by a female hero are recorded as negative numbers.
@@ -534,6 +537,29 @@ function historyState() {
     };
 }
 
+// While the tutorial is played, the real hero and inventory are set aside.
+function tutorialState(entities) {
+    const g = game, events = g.luacore?.globals.tutorial_events;
+    const state = { hungerWarningCompleted: !!events && events[0] === undefined, suspension: null };
+    if (g.gmst_stored) {
+        const pack = chain(g.gmst_invent), u = g.gmst_ubak;
+        const inventory = pack.map(o => entities.addObject(o, { kind: 'free' }));
+        const worn = slot => pack.find(o => o.owornmask & WORN_MASKS[slot]) ?? null;
+        state.suspension = { moves: String(g.gmst_moves), hero: heroRecord(entities, u, inventory, g.gmst_spl_book, worn),
+            objectDiscoveries: discoveries(g.gmst_disco), monsterVitality: vitality(g.gmst_mvitals), eggKnowledge: eggs(g.gmst_mvitals) };
+    }
+    return state;
+}
+// W_ARM ... W_CHAIN
+export const WORN_MASKS = { uarm: 1, uarmc: 2, uarmh: 4, uarms: 8, uarmg: 0x10, uarmf: 0x20, uarmu: 0x40, uwep: 0x100,
+    uquiver: 0x200, uswapwep: 0x400, uamul: 0x10000, uleft: 0x20000, uright: 0x40000, ublindf: 0x80000,
+    uskin: 0x20000000, uball: 0x200000, uchain: 0x400000 };
+
+export const CALLBACKS = [['commandBefore', 'cmd_before', 'tutorial_cmd_before', 'tutorial command filter'],
+    ['levelEnter', 'level_enter', 'tutorial_enter', 'tutorial enter'],
+    ['levelLeave', 'level_leave', 'tutorial_leave', 'tutorial leave'], ['endTurn', 'end_turn', 'tutorial_turn', 'tutorial turn']];
+const callbacks = () => Object.fromEntries(CALLBACKS.map(([k, , , handler], i) => [k, game.nhcb_counts?.[i] ? [handler] : []]));
+
 function globalPart(entities, config) {
     const g = game, u = g.u;
     const part = entities.current = entities.global;
@@ -547,7 +573,6 @@ function globalPart(entities, config) {
     });
     const following = chain(g.mydogs, 'nmon').map(m => entities.addMonster(m, 'following'));
     const migratingMonsters = chain(g.migrating_mons, 'nmon').map(m => entities.addMonster(m, m.mstate & 8 ? 'limbo' : 'migrating'));
-    if (g.gmst_stored) throw new Error('exportLivesnap() inside the tutorial is not ported yet');
     return { part, wire: {
         format: 'nethack-livesnap-global-1', schemaVersion: 1, ruleset: RULESET, partId: 'global',
         identity: { gameId: 'game:livesnap', nextEntity: String(g.context.ident), nextTimer: String(g.timer_id || 1),
@@ -560,11 +585,11 @@ function globalPart(entities, config) {
             dogName: g.dogname || '', catName: g.catname || '', horseName: g.horsename || '', fruitName: g.pl_fruit || '', gameSeed: String(config.seed) },
         gameplayFlags: { ...F.toWire(F.GAMEPLAY_FLAGS, { flags: g.flags, iflags: g.iflags, a11y: g.a11y }), autopickupExceptions: autopickupExceptions(),
             messageRules: [], commandBindings: [], commandAutocompletions: [] },
-        hero: heroRecord(entities, inventory), dungeon: dungeonState(), knowledge: knowledge(), progress: progress(),
+        hero: heroRecord(entities, u, inventory, g.spl_book), tutorial: tutorialState(entities), dungeon: dungeonState(), knowledge: knowledge(), progress: progress(),
         entities: { monsters: part.monsters, objects: part.objects },
         ordering: { migratingMonsters, migratingObjects, followersInTransit: following },
         commandContext: commandContext(entities), history: historyState(), staticOverlays: overlays(),
-        scriptState: { kind: 'upstream-5.0.0', data: { callbacks: { commandBefore: [], levelEnter: [], levelLeave: [], endTurn: [] },
+        scriptState: { kind: 'upstream-5.0.0', data: { callbacks: callbacks(),
             tutorialTransitionAvailable: !!g.nhcore_call_available?.[NHCORE_ENTER_TUTORIAL], questTextLoaded: !!g.questlua } },
         extensions: {},
     } };
@@ -619,6 +644,7 @@ async function load_level(n) {
     u.ustuck = u.usteed = null;
     g.timer_base = g.light_base = null;
     g.bbubbles = g.ebubbles = null;
+    g.wheads = g.wtails = g.wgrowtime = null;
     g.program_state.restoring = REST_LEVELS;
     g.moves = nhfp.recs.find(([tag]) => tag === 'lev-timestmp')[1];
     await getlev(nhfp, 0, n);

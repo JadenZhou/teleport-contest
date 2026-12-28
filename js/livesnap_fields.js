@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { game } from './gstate.js';
-import { def_oc_syms } from './drawing.js';
+import { def_inv_order } from './invent.js';
 
 // The ruleset registry names every object, monster, trap, ... by a key.
 const registry = JSON.parse(readFileSync(
@@ -469,10 +469,10 @@ export const HISTORY_STATICS = [
 ];
 
 const optLetter = (letters, ...keys) => keyed(keys.map((k, i) => [letters[i], k]));
-const DEFAULT_ORDER = '$")[%?+!=/(*`0_';
-const classLetters = none => codec(     // flags.inv_order and pickup_types hold class symbols
-    s => [...(s || none)].map(c => objectClass.put(def_oc_syms.indexOf(c))),
-    ks => (ks ?? []).map(k => def_oc_syms[objectClass.get(k)]).join(''));
+// flags.pickup_types and inv_order hold object classes as character codes
+const classList = none => codec(
+    s => (s ? [...s].map(c => c.charCodeAt(0)) : none).map(objectClass.put),
+    ks => String.fromCharCode(...(ks ?? []).map(objectClass.get)));
 export const DISCLOSURES = ['inventory', 'attributes', 'vanquished', 'genocided', 'conduct', 'overview'];
 const disclosure = optLetter('-+yn#?', 'never', 'always', 'prompt yes', 'prompt no',
     'always choose order', 'prompt choose order');
@@ -519,8 +519,8 @@ export const GAMEPLAY_FLAGS = [
     ['suppressAlertsBefore', 'flags.suppress_alert', dottedVersion],
     ['discoverySort', 'flags.discosort', optLetter('osca', ...ENUMS.discoverySort.map(e => e.key))],
     ['lootSort', 'flags.sortloot', optLetter('nlf', 'none', 'loot', 'full')],
-    ['inventoryClassOrder', 'flags.inv_order', classLetters(DEFAULT_ORDER)],
-    ['pickupClasses', 'flags.pickup_types', classLetters('')],
+    ['inventoryClassOrder', 'flags.inv_order', classList(def_inv_order)],
+    ['pickupClasses', 'flags.pickup_types', classList([])],
     ['menuStyle', 'flags.menu_style', fromRegistry('menuStyle')],
     ['lootLetterStyle', 'flags.lootabc', keyed(ENUMS.lootLetterStyle.map((e, i) => [!!i, e.key]))],
     ['runDisplayMode', 'flags.runmode', fromRegistry('runDisplayMode')],

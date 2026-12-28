@@ -554,7 +554,7 @@ export function nhcb_counts() {
 /* callback("level_enter", "function_name"); */
 /* callback("level_enter", "function_name", true); */
 /* level_enter, level_leave, cmd_before */
-function nhl_callback(...args) {
+export function nhl_callback(...args) {
     const argc = args.length;
     let i;
     let rm, fn, cb;

@@ -45,7 +45,7 @@ async function check(file) {
             const errors = validate(record.game);
             if (errors.length) problems.push(`key ${i + 1}: schema: ${errors.slice(0, opt.max).join('; ')}`);
             marks.push({ at: i + 1, record: JSON.stringify(record), screen: JSON.stringify(obs.screen) });
-        } catch (e) { problems.push(`key ${i + 1}: export: ${e.stack.split('\n').slice(0, 3).join(' ')}`); }
+        } catch (e) { problems.push(`key ${i + 1}: export: ${e.stack.split('\n').slice(0, 6).join(' ')}`); }
     }
     await session.close();
     let good = 0;
