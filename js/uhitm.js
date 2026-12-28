@@ -42,7 +42,7 @@ import { objects, CORPSE, GAUNTLETS_OF_POWER, SILVER, IRON, METAL, is_blade,
          is_weptool, bimanual, is_launcher, is_missile, is_ammo, is_pole,
          is_wet_towel, ammo_and_launcher, u_wield_art } from './objects.js';
 import { permapoisoned, is_poisonable } from './mkobj.js';
-import { dmgval, martial_bonus } from './weapon.js';
+import { dmgval, martial_bonus, dry_a_towel } from './weapon.js';
 import { which_armor } from './worn.js';
 import { rustm, mon_poly } from './mhitm.js';
 import { couldsee, cansee } from './vision.js';
@@ -4610,7 +4610,7 @@ async function hmon_hitmon(
     await hmon_hitmon_msg_hit(hmd, mon, obj);
 
     if (hmd.dryit) /* dryit implies wet towel, so 'obj' is still intact */
-        throw new Error('hmon_hitmon(): dry_a_towel() not ported yet');
+        await dry_a_towel(obj, -1, true);
 
     if (hmd.silvermsg)
         await hmon_hitmon_msg_silver(hmd, mon, obj);

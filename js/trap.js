@@ -78,7 +78,7 @@ import { AD_RBRE, AD_PHYS, AT_MAGC, AT_BREA, M1_BREATHLESS, M1_ACID,
 import { passes_walls, monsndx, Resists_Elem } from './mondata.js';
 import { mksobj, place_object, add_to_migration } from './mkobj.js';
 import { stackobj } from './invent.js';
-import { dmgval } from './weapon.js';
+import { dmgval, wet_a_towel, dry_a_towel } from './weapon.js';
 import { doname } from './objnam.js';
 import { monkilled, maybe_unhide_at } from './mon.js';
 import { find_mac, which_armor } from './worn.js';
@@ -1945,8 +1945,9 @@ export async function water_damage(
     if (obj.otyp === CAN_OF_GREASE && obj.spe > 0) {
         return ER_NOTHING;
     } else if (obj.otyp === TOWEL && obj.spe < 7) {
-        /* wet_a_towel(obj, -rnd(7 - obj->spe), TRUE) */
-        throw new Error('water_damage(): wet_a_towel() not ported yet');
+        /* a negative change induces a reverse increment, adding abs(change) */
+        await wet_a_towel(obj, -rnd(7 - obj.spe), true);
+        return ER_NOTHING;
     } else if (obj.greased) {
         if (!rn2(2)) {
             obj.greased = 0;
@@ -2495,9 +2496,9 @@ export async function burnarmor(victim) {
     while (item) {
         if (item.otyp === TOWEL && item.spe > 0) { /* is_wet_towel(item) */
             oldspe = item.spe;
-            const amt = rn2(oldspe + 1);
-            void amt;
-            throw new Error('burnarmor(): dry_a_towel() not ported yet');
+            await dry_a_towel(item, rn2(oldspe + 1), true);
+            if (item.spe !== oldspe)
+                break; /* stop once one towel has been affected */
         }
         item = next_obj_tr(victim, hitting_u, item); /* item = item->nobj */
     }
