@@ -31,7 +31,7 @@ import { tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
 import { reveal_terrain } from './detect.js';
 import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, MENU_ITEMFLAGS_SELECTED,
-         PICK_ONE, TER_MAP, TER_TRP, TER_OBJ, TER_FULL } from './const.js';
+         PICK_ONE, PICK_ANY, TOPLINE_NEED_MORE, TOPLINE_NON_EMPTY, TER_MAP, TER_TRP, TER_OBJ, TER_FULL } from './const.js';
 import { tty_clear_nhwindow, tty_get_ext_cmd, tty_yn_function, tty_create_nhwindow,
          tty_putstr, tty_display_nhwindow, tty_destroy_nhwindow,
          tty_getlin } from './wintty.js';
@@ -143,7 +143,7 @@ export function extcmds_match(findstr, ecmflags) {
             continue;
         if (!wizard && (ec.flags & WIZMODECMD))
             continue;
-        if (!ignoreac && !(ec.flags & AUTOCOMPLETE))
+        if (!ignoreac && !autocompletes(ec))
             continue;
         if (no1charcmd && (ec.ef_txt.length === 1))
             continue;
@@ -1066,7 +1066,7 @@ function doc_extcmd_flagstr(menuwin, efp) {
         return null;
     } else {
         const mprefix = accept_menu_prefix(efp),
-            autocomplete = (efp.flags & AUTOCOMPLETE) !== 0;
+            autocomplete = autocompletes(efp);
         let p = '';
 
         /* "" or "[m]" or "[A]" or "[mA]" */
@@ -1145,7 +1145,7 @@ export async function doextlist() {
                 if ((efp.flags & (CMD_NOT_AVAILABLE | INTERNALCMD)) !== 0)
                     continue;
                 /* if hiding non-autocomplete commands, skip such */
-                if (menumode === 1 && (efp.flags & AUTOCOMPLETE) === 0)
+                if (menumode === 1 && !autocompletes(efp))
                     continue;
                 /* skip wizard mode commands if not in wizard mode;
                    when showing two sections, skip wizard mode commands
@@ -1373,6 +1373,134 @@ function cmdbind_add(key, extcmd, user) {
         game.Cmd.userbinds.add(key);
     else
         game.Cmd.userbinds.delete(key);
+}
+
+/* extcmdlist[].flags & AUTOCOMPLETE; the commands whose setting the player
+   has changed from the default (AUTOCOMP_ADJ) are game.autocomp_adj */
+function autocompletes(ec) {
+    return ((ec.flags & AUTOCOMPLETE) !== 0)
+           !== !!game.autocomp_adj?.includes(ec.ef_txt);
+}
+
+// C ref: cmd.c count_autocompletions()
+export function count_autocompletions() {
+    return (game.autocomp_adj || []).length;
+}
+
+// C ref: cmd.c handler_change_autocompletions()
+export async function handler_change_autocompletions() {
+    const win = tty_create_nhwindow(NHW_MENU);
+    const commands = extcmdlist.filter(
+        ec => !(ec.flags & (INTERNALCMD | CMD_NOT_AVAILABLE)) && ec.ef_txt.length >= 2);
+
+    tty_start_menu(win, MENU_BEHAVE_STANDARD);
+    commands.forEach((ec, i) =>
+        tty_add_menu(win, null, i + 1, 0, 0, ATR_NONE, NO_COLOR,
+                     `${game.autocomp_adj?.includes(ec.ef_txt) ? '*' : ' '} ${
+                         ec.ef_txt}: ${ec.ef_desc}`,
+                     autocompletes(ec) ? MENU_ITEMFLAGS_SELECTED : MENU_ITEMFLAGS_NONE));
+    tty_end_menu(win, "Which commands autocomplete?");
+    const { n, selected } = await tty_select_menu(win, PICK_ANY);
+    if (n >= 0) { /* parseautocomplete() for each command */
+        const picked = new Set(selected.map(s => s.item - 1));
+        game.autocomp_adj = commands
+            .filter((ec, i) => picked.has(i) !== ((ec.flags & AUTOCOMPLETE) !== 0))
+            .map(ec => ec.ef_txt);
+    }
+    await tty_destroy_nhwindow(win);
+}
+
+// C ref: cmd.c handler_rebind_keys()
+export async function handler_rebind_keys() {
+    for (;;) {
+        const win = tty_create_nhwindow(NHW_MENU);
+        const add_choice = (id, text) =>
+            tty_add_menu(win, null, id, 0, 0, ATR_NONE, NO_COLOR, text,
+                         MENU_ITEMFLAGS_NONE);
+
+        tty_start_menu(win, MENU_BEHAVE_STANDARD);
+        add_choice(1, "bind key to a command");
+        add_choice(2, "bind command to a key");
+        if (count_bind_keys())
+            add_choice(3, "view changed key binds");
+        tty_end_menu(win, "Do what?");
+        const { n, selected } = await tty_select_menu(win, PICK_ONE);
+        await tty_destroy_nhwindow(win);
+        if (n <= 0)
+            return;
+        if (selected[0].item === 3)
+            await get_changed_key_binds();
+        else
+            await handler_rebind_keys_add(selected[0].item === 1);
+    }
+}
+
+// C ref: cmd.c handler_rebind_keys_add()
+async function handler_rebind_keys_add(keyfirst) {
+    let key = 0;
+    const ask_key = async () => {
+        await pline("Bind which key? ");
+        key = await pgetchar();
+        return key !== 0 && key !== 0x1b;
+    };
+    const unavailable = MOVEMENTCMD | INTERNALCMD | CMD_NOT_AVAILABLE;
+
+    if (keyfirst && !await ask_key())
+        return;
+    const win = tty_create_nhwindow(NHW_MENU);
+    tty_start_menu(win, MENU_BEHAVE_STANDARD);
+    if (key) {
+        const bound = cmdbind_get(key);
+        add_menu_str(win, `Key '${key2txt(key)}' is ${bound
+            ? `currently bound to "${bound.ef_txt}"` : "not bound to anything"}.`);
+        add_menu_str(win, "");
+    }
+    tty_add_menu(win, null, -1, 0, 0, ATR_NONE, NO_COLOR,
+                 "nothing: unbind the key", MENU_ITEMFLAGS_NONE);
+    add_menu_str(win, "");
+    extcmdlist.forEach((ec, i) => {
+        if (!(ec.flags & unavailable))
+            tty_add_menu(win, null, i + 1, 0, 0, ATR_NONE, NO_COLOR,
+                         `${ec.ef_txt}: ${ec.ef_desc}`, MENU_ITEMFLAGS_NONE);
+    });
+    tty_end_menu(win, key ? `Bind '${key2txt(key)}' to what command?`
+                          : "Bind what command?");
+    const { n, selected } = await tty_select_menu(win, PICK_ONE);
+    await tty_destroy_nhwindow(win);
+    if (n <= 0)
+        return;
+    const ec = (selected[0].item === -1) ? null : extcmdlist[selected[0].item - 1];
+    let cmdstr = ec ? ec.ef_txt : "nothing";
+    if (ec && (ec.flags & CMD_PARAM) !== 0)
+        cmdstr += `(${mungspaces(
+            await tty_getlin(`Command ${ec.ef_txt} requires a parameter:`))})`;
+    if (!key && !await ask_key())
+        return;
+    const prevcmd = cmdbind_get(key);
+    if (!bind_key(key, cmdstr, true))
+        await pline("Key binding failed?!");
+    else if (!prevcmd)
+        await pline(`Bound key '${key2txt(key)}' to "${cmdstr}".`);
+    else if (prevcmd !== ec)
+        await pline(`Changed key '${key2txt(key)}' from "${prevcmd.ef_txt}" to "${
+            cmdstr}".`);
+}
+
+// C ref: cmd.c get_changed_key_binds()
+async function get_changed_key_binds() {
+    const { cmdbinds, userbinds } = game.Cmd;
+    const win = tty_create_nhwindow(NHW_TEXT);
+
+    /* commands bound to different key; the newest binding is first */
+    for (const [key, cmd] of [...cmdbinds].reverse())
+        if (userbinds.has(key) && cmd && (cmd.key & 0xff) !== key)
+            await tty_putstr(win, 0, `BIND=${key2txt(key)}:${cmd.ef_txt}`);
+    /* commands which should be bound to a key, but aren't */
+    for (const ec of extcmdlist)
+        if (ec.key && !cmdbinds.has(ec.key & 0xff))
+            await tty_putstr(win, 0, `BIND=${key2txt(ec.key & 0xff)}:nothing`);
+    await tty_display_nhwindow(win, true);
+    await tty_destroy_nhwindow(win);
 }
 
 // C ref: cmd.c count_bind_keys()
@@ -1846,7 +1974,7 @@ export async function rhack(key) {
              */
             if (was_m_prefix) {
                 /* custompline(SUPPRESS_HISTORY, ...) */
-                await custompline(`The ${tlist.ef_txt} command does not accept '${which}' prefix.`);
+                await custompline(`The ${tlist.ef_txt} command does not accept '${which}' prefix.`, false, false);
             } else {
                 const ch = tlist.key;
                 const up = (ch === 0x3c || tlist.ef_funct === "doup"),
@@ -1933,7 +2061,7 @@ export async function rhack(key) {
     }
 
     /* if we reach here, cmd wasn't found in cmdlist[] */
-    await custompline(`Unknown command '${visctrl(key)}'.`); /* custompline(SUPPRESS_HISTORY) */
+    await custompline(`Unknown command '${visctrl(key)}'.`, false, false); /* custompline(SUPPRESS_HISTORY) */
     cmdq_clear_both();
     /* didn't move */
     ctx.move = 0;
@@ -2019,7 +2147,11 @@ function program_state() {
 // C ref: cmd.c pgetchar() -- courtesy of aeb@cwi.nl; the debug fuzzer
 // isn't ported
 async function pgetchar() {
-    return await nhgetch();
+    const key = await nhgetch();
+    /* tty_nhgetch(): topline has been seen */
+    if (game.ttyDisplay.toplin === TOPLINE_NEED_MORE)
+        game.ttyDisplay.toplin = TOPLINE_NON_EMPTY;
+    return key;
 }
 
 // C ref: cmd.c readchar_core() -- a key is 0..255; a meta key (M-c) is
@@ -2214,7 +2346,7 @@ export async function get_count(allowchars, /* what comes after digits; if Null,
                 qbuf = `Count: ${cnt}`;
                 backspaced = false;
             }
-            await custompline(qbuf); /* custompline(SUPPRESS_HISTORY, "%s", qbuf) */
+            await custompline(qbuf, false, false); /* custompline(SUPPRESS_HISTORY, "%s", qbuf) */
             /* mark_synch(): output flush only */
         }
     }

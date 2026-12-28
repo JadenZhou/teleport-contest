@@ -5,7 +5,6 @@
 // stucksteed(); poly_steed() and the less common dismount cases stop
 // with "not ported yet".
 
-import { ARTICLE_YOUR, SUPPRESS_SADDLE } from './const.js';
 import { humanoid, verysmall, bigmonst, slithy } from './mondata.js';
 import { a_monnam } from './do_name.js';
 import { Lev_at_will } from './youprop.js';

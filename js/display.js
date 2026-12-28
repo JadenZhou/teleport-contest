@@ -7,7 +7,9 @@ import { wseg_mon_at, worm_known, see_wsegs } from './worm.js';
 import { money_cnt } from './u_init.js';
 import { cansee, couldsee, vision_recalc } from './vision.js';
 import { tty_putstr, tty_display_nhwindow } from './wintty.js';
-import { rank, condtests, describe_level, extra_status } from './botl.js';
+import { regex_match } from './posixregex.js';
+import { MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP } from './const.js';
+import { rank, cond_enabled, describe_level, extra_status } from './botl.js';
 import { near_capacity } from './hack.js';
 import { NOT_HUNGRY, UNENCUMBERED, SICK, SICK_VOMITABLE, SICK_NONVOMITABLE, TT_LAVA,
          TT_BURIEDBALL, CONFUSION, DEAF, FLYING, HALLUC_RES, LEVITATION, SLIMED,
@@ -3208,6 +3210,7 @@ const STAT_CONDITIONS = [
     [20, ["Trap", "Trp", "Tr"]], [20, ["Out", "Out", "KO"]],
     [20, ["WLegs", "Leg", "Lg"]], [20, ["UHold", "UHld", "UHd"]],
 ];
+export function condition_ranking(idx) { return STAT_CONDITIONS[idx][0]; }
 const bl_bareh = 0, bl_blind = 1, bl_busy = 2, bl_conf = 3, bl_deaf = 4,
     bl_elf_iron = 5, bl_fly = 6, bl_foodpois = 7, bl_glowhands = 8,
     bl_grab = 9, bl_hallu = 10, bl_held = 11, bl_icy = 12, bl_inlava = 13,
@@ -3234,7 +3237,7 @@ function status_conditions() {
     const P = p => u.uprops?.[p] || { intrinsic: 0, extrinsic: 0, blocked: 0 };
     const has = p => !!((P(p).intrinsic || P(p).extrinsic) && !P(p).blocked);
     const test = new Array(STAT_CONDITIONS.length).fill(false);
-    const enabled = i => !!condtests[i]?.enabled;
+    const enabled = i => cond_enabled(i);
 
     if (P(SICK).intrinsic || P(SICK).extrinsic) {
         if (enabled(bl_foodpois)) test[bl_foodpois] = (u.usick_type & SICK_VOMITABLE) !== 0;
@@ -3844,6 +3847,9 @@ export async function pline(msg) {
     msg = a11y_msg_prefix(msg);
     if (msg === null)
         return;
+    const msgtyp = msgtype_type(msg);
+    if (hidden_by_msgtype(msg))
+        return;
     if (game.vision_full_recalc)
         vision_recalc(0);
     if (game.u?.ux)
@@ -3852,6 +3858,22 @@ export async function pline(msg) {
     /* this gets cleared after every pline message */
     if (game.iflags)
         game.iflags.last_msg = 0; /* PLNMSG_UNKNOWN */
+    if (msgtyp === MSGTYP_STOP)
+        await tty_display_nhwindow(game.WIN_MESSAGE, true); /* --more-- */
+}
+
+// C ref: options.c msgtype_type() -- game.plinemsg_types is the list of
+// { msgtype, pattern }, newest first
+function msgtype_type(msg) {
+    return game.plinemsg_types?.find(mt => regex_match(msg, mt.pattern))?.msgtype
+           ?? MSGTYP_NORMAL;
+}
+
+/* vpline()'s test for skipping a message */
+export function hidden_by_msgtype(msg) {
+    const msgtyp = msgtype_type(msg);
+    return msgtyp === MSGTYP_NOSHOW
+           || (msgtyp === MSGTYP_NOREP && msg === game.prevmsg);
 }
 
 // C ref: pline.c pline_dir()
@@ -3925,10 +3947,11 @@ export async function urgent_pline(msg) {
 }
 
 // C ref: pline.c Norep() -- pline() with PLINE_NOREPEAT: msgtype_type()
-// gives MSGTYP_NOREP (no MSGTYPE patterns are set), and vpline() skips a
-// line that is the same as gp.prevmsg
+// gives MSGTYP_NOREP when no pattern matches, and vpline() skips a line
+// that is the same as gp.prevmsg
 export async function Norep(line) {
-    if (line === game.prevmsg)
+    if (line === game.prevmsg
+        && !game.plinemsg_types?.some(mt => regex_match(line, mt.pattern)))
         return;
     await pline(line);
 }

@@ -3,6 +3,7 @@
 // Ported so far: christen_monst(), rndghostname(), noveltitle(), the x_monnam()
 // family.
 
+import { The } from './objnam.js';
 import { cmdq_pop } from './cmdq.js';
 import { docall } from './potion.js';
 import { set_artifact_intrinsic_sync, artilist } from './artifact.js';
@@ -571,6 +572,27 @@ const sir_Terry_novels = [
     "Making Money", "Unseen Academicals", "I Shall Wear Midnight", "Snuff",
     "Raising Steam", "The Shepherd's Crown"
 ];
+
+// C ref: do_name.c lookup_novel()
+/* the title for a name with a variant spelling, else the novel's own title
+   if it has one, else null; sets the object's novelidx */
+export function lookup_novel(lookname, novel) {
+    const variants = [ /* a leading "The" is optional */
+        ["Color of Magic", "The Colour of Magic"], ["Sorcery", "Sourcery"],
+        ["Masquerade", "Maskerade"],
+        ["Amazing Maurice", "The Amazing Maurice and His Educated Rodents"],
+        ["Thud", "Thud!"],
+    ];
+    const same = (name, title) => !strcmpi(name, title) || !strcmpi(The(name), title);
+    const variant = variants.find(([name, title]) =>
+        title.startsWith("The ") ? same(lookname, `The ${name}`) : !strcmpi(lookname, name));
+    const name = variant ? variant[1] : lookname;
+    const k = sir_Terry_novels.findIndex(title => same(name, title));
+
+    if (k >= 0)
+        novel.novelidx = k;
+    return sir_Terry_novels[novel.novelidx] ?? null;
+}
 
 // C ref: do_name.c noveltitle()
 /* 'novidx' is the C int *novidx: an object { v } (or null); a -1 index is

@@ -7,7 +7,8 @@
 
 import { makemon_msg } from './makemon.js';
 import { ansimpleoname, simpleonames } from './iactions.js';
-import { short_oname } from './objnam.js';
+import { short_oname, makesingular } from './objnam.js';
+import { regex_match } from './posixregex.js';
 import { impossible } from './hack.js';
 import { FUMBLING, TIMEOUT, DRAWBRIDGE_UP, ICE, STONE, IS_POOL, IS_LAVA,
          IS_FURNITURE, PLNMSG_BACK_ON_GROUND, is_pit } from './const.js';
@@ -29,7 +30,8 @@ import { digests } from './mondata.js';
 import { CONTAINED_SYM } from './const.js';
 import { look_here, feel_cockatrice } from './invent.js';
 import { M1_NOTAKE, M1_CONCEAL } from './monsters.js';
-import { get_adjacent_loc } from './cmd.js';
+import { get_adjacent_loc, paranoid_ynq } from './cmd.js';
+import { ParanoidConfirm } from './const.js';
 import { isok, IS_GRAVE, CONFUSION, STUNNED, ECMD_OK, ECMD_TIME, ECMD_CANCEL, GETOBJ_DOWNPLAY,
          ParanoidAutoAll } from './const.js';
 import { W_QUIVER, W_SWAPWEP, W_WEP,
@@ -72,7 +74,7 @@ import { weight, splitobj, obj_extract_self, unsplitobj } from './mkobj.js';
 import { doname, otense } from './objnam.js';
 import { There, newsym, newsym_force } from './display.js';
 import { carrying, merge_choice, addinv, prinv, reset_justpicked,
-         will_feel_cockatrice, def_inv_order, let_to_name,
+         will_feel_cockatrice, inv_order, let_to_name,
          add_menu_heading } from './invent.js';
 import { doname_with_price } from './objnam.js';
 import { def_oc_syms } from './drawing.js';
@@ -372,7 +374,7 @@ export async function pickup(what) /* should be a long */ {
                             oclasses = [obj.oclass];
                         }
                     } else if (c === '#') {
-                        throw new Error('pickup(): a count (yn_number) not ported yet');
+                        lcount = Math.min(game.yn_number, obj.quan);
                     }
                     /* default: 'y' */
                 }
@@ -596,13 +598,25 @@ export function autopick_testobj(otmp, calc_costly) {
         return false;
 
     /* check for pickup_types (object class numbers) */
-    const pickit = (!otypes || otypes.includes(String.fromCharCode(otmp.oclass)));
+    let pickit = (!otypes || otypes.includes(String.fromCharCode(otmp.oclass)));
 
-    /* check for autopickup exceptions: check_autopickup_exceptions() --
-       none can be configured yet (ga.apelist is always empty) */
-    if (game.apelist)
-        throw new Error('autopick_testobj(): check_autopickup_exceptions() not ported yet');
+    /* check for autopickup exceptions */
+    const ape = check_autopickup_exceptions(otmp);
+    if (ape)
+        pickit = ape.grab;
     return pickit;
+}
+
+// C ref: pickup.c check_autopickup_exceptions()
+function check_autopickup_exceptions(obj) {
+    let ape = game.apelist;
+
+    if (ape) {
+        const objdesc = makesingular(doname(obj));
+        while (ape && !regex_match(objdesc, ape.pattern))
+            ape = ape.next;
+    }
+    return ape;
 }
 
 // C ref: pickup.c autopick()
@@ -751,7 +765,7 @@ function loot_classify(sort_item, obj) {
         observe_object(obj, u_prop(HALLUC)); /* xname(obj) does this; we want it sooner */
     const seen = !!obj.dknown;
     /* class order */
-    const classorder = (game.flags.sortpack ?? true) ? def_inv_order
+    const classorder = (game.flags.sortpack ?? true) ? inv_order()
                                                      : def_srt_order;
     const p = classorder.indexOf(oclass);
     if (p >= 0)
@@ -1290,7 +1304,7 @@ export async function query_category(qstr, /* query string */
     const win = tty_create_nhwindow(NHW_MENU);
     tty_start_menu(win, MENU_BEHAVE_STANDARD);
 
-    const pack = def_inv_order.slice(); /* flags.inv_order */
+    const pack = inv_order().slice();
     if ((qflags & INCLUDE_VENOM) !== 0)
         pack.push(VENOM_CLASS); /* venom is not in inv_order */
 
@@ -1407,7 +1421,29 @@ export async function query_category(qstr, /* query string */
 
     /* handle ParanoidAutoAll by confirming 'A' choice if present */
     if (n > 0 && verify_All) {
-        throw new Error('query_category(): "Really autoselect All?" (ParanoidAutoAll) not ported yet');
+        const idx = pick_list.findIndex(pick => pick.item === 0x41 /* 'A' */);
+        if (idx >= 0) {
+            /* ParanoidAutoAll is set (otherwise verify_All is false);
+               if ParanoidConfirm is also set, require "yes" rather than
+               just "y" to accept (and "no" rather than "n" to decline;
+               accepts "quit" and ESC without converting them to 'n') */
+            const answer = await paranoid_ynq(
+                ParanoidConfirm(),
+                "Really autoselect All?", true);
+            if (answer === 'n' && n > 1) {
+                /* no => remove 'A' from the list */
+                pick_list.splice(idx, 1);
+                --n;
+            } else if (answer === 'n' && (qflags & ALL_TYPES) !== 0) {
+                /* 'A' was the only choice; convert it to 'a' and
+                   then let the next menu offer a choice of all */
+                pick_list[0].item = ALL_TYPES_SELECTED;
+            } else if (answer !== 'y') {
+                /* quit | ESC => cancel, no Auto-select and no 2nd menu */
+                n = 0;
+                pick_list.length = 0;
+            }
+        }
     } else if (n === 1 && !verify_All && pick_list[0].item === 0x41 /* 'A' */) {
         /* without paranoid_confirm:A, choosing 'A' by itself is rejected */
         n = 0;
@@ -1428,7 +1464,7 @@ function count_categories(olist, qflags) {
     let ccount = 0;
     const do_worn = (qflags & WORN_TYPES) !== 0;
 
-    for (const pack of def_inv_order) { /* flags.inv_order */
+    for (const pack of inv_order()) {
         let counted_category = false;
         for (const curr of objchain_items(olist)) {
             if (curr.oclass === pack) {
@@ -1523,7 +1559,7 @@ export async function query_objlist(qstr, /* query string */
      * each type so we can group them.  The allow function was
      * called by sortloot() and will be called once per item here.
      */
-    const pack = def_inv_order.slice(); /* flags.inv_order */
+    const pack = inv_order().slice();
     if (qflags & INCLUDE_VENOM)
         pack.push(VENOM_CLASS); /* venom is not in inv_order */
     let first = true;

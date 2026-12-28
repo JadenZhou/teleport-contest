@@ -168,7 +168,7 @@ const MAX_EGG_HATCH_TIME = 200; /* C ref: obj.h */
 const ROT_ICE_ADJUSTMENT = 2; /* C ref: mkobj.c; rotting on ice takes 2 times as long */
 
 // C ref: eat.c tintxts[] (only the names are used so far)
-const tintxts = [
+export const tintxts = [
     "rotten", /* ROTTEN_TIN = 0 */
     "homemade", /* HOMEMADE_TIN = 1 */
     "soup made from", "french fried", "pickled", "boiled", "smoked",
@@ -176,6 +176,12 @@ const tintxts = [
     "candied", "pureed", "",
 ];
 const TTSZ = tintxts.length;
+
+// C ref: eat.c tin_variety_txt() -- the variety that s starts with
+// (followed by a space), or -1
+export function tin_variety_txt(s) {
+    return tintxts.findIndex(txt => txt && !strncmpi(s, `${txt} `, txt.length + 1));
+}
 
 /* C ref: mondata.h vegetarian() */
 export function vegetarian(ptr) {

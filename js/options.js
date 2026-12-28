@@ -19,7 +19,7 @@ import { ROLE_NONE, ROLE_RANDOM, RS_ROLE, RS_RACE, RS_GENDER, RS_ALGNMNT, PL_NSI
          PL_FSIZ, PL_PSIZ, ismnum } from './const.js';
 
 import { strncmpi, strcmpi, mungspaces, str_end_is, copynchars } from './hacklib.js';
-import { makesingular, fruit_from_name } from './objnam.js';
+import { makesingular, makeplural, fruit_from_name } from './objnam.js';
 import { name_to_mon } from './mondata.js';
 import { sanitize_name } from './bones.js';
 import { rnd } from './rng.js';
@@ -28,19 +28,32 @@ import { bind_key } from './cmd.js';
 import { def_char_to_objclass, def_oc_syms, def_oc_explain } from './drawing.js';
 import { pline, flush_screen, docrt, bot, cliparound, StatusRows } from './display.js';
 import { vision_recalc } from './vision.js';
-import { condtests, classify_terrain } from './botl.js';
-import { def_inv_order, add_menu_heading, reassign } from './invent.js';
-import { count_bind_keys, update_rest_on_space } from './cmd.js';
+import { condtests, cond_enabled, cond_menu, classify_terrain } from './botl.js';
+import { inv_order, add_menu_heading, reassign } from './invent.js';
+import {
+    count_bind_keys, update_rest_on_space, reset_commands, cmd_from_func,
+    count_autocompletions, handler_change_autocompletions, handler_rebind_keys,
+} from './cmd.js';
+import { set_vanq_order } from './insight.js';
+import { regex_compile } from './posixregex.js';
+import {
+    clr2colorname, attr2attrname, query_attr, query_color, query_color_attr,
+    add_menu_coloring_parsed,
+} from './coloratt.js';
 import { allopt, BoolOpt, CompOpt, OthrOpt, OptS_General, OptS_Advanced,
          Term_False, num_terms, set_in_config, set_gameview, set_in_game,
          set_wizonly, set_wiznofuz } from './optlist.js';
-import { MAXOCLASSES, ROCK_CLASS, VENOM_SYM, FOOD_CLASS, objects, OBJ_NAME } from './objects.js';
+import { MAXOCLASSES, COIN_CLASS, GOLD_SYM, ROCK_CLASS, VENOM_SYM, FOOD_CLASS, objects, OBJ_NAME } from './objects.js';
 import {
     str2role, str2race, str2gend, str2align, setrolefilter, clearrolefilter,
     RS_filter, roles, races, genders, aligns,
 } from './role.js';
 import {
-    NHW_MENU, PICK_ONE, PICK_ANY, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE,
+    GPCOORDS_COMPASS, GPCOORDS_COMFULL, GPCOORDS_MAP, GPCOORDS_SCREEN,
+    GPCOORDS_NONE, GFILTER_NONE, GFILTER_VIEW, GFILTER_AREA, COLNO, ROWNO,
+    MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP,
+    VI_NUMBER, VI_NAME, VI_BRANCH,
+    NHW_MENU, PICK_NONE, PICK_ONE, PICK_ANY, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE,
     MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_SKIPINVERT, ECMD_OK,
     PARANOID_PRAY, PARANOID_SWIM, PARANOID_TRAP, RUN_LEAP, MOD_ENCUMBER,
     PARANOID_CONFIRM, PARANOID_QUIT, PARANOID_DIE, PARANOID_BONES,
@@ -245,6 +258,7 @@ function optfn_pickup_types(result, negated, op) {
 
 /* C ref: options.c unlocktypes[][2] (names only) */
 const unlocktypes = ["untrap", "apply-key", "kick", "force"];
+const unlocktypes_descr = ["(might fail)", "", "(doors only)", "(chests/boxes only)"];
 
 // C ref: options.c optfn_autounlock() (req == do_set; do_init sets
 // AUTOUNLOCK_APPLY_KEY, which lock.js uses when the option is unset)
@@ -753,7 +767,7 @@ function set_letter_option(result, key, negated, val) {
     case "pile_limit":
         flags.pile_limit = parseInt(val, 10) || 0;
         if (flags.pile_limit < 0)
-            flags.pile_limit = 5; /* PILE_LIMIT_DFLT */
+            flags.pile_limit = PILE_LIMIT_DFLT;
         return true;
     case "msghistory":
         iflags.msg_history = parseInt(val, 10) || 0;
@@ -1333,6 +1347,18 @@ export async function dotogglepickup() {
 /* C ref: patchlevel.h VERSION_MAJOR.VERSION_MINOR.PATCHLEVEL, as
    version.c version_string() shows it */
 const VERSION_NUMBER = "5.0.1-0";
+/* C ref: options.c PILE_LIMIT_DFLT */
+const PILE_LIMIT_DFLT = 5;
+
+// C ref: version.c status_version() -- this build has no git branch name
+function status_version() {
+    const vflags = game.flags.versinfo;
+    const showname = (vflags & VI_NAME) !== 0;
+
+    return [showname && "nethack",
+            (!showname || (vflags & VI_NUMBER) !== 0) && VERSION_NUMBER]
+        .filter(Boolean).join(" ");
+}
 
 /* C ref: options.c enum optn_result, enum requests */
 const optn_silenterr = -1, optn_err = 0, optn_ok = 1;
@@ -1352,9 +1378,37 @@ const burdentype = [
 const runmodes = ["teleport", "run", "walk", "crawl"];
 const sortltype = ["none", "loot", "full"];
 const menutype = ["traditional", "combination", "full", "partial"];
+/* C ref: options.c menutype[][1..2] */
+const menutype_descr = [
+    ["[prompt for object class(es), then",
+     " ask y/n for each item in those classes]"],
+    ["[prompt for object class(es), then",
+     " use menu for items in those classes]"],
+    ["[use menu to choose class(es), then",
+     " use another menu for items in those]"],
+    ["[skip class filtering; always",
+     " use menu of all available items]"],
+];
+/* C ref: options.c msgwind[][3] */
+const msgwind = [
+    ["single", "[show one old message at a time,", " most recent first]"],
+    ["combination", "[for consecutive ^P requests, use",
+     " 'single' for first two, then 'full']"],
+    ["full", "[show all available messages,",
+     " oldest first and most recent last]"],
+    ["reversed", "[show all available messages,", " most recent first]"],
+];
 /* C ref: options.c objsymvals[].nam */
 const objsymvals = ["none", "headers", "entries", "both", "conditional",
                     "one-or-other"];
+const objsymvals_descr = [
+    "don't show object symbols in menus",
+    "show object symbols in menu header lines",
+    "show object symbols in individual menu entries",
+    "show object symbols in headers and menu entries",
+    "show objsyms in entries if no headers are shown",
+    "show objsyms in header, in entries if no header",
+];
 /* C ref: options.c paranoia[] - used by parseoptions() and
    handler_paranoid_confirmation() */
 /* there are some initial-letter conflicts: "a"ttack vs "A"utoall vs
@@ -1425,8 +1479,8 @@ const disclosure_options = "iavgco";
 const vanqorders = [
     ["t", "traditional: by monster level"],
     ["d", "by monster difficulty rating"],
-    ["a", "alphabetically, first unique monsters, then others"],
-    ["A", "alphabetically, unique monsters and others intermixed"],
+    ["a", "alphabetically, unique monsters separate"],
+    ["A", "alphabetically, unique monsters intermixed"],
     ["C", "by monster class, high to low level in class"],
     ["c", "by monster class, low to high level in class"],
     ["n", "by count, high to low"],
@@ -1442,17 +1496,6 @@ const disco_orders_descr = [
 ];
 /* C ref: symbols.c known_handling[] */
 const known_handling = ["UNKNOWN", "IBM", "DEC", "CURS", "MAC", "UTF8"];
-/* C ref: coloratt.c attrnames[] (by the attr values terminal.js uses for
-   ATR_NONE and ATR_INVERSE) */
-function attr2attrname(attr) {
-    return (attr === ATR_INVERSE) ? "inverse"
-           : (attr === ATR_NONE) ? "none" : null;
-}
-/* C ref: coloratt.c clr2colorname() -- only no color is used here */
-function clr2colorname(clr) {
-    return (clr === NO_COLOR) ? "no color" : null;
-}
-
 /* C ref: options.c wc_options[], wc2_options[], tty_procs.wincap and
    .wincap2 (WC_PERM_INVENT | WC_COLOR | WC_HILITE_PET | WC_INVERSE | WC_EIGHT_BIT_IN;
    WC2_HILITE_STATUS | WC2_HITPOINTBAR | WC2_DARKGRAY | WC2_STATUSLINES
@@ -1588,33 +1631,38 @@ function config_erradd(buf) {
 // so the showsyms[] update waits for initoptions_finish() (display.js
 // reads the override when it shows a glyph).
 export function optfn_boulder_set(op) {
-    let clash = 0;
+    const problem = set_boulder_symbol(op);
+
+    if (problem)
+        config_error_add(problem);
+    return true; /* optn_ok */
+}
+
+/* returns what is wrong with the symbol, or null */
+function set_boulder_symbol(op) {
+    let clash = null;
     const opts = escapes(op);
     const c0 = opts.length ? opts.charCodeAt(0) : 0;
 
     /* note: dummy monclass #0 has symbol value '\0'; we allow that--
        attempting to set bouldersym to '^@'/'\0' will reset to default */
     if (def_char_to_monclass(opts.length ? opts[0] : '\0') !== MAXMCLASSES)
-        clash = c0 ? 1 : 0;
+        clash = c0 ? "monster" : null;
     else if (c0 >= 0x31 /* '1' */ && c0 < WARNCOUNT + 0x30 /* '0' */)
-        clash = 2;
-    if (c0 < 0x20 /* ' ' */) {
-        config_error_add("boulder symbol cannot be a control character");
-        return true; /* optn_ok */
-    } else if (clash) {
+        clash = "warning";
+    if (c0 < 0x20 /* ' ' */)
+        return "boulder symbol cannot be a control character";
+    if (clash)
         /* symbol chosen matches a used monster or warning
            symbol which is not good - reject it */
-        config_error_add(`Badoption - boulder symbol '${visctrl(opts[0])
-                          }' would conflict with a ${
-                          (clash === 1) ? "monster" : "warning"} symbol`);
-    } else {
-        /*
-         * Override the default boulder symbol.
-         */
-        game.ov_primary_syms[SYM_BOULDER + SYM_OFF_X] = c0;
-        /* go.ov_rogue_syms[]: the Rogue level symset isn't ported */
-    }
-    return true; /* optn_ok */
+        return `Badoption - boulder symbol '${visctrl(c0)
+               }' would conflict with a ${clash} symbol`;
+    /*
+     * Override the default boulder symbol.
+     */
+    game.ov_primary_syms[SYM_BOULDER + SYM_OFF_X] = c0;
+    /* go.ov_rogue_syms[]: the Rogue level symset isn't ported */
+    return null;
 }
 
 // C ref: pline.c config_error_add() -- vconfig_error_add() formats the
@@ -1765,7 +1813,7 @@ export function initoptions_init_defaults() {
     d.flags.end_around = 2;
     d.flags.paranoia_bits = PARANOID_PRAY | PARANOID_SWIM | PARANOID_TRAP;
     d.flags.versinfo = 1; /* no git branch */
-    d.flags.pile_limit = 5; /* PILE_LIMIT_DFLT */
+    d.flags.pile_limit = PILE_LIMIT_DFLT;
     d.flags.runmode = RUN_LEAP;
     d.iflags.msg_history = 20;
     d.iflags.prevmsg_window = 's';
@@ -1791,8 +1839,8 @@ export function initoptions_init_defaults() {
 // C ref: options.c count_cond()
 function count_cond() {
     let cnt = 0;
-    for (const ct of condtests)
-        if (ct.enabled)
+    for (let idx = 0; idx < condtests.length; idx++)
+        if (cond_enabled(idx))
             cnt++;
     return cnt;
 }
@@ -1917,7 +1965,7 @@ function opt_get_val(o, req) {
         return `${(indx === 5) ? -1 : indx}`;
     }
     case "optfn_packorder":
-        return oc_to_str(def_inv_order.map(c => String.fromCharCode(c)).join(''));
+        return oc_to_str(inv_order().map(c => String.fromCharCode(c)).join(''));
     case "optfn_paranoid_confirmation": {
         let tmpbuf = '';
         for (let i = 0; paranoia[i].flagmask !== 0; ++i) {
@@ -2011,14 +2059,11 @@ function opt_get_val(o, req) {
     }
     case "optfn_versinfo": {
         const vi = flags.versinfo;
-        const g = (vi & 2) !== 0,  /* VI_NAME */
-            b = (vi & 4) !== 0,    /* VI_BRANCH */
-            n = (vi & 1) !== 0;    /* VI_NUMBER */
+        const g = (vi & VI_NAME) !== 0,
+            b = (vi & VI_BRANCH) !== 0,
+            n = (vi & VI_NUMBER) !== 0;
 
-        /* status_version(): only the version number is ported */
-        if (g || b)
-            throw new Error('optfn_versinfo(): status_version() name/branch not ported yet');
-        return `${vi}: ${g ? "name" : ""}${(b && g) ? "+" : ""}${b ? "branch" : ""}${(n && (b || g)) ? "+" : ""}${n ? "number" : ""} (${n ? VERSION_NUMBER : ""})`;
+        return `${vi}: ${g ? "name" : ""}${(b && g) ? "+" : ""}${b ? "branch" : ""}${(n && (b || g)) ? "+" : ""}${n ? "number" : ""} (${status_version()})`;
     }
     case "optfn_whatis_coord":
         return (iflags.getpos_coords === 'm') ? "map"
@@ -2031,15 +2076,15 @@ function opt_get_val(o, req) {
                : (iflags.getloc_filter === 2) ? "area"
                  : "none";
     case "optfn_o_autocomplete":
-        return n_currently_set(0); /* count_autocompletions() */
+        return n_currently_set(count_autocompletions());
     case "optfn_o_autopickup_exceptions":
         return n_currently_set(count_apes());
     case "optfn_o_bind_keys":
         return n_currently_set(count_bind_keys());
     case "optfn_o_menu_colors":
-        return n_currently_set(0); /* count_menucolors() */
+        return n_currently_set((game.menu_colorings || []).length);
     case "optfn_o_message_types":
-        return n_currently_set(0); /* msgtype_count() */
+        return n_currently_set((game.plinemsg_types || []).length);
     case "optfn_o_status_cond":
         return (req === get_val) ? n_currently_set(count_cond()) : null;
     case "optfn_o_status_hilites":
@@ -2600,24 +2645,643 @@ async function handler_symset(rogueflag) {
     return true;
 }
 
+/* put up a menu whose entries are strings (add_menu_str()) or
+   [identifier, selector, group accelerator, text, preselected];
+   returns select_menu()'s result */
+async function handler_menu(prompt, how, entries) {
+    const tmpwin = tty_create_nhwindow(NHW_MENU);
+    tty_start_menu(tmpwin, MENU_BEHAVE_STANDARD);
+    for (const entry of entries) {
+        if (typeof entry === 'string') {
+            add_menu_str(tmpwin, entry);
+        } else {
+            const [any, ch, gch, text, preselected] = entry;
+            tty_add_menu(tmpwin, null, any, ch, gch, ATR_NONE, NO_COLOR, text,
+                         preselected ? MENU_ITEMFLAGS_SELECTED : MENU_ITEMFLAGS_NONE);
+        }
+    }
+    tty_end_menu(tmpwin, prompt);
+    const picks = await tty_select_menu(tmpwin, how);
+    await tty_destroy_nhwindow(tmpwin);
+    return picks;
+}
+
+/* a PICK_ONE menu's choice: if there are two picks, the one that wasn't
+   preselected; `current` if there is none */
+async function handler_choice(prompt, current, entries) {
+    const { n, selected } = await handler_menu(prompt, PICK_ONE, entries);
+    if (n <= 0)
+        return current;
+    return (n > 1 && selected[0].item === current) ? selected[1].item
+                                                   : selected[0].item;
+}
+
+/* a name and its description, in columns */
+function name_and_descr(name, descr, width = 12) {
+    return `${name.padEnd(width)}${game.iflags.menu_tab_sep ? '\t' : ' '}${descr}`;
+}
+
+// C ref: options.c handler_menustyle()
+async function handler_menustyle() {
+    const flags = game.flags, old_menu_style = flags.menu_style;
+    const entries = [];
+
+    menutype.forEach((name, i) => {
+        entries.push([i + 1, name[0], 0, name_and_descr(name, menutype_descr[i][0]),
+                      i === old_menu_style]);
+        /* second line is prefixed by spaces that "c - " would use */
+        entries.push("    " + name_and_descr("", menutype_descr[i][1]));
+    });
+    flags.menu_style = await handler_choice("Select menustyle:",
+                                            old_menu_style + 1, entries) - 1;
+    const chngd = (flags.menu_style !== old_menu_style);
+    if (chngd || flags.verbose)
+        await pline(`'menustyle' ${chngd ? "changed to" : "is still"} "${
+            menutype[flags.menu_style]}".`);
+    return optn_ok;
+}
+
+// C ref: options.c handler_autounlock()
+async function handler_autounlock(o) {
+    const flags = game.flags, oldflags = flags.autounlock;
+    const { n, selected } = await handler_menu(
+        `Select '${o.name}' actions:`, PICK_ANY,
+        unlocktypes.map((name, i) =>
+            [i + 1, name[0], 0, name_and_descr(name, unlocktypes_descr[i], 10),
+             (oldflags & (1 << i)) !== 0]));
+    if (n >= 0) /* 0: something preselected got unselected, leaving nothing */
+        flags.autounlock = selected.reduce((bits, pick) => bits | (1 << (pick.item - 1)), 0);
+    const chngd = (flags.autounlock !== oldflags);
+    if ((chngd || flags.verbose) && game.give_opt_msg !== false)
+        await pline(`'${o.name}' ${chngd ? "changed to" : "is still"} '${
+            opt_get_val(o, get_val)}'.`);
+    return optn_ok;
+}
+
+// C ref: options.c handler_disclose()
+async function handler_disclose() {
+    const end_disclose = game.flags.end_disclose;
+    const disclosure_names = [
+        "inventory", "attributes", "vanquished",
+        "genocides", "conduct", "overview",
+    ];
+    const { selected } = await handler_menu(
+        "Change which disclosure options categories:", PICK_ANY,
+        disclosure_names.map((name, i) =>
+            [i + 1, disclosure_options[i], 0,
+             (game.iflags.menu_tab_sep ? `${name}\t` : name.padEnd(12))
+             + `[${end_disclose[i]}${disclosure_options[i]}]`]));
+
+    for (const { item } of selected) {
+        const name = disclosure_names[item - 1], c = end_disclose[item - 1];
+        const sortable = name[0] === 'v' || name[0] === 'g';
+        const choices = [
+            [DISCLOSE_NO_WITHOUT_PROMPT, "Never disclose, without prompting"],
+            [DISCLOSE_YES_WITHOUT_PROMPT, "Always disclose, without prompting"],
+            sortable && [DISCLOSE_SPECIAL_WITHOUT_PROMPT,
+                         "Always disclose, pick sort order from menu"],
+            [DISCLOSE_PROMPT_DEFAULT_NO, "Prompt, with default answer of \"No\""],
+            [DISCLOSE_PROMPT_DEFAULT_YES, "Prompt, with default answer of \"Yes\""],
+            sortable && [DISCLOSE_PROMPT_DEFAULT_SPECIAL,
+                         "Prompt, with default answer of \"Ask\" to request sort menu"],
+        ];
+        /* 'y','n',and '+' work as alternate selectors; '-' doesn't */
+        end_disclose[item - 1] = await handler_choice(
+            `Disclosure options for ${name}:`, c,
+            choices.filter(Boolean).map(([ch, text]) => [ch, 0, ch, text, ch === c]));
+    }
+    return optn_ok;
+}
+
+// C ref: options.c handler_menu_headings()
+async function handler_menu_headings() {
+    const ca = await query_color_attr(game.iflags.menu_headings,
+                                      "How to highlight menu headings:");
+    if (ca)
+        game.iflags.menu_headings = ca;
+    return optn_ok;
+}
+
+// C ref: options.c handler_menu_objsyms(), set_menuobjsyms_flags()
+async function handler_menu_objsyms() {
+    const iflags = game.iflags, current = iflags.menuobjsyms;
+    const picked = await handler_choice(
+        "Set object symbols in menus to what?", current + 1,
+        objsymvals.map((name, i) =>
+            [i + 1, `${i}`, name[0], name_and_descr(name, objsymvals_descr[i]),
+             i === current])) - 1;
+    iflags.menuobjsyms = picked;
+    iflags.menu_head_objsym = (picked & 1) !== 0;
+    return optn_ok;
+}
+
+// C ref: options.c handler_msg_window()
+async function handler_msg_window(o) {
+    const iflags = game.iflags, old_prevmsg_window = iflags.prevmsg_window;
+    const entries = [];
+
+    for (const [name, line1, line2] of msgwind) {
+        entries.push([name[0], name[0], 0, name_and_descr(name, line1),
+                      name[0] === old_prevmsg_window]);
+        entries.push("    " + name_and_descr("", line2));
+    }
+    iflags.prevmsg_window = await handler_choice(
+        "Select message history display type:", old_prevmsg_window, entries);
+    const chngd = (iflags.prevmsg_window !== old_prevmsg_window);
+    if (chngd || game.flags.verbose)
+        await pline(`'msg_window' ${chngd ? "changed to" : "is still"} "${
+            opt_get_val(o, get_val)}".`);
+    return optn_ok;
+}
+
+// C ref: options.c handler_number_pad()
+async function handler_number_pad() {
+    const npchoices = [ /* text, iflags.num_pad, iflags.num_pad_mode */
+        [" 0 (off)", false, 0], [" 1 (on)", true, 0],
+        [" 2 (on, MSDOS compatible)", true, 1],
+        [" 3 (on, phone-style digit layout)", true, 2],
+        [" 4 (on, phone-style layout, MSDOS compatible)", true, 3],
+        ["-1 (off, 'z' to move upper-left, 'y' to zap wands)", false, 1],
+    ];
+    const { n, selected } = await handler_menu(
+        "Select number_pad mode:", PICK_ONE,
+        npchoices.map(([text], i) => [i + 1, "abcdef"[i], `${i}`, text]));
+    if (n > 0) {
+        [, game.iflags.num_pad, game.iflags.num_pad_mode] = npchoices[selected[0].item - 1];
+        reset_commands(false);
+    }
+    return optn_ok;
+}
+
+// C ref: options.c handler_paranoid_confirmation()
+async function handler_paranoid_confirmation() {
+    const flags = game.flags;
+    /* the 'swim' choice mentions the 'm' movement prefix in its explanation;
+       if that's been bound to something else or been unbound altogether,
+       substitute the replacement in the text */
+    const mkey = cmd_from_func("do_reqmenu");
+    const mtext = mkey ? `'${visctrl(mkey)}'` : "'#reqmenu'";
+    const { n, selected } = await handler_menu(
+        "Actions requiring extra confirmation:", PICK_ANY,
+        paranoia.filter(p => p.explain
+                             && (p.flagmask !== PARANOID_BONES || flags.debug))
+            .map(p => [p.flagmask, p.argname[0], 0, p.explain.replace("'m'", mtext),
+                       (flags.paranoia_bits & p.flagmask) !== 0]));
+    if (n >= 0) /* player didn't cancel */
+        flags.paranoia_bits = selected.reduce((bits, pick) => bits | pick.item, 0);
+    return optn_ok;
+}
+
+// C ref: options.c handler_pickup_burden()
+async function handler_pickup_burden() {
+    game.flags.pickup_burden = await handler_choice(
+        "Select encumbrance level:", game.flags.pickup_burden + 1,
+        burdentype.map((name, i) => [i + 1, "ubsntl"[i], 0, name])) - 1;
+    return optn_ok;
+}
+
+// C ref: options.c handler_runmode()
+async function handler_runmode() {
+    game.flags.runmode = await handler_choice(
+        "Select run/travel display mode:", game.flags.runmode + 1,
+        runmodes.map((name, i) => [i + 1, name[0], 0, name])) - 1;
+    return optn_ok;
+}
+
+// C ref: options.c handler_petattr()
+async function handler_petattr() {
+    const attr = await query_attr("Select pet highlight attribute",
+                                  game.iflags.wc2_petattr);
+    if (attr !== -1) {
+        game.iflags.wc2_petattr = attr;
+        game.iflags.wc_hilite_pet = (attr !== ATR_NONE);
+        /* C's go.opt_initial stays set after the config file is read, until
+           the first parseoptions() call in the game */
+        if (game.opt_initial === false)
+            game.opt_need_redraw = true;
+    }
+    return optn_ok;
+}
+
+// C ref: options.c handler_sortloot()
+async function handler_sortloot() {
+    const current = game.flags.sortloot;
+    game.flags.sortloot = await handler_choice(
+        "Select loot sorting type:", current,
+        sortltype.map(name => [name[0], name[0], 0, name, name[0] === current]));
+    return optn_ok;
+}
+
+// C ref: options.c handler_whatis_coord()
+async function handler_whatis_coord() {
+    const gpc = game.iflags.getpos_coords || GPCOORDS_NONE;
+    const verbose = game.flags.verbose;
+    const choices = [
+        [GPCOORDS_COMPASS, "compass ('east' or '3s' or '2n,4w')"],
+        [GPCOORDS_COMFULL, "full compass ('east' or '3south' or '2north,4west')"],
+        [GPCOORDS_MAP, "map <x,y>"],
+        [GPCOORDS_SCREEN, "screen [row,column]"],
+        [GPCOORDS_NONE, "none (no coordinates displayed)"],
+    ];
+    game.iflags.getpos_coords = await handler_choice(
+        "Select coordinate display when auto-describing a map position:", gpc,
+        [...choices.map(([c, text]) => [c, c, 0, text, c === gpc]),
+         "",
+         `map: upper-left: <1,0>, lower-right: <${COLNO - 1},${ROWNO - 1}>${
+             verbose ? "; column 0 unused, off left edge" : ""}`,
+         `screen: upper-left: [02,01], lower-right: [${ROWNO + 1},${COLNO - 1}]${
+             verbose ? "; column 80 is not used" : ""}`,
+         ""]);
+    return optn_ok;
+}
+
+// C ref: options.c handler_whatis_filter()
+async function handler_whatis_filter() {
+    const gfilt = game.iflags.getloc_filter || GFILTER_NONE;
+    const choices = [
+        [GFILTER_NONE, 'n', "no filtering"], [GFILTER_VIEW, 'v', "in view only"],
+        [GFILTER_AREA, 'a', "in same area"],
+    ];
+    game.iflags.getloc_filter = await handler_choice(
+        "Select location filtering when going for next/previous map position:",
+        gfilt + 1,
+        choices.map(([f, ch, text]) => [f + 1, ch, 0, text, f === gfilt])) - 1;
+    return optn_ok;
+}
+
+// C ref: options.c handler_versinfo()
+async function handler_versinfo() {
+    const vi = game.flags.versinfo;
+    const { n, selected } = await handler_menu(
+        "Select version information flags:", PICK_ANY,
+        [[VI_NUMBER, 'n', "version number"], [VI_NAME, 'g', "game name"],
+         [VI_BRANCH, 'b', "(not available)"]].map(
+            ([bit, ch, text]) => [bit, ch, `${bit}`, text, (vi & bit) !== 0]));
+    if (n > 0)
+        game.flags.versinfo = selected.reduce((bits, pick) => bits | pick.item, 0);
+    /* optfn_versinfo() do_handler */
+    await pline(`'versinfo' ${(game.flags.versinfo === vi) ? "not changed, still"
+                              : "changed to"} ${game.flags.versinfo}.`);
+    return optn_ok;
+}
+
+// C ref: options.c optfn_sortvanquished() do_handler
+async function handler_sortvanquished(o) {
+    const prev_sortmode = game.flags.vanq_sortmode || 0;
+
+    await set_vanq_order(true); /* insight.c */
+    await pline(`'${o.name}' ${((game.flags.vanq_sortmode || 0) === prev_sortmode)
+        ? "not changed, still" : "changed to"} "${opt_get_val(o, get_val)}".`);
+    return optn_ok;
+}
+
+// C ref: options.c handle_add_list_remove()
+/* common to msg-types, menu-colors, autopickup-exceptions; returns 'a'dd,
+   'l'ist, 'r'emove or e'x'it */
+async function handle_add_list_remove(optname, numtotal) {
+    const entries = [['a', 'a', 0, `add new ${optname}`]];
+
+    /* omit list and remove if there aren't any yet */
+    if (numtotal)
+        entries.push(['l', 'l', 0, `list ${makeplural(optname)}`],
+                     ['r', 'r', 0, `remove existing ${optname}`]);
+    entries.push(['x', 'x', 0, "exit this menu", true]);
+    return await handler_choice("Do what?", 'x', entries);
+}
+
+/* the "list" and "remove" menus that go with it: lines are listed after an
+   optional heading; returns select_menu()'s result, with indices into lines */
+async function list_or_remove(action, what, lines, heading) {
+    const tmpwin = tty_create_nhwindow(NHW_MENU), listing = (action === 'l');
+
+    tty_start_menu(tmpwin, MENU_BEHAVE_STANDARD);
+    if (heading)
+        add_menu_heading(tmpwin, heading);
+    lines.forEach((line, i) =>
+        tty_add_menu(tmpwin, null, (listing && heading) ? 0 : i + 1, 0, 0,
+                     ATR_NONE, NO_COLOR, line, MENU_ITEMFLAGS_NONE));
+    tty_end_menu(tmpwin, `${listing ? "List of" : "Remove which"} ${what}`);
+    const { n, selected } = await tty_select_menu(tmpwin, listing ? PICK_NONE : PICK_ANY);
+    await tty_destroy_nhwindow(tmpwin);
+    return { cancelled: n < 0, picked: new Set(selected.map(s => s.item - 1)) };
+}
+
+// C ref: options.c handler_autopickup_exception()
+async function handler_autopickup_exception() {
+    for (;;) {
+        const action = await handle_add_list_remove("autopickup exception", count_apes());
+
+        if (action === 'x')
+            return true;
+        if (action === 'a') {
+            const apebuf = mungspaces(
+                await tty_getlin("What new autopickup exception pattern?"));
+            if (apebuf[0] === '\x1b')
+                return true;
+            if (apebuf)
+                await add_autopickup_exception(`"${apebuf}"`);
+            continue;
+        }
+        const apes = [];
+        for (let ape = game.apelist; ape; ape = ape.next)
+            apes.push(ape);
+        const { cancelled, picked } = await list_or_remove(
+            action, "autopickup exceptions",
+            apes.map(ape => `"${ape.grab ? '<' : '>'}${ape.pattern}"`),
+            "Always pickup '<'; never pickup '>'");
+        /* remove_autopickup_exception() */
+        game.apelist = apes.filter((ape, i) => !picked.has(i))
+                           .reduceRight((next, ape) => ({ ...ape, next }), null);
+        if (cancelled)
+            return optn_ok;
+    }
+}
+
+// C ref: options.c add_autopickup_exception()
+async function add_autopickup_exception(mapping) {
+    /* a quoted pattern, perhaps with a comment after it */
+    const quoted = /^"(?:([<>])(?=[^"]))?([^"]+)"\s*(#|$)/.exec(mapping);
+
+    if (!quoted) {
+        await config_error_add_interactive("syntax error in AUTOPICKUP_EXCEPTION");
+        return;
+    }
+    const [, prefix, pattern] = quoted;
+    if (await test_regex_pattern(pattern, "regex error in AUTOPICKUP_EXCEPTION"))
+        game.apelist = { pattern, grab: prefix === '<', next: game.apelist ?? null };
+}
+
+// C ref: options.c test_regex_pattern()
+async function test_regex_pattern(str, errmsg) {
+    const { error } = regex_compile(str);
+
+    if (error)
+        await config_error_add_interactive(`${errmsg}: ${error}`);
+    return !error;
+}
+
+// C ref: options.c handler_menu_colors()
+async function handler_menu_colors() {
+    for (;;) {
+        const colorings = game.menu_colorings || [];
+        const action = await handle_add_list_remove("menucolor", colorings.length);
+
+        if (action === 'x')
+            return optn_ok;
+        if (action === 'a') {
+            const mcbuf = await tty_getlin("What new menucolor pattern?");
+            let color, attr;
+            if (mcbuf[0] === '\x1b')
+                return optn_ok;
+            if (mcbuf && await test_regex_pattern(mcbuf, "MENUCOLORS regex")
+                && (color = await query_color(null, NO_COLOR)) !== -1
+                && (attr = await query_attr(null, ATR_NONE)) !== -1)
+                add_menu_coloring_parsed(mcbuf, color, attr);
+            continue;
+        }
+        const { cancelled, picked } = await list_or_remove(
+            action, "menu colors",
+            colorings.map(mc => `"${mc.origstr}"=${
+                clr2colorname(mc.color).replaceAll(" ", "-")}${
+                (mc.attr !== ATR_NONE) ? `&${attr2attrname(mc.attr)}` : ""}`));
+        game.menu_colorings = colorings.filter((mc, i) => !picked.has(i));
+        if (cancelled)
+            return optn_ok;
+    }
+}
+
+/* C ref: options.c msgtype_names[], the ones with a description */
+const msgtype_names = [
+    ["show", MSGTYP_NORMAL, "Show message normally"],
+    ["hide", MSGTYP_NOSHOW, "Hide message"],
+    ["stop", MSGTYP_STOP, "Prompt for more after the message"],
+    ["norep", MSGTYP_NOREP, "Do not repeat the message"],
+];
+
+// C ref: options.c handler_msgtype()
+async function handler_msgtype() {
+    for (;;) {
+        const types = game.plinemsg_types || [];
+        const action = await handle_add_list_remove("message type", types.length);
+
+        if (action === 'x')
+            return true;
+        if (action === 'a') {
+            const pattern = await tty_getlin("What new message pattern?");
+            if (pattern[0] === '\x1b')
+                return true;
+            if (pattern && await test_regex_pattern(pattern, "MSGTYPE regex")) {
+                /* query_msgtype() */
+                const msgtype = await handler_choice(
+                    "How to show the message", 0,
+                    msgtype_names.map(([, typ, descr]) => [typ + 1, 0, 0, descr])) - 1;
+                if (msgtype !== -1) /* msgtype_add() */
+                    game.plinemsg_types = [{ msgtype, pattern }, ...types];
+            }
+            continue;
+        }
+        const { cancelled, picked } = await list_or_remove(
+            action, "message types",
+            types.map(mt => `${msgtype_names.find(([, typ]) => typ === mt.msgtype)[0]
+                .padEnd(5)} "${mt.pattern}"`));
+        game.plinemsg_types = types.filter((mt, i) => !picked.has(i));
+        if (cancelled)
+            return optn_ok;
+    }
+}
+
 // C ref: options.c (*allopt[k].optfn)(allopt[k].idx, do_handler, ...) --
-// the handlers of the compound options ported so far
+// the handlers of the compound options
 async function optfn_do_handler(o) {
     switch (o.optfn) {
-    case "optfn_pickup_types":
-        return await handler_pickup_types();
+    case "optfn_autounlock":
+        return await handler_autounlock(o);
+    case "optfn_disclose":
+        return await handler_disclose();
+    case "optfn_menu_headings":
+        return await handler_menu_headings();
+    case "optfn_menu_objsyms":
+        return await handler_menu_objsyms();
+    case "optfn_menustyle":
+        return await handler_menustyle();
+    case "optfn_msg_window":
+        return await handler_msg_window(o);
+    case "optfn_number_pad":
+        return await handler_number_pad();
+    case "optfn_paranoid_confirmation":
+        return await handler_paranoid_confirmation();
     case "optfn_perminv_mode":
         return await handler_perminv_mode();
+    case "optfn_petattr":
+        return await handler_petattr();
+    case "optfn_pickup_burden":
+        return await handler_pickup_burden();
+    case "optfn_pickup_types":
+        return await handler_pickup_types();
     case "optfn_roguesymset":
     case "optfn_symset":
         return await handler_symset(o.optfn === "optfn_roguesymset");
+    case "optfn_runmode":
+        return await handler_runmode();
     case "optfn_sortdiscoveries":
         /* return handler_sortdiscoveries(); */
         await choose_disco_sort(0); /* o_init.c */
         return optn_ok;
+    case "optfn_sortloot":
+        return await handler_sortloot();
+    case "optfn_sortvanquished":
+        return await handler_sortvanquished(o);
+    case "optfn_versinfo":
+        return await handler_versinfo();
+    case "optfn_whatis_coord":
+        return await handler_whatis_coord();
+    case "optfn_whatis_filter":
+        return await handler_whatis_filter();
+    case "optfn_o_autocomplete":
+        await handler_change_autocompletions(); /* cmd.c */
+        return optn_ok;
+    case "optfn_o_autopickup_exceptions":
+        return await handler_autopickup_exception();
+    case "optfn_o_bind_keys":
+        await handler_rebind_keys(); /* cmd.c */
+        return optn_ok;
+    case "optfn_o_menu_colors":
+        return await handler_menu_colors();
+    case "optfn_o_message_types":
+        return await handler_msgtype();
+    case "optfn_o_status_cond":
+        if (await cond_menu()) /* in botl.c */
+            game.opt_need_redraw = true;
+        return optn_ok;
     default:
         throw new Error(`${o.optfn}(): do_handler not ported yet`);
     }
+}
+
+// C ref: options.c (*allopt[k].optfn)(allopt[k].idx, do_set, ...) -- a
+// value typed at the menus' "Set foo to what?" prompt, for the compound
+// options that parseoptions() has no other function for
+async function optfn_do_set(o, negated, opts, op) {
+    const flags = game.flags, iflags = game.iflags;
+    const number = parseInt(op, 10) || 0; /* atoi() */
+
+    if (!op && o.optfn === "optfn_pile_limit") {
+        flags.pile_limit = PILE_LIMIT_DFLT;
+        return optn_ok;
+    }
+    if (!op && o.optfn !== "optfn_statushilites"
+        && o.optfn !== "optfn_menuinvertmode") {
+        /* string_for_opt() */
+        await config_error_add_interactive(`Missing parameter for '${opts}'`);
+        return optn_err;
+    }
+    switch (o.optfn) {
+    case "optfn_boulder": {
+        const problem = set_boulder_symbol(op);
+        if (problem)
+            await config_error_add_interactive(problem);
+        else
+            game.opt_need_redraw = true;
+        return optn_ok;
+    }
+    case "optfn_crash_email":
+        game.crash_email = op;
+        return optn_ok;
+    case "optfn_crash_name":
+        game.crash_name = op;
+        return optn_ok;
+    case "optfn_crash_urlmax":
+        game.crash_urlmax = number;
+        return optn_ok;
+    case "optfn_menuinvertmode":
+        if (op) {
+            if (number < 0 || number > 2) {
+                await config_error_add_interactive(`Illegal ${o.name} parameter '${op}'`);
+                return optn_err;
+            }
+            iflags.menuinvertmode = number;
+        }
+        return optn_ok;
+    case "optfn_packorder":
+        return await change_inv_order(op) ? optn_ok : optn_err;
+    case "optfn_pile_limit":
+        flags.pile_limit = (number < 0) ? PILE_LIMIT_DFLT : number;
+        return optn_ok;
+    case "optfn_scores":
+        return await optfn_scores(o, op);
+    case "optfn_statushilites":
+        iflags.hilite_delta = !op ? 3 : (number < 0) ? 1 : number;
+        return optn_ok;
+    default:
+        throw new Error(`${o.optfn}(): do_set not ported yet`);
+    }
+}
+
+// C ref: options.c optfn_scores() do_set -- 5t[op] 5a[round] o[wn]
+async function optfn_scores(o, op) {
+    const flags = game.flags;
+
+    flags.end_top = flags.end_around = 0, flags.end_own = false;
+    while (op) {
+        const [prefix, not, digits, letters] =
+            /^(!|no-?)?([0-9]*) *([A-Za-z]*) *\/?/i.exec(op);
+        const inum = not ? 0 : digits ? +digits : 1;
+
+        switch (letters[0]?.toLowerCase()) {
+        case 't':
+            flags.end_top = inum;
+            break;
+        case 'a':
+            flags.end_around = inum;
+            break;
+        case 'o':
+            flags.end_own = !!inum;
+            break;
+        case 'n': /* none */
+            flags.end_top = flags.end_around = 0, flags.end_own = false;
+            break;
+        default: {
+            const rest = op.replace(/^(!|no-?)?[0-9]* */i, "");
+            await config_error_add_interactive(/^-[0-9]/.test(rest)
+                ? `Values for ${o.name}:top and ${o.name}:around must not be negative`
+                : `Unknown ${o.name} parameter '${rest}'`);
+            return optn_silenterr;
+        }
+        }
+        op = op.slice(prefix.length);
+    }
+    return optn_ok;
+}
+
+// C ref: options.c change_inv_order()
+/* missing characters in the new order are filled in at the end from the
+   current inv_order, except for gold, which is forced to be first if not
+   explicitly present; returns whether all of them are good */
+async function change_inv_order(op) {
+    const old_order = inv_order(), order = op.includes(GOLD_SYM) ? [] : [COIN_CLASS];
+    let retval = true;
+
+    for (let i = 0; i < op.length; i++) {
+        const oc_sym = def_char_to_objclass(op[i]);
+        const problem = (oc_sym === MAXOCLASSES) ? `Not an object class '${op[i]}'`
+                        : !old_order.includes(oc_sym) ? `Object class '${op[i]}' not allowed`
+                          : op.includes(op[i], i + 1) ? `Duplicate object class '${op[i]}'`
+                            : null;
+        if (problem) {
+            await config_error_add_interactive(problem);
+            retval = false;
+        } else {
+            order.push(oc_sym);
+        }
+    }
+    game.flags.inv_order = [...order, ...old_order.filter(oc => !order.includes(oc))];
+    return retval;
+}
+
+// C ref: options.c bad_negation()
+async function bad_negation(optname, with_parameter) {
+    await config_error_add_interactive(`The ${optname} option may not ${
+        with_parameter ? "both have a value and " : ""}be negated.`);
 }
 
 /* C ref: options.c perminv_modes[][] -- name, alias, brief explanation;
@@ -2747,8 +3411,10 @@ async function parseoptions(opts, tinitial, tfrom_file) {
 
     const o = allopt[matchidx];
     /* check for bad negation, so option functions don't have to */
-    if (negated && !o.negateok)
-        throw new Error('parseoptions(): bad_negation() not ported yet');
+    if (negated && !o.negateok) {
+        await bad_negation(o.name, false);
+        return false;
+    }
 
     /*
      * Now call the option's associated function via the function
@@ -2764,7 +3430,7 @@ async function parseoptions(opts, tinitial, tfrom_file) {
     else if (o.optfn === "optfn_fruit")
         optresult = optfn_fruit(o, do_set, negated, opts, op);
     else
-        throw new Error(`${o.optfn}(): do_set not ported yet`);
+        optresult = await optfn_do_set(o, negated, opts, op);
 
     return optresult === optn_ok;
 }
@@ -3168,7 +3834,7 @@ async function optfn_pickup_types_set(o, negated, opts, op) {
             flags.pickup = !negated;
             return optn_ok;
         }
-        let ocl = oc_to_str(def_inv_order.map(c => String.fromCharCode(c)).join(''));
+        let ocl = oc_to_str(inv_order().map(c => String.fromCharCode(c)).join(''));
         use_menu = true;
         if (flags.menu_style === MENU_TRADITIONAL
             || flags.menu_style === MENU_COMBINATION) {

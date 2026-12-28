@@ -55,7 +55,11 @@ import {
     artifact_name, find_artifact, undiscovered_artifact, exist_artifact,
     artifact_exists, nartifact_exist, artilist,
 } from './artifact.js';
-import { tin_details } from './eat.js';
+import { tin_details, tin_variety_txt, tintxts, consume_oeaten, obj_nutrition } from './eat.js';
+import { begin_burn } from './timeout.js';
+import { place_object, obj_extract_self, set_tin_variety } from './mkobj.js';
+import { lookup_novel, safe_oname } from './do_name.js';
+import { ONAME_NO_FLAGS } from './const.js';
 import { donning, doffing, hard_helmet } from './do_wear.js';
 import { the as the_article } from './iactions.js';
 import { is_unpaid, unpaid_cost, get_cost_of_shop_item,
@@ -2142,7 +2146,13 @@ function readobjnam_postparse1(d) {
                     d.contents = TIN_SPINACH;
                     d.mntmp = NON_PM;
                 } else {
-                    not_ported('tin_variety_txt()');
+                    const g = { v: d.mgend };
+                    let monname = d.bp.slice(p + 7);
+                    d.tvariety = tin_variety_txt(monname);
+                    if (d.tvariety >= 0)
+                        monname = monname.slice(tintxts[d.tvariety].length + 1);
+                    d.mntmp = name_to_mon(monname, g);
+                    d.mgend = g.v;
                 }
                 d.typ = O.TIN;
                 return 2; /*goto typfnd;*/
@@ -2788,7 +2798,9 @@ function* readobjnam(bp, no_wish) {
     if (d.islit && (d.typ === O.OIL_LAMP || d.typ === O.MAGIC_LAMP
                     || d.typ === O.BRASS_LANTERN
                     || Is_candle(d.otmp) || d.typ === O.POT_OIL)) {
-        not_ported('begin_burn() for a lit light source');
+        place_object(d.otmp, game.u.ux, game.u.uy); /* make it viable light source */
+        begin_burn(d.otmp, false);
+        obj_extract_self(d.otmp); /* now release it for caller's use */
     }
 
     if (d.spesgn === 0) {
@@ -3022,7 +3034,7 @@ function* readobjnam(bp, no_wish) {
 
     /* set tin variety */
     if (d.otmp.otyp === O.TIN && d.tvariety >= 0 && (rn2(4) || wizard()))
-        not_ported('set_tin_variety() for a wished-for tin');
+        set_tin_variety(d.otmp, d.tvariety);
 
     let aname = null;
     if (d.name) {
@@ -3035,7 +3047,7 @@ function* readobjnam(bp, no_wish) {
 
         /* 3.6 tribute - fix up novel */
         if (d.otmp.otyp === O.SPE_NOVEL)
-            not_ported('lookup_novel() for a wished-for novel');
+            d.name = lookup_novel(d.name, d.otmp) ?? d.name;
 
         d.otmp = oname(d.otmp, d.name, ONAME_WISH);
         /* name==aname => wished for artifact (otmp->oartifact => got it) */
@@ -3052,10 +3064,26 @@ function* readobjnam(bp, no_wish) {
     /* and make them pay; charge them for the wish anyway! */
     if ((is_quest_artifact(d.otmp)
          || (d.otmp.oartifact && rn2(nartifact_exist()) > 1)) && !wizard())
-        not_ported('refusing a wished-for artifact (artifact_exists(), "For a moment, you feel")');
+    {
+        artifact_exists(d.otmp, safe_oname(d.otmp), false, ONAME_NO_FLAGS);
+        yield () => pline(`For a moment, you feel something in your ${
+            makeplural(body_part(HAND))}, but it disappears!`);
+        return 'hands_obj';
+    }
 
     if (d.halfeaten && d.otmp.oclass === O.FOOD_CLASS)
-        not_ported('partly eaten wished-for food (consume_oeaten())');
+    {
+        const nut = obj_nutrition(d.otmp);
+
+        /* do this adjustment before setting up object's weight; skip
+           "partly eaten" for food with 0 nutrition (wraith corpse) or for
+           anything that couldn't take more than one bite (1 nutrition;
+           ought to check for one-bite instead but that's complicated) */
+        if (nut > 1) {
+            d.otmp.oeaten = nut;
+            consume_oeaten(d.otmp, 1);
+        }
+    }
     d.otmp.owt = weight(d.otmp);
     if (d.very && d.otmp.otyp === O.HEAVY_IRON_BALL)
         d.otmp.owt += 160; /* WT_IRON_BALL_INCR */
