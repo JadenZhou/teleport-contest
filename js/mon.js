@@ -3372,7 +3372,7 @@ export function mon_allowflags(mtmp) {
     const doorbuster = (ptr.mflags2 & M2_GIANT) !== 0;
     /* don't tunnel if on rogue level or if hostile and close enough
        to prefer a weapon; same criteria as in m_move() */
-    let can_tunnel = tunnels(ptr); /* && !Is_rogue_level(&u.uz) */
+    let can_tunnel = tunnels(ptr) && !Is_rogue_level(game.u.uz);
 
     if (can_tunnel && needspick(ptr)
         && ((!mtmp.mpeaceful || Conflict())
