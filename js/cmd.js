@@ -6,7 +6,7 @@
 import { split_mon } from './potion.js';
 import { dryup } from './fountain.js';
 import { is_pool } from './makemon.js';
-import { There } from './display.js';
+import { There, docrt, Norep } from './display.js';
 import { impossible } from './hack.js';
 import { nhcb_counts, nhcb_name } from './nhlua.js';
 import { NHCB_CMD_BEFORE } from './const.js';
@@ -256,6 +256,9 @@ const cmd_funcs = {
     wiz_polyself: () => wiz_polyself(),
     doherecmdmenu: () => doherecmdmenu(),
     dotherecmdmenu: () => dotherecmdmenu(),
+    doredraw: () => doredraw(),
+    dosuspend_core: () => dosuspend_core(),
+    dosh_core: () => dosh_core(),
 };
 /* C ref: cmd.c do_move_<dir>(), do_run_<dir>(), do_rush_<dir>() */
 ["west", "northwest", "north", "northeast", "east", "southeast", "south",
@@ -264,6 +267,25 @@ const cmd_funcs = {
     cmd_funcs[`do_run_${name}`] = () => { set_move_cmd(dir, 1); return ECMD_TIME; };
     cmd_funcs[`do_rush_${name}`] = () => { set_move_cmd(dir, 3); return ECMD_TIME; };
 });
+
+// C ref: display.c doredraw() -- the #redraw command
+async function doredraw() {
+    await docrt();
+    return ECMD_OK;
+}
+
+// C ref: cmd.c dosuspend_core(), ioctl.c dosuspend() -- sysconf names no
+// SHELLERS, so nobody may suspend
+async function dosuspend_core() {
+    await Norep("Suspend command not available.");
+    return ECMD_OK;
+}
+
+// C ref: cmd.c dosh_core(), unixunix.c dosh() -- likewise
+async function dosh_core() {
+    await Norep("Unavailable command '!'.");
+    return ECMD_OK;
+}
 
 // C ref: wizcmds.c wiz_level_tele()
 async function wiz_level_tele() {
@@ -1682,6 +1704,9 @@ export async function rhack(key) {
             else
                 key = (cq.typ === 'key') ? cq.key.charCodeAt(0) : 0;
         } else if (firsttime) {
+            /* Phase II: a new command starts here, unless a prefix came first */
+            if (!prefix_seen)
+                game.commands_read = (game.commands_read || 0) + 1;
             key = await parse();
             /* parse() pushed a cmd but didn't return any key */
             if (!key && game.cmdq?.length)
@@ -2109,7 +2134,6 @@ async function parse() {
     let bind;
 
     game.iflags.in_parse = true;
-    game.parse_calls = (game.parse_calls || 0) + 1;
     game.command_count = 0;
     game.context.move = 1; /* assume next command will take game time */
     await flush_screen(1); /* Flush screen buffer. Put the cursor on the hero. */

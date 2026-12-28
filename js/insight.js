@@ -2549,6 +2549,9 @@ export async function show_conduct(final) {
         }
         enl_msg(You_, presentverb, pastverb, buf, "");
     }
+    /* Phase II (phase2/UNDO.md): play resumed after undoing moves */
+    if (cnd.reserved1)
+        enl_msg(You_, "have used", "used", ` undo ${N_times(cnd.reserved1)}`, "");
 
     show_achievements(final);
 
