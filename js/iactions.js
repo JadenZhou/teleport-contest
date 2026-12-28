@@ -4,7 +4,8 @@
 //        item_reading_classification(), ia_addmenu(),
 //        itemactions_pushkeys(), itemactions()
 
-import { shk_your } from './shk.js';
+import { shk_your, shop_keeper, inhishop } from './shk.js';
+import { in_rooms } from './hack.js';
 import { cmdq_add_ec, cmdq_add_key } from './cmd.js';
 import { is_plural } from './wield.js';
 import { ia_checkfile } from './pager.js';
@@ -21,7 +22,7 @@ import {
     P_DAGGER, P_SABER, P_BOW, P_CROSSBOW, IS_ALTAR, IS_GRAVE, IS_FOUNTAIN,
     IS_WALL, IS_DOOR, IS_ROOM, SDOOR, STAIRS, LADDER, CORR,
     DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, CLOUD, IS_AIR, Is_waterlevel,
-    Is_earthlevel, HAND, FM_FMON } from './const.js';
+    Is_earthlevel, HAND, FM_FMON, SHOPBASE } from './const.js';
 import { db_under_typ, stairway_at } from './display.js';
 import { is_pool, is_lava } from './makemon.js';
 import { is_ice } from './dig.js';
@@ -807,8 +808,15 @@ export async function itemactions(otmp) {
     }
 
     /* p: pay for unpaid utems */
-    if (otmp.unpaid)
-        ia_not_ported('shop_keeper()/inhishop() for unpaid items');
+    if (otmp.unpaid) {
+        /* FIXME: should also handle player owned container (so not
+           flagged 'unpaid') holding shop owned items */
+        const shkp = shop_keeper(in_rooms(game.u.ux, game.u.uy, SHOPBASE).charCodeAt(0));
+
+        if (shkp && inhishop(shkp))
+            ia_addmenu(win, IA_BUY_OBJ, 'p',
+                       `Buy this unpaid ${otmp.quan > 1 ? "stack" : "item"}`);
+    }
 
     /* P: put on accessory */
     if (!already_worn) {
