@@ -30,7 +30,7 @@ import { create_des_coder, reset_xystart_size, fill_special_room, inside_room,
          SPLEV_LEFT, SPLEV_CENTER, SPLEV_RIGHT, TOP, BOTTOM } from './sp_lev.js';
 import { getbones } from './bones.js';
 import { u_on_rndspot } from './do.js';
-import { set_wall_state, see_nearby_objects, map_location, gbuf_keep } from './display.js';
+import { set_wall_state, see_nearby_objects, map_location, gbuf_keep, cliparound } from './display.js';
 import {
     COLNO, ROWNO, STONE, ROOM, CORR, DOOR, STAIRS,
     HWALL, VWALL, TLCORNER, TRCORNER, BLCORNER, BRCORNER,
@@ -193,7 +193,7 @@ export async function u_on_newpos(x, y) {
         throw new Error(`u_on_newpos: trying to place hero off map <${x},${y}>`);
     u.ux = x;
     u.uy = y;
-    /* cliparound(u.ux, u.uy): CLIPPING is display only */
+    await cliparound(u.uy);
     u.uundetected = 0;
     /* ridden steed always shares hero's location */
     if (u.usteed)
