@@ -3,6 +3,16 @@
 // from its module.json, let the player choose, then load the chosen ones and
 // add their object, monster and artifact types to NetHack's tables.
 //
+// In the order of a new game:
+//   list_modules()       checks config.jsModules; no module code runs
+//   init_extensions()    makes game.ext and game.extension_host, and chooses
+//                        by the `mods` option or each module's default
+//   select_extensions()  the ? page during character selection may change it
+//   load_extensions()    imports the chosen modules, registers their levels,
+//                        runs install(api), then builds their types
+// A saved game goes through restore_extensions() instead, which loads the
+// modules it was played with and puts its saved state over what they set.
+//
 // The tables are rebuilt from scratch at the start of every game (early_init),
 // so nothing a module adds outlives its game.
 

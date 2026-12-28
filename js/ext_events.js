@@ -2,6 +2,18 @@
 // (phase2/extensions/API.md): the hooks it fires at its call sites and what
 // the enabled modules declared about their types, levels and squares.
 //
+// How an event flows: a module's install() registers listeners with api.on()
+// (ext_api.js), kept in game.extension_host.listeners.  At the place API.md
+// names, NetHack's own function calls one of the helpers below with a payload:
+//   ext_admits()  may this go on?       the first false says no
+//   ext_takes()   will a module do it?  the first true (or 'used_up') says yes
+//   ext_notify()  this has happened     everyone hears, answers are ignored
+//   ext_command(), ext_object_used(), ext_attack(), door_says()
+//                 the same three, with an event's own rules around them
+// and then acts on the answer itself, so each hook's effect is to be read at
+// its call site: hack.js domove_core() for hero_step and hero_bump, cmd.js
+// can_do_extcmd() for cmd_before, allmain.js after_command() for end_turn, ...
+//
 // Per-game extension state is plain data in game.ext, where undo, saves and
 // Livesnap find it.  The loaded modules themselves (callbacks, builders and
 // declarations) never change during a game; they sit in the non-enumerable
@@ -171,7 +183,8 @@ export function branch_state(key) {
 
 // The containers that count as the hero's own when the game ends
 // (level.stashState holds the object id of each), on whichever level of the
-// branch they stand.  Those of a level file are copies, so call this once.
+// branch they stand.  Those of a level file are copies read from it, so the
+// caller keeps them rather than asking twice.
 export function end_of_game_stashes() {
     return (branch()?.definition.levels ?? []).flatMap(level => {
         const oid = branch_state(level.stashState);

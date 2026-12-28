@@ -2,14 +2,22 @@
 // "Map operations"): reading and rebuilding squares, terrain descriptions,
 // reflections, and permuteRectangles, which slides whole pieces of the level
 // about (Quendor's Mirror Box and Twisty Passages).
+//
+// Modules reach these functions as api.map.* (ext_api.js); coordinates are
+// absolute.  display.js asks here too: show_glyph() looks up a square's
+// description, and newsym() and flush_screen() call paint_reflections().
+// permute_rectangles() works in four steps: why_split() refuses a move that
+// would tear a room, worm or trap apart; animate() slides pictures of the
+// pieces over the old map; move_contents() moves the squares and everything
+// that has a position; then walls, vision and the screen are made anew.
 
 import { game } from './gstate.js';
 import {
     COLNO, ROWNO, STONE, VWALL, HWALL, SDOOR, DOOR, CORR, ROOM, POOL, MOAT, IRONBARS,
-    STAIRS, LADDER, ALTAR, THRONE, TREE, FOUNTAIN, SINK, GRAVE, IS_DOOR, IS_WALL,
+    STAIRS, LADDER, ALTAR, THRONE, TREE, FOUNTAIN, SINK, IS_WALL,
     D_NODOOR, D_BROKEN, D_ISOPEN, D_CLOSED, D_LOCKED, D_TRAPPED, AM_SHRINE, T_LOOTED,
     TREE_LOOTED, TREE_SWARM, F_LOOTED, F_WARNED, S_LPUDDING, S_LDWASHER, S_LRING,
-    TEMP_LIT, WM_MASK, MELT_ICE_AWAY, W_NONDIGGABLE, W_NONPASSWALL, SVALL, is_pit,
+    TEMP_LIT, MELT_ICE_AWAY, W_NONDIGGABLE, W_NONPASSWALL, SVALL, is_pit,
     DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, DBWALL, ROLLING_BOULDER_TRAP, isok,
 } from './const.js';
 import * as TERMINAL from './terminal.js';
@@ -30,7 +38,7 @@ import { mons } from './monsters.js';
 import { tty_display_nhwindow } from './wintty.js';
 import { cmap_index } from './symbols.js';
 import {
-    newsym, newsym_native, map_background, map_object, map_trap, show_glyph, back_to_glyph,
+    newsym, newsym_native, map_background, map_object, map_trap, show_glyph,
     flush_screen, docrt, set_wall_state, nh_delay_output, stairway_at, obj_to_glyph,
     newsym_rn2, hero_glyph, mon_to_glyph, shown_cell, show_cell, clear_cell,
 } from './display.js';
