@@ -16,6 +16,10 @@
 // display.c set_mimic_blocking(), see_objects(), see_traps(); eat.c
 // eatmupdate()).  Dipping into water (H2Opotion_dip()) is not ported yet.
 
+import { is_plural } from './wield.js';
+import { thesimpleoname } from './iactions.js';
+import { impossible } from './hack.js';
+import { ECMD_FAIL } from './const.js';
 import { DEADMONSTER } from './mon.js';
 import { resists_poison, breathless, is_silent, has_head, is_human, likes_fire,
          resists_acid, eyecount } from './mondata.js';
@@ -2621,6 +2625,31 @@ async function dip_potion_explosion(obj, dmg) {
         return true;
     }
     return false;
+}
+
+// C ref: potion.c dip_into()
+/* the 'altdip' internal command: dip some object into a potion that was
+   picked from context-sensitive inventory and is queued to answer the first
+   getobj() prompt; ignores floor water */
+export async function dip_into() {
+    if (!game.cmdq?.length) {
+        impossible("dip_into: where is potion?");
+        return ECMD_FAIL;
+    }
+    drink_ok_extra = 0; /* haven't been asked about and declined to use a
+                         * floor feature like a fountain */
+    const potion = await getobj("dip", drink_ok, GETOBJ_NOFLAGS);
+    if (!potion || potion.oclass !== POTION_CLASS)
+        return ECMD_CANCEL;
+
+    /* "What do you want to dip into <the potion>? [abc or ?*] " */
+    const obj = await getobj(`dip into ${is_plural(potion) ? "one of " : ""}${thesimpleoname(potion)}`,
+                             dip_ok, GETOBJ_PROMPT);
+    if (!obj)
+        return ECMD_CANCEL;
+    if (inaccessible_equipment(obj, "dip", false))
+        return ECMD_OK;
+    return await potion_dip(obj, potion);
 }
 
 // C ref: potion.c potion_dip() -- dip obj into potion; the branches that

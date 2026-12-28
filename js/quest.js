@@ -202,7 +202,7 @@ async function is_pure(talk) {
             await You(`are currently ${u.ualign.record} and require ${
                 MIN_QUEST_ALIGN}.`);
             /* yn_function("adjust?", (char *) 0, 'y', TRUE) */
-            if (await tty_yn_function("adjust?", null, 'y') === 'y')
+            if (await tty_yn_function("adjust?", null, 'y', true) === 'y')
                 u.ualign.record = MIN_QUEST_ALIGN;
         }
     }

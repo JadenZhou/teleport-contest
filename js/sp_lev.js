@@ -317,12 +317,13 @@ function get_table_roomtype_opt(tbl, name, defval) {
 // C ref: nhlua.c get_table_boolean()
 function get_table_boolean(tbl, name) {
     const boolstr = ['true', 'false', 'yes', 'no'];
+    const boolstr2i = [1, 0, 1, 0];
     const v = tbl[name];
     const ltyp = lua_type(v);
     let ret = -1;
 
     if (ltyp === LUA_TSTRING) {
-        ret = luaL_checkoption(v, null, boolstr);
+        ret = boolstr2i[luaL_checkoption(v, null, boolstr)];
     } else if (ltyp === LUA_TBOOLEAN) {
         ret = v ? 1 : 0;
     } else if (ltyp === LUA_TNUMBER) {
@@ -904,6 +905,9 @@ export function mapfrag_fromstr(str) {
         tmps = (s1 >= 0) ? s1 + 1 : null;
         mf.hei++;
     }
+    /* pad short rows with spaces so mapfrag_get() can find every row
+       at y * (wid + 1) */
+    mf.data = lines.slice(0, mf.hei).map(l => l.padEnd(mf.wid) + '\n').join('');
     return mf;
 }
 
@@ -3167,6 +3171,7 @@ export function lspo_object(...args) {
         let nonpmobj = FALSE;
         const montype = (lua_type(args[0]) === LUA_TTABLE)
             ? get_table_str_opt(args[0], 'montype', null) : null;
+        let lflags = 0;
 
         if (montype) {
             if ((tmpobj.id === TIN && (!strcmpi(montype, 'spinach')
@@ -3184,11 +3189,18 @@ export function lspo_object(...args) {
                              G_NOGEN | G_IGNORE);
             } else {
                 for (let i = LOW_PM; i < NUMMONS; i++)
-                    if (!strcmpi(mons[i].pmnames[NEUTRAL], montype)
-                        || (mons[i].pmnames[MALE]
-                            && !strcmpi(mons[i].pmnames[MALE], montype))
-                        || (mons[i].pmnames[FEMALE]
-                            && !strcmpi(mons[i].pmnames[FEMALE], montype))) {
+                    if (!strcmpi(mons[i].pmnames[NEUTRAL], montype)) {
+                        pm = mons[i];
+                        tmpobj.spe = 0;
+                        break;
+                    } else if (mons[i].pmnames[MALE]
+                               && !strcmpi(mons[i].pmnames[MALE], montype)) {
+                        lflags |= CORPSTAT_MALE;
+                        pm = mons[i];
+                        break;
+                    } else if (mons[i].pmnames[FEMALE]
+                               && !strcmpi(mons[i].pmnames[FEMALE], montype)) {
+                        lflags |= CORPSTAT_FEMALE;
                         pm = mons[i];
                         break;
                     }
@@ -3198,16 +3210,16 @@ export function lspo_object(...args) {
             else if (!nonpmobj)
                 nhl_error(null, 'Unknown montype');
         }
-        if (tmpobj.id === STATUE || tmpobj.id === CORPSE) {
-            let lflags = 0;
-
+        if (tmpobj.id === STATUE || tmpobj.id === FIGURINE
+            || tmpobj.id === CORPSE) {
             if (get_table_boolean_opt(args[0], 'historic', 0))
                 lflags |= CORPSTAT_HISTORIC;
             if (get_table_boolean_opt(args[0], 'male', 0))
                 lflags |= CORPSTAT_MALE;
             if (get_table_boolean_opt(args[0], 'female', 0))
                 lflags |= CORPSTAT_FEMALE;
-            tmpobj.spe = lflags;
+            if (lflags !== 0)
+                tmpobj.spe = lflags;
         } else if (tmpobj.id === EGG) {
             tmpobj.spe = get_table_boolean_opt(args[0], 'laid_by_you', 0) ? 1 : 0;
         } else if (!nonpmobj) { /* tmpobj.spe is already set for nonpmobj */

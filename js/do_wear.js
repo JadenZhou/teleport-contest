@@ -8,6 +8,8 @@
 // common amulets, Blindf_on(), #takeoff with the X_off() routines, and
 // donning()/doffing()/cancel_don()/cancel_doff().
 
+import { ECMD_FAIL } from './const.js';
+import { cmdq_pop } from './cmdq.js';
 import { ggetobj as ggetobj_dw } from './invent.js';
 import { x_monnam, hcolor } from './do_name.js';
 import { ARTICLE_YOUR, SUPPRESS_SADDLE, SUPPRESS_HALLUCINATION, NECK,
@@ -2397,6 +2399,25 @@ export async function dotakeoff() {
     return await armor_or_accessory_off(otmp);
 }
 
+// C ref: do_wear.c doremring()
+/* the #remove command - take off ring or other accessory */
+export async function doremring() {
+    const which = { obj: null };
+
+    count_worn_stuff(which, true);
+    let otmp = which.obj;
+    if (!Naccessories && !Narmorpieces) {
+        await pline("Not wearing any accessories or armor.");
+        return ECMD_OK;
+    }
+    if (Naccessories !== 1 || ParanoidRemove() || game.cmdq?.length)
+        otmp = await getobj("remove", remove_ok, GETOBJ_NOFLAGS);
+    if (!otmp)
+        return ECMD_CANCEL;
+
+    return await armor_or_accessory_off(otmp);
+}
+
 // C ref: do_wear.c ia_dotakeoff()
 /* 'i' or 'I[' followed by <invlet> and then 'T';
    plain dotakeoff() would not give any feedback when picking suit
@@ -2700,6 +2721,12 @@ export function inaccessible_equipment(obj,
     }
     /* item is not inaccessible */
     return false;
+}
+
+// C ref: do_wear.c remove_ok()
+/* getobj callback for R command */
+function remove_ok(obj) {
+    return equip_ok(obj, true, true);
 }
 
 // C ref: do_wear.c takeoff_ok()
@@ -3085,6 +3112,27 @@ export function unchanger() {
     if (game.uamul && game.uamul.otyp === O.AMULET_OF_UNCHANGING)
         return game.uamul;
     return null;
+}
+
+// C ref: do_wear.c remarm_swapwep()
+/* the 'altunwield' internal command: unwield just uswapwep, picked with
+   '-' from context-sensitive inventory */
+export async function remarm_swapwep() {
+    const g = game;
+    const cq = cmdq_pop();
+    if (cq?.typ !== 'key' || cq.key !== '-' || !g.uswapwep)
+        return ECMD_FAIL;
+
+    const oldbknown = g.uswapwep.bknown; /* when deciding whether this command
+                                    * has done something that takes time,
+                                    * behave as if a cursed secondary weapon
+                                    * can't be unwielded even though things
+                                    * don't work that way... */
+    reset_remarm();
+    const doff = takeoff_ctx();
+    doff.what = doff.mask = W_SWAPWEP_DW;
+    await do_takeoff();
+    return (!g.uswapwep || g.uswapwep.bknown !== oldbknown) ? ECMD_TIME : ECMD_OK;
 }
 
 // C ref: do_wear.c do_takeoff()

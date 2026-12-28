@@ -37,7 +37,7 @@ import { The, xname, Tobjnam, vtense, cloak_simple_name, suit_simple_name,
          helm_simple_name, gloves_simple_name, boots_simple_name,
          shirt_simple_name, shield_simple_name,
          simple_typename } from './objnam.js';
-import { mon_nam } from './do_name.js';
+import { mon_nam, noit_mon_nam } from './do_name.js';
 import { resists_blnd, resists_blnd_by_arti, nohands, is_mplayer, is_whirly,
          mindless, digests, is_rider, eyecount,
          breathless } from './mondata.js';
@@ -421,7 +421,7 @@ import { Fumbling } from './youprop.js';
 import { dmgval } from './weapon.js';
 import { thitu } from './mthrowu.js';
 import { endmultishot } from './end.js';
-import { wake_nearto } from './mon.js';
+import { wake_nearto, maybe_set_terrain_effects } from './mon.js';
 import { throwit_mon_hit } from './dothrow.js';
 
 /* C ref: defsym.h S_boomleft, S_boomright (showsym[] indexes) */
@@ -1108,7 +1108,7 @@ function probe_objchain(chain) {
             otmp.lknown = 1;
             if (!SchroedingersBox(otmp))
                 otmp.cknown = 1;
-        } else if (otmp.otyp === TIN_BM)
+        } else if (otmp.otyp === TIN_BM || otmp.otyp === EGG)
             otmp.known = 1;
     }
 }
@@ -2283,11 +2283,15 @@ export async function dozap() {
             await pline(`${The(xname(obj))} glows and fades.`);
         /* make him pay for knowing !NODIR */
     } else if (need_dir && !u.dx && !u.dy && !u.dz) {
-        if ((damage = await zapyourself(obj, true)) !== 0) {
-            const buf = `zapped ${uhim()}self with ${killer_xname_zp(obj)}`;
-
+        /* the effect might use up the wand, so name it first and track
+           it through current_wand, which destroying it clears */
+        const buf = `zapped ${uhim()}self with ${killer_xname_zp(obj)}`;
+        g.current_wand = obj;
+        damage = await zapyourself(obj, true);
+        obj = g.current_wand;
+        g.current_wand = null;
+        if (damage)
             await losehp(Maybe_Half_Phys(damage), buf, NO_KILLER_PREFIX_ZY);
-        }
     } else {
         /*      Are we having fun yet?
          * weffects -> buzz(obj->otyp) -> zhitm (temple priest) ->
@@ -2339,6 +2343,8 @@ async function boxlock_invent(obj) {
 /* you've zapped yourself with a wand or spell (or broken a wand) */
 export async function zapyourself(obj, ordinary) {
     let learn_it = false;
+    /* dozap() tracks the wand being zapped through current_wand */
+    const tracked = (obj === game.current_wand);
     let damage = 0;
     let orig_dmg = 0; /* for passing to destroy_items() */
     const u = game.u;
@@ -2626,6 +2632,9 @@ export async function zapyourself(obj, ordinary) {
         /* impossible("zapyourself: object %d used?", obj->otyp) */
         break;
     }
+    /* the effect might have used up the wand */
+    if (tracked && !game.current_wand)
+        learn_it = false;
     /* if effect was observable then discover the wand type provided
        that the wand itself has been seen */
     if (learn_it)
@@ -2658,6 +2667,8 @@ export async function weffects(obj) {
     const u = g.u;
     const otyp = obj.otyp;
     let disclose = false;
+    /* dozap() tracks the wand being zapped through current_wand */
+    const tracked = (obj === game.current_wand);
     const was_unkn = !objects[otyp].oc_name_known;
 
     await exercise(A_WIS, true);
@@ -2698,6 +2709,10 @@ export async function weffects(obj) {
             throw new Error('weffects: unexpected spell or wand'); /* impossible() */
         disclose = true;
     }
+    /* angering a temple priest brings down his god's lightning, which
+       might have destroyed the wand */
+    if (tracked && !game.current_wand)
+        disclose = false;
     if (disclose) {
         learnwand(obj);
         if (was_unkn)
@@ -2856,7 +2871,7 @@ export async function miss(str, mtmp) {
     const g = game;
     await pline(`${The(str)} ${vtense(str, "miss")} ${
         ((cansee(g.bhitpos.x, g.bhitpos.y) || canspotmon(mtmp))
-         && (g.flags.verbose ?? true)) ? mon_nam(mtmp) : "it"}.`);
+         && (g.flags.verbose ?? true)) ? (mtmp.mtame ? noit_mon_nam(mtmp) : mon_nam(mtmp)) : "it"}.`);
 }
 
 /* C ref: zap.c ZT_* -- zap types (AD_foo - 1) */
@@ -5142,6 +5157,7 @@ export async function revive_corpse(corpse) {
                     await pline(`${The_rv(cname)} disappears${effect}!`);
                 }
             }
+            /* (void) */ maybe_set_terrain_effects(mtmp, null);
             break;
 
         case 'OBJ_MINVENT': /* probably a nymph's */

@@ -266,6 +266,9 @@ export function set_uasmon() {
     /* STATUS_HILITES status_initialize(REASSESS_ONLY): no window port yet */
     /* we can reset this now, having just done what it is meant to trigger */
     g.were_changes = 0;
+    /* note_uasmon_install(): every completed installation of a hero
+       form gets a distinct serial */
+    g.uasmon_generation = (g.uasmon_generation || 0) + 1;
 }
 
 // C ref: polyself.c float_vs_flight()
@@ -372,6 +375,22 @@ async function check_strangling(on) {
     }
 }
 
+// C ref: polyself.c uasmon_light()
+/* update the hero's light source to match the form set_uasmon() has just
+   installed; 'old_light' is emits_light() for the form being replaced */
+function uasmon_light(old_light) {
+    let new_light = emits_light(game.youmonst.data);
+    if (old_light !== new_light) {
+        if (old_light)
+            del_light_source(LS_MONSTER, monst_to_any(game.youmonst));
+        if (new_light === 1)
+            ++new_light; /* otherwise it's undetectable */
+        if (new_light)
+            new_light_source(game.u.ux, game.u.uy, new_light, LS_MONSTER,
+                             monst_to_any(game.youmonst));
+    }
+}
+
 // C ref: polyself.c polyman()
 /* make a (new) human out of the player */
 async function polyman(fmt, arg) {
@@ -381,6 +400,7 @@ async function polyman(fmt, arg) {
           was_mimicking = ((youmonst.m_ap_type || 0) !== M_AP_NOTHING);
     const was_blind = Blind(),
           had_see_invis = uprop_on(SEE_INVIS);
+    const old_light = emits_light(youmonst.data);
 
     if (Upolyd()) {
         u.acurr = { a: u.macurr.a.slice() }; /* restore old attribs */
@@ -389,6 +409,7 @@ async function polyman(fmt, arg) {
         game.flags.female = u.mfemale;
     }
     set_uasmon();
+    uasmon_light(old_light);
 
     u.mh = u.mhmax = 0;
     u.mtimedone = 0;
@@ -450,7 +471,7 @@ export async function polyself(psflags) {
     const u = game.u;
     const youmonst = game.youmonst;
     let buf = '';
-    let old_light, mntmp, klass, tryct;
+    let mntmp, klass, tryct;
     const gvariant = { v: NEUTRAL };
     let forcecontrol = ((psflags & POLY_CONTROLLED) !== 0);
     const low_control = ((psflags & POLY_LOW_CTRL) !== 0);
@@ -476,7 +497,6 @@ export async function polyself(psflags) {
             return;
         }
     }
-    old_light = emits_light(youmonst.data);
     mntmp = NON_PM;
 
     if (formrevert) {
@@ -574,8 +594,6 @@ export async function polyself(psflags) {
                 /* in wizard mode, picking own role while poly'd reverts to
                    normal without newman()'s chance of level or sex change */
                 await rehumanize();
-                old_light = 0; /* rehumanize() extinguishes u-as-mon light */
-                await polyself_made_change(old_light); /* goto made_change */
                 return;
             } else if (iswere && (were_beastie(mntmp) === u.ulycn
                                   || mntmp === counter_were(u.ulycn)
@@ -704,7 +722,6 @@ export async function polyself(psflags) {
             await newman(); /* werecritter */
         else
             /* (void) */ await polymon(mntmp);
-        await polyself_made_change(old_light); /* goto made_change */
         return;
     }
 
@@ -729,22 +746,6 @@ export async function polyself(psflags) {
         await polymon(mntmp);
     }
     game.sex_change_ok--; /* reset */
-
-    await polyself_made_change(old_light);
-}
-
-/* the 'made_change:' tail of polyself() */
-async function polyself_made_change(old_light) {
-    let new_light = emits_light(game.youmonst.data);
-    if (old_light !== new_light) {
-        if (old_light)
-            del_light_source(LS_MONSTER, monst_to_any(game.youmonst));
-        if (new_light === 1)
-            ++new_light; /* otherwise it's undetectable */
-        if (new_light)
-            new_light_source(game.u.ux, game.u.uy, new_light, LS_MONSTER,
-                             monst_to_any(game.youmonst));
-    }
 }
 
 // C ref: polyself.c poly_gender()
@@ -1019,8 +1020,11 @@ export async function polymon(mntmp) {
     }
 
     u.mtimedone = rn1(500, 500);
+    const old_light = emits_light(game.youmonst.data);
     u.umonnum = mntmp;
     set_uasmon();
+    uasmon_light(old_light);
+    const my_generation = game.uasmon_generation;
 
     /* New stats for monster, to last only as long as polymorphed.
      * Currently only strength gets changed.
@@ -1087,6 +1091,11 @@ export async function polymon(mntmp) {
         await skinback(false);
     await break_armor();
     await drop_weapon(1);
+    /* several of the calls from here on can change the hero's form again
+       (rehumanize() through losehp(), or another polymon()); once that has
+       happened everything below is for a form the hero no longer has */
+    if (game.uasmon_generation !== my_generation)
+        return 1;
     find_ac(); /* (repeated below) */
     /* if hiding under something and can't hide anymore, unhide now;
        but don't auto-hide when not already hiding-under */
@@ -1128,8 +1137,9 @@ export async function polymon(mntmp) {
             }
             await expels(u.ustuck, u.ustuck.data, expels_mesg);
             was_expelled = true;
-            /* FIXME? if expels() triggered rehumanize then we should
-               return early */
+            /* expels() ends in spoteffects(), which can revert the hero */
+            if (game.uasmon_generation !== my_generation)
+                return 1;
         }
 
     /* [note:  this 'sticking' handling is only sufficient for changing from
@@ -1162,6 +1172,10 @@ export async function polymon(mntmp) {
             await dismount_steed(DISMOUNT_POLY);
     }
 
+    /* dismount_steed() -> teleds() -> spoteffects(), and instapetrify()
+       above can call polymon() directly */
+    if (game.uasmon_generation !== my_generation)
+        return 1;
     find_ac();
     if (((!uprop_on(LEVITATION) && !u.ustuck && !Flying()
           && is_pool_or_lava(u.ux, u.uy))
@@ -1169,8 +1183,8 @@ export async function polymon(mntmp) {
         /* if expelled above, expels() already called spoteffects() */
         && !was_expelled) {
         await spoteffects(true);
-        /* FIXME? if spoteffects() triggered rehumanize then we should
-           return early */
+        if (game.uasmon_generation !== my_generation)
+            return 1;
     }
     if (uprop_on(PASSES_WALLS) && u.utrap
         && (u.utraptype === TT_INFLOOR || u.utraptype === TT_BURIEDBALL)) {
@@ -1221,7 +1235,10 @@ export async function polymon(mntmp) {
     /* this might trigger a recursive call to polymon() [stone golem
        wielding cockatrice corpse and hit by stone-to-flesh, becomes
        flesh golem above, now gets transformed back into stone golem;
-       fortunately neither form uses #monster] */
+       fortunately neither form uses #monster] -- and a cross-aligned
+       artifact blast here can take u.mh below 1 and rehumanize() */
+    if (game.uasmon_generation !== my_generation)
+        return 1;
     if (!game.uarmg)
         await selftouch(no_longer_petrify_resistant);
 
@@ -1329,6 +1346,7 @@ async function break_armor() {
     const u = game.u;
     let otmp;
     const uptr = game.youmonst.data;
+    const my_generation = game.uasmon_generation;
 
     if (breakarm(uptr)) {
         if ((otmp = game.uarm) != null) {
@@ -1424,6 +1442,11 @@ async function break_armor() {
             /* Glib manipulation (ends immediately) handled by Gloves_off */
             await dropp(otmp);
         }
+        /* drop_weapon() above can end levitation and land the hero in water
+           or lava, which can revert the form; every test below asks about
+           'uptr', so stop rather than strip gear by the wrong rules */
+        if (game.uasmon_generation !== my_generation)
+            return;
         if ((otmp = game.uarms) != null) {
             await You("can no longer hold your shield!");
             await Shield_off();
@@ -1437,6 +1460,8 @@ async function break_armor() {
             await dropp(otmp);
         }
     }
+    if (game.uasmon_generation !== my_generation)
+        return; /* as above */
     if (nohands(uptr) || verysmall(uptr)
         || slithy(uptr) || uptr.mlet === M.S_CENTAUR) {
         if ((otmp = game.uarmf) != null) {
@@ -1454,6 +1479,8 @@ async function break_armor() {
        it/them on (should also come off if head is too tiny or too huge,
        but putting accessories on doesn't reject those cases [yet?]);
        amulet stays worn */
+    if (game.uasmon_generation !== my_generation)
+        return; /* as above; Boots_off() -> spoteffects() */
     if ((otmp = game.ublindf) != null && !has_head(uptr)) {
         let eyewear = simpleonames(otmp); /* blindfold|towel|lenses */
 
@@ -1550,8 +1577,6 @@ export async function rehumanize() {
      * reverts to human rather than to vampire.
      */
 
-    if (emits_light(game.youmonst.data))
-        del_light_source(LS_MONSTER, monst_to_any(game.youmonst));
     await polyman("You return to %s form!", game.urace.adj);
 
     if (u.uhp < 1) {

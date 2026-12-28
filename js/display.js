@@ -1085,6 +1085,14 @@ function glyph_gid(glyph) {
 // MG_BW_ENGR. Like the tty, this is decided when the glyph is printed,
 // from the current options.
 function tty_glyph_attr(loc) {
+    /* the terminal grid has one number for dark gray and for no color; the
+       Phase II screen format tells them apart, so mark dark gray cells */
+    const dark = (loc.disp_color === CLR_BLACK && tty_color(CLR_BLACK) === NO_COLOR
+                  && game.iflags?.wc_color !== false) ? ATTR_DARK_GRAY : 0;
+    return dark | tty_glyph_inverse(loc);
+}
+export const ATTR_DARK_GRAY = 8; /* above terminal.js's ATR_ bits */
+function tty_glyph_inverse(loc) {
     if (loc.disp_attr)
         return loc.disp_attr;
     if (((loc.disp_objpile && game.iflags?.hilite_pile)
@@ -2591,7 +2599,7 @@ export function feel_location(x, y) {
 // color are on (drawn like the S_room spot), else to the SYM_NOTHING blank.
 function darkroom_glyph(roomg) {
     if (game.flags.dark_room !== false && game.iflags.wc_color !== false)
-        return { ...roomg, cmap: 'S_darkroom', cmapidx: 20 /* S_darkroom */ };
+        return { ...roomg, color: CLR_BLACK, cmap: 'S_darkroom', cmapidx: 20 /* S_darkroom */ };
     return { ch: ' ', color: NO_COLOR, decgfx: false,
              cmap: 'S_darkroom', cmapidx: 20 /* S_darkroom */ };
 }
@@ -2602,7 +2610,7 @@ function room_cmap_glyph(idx) {
     if (idx === 0) /* S_stone */
         return { ch: ' ', color: NO_COLOR, decgfx: false, cmap: 'S_stone', cmapidx: 0 };
     const dec = dec_symset();
-    return { ch: dec ? '~' : '.', color: NO_COLOR, decgfx: dec,
+    return { ch: dec ? '~' : '.', color: idx === 20 ? CLR_BLACK : NO_COLOR, decgfx: dec,
              cmap: idx === 20 ? 'S_darkroom' : 'S_room', cmapidx: idx };
 }
 

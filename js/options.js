@@ -712,6 +712,64 @@ function optfn_menustyle(result, negated, op) {
     return true; /* optn_ok */
 }
 
+// C ref: options.c match_optname(), determine_ambiguities() -- an option
+// name may be shortened as long as only one option starts with it; returns
+// the name given when it isn't an abbreviation
+function full_optname(name) {
+    const lname = name.toLowerCase();
+    if (lname.length < 3
+        || allopt.some(o => !strcmpi(lname, o.name) || (o.alias && !strcmpi(lname, o.alias))))
+        return name;
+    const matches = allopt.filter(o => !o.pfx && o.name.toLowerCase().startsWith(lname));
+    return (matches.length === 1) ? matches[0].name : name;
+}
+
+// C ref: options.c optfn_sortloot(), optfn_sortdiscoveries(),
+// optfn_sortvanquished(), optfn_pile_limit(), optfn_msghistory(),
+// optfn_whatis_coord(), optfn_whatis_filter() (do_set) -- options that keep
+// one letter or number of their value; false for any other option
+function set_letter_option(result, key, negated, val) {
+    const { flags, iflags } = result;
+    const c = val[0]?.toLowerCase() ?? '';
+    const one_of = (letters) => c !== '' && letters.includes(c);
+
+    switch (key) {
+    case "sortloot":
+        if (one_of("nlf"))
+            flags.sortloot = c;
+        return true;
+    case "sortdiscoveries":
+        if (negated)
+            flags.discosort = 'o';
+        else if (one_of("0o1s2c3a"))
+            flags.discosort = "osca"[+c] ?? c;
+        return true;
+    case "sortvanquished": {
+        const vndx = val ? Math.max("tdaACcnz".indexOf(val[0]), "01234567".indexOf(val[0])) : -1;
+        if (negated || vndx >= 0)
+            flags.vanq_sortmode = negated ? 0 : vndx;
+        return true;
+    }
+    case "pile_limit":
+        flags.pile_limit = parseInt(val, 10) || 0;
+        if (flags.pile_limit < 0)
+            flags.pile_limit = 5; /* PILE_LIMIT_DFLT */
+        return true;
+    case "msghistory":
+        iflags.msg_history = parseInt(val, 10) || 0;
+        return true;
+    case "whatis_coord":
+        if (negated || one_of("ncfms"))
+            iflags.getpos_coords = negated ? 'n' : c;
+        return true;
+    case "whatis_filter":
+        if (negated || one_of("nva"))
+            iflags.getloc_filter = negated ? 0 : "nva".indexOf(c);
+        return true;
+    }
+    return false;
+}
+
 export function parseNethackrc(rc) {
     const result = {
         name: '', role: -1, race: -1, gender: -1, align: -1,
@@ -757,16 +815,20 @@ export function parseNethackrc(rc) {
             const trimmed = opt.trim();
             if (!trimmed) continue;
 
-            const negated = trimmed.startsWith('!');
-            const stripped = negated ? trimmed.slice(1) : trimmed;
+            /* C ref: options.c parseoptions() -- "!opt", "noopt" or "no-opt" */
+            let negated = false, stripped = trimmed;
+            for (let m; (m = stripped.match(/^(!|no-?)/i)); negated = !negated)
+                stripped = stripped.slice(m[0].length);
+            const colonIdx = stripped.search(/[:=]/);
+            const given = (colonIdx < 0 ? stripped : stripped.slice(0, colonIdx)).trim();
+            const optname = full_optname(given);
+            if (optname !== given)
+                stripped = optname + stripped.slice(given.length);
             /* opt_set_in_config[]: the option names this file set */
-            (result.set_in_config ||= []).push(
-                stripped.split(/[:=]/)[0].trim().toLowerCase());
-
-            const colonIdx = stripped.indexOf(':');
+            (result.set_in_config ||= []).push(optname.toLowerCase());
             if (colonIdx >= 0) {
-                const key = stripped.slice(0, colonIdx).trim().toLowerCase();
-                const val = stripped.slice(colonIdx + 1).trim();
+                const key = optname.toLowerCase();
+                const val = trimmed.slice(trimmed.search(/[:=]/) + 1).trim();
 
                 // C ref: options.c optfn_name() -- nmcpy(svp.plname, op, PL_NSIZ)
                 if (key === 'name') result.name = val.slice(0, PL_NSIZ - 1);
@@ -814,7 +876,7 @@ export function parseNethackrc(rc) {
                    the game start-up applies it before initoptions_finish()'s
                    fruitadd() */
                 else if (key === 'fruit') result.fruit = { negated, opts: stripped };
-                else result.flags[key] = val;
+                else if (!set_letter_option(result, key, negated, val)) result.flags[key] = val;
             } else {
                 // Boolean flag
                 const lname = stripped.toLowerCase();
@@ -1363,8 +1425,8 @@ const vanqorders = [
     ["d", "by monster difficulty rating"],
     ["a", "alphabetically, first unique monsters, then others"],
     ["A", "alphabetically, unique monsters and others intermixed"],
-    ["C", "by monster class, high to low level within class"],
-    ["c", "by monster class, low to high level within class"],
+    ["C", "by monster class, high to low level in class"],
+    ["c", "by monster class, low to high level in class"],
     ["n", "by count, high to low"],
     ["z", "by count, low to high"],
 ];
@@ -1891,8 +1953,8 @@ function opt_get_val(o, req) {
     case "optfn_pile_limit":
         return `${flags.pile_limit}`;
     case "optfn_roguesymset":
-        /* gs.symset[ROGUESET].name: no rogue symset loaded */
-        return "default";
+        /* gs.symset[ROGUESET].name */
+        return game.rogue_symset_name || "default";
     case "optfn_runmode":
         return runmodes[flags.runmode];
     case "optfn_scores": {
@@ -2470,6 +2532,71 @@ function doset_add_menu(win, option, fmtstr, idx, indexoffset) {
                  ATR_NONE, clr, buf, MENU_ITEMFLAGS_SKIPINVERT);
 }
 
+/* C ref: dat/symbols -- each symbol set's name, description and
+   restriction, except the H_MAC one, which do_symset() leaves out */
+const symset_list = [
+    ["plain", "same as default symbols, except '+' for corner walls"],
+    ["Blank", "completely blank symbols"],
+    ["IBMgraphics", "special line-drawing characters used for walls"],
+    ["IBMGraphics_1"],
+    ["IBMGraphics_2"],
+    ["RogueIBM", , "rogue"],
+    ["RogueEpyx", "rogue level color symbol set like Epyx Rogue", "rogue"],
+    ["RogueWindows", , "rogue"],
+    ["curses", "approximation of IBMgraphics using DECgraphics", "primary"],
+    ["DECgraphics", "special line-drawing characters used for walls", "primary"],
+    ["Enhanced1", "Enhanced with Unicode glyphs and 24-bit color", "primary"],
+    ["Enhanced2", "Enhanced with more Unicode glyphs and 24-bit color", "primary"],
+    ["AmigaFont", "Amiga hack.font line-drawing and effect characters"],
+];
+
+// C ref: options.c handler_symset(), symbols.c do_symset() -- of the sets'
+// symbols only DECgraphics is ported; a rogue level set is kept by name
+async function handler_symset(rogueflag) {
+    const symset_name = (rogueflag ? game.rogue_symset_name : game.symset_name)
+                        || null;
+    const list = symset_list.filter(sl => sl[2] !== (rogueflag ? "primary" : "rogue"));
+    const biggest = Math.max("Default Symbols".length, ...list.map(sl => sl[0].length));
+    let defindx = !symset_name ? 1 : 0, chosen = 0;
+
+    const win = tty_create_nhwindow(NHW_MENU);
+    tty_start_menu(win, MENU_BEHAVE_STANDARD);
+    tty_add_menu(win, null, 1, 0, 0, ATR_NONE, NO_COLOR, "Default Symbols",
+                 defindx === 1 ? MENU_ITEMFLAGS_SELECTED : MENU_ITEMFLAGS_NONE);
+    list.forEach((sl, i) => {
+        if (symset_name && !strcmpi(sl[0], symset_name))
+            defindx = i + 2;
+        tty_add_menu(win, null, i + 2, 0, 0, ATR_NONE, NO_COLOR,
+                     `${sl[0].padEnd(biggest + 2)} ${sl[1] || ""}`,
+                     i + 2 === defindx ? MENU_ITEMFLAGS_SELECTED
+                                       : MENU_ITEMFLAGS_NONE);
+    });
+    tty_end_menu(win, `Select ${rogueflag ? "rogue level " : ""}symbol set:`);
+    const { n, selected } = await tty_select_menu(win, PICK_ONE);
+    if (n > 0) {
+        chosen = selected[0].item;
+        /* if picking non-preselected entry yields 2, make sure
+           that we're going with the non-preselected one */
+        if (n === 2 && chosen === defindx)
+            chosen = selected[1].item;
+    } else if (n === 0) {
+        chosen = defindx;
+    }
+    await tty_destroy_nhwindow(win);
+    if (chosen) { /* else nothing_to_do */
+        const name = chosen > 1 ? list[chosen - 2][0] : null;
+
+        if (rogueflag)
+            game.rogue_symset_name = name;
+        else if (name && name !== "DECgraphics")
+            throw new Error(`do_symset(): symset ${name} not ported yet`);
+        else
+            game.symset_name = name;
+    }
+    game.opt_need_redraw = true;
+    return true;
+}
+
 // C ref: options.c (*allopt[k].optfn)(allopt[k].idx, do_handler, ...) --
 // the handlers of the compound options ported so far
 async function optfn_do_handler(o) {
@@ -2478,6 +2605,9 @@ async function optfn_do_handler(o) {
         return await handler_pickup_types();
     case "optfn_perminv_mode":
         return await handler_perminv_mode();
+    case "optfn_roguesymset":
+    case "optfn_symset":
+        return await handler_symset(o.optfn === "optfn_roguesymset");
     case "optfn_sortdiscoveries":
         /* return handler_sortdiscoveries(); */
         await choose_disco_sort(0); /* o_init.c */

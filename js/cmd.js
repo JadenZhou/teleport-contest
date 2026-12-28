@@ -3,6 +3,14 @@
 // (commands_init()/reset_commands()) and the command functions ported so
 // far; hack.c domove() is in hack.js.
 
+import { tty_putmsghistory } from './wintty.js';
+import { dolookaround } from './lookaround.js';
+import { dip_into } from './potion.js';
+import { doremring, remarm_swapwep } from './do_wear.js';
+import { doclassdisco } from './o_init.js';
+import { doidtrap } from './pager.js';
+import { tty_doprev_message } from './wintty.js';
+import { cmdq_pop, cmdq_remember, cmdq_clear_both } from './cmdq.js';
 import { split_mon } from './potion.js';
 import { dryup } from './fountain.js';
 import { is_pool } from './makemon.js';
@@ -265,6 +273,15 @@ const cmd_funcs = {
     doredraw: () => doredraw(),
     dosuspend_core: () => dosuspend_core(),
     dosh_core: () => dosh_core(),
+    doprev_message: () => tty_doprev_message(),
+    do_repeat: () => do_repeat(),
+    dolookaround: () => dolookaround(),
+    doidtrap: () => doidtrap(),
+    doclassdisco: () => doclassdisco(),
+    doremring: () => doremring(),
+    dotoggleoption: () => dotoggleoption(),
+    remarm_swapwep: () => remarm_swapwep(),
+    dip_into: () => dip_into(),
 };
 /* C ref: cmd.c do_move_<dir>(), do_run_<dir>(), do_rush_<dir>() */
 ["west", "northwest", "north", "northeast", "east", "southeast", "south",
@@ -290,6 +307,34 @@ async function dosuspend_core() {
 // C ref: cmd.c dosh_core(), unixunix.c dosh() -- likewise
 async function dosh_core() {
     await Norep("Unavailable command '!'.");
+    return ECMD_OK;
+}
+
+// C ref: cmd.c do_repeat() -- ^A, #repeat: run the last command again,
+// feeding it the answers it was given then
+async function do_repeat() {
+    let res = ECMD_OK;
+
+    if (!game.in_doagain) {
+        if (!game.cmdq_repeat?.length) {
+            await Norep("There is no command available to repeat.");
+            return ECMD_FAIL;
+        }
+        const repeat_copy = game.cmdq_repeat.slice();
+        game.in_doagain = true;
+        await rhack(0); /* read and execute command */
+        game.in_doagain = false;
+        game.cmdq_repeat = repeat_copy;
+        game.iflags.menu_requested = false;
+        if (game.context.move)
+            res = ECMD_TIME;
+    }
+    return res;
+}
+
+// C ref: cmd.c dotoggleoption() -- no key is bound to it with a parameter
+async function dotoggleoption() {
+    await pline("Use #optionsfull to set any option instead.");
     return ECMD_OK;
 }
 
@@ -1641,7 +1686,7 @@ function reset_cmd_vars(reset_cmdq) {
     ctx.travel = ctx.travel1 = 0;
     /* travelmap: travel isn't ported */
     if (reset_cmdq)
-        game.cmdq = []; /* cmdq_clear(CQ_CANNED); cmdq_clear(CQ_REPEAT) */
+        cmdq_clear_both();
 }
 
 const unavailcmd = (txt) => `Unavailable command '${txt}'.`;
@@ -1710,10 +1755,9 @@ export async function rhack(key) {
     game.iflags.menu_requested = false;
     ctx.nopick = 0;
     for (;;) { /* got_prefix_input: */
-        if (game.cmdq?.length) {
-            /* doing queued (CQ_CANNED) commands, e.g. from
-               itemactions_pushkeys() */
-            const cq = game.cmdq.shift(); /* cmdq_pop() */
+        const cq = cmdq_pop();
+        if (cq) {
+            /* doing queued commands, e.g. from itemactions_pushkeys() */
             if (cq.typ === 'ec'
                 && (cmdq_ec = extcmdlist.find(e => e.ef_funct === cq.fn) || null))
                 ; /* goto do_cmdq_extcmd */
@@ -1793,7 +1837,11 @@ export async function rhack(key) {
             if (tlist.f_text && !game.occupation && game.multi)
                 set_occupation(fn, tlist.f_text, game.multi);
             game.ext_tlist = null;
-            /* cmdq_add_ec(CQ_REPEAT, ...): the ^A repeat isn't ported */
+            if (func === "doextcmd"
+                || (!game.in_doagain && func !== "do_repeat" && !prefix_seen))
+                game.cmdq_repeat = [];
+            if (!game.in_doagain && func !== "do_repeat" && func !== "doextcmd")
+                cmdq_remember({ typ: 'ec', fn: func });
 
             res = await fn(); /* perform the command */
             /* if 'func' is doextcmd(), 'tlist' is for Cmd.commands['#']
@@ -1803,6 +1851,8 @@ export async function rhack(key) {
             if (game.ext_tlist) {
                 tlist = game.ext_tlist;
                 game.ext_tlist = null;
+                /* put the command in front of the answers it was given */
+                (game.cmdq_repeat ??= []).unshift({ typ: 'ec', fn: tlist.ef_funct });
             }
 
             if ((tlist.flags & PREFIXCMD) !== 0) {
@@ -1854,7 +1904,7 @@ export async function rhack(key) {
 
     /* if we reach here, cmd wasn't found in cmdlist[] */
     await custompline(`Unknown command '${visctrl(key)}'.`); /* custompline(SUPPRESS_HISTORY) */
-    game.cmdq = []; /* cmdq_clear(CQ_CANNED); cmdq_clear(CQ_REPEAT) */
+    cmdq_clear_both();
     /* didn't move */
     ctx.move = 0;
     game.multi = 0;
@@ -2140,7 +2190,7 @@ export async function get_count(allowchars, /* what comes after digits; if Null,
     }
 
     if (historicmsg || (conditionalmsg && game[countfield] !== first))
-        throw new Error('get_count(): putmsghistory() not ported yet');
+        tty_putmsghistory(`Count: ${game[countfield]} ${key2txt(key)}`, false);
 
     return key;
 }
@@ -2178,7 +2228,8 @@ async function parse() {
         tty_clear_nhwindow(game.WIN_MESSAGE);
         game.command_count = 0;
         game.last_command_count = 0;
-    /* gi.in_doagain: the ^A do-again command isn't ported */
+    } else if (game.in_doagain) {
+        game.command_count = game.last_command_count;
     } else if (foo && (bind = cmdbind_get(foo & 0xff)) !== null
                /* these shouldn't go into the do-again buffer */
                && (bind.ef_funct === "do_repeat"
@@ -2767,10 +2818,10 @@ export async function paranoid_ynq(be_paranoid, prompt, accept_q) {
         } while (ParanoidConfirm() && strcmpi(ans, "no") && --trylimit);
     } else if (accept_q)
         /* 'y', 'n', or 'q' */
-        c = await tty_yn_function(prompt, "ynq", 'n'); /* ynqchars */
+        c = await tty_yn_function(prompt, "ynq", 'n', false); /* ynqchars */
     else
         /* 'y' or 'n' */
-        c = await tty_yn_function(prompt, "yn", 'n'); /* ynchars */
+        c = await tty_yn_function(prompt, "yn", 'n', false); /* ynchars */
     if (c !== 'y' && (c !== 'q' || !accept_q))
         c = 'n';
     return c;
@@ -2787,8 +2838,8 @@ export async function getdir(s) {
     const u = game.u;
     let dirsym, is_mov;
 
-    if (game.cmdq?.length) {
-        const cmdq = game.cmdq.shift(); /* cmdq_pop() */
+    const cmdq = cmdq_pop();
+    if (cmdq) {
         if (cmdq.typ === 'dir') {
             if (!cmdq.dirz) {
                 dirsym = game.Cmd.dirchars.charCodeAt(xytodir(sgn(cmdq.dirx),
@@ -2806,17 +2857,22 @@ export async function getdir(s) {
         }
         /* goto got_dirsym */
     } else {
-        program_state().input_state = getdirInp;
-        dirsym = await tty_yn_function((s && s[0] !== '^') ? s : "In what direction?",
-                                       null, '\0');
-        if (typeof dirsym === 'string')
-            dirsym = dirsym.charCodeAt(0);
-        /* remove the prompt string so caller won't have to */
-        tty_clear_nhwindow(game.WIN_MESSAGE);
+        for (;;) { /* retry: */
+            program_state().input_state = getdirInp;
+            dirsym = game.in_doagain ? await readchar()
+                : await tty_yn_function((s && s[0] !== '^') ? s : "In what direction?",
+                                        null, '\0');
+            if (typeof dirsym === 'string')
+                dirsym = dirsym.charCodeAt(0);
+            /* remove the prompt string so caller won't have to */
+            tty_clear_nhwindow(game.WIN_MESSAGE);
 
-        if (dirsym === 0x12) /* redraw_cmd(): ^R */
-            throw new Error('getdir(): ^R redraw not ported yet');
-        /* cmdq_add_key(CQ_REPEAT, dirsym): ^A repeat isn't ported */
+            if (dirsym !== 0x12) /* redraw_cmd(): ^R */
+                break;
+            await docrt();
+        }
+        if (!game.in_doagain)
+            cmdq_remember({ typ: 'key', key: String.fromCharCode(dirsym) });
     }
 
     /* got_dirsym: */

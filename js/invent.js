@@ -2,6 +2,8 @@
 // C ref: invent.c assigninvlet(), reorder_invent(), obj_to_let(), prinv(),
 //        xprname()
 
+import { readchar } from './cmd.js';
+import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { fingers_or_gloves } from './do_wear.js';
 import { addtobill, stolen_value, get_obj_location,
          picked_container } from './shk.js';
@@ -121,7 +123,7 @@ import { ARMOR_CLASS as ARMOR_CLASS_GG, WEAPON_CLASS as WEAPON_CLASS_GG,
 import { SORTLOOT_INVLET as SORTLOOT_INVLET_GG, ALL_FINISHED as ALL_FINISHED_GG,
          BUC_BLESSED as BUC_BLESSED_GG, BUC_UNCURSED as BUC_UNCURSED_GG,
          BUC_CURSED as BUC_CURSED_GG, BUC_UNKNOWN as BUC_UNKNOWN_GG } from './const.js';
-import { SORTLOOT_INUSE } from './const.js';
+import { SORTLOOT_INUSE, SORTLOOT_LOOT, SORTLOOT_PACK } from './const.js';
 import { touch_petrifies } from './mondata.js';
 import { SIGNAL_NOMENU, SIGNAL_ESCAPE, USE_INVLET,
          INVORDER_SORT, PICK_ANY, thats_enough_tries,
@@ -513,9 +515,6 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
         return ret;
     }
 
-    if (!inuse_only && game.flags?.sortloot && game.flags.sortloot !== 'n'
-        && game.flags.sortloot !== 'l')
-        throw new Error('display_pickinv(): sortloot menus are not ported yet');
     let sortedinvent;
     let inuse_fakeobj = null;
     let inusecount = 0, prevorderclass = 0;
@@ -548,6 +547,10 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
         if (inuse_fakeobj && sortedinvent.length === 1
             && sortedinvent[0].obj === inuse_fakeobj)
             sortedinvent = [];
+    } else if (game.flags?.sortloot === 'f') {
+        sortedinvent = sortloot_pk(nobj_chain(game.invent),
+                                   SORTLOOT_LOOT | (sortpack ? SORTLOOT_PACK : 0),
+                                   false, null);
     } else {
         sortedinvent = sortloot_invent(sortpack);
     }
@@ -682,6 +685,17 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
 
 // C ref: invent.c display_inventory() -- the command queue is not ported
 export async function display_inventory(lets, want_reply) {
+    const cmdq = cmdq_pop();
+    if (cmdq) {
+        if (cmdq.typ === 'key')
+            for (let otmp = game.invent; otmp; otmp = otmp.nobj)
+                if (otmp.invlet === cmdq.key
+                    && (!lets?.length || lets.includes(def_oc_syms[otmp.oclass])))
+                    return otmp.invlet;
+        /* cmdq not a key, or did not find the object, abort */
+        game.cmdq = []; /* cmdq_clear(CQ_CANNED) */
+        return '\0';
+    }
     return await display_pickinv(lets, null, null, false, want_reply, null);
 }
 
@@ -1294,9 +1308,19 @@ export async function getobj(word, /* usually a direct verb such as "drop" */
     let oneloop = false;
     let qbuf;
 
-    /* need_more_cq: */
-    if (game.cmdq?.length) {
-        const cq = game.cmdq.shift();
+    let cq = cmdq_pop();
+    if (cq?.typ === 'int') { /* getting a partial stack */
+        if (!allowcnt) {
+            game.cmdq = []; /* cmdq_clear(CQ_CANNED) */
+            return null;
+        }
+        cnt = cq.intval;
+        cntgiven = true;
+        cq = cmdq_pop(); /* goto need_more_cq: now, get the key */
+        if (!cq)
+            return null;
+    }
+    if (cq) {
         /* user-input means pick something interactively now, with more
            in the command queue for after that; if not user-input, it
            has to be a key here */
@@ -1320,10 +1344,12 @@ export async function getobj(word, /* usually a direct verb such as "drop" */
                     }
             }
         } else {
-            throw new Error('getobj(): a queued count/user-input is not ported yet');
+            throw new Error('getobj(): queued user-input is not ported yet');
         }
         if (!otmp) /* didn't find what we were looking for, */
             game.cmdq = []; /* so discard any other queued cmnds */
+        else if (cntgiven && cnt >= 1 && otmp.quan > cnt)
+            return split_getobj(otmp, cnt);
         return otmp;
     }
 
@@ -1404,7 +1430,9 @@ export async function getobj(word, /* usually a direct verb such as "drop" */
         cnt = 0;
         cntgiven = false;
         qbuf = `What do you want to ${word}?`;
-        if (game.iflags?.force_invmenu) {
+        if (game.in_doagain) {
+            ilet = String.fromCharCode(await readchar());
+        } else if (game.iflags?.force_invmenu) {
             throw new Error('getobj(): force_invmenu is not ported yet');
         } else {
             if (!buf.length)
@@ -1521,13 +1549,21 @@ export async function getobj(word, /* usually a direct verb such as "drop" */
             }
         }
         game.disp_botl = true; /* May have changed the amount of money */
-        /* cmdq_add_key(CQ_REPEAT, ilet): the ^A repeat queue isn't kept */
+        if (otmp && !game.in_doagain) {
+            if (cntgiven && cnt > 0)
+                cmdq_remember({ typ: 'int', intval: cnt });
+            cmdq_remember({ typ: 'key', key: ilet });
+        }
         /* verify the chosen object */
         if (!otmp) {
             await You("don't have that object.");
+            if (game.in_doagain)
+                return null;
             continue;
         } else if (cnt < 0 || otmp.quan < cnt) {
             await You(`don't have that many!  You have only ${otmp.quan}.`);
+            if (game.in_doagain)
+                return null;
             continue;
         }
         break;
@@ -1540,15 +1576,20 @@ export async function getobj(word, /* usually a direct verb such as "drop" */
     if (cntgiven) {
         if (cnt === 0)
             return null;
-        if (cnt !== otmp.quan) {
-            /* don't split a stack of cursed loadstones */
-            if (splittable(otmp))
-                otmp = splitobj(otmp, cnt);
-            else if (otmp.otyp === O.LOADSTONE && otmp.cursed)
-                /* kludge for canletgo()'s can't-drop-this message */
-                otmp.corpsenm = cnt;
-        }
+        if (cnt !== otmp.quan)
+            otmp = split_getobj(otmp, cnt);
     }
+    return otmp;
+}
+
+// C ref: invent.c getobj(), the end of split_otmp:
+function split_getobj(otmp, cnt) {
+    /* don't split a stack of cursed loadstones */
+    if (splittable(otmp))
+        otmp = splitobj(otmp, cnt);
+    else if (otmp.otyp === O.LOADSTONE && otmp.cursed)
+        /* kludge for canletgo()'s can't-drop-this message */
+        otmp.corpsenm = cnt;
     return otmp;
 }
 
@@ -3517,7 +3558,7 @@ async function doorganize_core(obj) {
     qbuf += ` to what [${lets}]${game.invent ? " (? see used letters)" : ""}?`;
     let noadjust = false;
     for (trycnt = 1; ; ++trycnt) {
-        let_ = !isgold ? await tty_yn_function(qbuf, null, '\0') /* yn_function() */
+        let_ = !isgold ? await tty_yn_function(qbuf, null, '\0', true) /* yn_function() */
                        : GOLD_SYM;
         if (let_ === '?' || let_ === '*')
             throw new Error('doorganize_core(): display_used_invlets() not ported yet');

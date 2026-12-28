@@ -375,7 +375,7 @@ import { bury_an_obj } from './dig.js';
 import { destroy_drawbridge } from './dbridge.js';
 import { maybe_dunk_boulders, splash_lit } from './apply.js';
 import { spot_checks } from './hack.js';
-import { sellobj } from './shk.js';
+import { sellobj, o_on } from './shk.js';
 import { pline_mon } from './display.js';
 import { CAN_OVERWRITE_TERRAIN } from './mkmaze.js';
 import { ROLL_FROM } from './rng.js';
@@ -3990,7 +3990,12 @@ async function trapeffect_magic_trap(mtmp, trap, trflags) {
                 u.uenpeak = u.uenmax;
             return Trap_Effect_Finished;
         } else {
+            const tx = trap.tx, ty = trap.ty;
+
             await domagictrap();
+            /* domagictrap() can remove the trap (the fire fate melts ice
+               underfoot) or move the hero; refetch it */
+            trap = u_at(tx, ty) ? t_at(tx, ty) : null;
         }
         await steedintrap(trap, null);
     } else {
@@ -4999,6 +5004,9 @@ export function m_harmless_trap(mtmp, ttmp) {
     case LANDMINE:
         break;
     case ROLLING_BOULDER_TRAP:
+        /* the Sokoban rolling boulder traps are not dangerous */
+        if (In_sokoban(game.u.uz))
+            return true;
         break;
     case SLP_GAS_TRAP:
         if (resists_sleep(mtmp) || defended(mtmp, AD_SLEE))
@@ -5859,7 +5867,7 @@ export async function lava_effects() {
     const u = g.u;
     let obj, obj2, nextobj;
     let usurvive, boil_away;
-    let protect_oid = 0;
+    const protect_oid = []; /* items a caller still expects to hold */
     let burncount = 0, burnmesgcount = 0;
     const dmg = d(6, 6); /* only applicable for water walking */
 
@@ -5887,12 +5895,14 @@ export async function lava_effects() {
         for (obj = g.invent; obj; obj = nextobj) {
             nextobj = obj.nobj;
             if (obj.in_use) { /* remove_worn_item() sets in_use */
-                /* one item can be protected from burning up */
-                if (!protect_oid) {
-                    protect_oid = obj.o_id;
+                /* an item in use is protected from burning up; several can
+                   be in use at once (the scroll being read and the boots
+                   it destroys) and each caller expects to keep its own */
+                if (protect_oid.length < 4) {
+                    protect_oid.push(obj.o_id);
                     obj.in_use = 0;
                 } else {
-                    console.error(`impossible: lava_effects: #${obj.o_id} is already in use; so is #${protect_oid}.`);
+                    console.error(`impossible: lava_effects: #${obj.o_id} is in use; so are ${protect_oid.length} others.`);
                 }
                 continue;
             }
@@ -5917,7 +5927,7 @@ export async function lava_effects() {
         ++burnmesgcount;
         g.iflags.in_lava_effects = (g.iflags.in_lava_effects || 0) + 1; /* (see above) */
         await Boots_off();
-        if (obj.o_id !== protect_oid)
+        if (!protect_oid.includes(obj.o_id))
             useup_tr(obj);
         g.iflags.in_lava_effects--;
         ++burncount;
@@ -5944,13 +5954,18 @@ export async function lava_effects() {
 
         for (obj = g.invent; obj; obj = obj2) {
             obj2 = obj.nobj;
-            if (obj.o_id === protect_oid) {
+            if (protect_oid.includes(obj.o_id)) {
                 /* skip protected item; caller expects to retain access */
-                obj.in_use = 1; /* was cleared when setting protect_oid */
+                obj.in_use = 1; /* was cleared when recording protect_oid */
             } else if (obj.otyp === SPE_BOOK_OF_THE_DEAD_DR) {
                 if (usurvive && !Blind())
                     throw new Error('lava_effects(): Book of the Dead glow not ported yet');
             } else if (obj.in_use) {
+                /* taking off burning gloves while wielding a cockatrice
+                   corpse turns the hero to stone, and life-saving then
+                   uses up the amulet, which might be obj2 */
+                const nextoid = obj2 ? obj2.o_id : 0;
+
                 if (obj.owornmask) {
                     if (usurvive) {
                         await pline(`${Yobjnam2(obj, "burst")} into flame!`);
@@ -5960,6 +5975,9 @@ export async function lava_effects() {
                 }
                 useupall_dr(obj);
                 ++burncount;
+                /* if so, start over; whatever was already burned is gone */
+                if (nextoid && !o_on(nextoid, g.invent))
+                    obj2 = g.invent;
             }
         }
         if (usurvive && burncount > burnmesgcount)

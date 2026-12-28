@@ -12,6 +12,7 @@
 // (term_start_attr() &c) is reduced to the inverse-video attribute.
 
 import { select_extensions } from './ext_host.js';
+import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { game } from './gstate.js';
 import { nhgetch } from './input.js';
 import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD } from './terminal.js';
@@ -196,9 +197,9 @@ export function tty_create_nhwindow(type) {
         break;
     case NHW_MESSAGE:
         cw.offx = cw.offy = 0;
-        cw.rows = cw.maxrow = 1;
+        cw.rows = Math.min(Math.max(game.iflags?.msg_history ?? 20, 20), 60);
         cw.cols = tty().cols;
-        cw.maxcol = 0;
+        cw.maxrow = cw.maxcol = 0;
         break;
     case NHW_MENU:
     case NHW_TEXT:
@@ -789,16 +790,72 @@ function show_topl(str) {
 }
 
 // C ref: topl.c remember_topl() -- used by update_topl(); the message
-// history (cw->data[]) is kept for ^P, which is not ported yet
+// history cw.data[] is a ring of cw.rows messages; cw.maxrow is the slot
+// to fill next and cw.maxcol the one ^P shows next
 function remember_topl() {
     const cw = wins()[game.WIN_MESSAGE];
 
     if ((cw.flags & WIN_LOCKHISTORY) || !game.toplines)
         return;
-    if (!cw.data)
-        cw.data = [];
-    cw.data.push(game.toplines);
+    cw.data ??= [];
+    cw.data[cw.maxrow] = game.toplines;
     game.toplines = '';
+    cw.maxcol = cw.maxrow = (cw.maxrow + 1) % cw.rows;
+}
+
+// the remembered messages, oldest first
+function message_ring(cw) {
+    const data = cw.data || [];
+    return [...data.slice(cw.maxrow), ...data.slice(0, cw.maxrow)].filter(m => m);
+}
+
+// C ref: topl.c tty_doprev_message() -- ^P
+export async function tty_doprev_message() {
+    const cw = wins()[game.WIN_MESSAGE];
+    const t = tty();
+    const how = game.iflags.prevmsg_window;
+    const CTRL_P = '\x10';
+    cw.data ??= [];
+    /* show one message on the top line and step back to the one before */
+    const show_one = async () => {
+        t.dismiss_more = CTRL_P; /* ^P ok at --More-- */
+        await redotoplin((cw.maxcol === cw.maxrow) ? game.toplines || ''
+                                                   : cw.data[cw.maxcol]);
+        cw.maxcol = (cw.maxcol + cw.rows - 1) % cw.rows;
+        if (!cw.data[cw.maxcol])
+            cw.maxcol = cw.maxrow;
+    };
+    const show_all = async (msgs) => {
+        const win = tty_create_nhwindow(NHW_MENU);
+        for (const m of ["Message History", "", ...msgs])
+            await tty_putstr(win, 0, m);
+        await tty_display_nhwindow(win, true);
+        await tty_destroy_nhwindow(win);
+        cw.maxcol = cw.maxrow;
+    };
+
+    if (how !== 's' && t.inread)
+        return 0;
+    if (how === 'f') { /* full */
+        await show_all([...message_ring(cw), game.toplines || '']);
+    } else if (how === 'r') { /* reversed; the ring's oldest slot isn't reached */
+        const ring = cw.data.filter(m => m).length === cw.rows
+            ? message_ring(cw).slice(1) : message_ring(cw);
+        game.morc = '';
+        await show_all([game.toplines || '', ...ring.reverse()]);
+        t.dismiss_more = 0;
+    } else { /* single; combination: a window from the third message on */
+        do {
+            game.morc = '';
+            if (how === 'c' && cw.maxcol !== cw.maxrow
+                && cw.maxcol !== cw.maxrow - 1)
+                await show_all([...message_ring(cw), game.toplines || '']);
+            else
+                await show_one();
+        } while (game.morc === CTRL_P);
+        t.dismiss_more = 0;
+    }
+    return 0;
 }
 
 /* C ref: topl.c static snapshot_mesgs -- shared by tty_getmsghistory()
@@ -824,13 +881,13 @@ function msghistory_snapshot(purge) {
     if (!purge)
         cw.flags |= WIN_LOCKHISTORY;
 
-    /* the history keeps the last iflags.msg_history messages (cw->rows) */
-    const rows = game.iflags?.msg_history || 20;
-    snapshot_mesgs = (cw.data || []).slice(-rows).filter(m => m);
+    snapshot_mesgs = message_ring(cw);
 
     /* for a destructive snapshot, history is now completely empty */
-    if (purge)
+    if (purge) {
         cw.data = [];
+        cw.maxcol = cw.maxrow = 0;
+    }
 }
 
 // C ref: topl.c free_msghistory_snapshot()
@@ -968,8 +1025,10 @@ async function update_topl(bp) {
     /* But messages like "You die..." deserve their own line */
     n0 = bp.length;
     if ((t.toplin === TOPLINE_NEED_MORE || skip)
-        && cw.cury === 0
-        && n0 + game.toplines.length + 3 < CO - 8 /* room for --More-- */
+        /* text shown by show_topl() isn't in toplines, so don't append */
+        && cw.cury === 0 && game.toplines
+        /* room for --More-- */
+        && n0 + game.toplines.length + 3 < Math.min(CO - 8, 256 /* TBUFSZ */)
         && (notdied = !bp.startsWith("You die"))) {
         game.toplines += "  " + bp;
         cw.curx += 2;
@@ -1185,7 +1244,30 @@ async function yn_function_menu(query, resp, def) {
  *
  * If resp is NULL, any single character is accepted and returned.
  */
-export async function tty_yn_function(query, resp, def) {
+// (callers reach it directly, so it also does what the core's wrapper,
+// cmd.c yn_function(), does with the command queues: with 'addcmdq', a
+// queued key answers the question, and the answer is kept for ^A)
+export async function tty_yn_function(query, resp, def, addcmdq = !!resp) {
+    if (!addcmdq)
+        return await ask_yn(query, resp, def);
+    const cq = cmdq_pop();
+    let res;
+    if (!cq) {
+        res = await ask_yn(query, resp, def);
+        cmdq_remember({ typ: 'key', key: res });
+    } else if (cq.typ === 'key') {
+        res = cq.key;
+    } else {
+        game.cmdq = []; /* cmdq_clear(CQ_CANNED) */
+        res = '\x1b';
+    }
+    /* a remembered answer may not suit a context that has changed */
+    if (resp && res && res !== '\0' && !resp.includes(res) && cq)
+        res = (def && def !== '\0') ? def : '\x1b';
+    return res;
+}
+
+async function ask_yn(query, resp, def) {
     if (game.iflags.query_menu && Object.hasOwn(YN_MENUS, resp ?? ''))
         return await yn_function_menu(query, resp, def);
     const t = tty();
@@ -1199,7 +1281,7 @@ export async function tty_yn_function(query, resp, def) {
     t.toplin = TOPLINE_SPECIAL_PROMPT;
     t.inread++;
     if (resp) {
-        let preserve_case = false;
+        let preserve_case = false, doprev = false;
         const allow_num = resp.includes('#');
         let respbuf = resp;
         /* normally we force lowercase, but if any uppercase letters
@@ -1223,8 +1305,31 @@ export async function tty_yn_function(query, resp, def) {
             q = await readchar();
             if (!preserve_case)
                 q = lowc(q);
-            if (q === '\x10') /* ctrl-P */
-                throw new Error('tty_yn_function: ^P message history not ported yet');
+            if (q === '\x10') { /* ctrl-P */
+                if (game.iflags.prevmsg_window !== 's') {
+                    const sav = t.inread;
+                    t.inread = 0;
+                    await tty_doprev_message();
+                    t.inread = sav;
+                    tty_clear_nhwindow(game.WIN_MESSAGE);
+                    cw.maxcol = cw.maxrow;
+                    addtopl(prompt);
+                } else {
+                    if (!doprev)
+                        await tty_doprev_message(); /* need two initially */
+                    await tty_doprev_message();
+                    doprev = true;
+                }
+                q = '\0'; /* force another loop iteration */
+                continue;
+            } else if (doprev) {
+                tty_clear_nhwindow(game.WIN_MESSAGE);
+                cw.maxcol = cw.maxrow;
+                doprev = false;
+                addtopl(prompt);
+                q = '\0'; /* force another loop iteration */
+                continue;
+            }
             const digit_ok = allow_num && q >= '0' && q <= '9';
             if (q === '\x1b') {
                 if (resp.includes('q'))
@@ -1271,9 +1376,21 @@ const BUFSZ = 256;
 
 // C ref: getline.c tty_getlin()
 // (callers reach it directly, so it also does what the core's wrapper,
-// windows.c getlin(), does: no status line updates while it's up; the
-// command queue isn't ported)
+// windows.c getlin(), does: queued keys are the answer, and there are no
+// status line updates while it's up)
 export async function tty_getlin(query) {
+    let cq, queued = null;
+    while ((cq = cmdq_pop()) && cq.typ === 'key') {
+        queued ??= '';
+        if (cq.key === '\n')
+            break;
+        queued += cq.key;
+    }
+    if (queued !== null) {
+        await pline(`${query} ${queued}`);
+        return queued;
+    }
+
     const old_bot_disabled = game.bot_disabled; /* getlin() */
 
     if (!game.program_state) game.program_state = {};
@@ -1307,6 +1424,19 @@ async function hooked_tty_getlin(query, hook) {
      */
     await custompline(`${query} `);
 
+    let doprev = false;
+    /* show the prompt again after ^P; what was typed is redisplayed, and
+       further typing goes after it */
+    const redo_prompt = () => {
+        tty_clear_nhwindow(game.WIN_MESSAGE);
+        cw.maxcol = cw.maxrow;
+        doprev = false;
+        obufp = obufp.slice(0, bufp);
+        addtopl(query);
+        addtopl(" ");
+        addtopl(obufp);
+    };
+
     for (;;) {
         game.toplines = `${query} ${obufp}`;
         c = String.fromCharCode(await nhgetch());
@@ -1324,8 +1454,25 @@ async function hooked_tty_getlin(query, hook) {
                 break;
             }
         }
-        if (c === '\x10') /* ctrl-P */
-            throw new Error('hooked_tty_getlin(): ^P message history not ported yet');
+        if (c === '\x10') { /* ctrl-P, doesn't honor rebinding #prevmsg cmd */
+            const sav = t.inread;
+            const how = game.iflags.prevmsg_window;
+
+            t.inread = 0;
+            if (how === 's' || (how === 'c' && !doprev)) {
+                if (!doprev)
+                    await tty_doprev_message(); /* need two initially */
+                await tty_doprev_message();
+                t.inread = sav;
+                doprev = true;
+                continue;
+            }
+            await tty_doprev_message();
+            t.inread = sav;
+            redo_prompt();
+        } else if (doprev) {
+            redo_prompt();
+        }
         if (c === erase_char || c === '\b') {
             if (bufp !== 0) {
                 bufp--;
@@ -1876,7 +2023,7 @@ async function xwaitforspace(s) {
             break;
         /* iflags.cbreak */
         if (c === '\x1b') {
-            t.dismiss_more = 1;
+            t.dismiss_more = '\x01'; /* so ^A dismisses later ones */
             game.morc = '\x1b';
             break;
         }

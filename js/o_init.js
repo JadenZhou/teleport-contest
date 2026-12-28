@@ -9,6 +9,13 @@
 // svb.bases[] and go.oclass_prob_totals[] (decl.h) live on the game object
 // as game.bases and game.oclass_prob_totals.
 
+import { WIN_ERR, MENU_TRADITIONAL, MENU_COMBINATION, MENU_PARTIAL } from './const.js';
+import { artiname, artilist } from './artifact.js';
+import { align_str } from './insight.js';
+import { simple_typename } from './objnam.js';
+import { def_oc_syms, def_char_to_objclass } from './drawing.js';
+import { upstart } from './hacklib.js';
+import { tty_yn_function, tty_clear_nhwindow } from './wintty.js';
 import { impossible } from './hack.js';
 import { panic } from './dungeon.js';
 import { game } from './gstate.js';
@@ -585,19 +592,23 @@ async function disco_output_sorted(tmpwin, sorted_lines, lootsort) {
     sorted_lines.length = 0;
 }
 
-// C ref: artifact.c disp_artifact_discoveries() -- artidisco[] (filled
-// by discover_artifact()) is not ported yet, so the list is empty
+// C ref: artifact.c disp_artifact_discoveries()
+/* display a list of discovered artifacts; return their count (for WIN_ERR,
+   just count) */
 async function disp_artifact_discoveries(tmpwin) {
-    const artidisco = game.artidisco || [];
-    let i;
+    const found = (game.artidisco || []).filter(m => m !== 0);
 
-    for (i = 0; i < artidisco.length; i++) {
-        if (artidisco[i] === 0)
-            break; /* empty slot implies end of list */
-        throw new Error('disp_artifact_discoveries(): artifacts not ported yet');
+    if (tmpwin === WIN_ERR || !found.length)
+        return found.length;
+    await tty_putstr(tmpwin, game.iflags?.menu_headings?.attr ?? ATR_INVERSE,
+                     "Artifacts");
+    for (const m of found) {
+        const art = artilist()[m];
+        const algnstr = align_str(art.alignment).replace("unaligned", "non-aligned");
+        await tty_putstr(tmpwin, 0,
+                         `  ${artiname(m)} [${algnstr} ${simple_typename(art.otyp)}]`);
     }
-    void tmpwin;
-    return i;
+    return found.length;
 }
 
 // C ref: o_init.c dodiscovered() -- the #known command - show discovered
@@ -710,3 +721,126 @@ export async function dodiscovered() { /* free after Robert Viduya */
     return ECMD_OK;
 }
 
+/* is any object of this unique type known or seen? (the Amulet of Yendor
+   must be known, to not reveal the fakes) */
+const uniq_discovered = (uidx) => objects[uidx].oc_name_known
+    || (objects[uidx].oc_encountered && uidx !== AMULET_OF_YENDOR);
+
+// C ref: o_init.c doclassdisco() -- the #knownclass command
+/* show discovered object types for one class; in addition to actual object
+   classes, supports pseudo-class 'a' for discovered artifacts and 'u' (or
+   'r', for "relics") for unique items */
+export async function doclassdisco() {
+    const prompt = "View discoveries for which sort of objects?";
+    const unique_items = "unique items or relics", artifact_items = "artifacts";
+    const havent_any = (what) => pline(`You haven't discovered any ${what} yet.`);
+    const oclass_name = (oclass) => let_to_name(oclass, false, false).toLowerCase();
+    const flags = game.flags;
+    const d = disco();
+    /* discovered types of one class, in order of discovery */
+    const discovered = (oclass) => {
+        const found = [];
+        for (let i = game.bases[oclass];
+             i < NUM_OBJECTS && objects[i].oc_class === oclass; ++i)
+            if (d[i] !== 0 && interesting_to_discover(d[i]))
+                found.push(d[i]);
+        return found;
+    };
+
+    if (!flags.discosort || !disco_order_let.includes(flags.discosort))
+        flags.discosort = 'o';
+    if (game.iflags.menu_requested && await choose_disco_sort(2) < 0)
+        return ECMD_OK;
+    const alphabetized = (flags.discosort === 'a' || flags.discosort === 'c');
+    if (flags.discosort === 's')
+        throw new Error('doclassdisco(): sortloot_descr() is not ported yet');
+
+    /* the choices: [symbol, group accelerator, menu text] */
+    const choices = [];
+    if (uniq_objs.some(uniq_discovered))
+        choices.push(['u', 'r', unique_items]);
+    if (await disp_artifact_discoveries(WIN_ERR) > 0)
+        choices.push(['a', 0, artifact_items]);
+    const classes = (flags.inv_order || def_inv_order).slice();
+    if (!classes.includes(VENOM_CLASS))
+        classes.push(VENOM_CLASS);
+    for (const oclass of classes)
+        if (discovered(oclass).length) {
+            const sym = def_oc_syms[oclass];
+            choices.push([sym, sym, oclass_name(oclass)]);
+        }
+
+    /* there might not be anything for us to do... */
+    if (!choices.length) {
+        await havent_any("items");
+        return ECMD_OK;
+    }
+
+    /* have player choose a class */
+    let c = '\0';
+    if (flags.menu_style === MENU_TRADITIONAL
+        || flags.menu_style === MENU_COMBINATION) {
+        /* nonviable classes are unseen acceptable choices, so player can
+           ask for discoveries of any class */
+        const viable = choices.map(ch => ch[0]).join('');
+        const rest = [...classes.map(o => def_oc_syms[o]), 'a', 'u', 'r']
+            .filter(ch => !viable.includes(ch)).join('');
+        c = await tty_yn_function(prompt, viable + (rest && `\x1b${rest}`), '\0');
+        if (!c || c === '\0')
+            tty_clear_nhwindow(game.WIN_MESSAGE);
+    } else if (choices.length === 1 && flags.menu_style === MENU_PARTIAL) {
+        c = choices[0][0]; /* only one class: skip the class filter */
+    } else {
+        const win = tty_create_nhwindow(NHW_MENU);
+        tty_start_menu(win, MENU_BEHAVE_STANDARD);
+        choices.forEach(([sym, gacc, text], n) =>
+            tty_add_menu(win, null, sym, "abcdefghijklmnopqrstuvwxyz"[n], gacc,
+                         ATR_NONE, NO_COLOR, text, MENU_ITEMFLAGS_NONE));
+        tty_end_menu(win, prompt);
+        const { n, selected } = await tty_select_menu(win, PICK_ONE);
+        if (n > 0)
+            c = selected[0].item;
+        await tty_destroy_nhwindow(win);
+    }
+    if (!c || c === '\0' || c === '\x1b')
+        return ECMD_OK; /* player declined to make a selection */
+
+    /* show discoveries for object class c */
+    const tmpwin = tty_create_nhwindow(NHW_TEXT);
+    let ct = 0;
+    if (c === 'u' || c === 'r') {
+        await tty_putstr(tmpwin, game.iflags.menu_headings?.attr ?? ATR_INVERSE,
+                         upstart(unique_items));
+        for (const uidx of uniq_objs.filter(uniq_discovered)) {
+            ++ct;
+            await tty_putstr(tmpwin, 0, disco_fmt_uniq(uidx));
+        }
+        if (!ct)
+            await havent_any(unique_items);
+    } else if (c === 'a') {
+        if (flags.debug && await tty_yn_function("Dump information about all artifacts?",
+                                                 "yn", 'n') === 'y')
+            throw new Error('dump_artifact_info() not ported yet');
+        /* disp_artifact_discoveries() includes a header */
+        ct = await disp_artifact_discoveries(tmpwin);
+        if (!ct)
+            await havent_any(artifact_items);
+    } else {
+        const oclass = def_char_to_objclass(c);
+        const lines = discovered(oclass).map(dis =>
+            disco_append_typename(objects[dis].oc_encountered ? "  " : "* ", dis));
+        ct = lines.length;
+        await tty_putstr(tmpwin, 0, `Discovered ${let_to_name(oclass, false, false)} in ${
+            alphabetized ? "alphabetical order" : "order of discovery"}`);
+        if (!ct)
+            await havent_any(oclass_name(oclass));
+        else if (alphabetized)
+            lines.sort(discovered_cmp);
+        for (const line of lines)
+            await tty_putstr(tmpwin, 0, line);
+    }
+    if (ct)
+        await tty_display_nhwindow(tmpwin, true);
+    await tty_destroy_nhwindow(tmpwin);
+    return ECMD_OK;
+}

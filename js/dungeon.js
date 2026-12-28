@@ -2061,14 +2061,15 @@ function count_feat_lastseentyp(
     case DOOR:
         if (Is_knox_level(u.uz)) {
             let ty;
-            const tx = x - 4;
 
             /* Throne is four columns to left, either directly in
              * line or one row higher or lower, and doesn't have
              * to have been seen yet.
              */
             for (ty = y - 1; ty <= y + 1; ++ty)
-                if (isok(tx, ty) && IS_THRONE(game.level.at(tx, ty).typ)) {
+                /* (flip_level_rnd() can mirror this level) */
+                if ((isok(x - 4, ty) && IS_THRONE(game.level.at(x - 4, ty).typ))
+                    || (isok(x + 4, ty) && IS_THRONE(game.level.at(x + 4, ty).typ))) {
                     mptr.flags.ludios = 1;
                     break;
                 }

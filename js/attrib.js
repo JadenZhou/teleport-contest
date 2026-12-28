@@ -1322,6 +1322,7 @@ export function adj_erinys(abuse) {
     }
 
     /* also adjust level and difficulty */
-    pm.mlevel = Math.min(7 + game.u.ualign.abuse, 50);
+    /* mlevel >= 50 has a special meaning, so don't exceed 49 */
+    pm.mlevel = Math.min(7 + game.u.ualign.abuse, 49);
     pm.difficulty = Math.min(10 + Math.trunc(game.u.ualign.abuse / 3), 25);
 }
