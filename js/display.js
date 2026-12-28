@@ -1183,6 +1183,8 @@ export function glyph_at(x, y) {
 // C compares glyph numbers; glyph_at() builds a new object each time.  A blank
 // without an identity is the unexplored glyph.
 export function same_glyph(a, b) {
+    if (!a || !b)       /* a square never seen has none */
+        return a === b;
     const blank = g => g.ch === ' ' && g.cmapidx === undefined;
     return a.kind === b.kind && a.ch === b.ch && a.color === b.color
         && (blank(a) ? blank(b) : same_gid(a, b));

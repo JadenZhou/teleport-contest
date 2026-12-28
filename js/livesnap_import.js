@@ -766,7 +766,9 @@ async function redraw(P) {
     // a hallucinating hero's redraw would remember new pictures
     const spots = Array.from({ length: COLNO * ROWNO }, (_, i) => g.level.at(i % COLNO, Math.floor(i / COLNO)));
     const memory = spots.map(loc => loc.remembered_glyph);
+    const met = g.level.monsters.map(m => m.meverseen); // nor does it meet anyone new
     await docrt();
+    g.level.monsters.forEach((m, i) => { m.meverseen = met[i]; });
     if (g.u.uswallow)
         vision_recalc(2); // docrt() leaves the last view of a swallowed hero
     g.u.bc_felt = bc_felt;

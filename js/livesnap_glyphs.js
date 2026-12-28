@@ -37,7 +37,7 @@ const S_sw_tl = mapSymbol.get('swallow top left');
 // <plain character> <color>", where one character serves both when the DEC
 // set has none of its own.  '-' is no color.
 const CMAP = [
-    '   -', 'x|-', 'q--', 'l--', 'k--', 'm--', 'j--', 'n--', 'v--', 'w--', 'u|-', 't|-',
+    '  -', 'x|-', 'q--', 'l--', 'k--', 'm--', 'j--', 'n--', 'v--', 'w--', 'u|-', 't|-',
     '~.7', 'a-3', 'a|3', '++3', '++3', '|#6', 'g#2', '~.-', '~.-', '``-', '##7', '##f', '##-',
     '<<7', '>>7', 'y<3', 'z>3', '<<b', '>>b', 'y<b', 'z>b', '{_7', '||f', '\\\\b', '{{f', '{{c',
     '`}4', '~.6', '`}1', '`}9', '~#3', '~#3', '##3', '##3', '  6', '##7', '`}c',

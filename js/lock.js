@@ -16,7 +16,7 @@ import { impossible, is_door_mappear } from './hack.js';
 import { touch_artifact, is_magic_key } from './artifact.js';
 import { game } from './gstate.js';
 import { rn2, rnl } from './rng.js';
-import { pline, newsym, You, You_cant, pline_The, canseemon, verbalize,
+import { same_glyph, pline, newsym, You, You_cant, pline_The, canseemon, verbalize,
          You_hear } from './display.js';
 import { tty_yn_function } from './wintty.js';
 import { get_adjacent_loc } from './cmd.js';
@@ -576,16 +576,6 @@ function lk_Levitation() {
 /* C ref: display.h level.objects[x][y] -- the pile at <x,y>, top first */
 function lk_objects_at(x, y) {
     return level_objects_at(x, y);
-}
-
-/* lev->glyph comparison for the remembered-glyph objects JS keeps */
-function same_glyph(a, b) {
-    if (!a || !b)
-        return a === b;
-    return a.ch === b.ch && a.color === b.color && !!a.decgfx === !!b.decgfx
-        && a.cmap === b.cmap && a.otyp === b.otyp && a.mndx === b.mndx
-        && a.corpsenm === b.corpsenm && !!a.trap === !!b.trap
-        && a.kind === b.kind;
 }
 
 /* C ref: hack.h ynq() */
