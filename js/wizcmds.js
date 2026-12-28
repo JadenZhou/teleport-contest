@@ -1145,11 +1145,11 @@ export async function wiz_objprobs() {
     const probsum = [], rows = [];
     let oclass = null;
 
-    for (let otyp = 1; otyp < O.NUM_OBJECTS; otyp++) {
+    for (let otyp = O.FIRST_OBJECT; otyp < O.NUM_OBJECTS; otyp++) {
         const o = O.objects[otyp];
         probsum[o.oc_class] = (probsum[o.oc_class] || 0) + (o.oc_prob || 0);
     }
-    for (let otyp = 1; otyp < O.NUM_OBJECTS; otyp++) {
+    for (let otyp = O.FIRST_OBJECT; otyp < O.NUM_OBJECTS; otyp++) {
         const o = O.objects[otyp], prob = o.oc_prob || 0;
         /* placeholders for extra descriptions aren't generatable objects */
         if (!O.OBJ_NAME(o))

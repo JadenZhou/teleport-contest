@@ -26,7 +26,7 @@ import { rnd } from './rng.js';
 import { authorize_wizard_mode, authorize_explore_mode } from './sys.js';
 import { bind_key } from './cmd.js';
 import { def_char_to_objclass, def_oc_syms, def_oc_explain } from './drawing.js';
-import { pline, flush_screen, docrt, bot, cliparound, StatusRows } from './display.js';
+import { pline, flush_screen, docrt, bot, cliparound, StatusRows, reglyph_darkroom } from './display.js';
 import { vision_recalc } from './vision.js';
 import { condtests, cond_enabled, cond_menu, classify_terrain } from './botl.js';
 import { inv_order, add_menu_heading, reassign } from './invent.js';
@@ -2543,10 +2543,9 @@ async function reset_needed_visuals() {
         }
         /* reset_customcolors(), reset_customsymbols(): no custom colors
            or symbols are set */
-        if (game.opt_need_redraw) {
-            /* check_gold_symbol(); reglyph_darkroom(): nothing to redo
-               with the symsets ported so far */
-        }
+        /* check_gold_symbol(): nothing to redo with the symsets ported so far */
+        if (game.opt_need_redraw)
+            reglyph_darkroom();
         await docrt();
     }
     /* go.opt_need_promptstyle: adjust_menu_promptstyle() is a no-op for
