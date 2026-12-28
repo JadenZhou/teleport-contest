@@ -425,6 +425,64 @@ import { endmultishot } from './end.js';
 import { wake_nearto, maybe_set_terrain_effects } from './mon.js';
 import { throwit_mon_hit } from './dothrow.js';
 import { door_says, ext_attack } from './ext_events.js';
+import { freeinv_core, addinv_core1, addinv_core2 } from './invent.js';
+import { bimanual } from './objects.js';
+import { W_WEAPONS, W_SWAPWEP, W_QUIVER } from './const.js';
+import { wearslot, setworn } from './worn.js';
+import { remove_worn_item } from './steal.js';
+import { setuwep, set_twoweap, setuswapwep, setuqwep } from './wield.js';
+import { set_wear } from './do_wear.js';
+import { wearmask_to_obj } from './iactions.js';
+import { check_unpaid_usage } from './shk.js';
+import { SPE_STONE_TO_FLESH, Is_container, TIN, SPE_DRAIN_LIFE, WAN_TELEPORTATION, SPE_TELEPORT_AWAY,
+         WAN_MAKE_INVISIBLE, WAN_UNDEAD_TURNING, SPE_TURN_UNDEAD, SPE_CURE_SICKNESS, ROCK_CLASS, ENORMOUS_MEATBALL, MEATBALL, carried, MEAT_RING, MEAT_STICK, TRAP_EXPLODE } from './objects.js';
+import { boxlock } from './lock.js';
+import { vobj_at, newsym_force } from './display.js';
+import { hides_under, type_is_pname, carnivorous } from './mondata.js';
+import { set_cknown_lknown, stackobj, useup } from './invent.js';
+import { NON_PM, ENGRAVE, DRAWBRIDGE_DOWN, DRAWBRIDGE_UP, PLNMSG_OBJ_GLOWS, Is_waterlevel, Is_qstart,
+         HEAD, TRAPDOOR, HOLE, NO_TRAP_FLAGS, nothing_happens, FACE, OBJ_AT, FOOT, ANIMATE_SPELL, NO_MINVENT, NC_VIA_WAND_OR_SPELL, is_magical_trap, EXPL_MAGICAL } from './const.js';
+import { breaks, hero_breaks } from './dothrow.js';
+import { cxname_singular, corpse_xname, CXN_NORMAL } from './objnam.js';
+import { YMonnam, mon_pmname, Amonnam } from './do_name.js';
+import { PM_HEALER, PM_FLESH_GOLEM, G_NOCORPSE, G_UNIQ, PM_MONK } from './monsters.js';
+import { nonliving, is_golem } from './makemon.js';
+import { del_engr, random_engraving, make_engr_at, rloc_engr, SURFACE_AT } from './engrave.js';
+import { shk_your, Shk_Your } from './shk.js';
+import { encumber_msg } from './pickup.js';
+import { ceiling, update_mapseen_for, on_level } from './dungeon.js';
+import { surface } from './iactions.js';
+import { ok_to_quest } from './quest.js';
+import { openholdingtrap, openfallingtrap, closeholdingtrap, dotrap, animate_statue, undestroyable_trap,
+         deltrap, has_omonst } from './trap.js';
+import { is_drawbridge_wall } from './dbridge.js';
+import { Underwater, Levitation, Teleport_control, Stunned } from './youprop.js';
+import { hard_helmet } from './do_wear.js';
+import { mksobj_at, container_weight, get_mtraits } from './mkobj.js';
+import { Something } from './dokick.js';
+import { is_ice } from './dig.js';
+import { tele } from './teleport.js';
+import { distu } from './hacklib.js';
+import { vegetarian } from './eat.js';
+import { obj_stop_timers } from './timeout.js';
+import { newcham } from './mon.js';
+import { bypass_obj } from './worn.js';
+import { floor_pile_at } from './cmd.js';
+import { display_cinventory, merged, display_binventory } from './invent.js';
+import { kill_egg } from './timeout.js';
+import { can_be_hatched, add_to_minv, rider_revival_time } from './mkobj.js';
+import { random_monster } from './display.js';
+import { PM_STONE_GOLEM } from './monsters.js';
+import { polymon } from './polyself.js';
+import { Stoned, Passes_walls } from './youprop.js';
+import { fix_petrification } from './eat.js';
+import { An } from './objnam.js';
+import { boulder_hits_pool } from './do.js';
+import { reset_utrap, set_utrap } from './trap.js';
+import { TT_INFLOOR, ESHK, CXN_NO_PFX, has_mgivenname, MGIVENNAME, REVIVE_MON } from './const.js';
+import { tamedog } from './dog.js';
+import { mongone } from './mon.js';
+import { lastseentyp_array } from './display.js';
 
 /* C ref: defsym.h S_boomleft, S_boomright (showsym[] indexes) */
 const S_boomleft = 80, S_boomright = 81;
@@ -749,7 +807,7 @@ export async function bhitm(mtmp, otmp) {
     case WAN_UNDEAD_TURNING_BM:
     case SPE_TURN_UNDEAD_BM:
         wake = false;
-        if (unturn_dead(mtmp))
+        if (await unturn_dead(mtmp))
             wake = true;
         if (is_undead_zp(mtmp.data) || is_vampshifter_zp(mtmp)) {
             reveal_invis = true;
@@ -1147,13 +1205,12 @@ export async function probe_monster(mtmp) {
     }
 }
 
-// C ref: zap.c bhito() -- object obj was hit by the effect of the wand
-// or spell otmp; returns nonzero if obj was affected
+// C ref: zap.c bhito()
 export async function bhito(obj, otmp) {
-    const g = game;
-    const u = g.u;
+    const u = game.u;
+
     let res = 1; /* affected object by default */
-    let learn_it = false;
+    let learn_it = false, maybelearnit;
 
     /* fundamental: a wand effect hitting itself doesn't do anything;
        otherwise we need to guard against accessing otmp after something
@@ -1165,11 +1222,41 @@ export async function bhito(obj, otmp) {
         return 0;
 
     if (obj.bypass) {
-        /* The bypass bit is currently only used as follows: (see C) */
-        if (g.context.bypasses) {
+        /* The bypass bit is currently only used as follows:
+         *
+         * POLYMORPH - When a monster being polymorphed drops something
+         *             from its inventory as a result of the change.
+         *             If the items fall to the floor, they are not
+         *             subject to direct subsequent polymorphing
+         *             themselves on that same zap.  This makes it
+         *             consistent with items that remain in the monster's
+         *             inventory.  They are not polymorphed either.
+         * UNDEAD_TURNING - When an undead creature gets killed via
+         *             undead turning, prevent its corpse from being
+         *             immediately revived by the same effect.
+         * STONE_TO_FLESH - If a statue can't be revived, its
+         *             contents get dropped before turning it into
+         *             meat; prevent those contents from being hit.
+         * retouch_equipment() - bypass flag is used to track which
+         *             items have been handled (bhito isn't involved).
+         * menu_drop(), askchain() - inventory traversal where multiple
+         *             Drop can alter the invent chain while traversal
+         *             is in progress (bhito isn't involved).
+         * destroy_items() - inventory traversal where item destruction can
+         *             trigger drop or destruction of other item(s) and alter
+         *             the invent or mon->minvent chain, possibly recursively.
+         *
+         * The bypass bit on all objects is reset each turn, whenever
+         * svc.context.bypasses is set.
+         *
+         * We check the obj->bypass bit above AND svc.context.bypasses
+         * as a safeguard against any stray occurrence left in an obj
+         * struct someplace, although that should never happen.
+         */
+        if (game.context.bypasses) {
             return 0;
         } else {
-            /* debugpline1("%s for a moment.", Tobjnam(obj, "pulsate")) */
+            ; /* debugpline1("%s for a moment.") */
             obj.bypass = 0;
         }
     }
@@ -1179,9 +1266,12 @@ export async function bhito(obj, otmp) {
      * obj->{ox,oy} to be valid.  The exception to this (so far) is
      * for the STONE_TO_FLESH spell.
      */
-    if (obj === g.uball) {
+    if (!(obj.where === 'OBJ_FLOOR' || otmp.otyp === SPE_STONE_TO_FLESH))
+        impossible("bhito: obj is not floor or Stone To Flesh spell");
+
+    if (obj === game.uball) {
         res = 0;
-    } else if (obj === g.uchain) {
+    } else if (obj === game.uchain) {
         if (otmp.otyp === WAN_OPENING || otmp.otyp === SPE_KNOCK) {
             learn_it = true;
             await unpunish();
@@ -1201,37 +1291,85 @@ export async function bhito(obj, otmp) {
 
             /* any saved lock context will be dangerously obsolete */
             if (Is_box(obj))
-                await boxlock_zy(obj, otmp);
+                await boxlock(obj, otmp);
 
             if (obj_shudders(obj)) {
-                const top = level_objects_at(u.ux, u.uy)[0] || null;
-                const cover = ((obj === top) && u.uundetected
-                               && (g.youmonst.data.mflags1 & M1_CONCEAL) !== 0);
+                let cover = ((obj === vobj_at(u.ux, u.uy))
+                                 && u.uundetected
+                                 && hides_under(game.youmonst.data));
 
                 if (cansee(obj.ox, obj.oy))
                     learn_it = true;
-                do_osshock(obj);
+                await do_osshock(obj);
                 /* eek - your cover might have been blown */
                 if (cover)
-                    await hideunder_async(g.youmonst);
+                    await hideunder_async(game.youmonst);
                 break;
             }
             obj = await poly_obj(obj, STRANGE_OBJECT);
             newsym(obj.ox, obj.oy);
             break;
+        case WAN_PROBING:
+            res = !obj.dknown;
+            /* target object has now been "seen (up close)" */
+            observe_object(obj);
+            if (Is_container(obj) || obj.otyp === STATUE) {
+                obj.cknown = obj.lknown = 1;
+                if (Is_box(obj) && !obj.tknown) {
+                    /* obj->tknown applies to boxes and chests, not bags or
+                       statues; plural handling here and the "empty" case
+                       below are superfluous because containers don't stack */
+                    if (obj.otrapped)
+                        await pline(`${Tobjnam(obj, "are")} trapped!`);
+                    obj.tknown = 1;
+                }
+
+                if (!obj.cobj?.length) {
+                    await pline(`${Tobjnam(obj, "are")} empty.`);
+                } else if (SchroedingersBox(obj)) {
+                    /* we don't want to force alive vs dead
+                       determination for Schroedinger's Cat here,
+                       so just make probing be inconclusive for it */
+                    await You(`aren't sure whether ${the(xname(obj))} has ${an(Hallucination() ? rndmonnam(null) : "cat")} or its corpse inside.`);
+                    obj.cknown = 0;
+                } else {
+
+                    /* view contents (not recursively) */
+                    for (const o of obj.cobj)
+                        observe_object(o); /* "seen", even if blind */
+                    await display_cinventory(obj);
+                }
+                res = 1;
+            } else if (obj.otyp === TIN) {
+                /* don't learn wand if tin is already known */
+                if (!obj.known || !obj.cknown)
+                    res = 1;
+                obj.known = 1;
+                set_cknown_lknown(obj); /* if TIN obj->cknown = 1 */
+            } else if (obj.otyp === EGG) {
+                /* if egg is unhatchable, probing it won't learn wand
+                   because even when flagged as known, it's just "an egg" */
+                if (!obj.known && obj.corpsenm !== NON_PM)
+                    res = 1;
+                obj.known = 1;
+                /* [should this call learn_egg_type()?] */
+            }
+            if (res)
+                learn_it = true;
+            break;
         case WAN_STRIKING:
-        case SPE_FORCE_BOLT: {
+        case SPE_FORCE_BOLT:
             /* learn the type if you see or hear something break
                (the sound could be implicit) */
-            let maybelearnit = cansee(obj.ox, obj.oy) || !Deaf();
+            maybelearnit = cansee(obj.ox, obj.oy) || !Deaf();
             if (obj.otyp === BOULDER) {
-                /* Soundeffect(se_crumbling_sound, 75) */
+                
                 if (cansee(obj.ox, obj.oy))
                     await pline_The("boulder falls apart.");
                 else
                     await You_hear("a crumbling sound.");
                 await fracture_rock(obj);
-            } else if (obj.otyp === STATUE_ZB) {
+            } else if (obj.otyp === STATUE) {
                 if (await break_statue(obj)) {
                     if (cansee(obj.ox, obj.oy)) {
                         if (Hallucination())
@@ -1242,22 +1380,110 @@ export async function bhito(obj, otmp) {
                         await You_hear("a crumbling sound.");
                 }
             } else {
-                const oox = obj.ox, ooy = obj.oy;
+                let oox = obj.ox, ooy = obj.oy;
 
-                if (g.context.mon_moving ? !(await breaks_zb(obj, oox, ooy))
-                                         : !(await hero_breaks_zb(obj, oox, ooy, 0)))
+                if (game.context.mon_moving ? !await breaks(obj, oox, ooy)
+                                          : !await hero_breaks(obj, oox, ooy, 0))
                     maybelearnit = false; /* nothing broke */
                 else
                     /* obj broke; force redisplay in case it was the only--
                        or last--item under non-breaking pile-top; top item
                        here might now be a lone object rather than a pile */
-                    newsym_force_zb(oox, ooy);
+                    newsym_force(oox, ooy);
                 res = 0;
             }
             if (maybelearnit)
                 learn_it = true;
             break;
-        }
+        case WAN_CANCELLATION:
+        case SPE_CANCELLATION:
+            cancel_item(obj);
+            newsym(obj.ox, obj.oy); /* might change color */
+            break;
+        case SPE_DRAIN_LIFE:
+            drain_item(obj, true);
+            break;
+        case WAN_TELEPORTATION:
+        case SPE_TELEPORT_AWAY:
+            {
+                let ox = obj.ox, oy = obj.oy;
+
+                await rloco(obj);
+                maybe_unhide_at(ox, oy);
+            }
+            break;
+        case WAN_MAKE_INVISIBLE:
+            break;
+        case WAN_UNDEAD_TURNING:
+        case SPE_TURN_UNDEAD:
+            if (obj.otyp === EGG) {
+                revive_egg(obj);
+            } else if (obj.otyp === CORPSE) {
+                let mtmp;
+                let ox, oy;
+                let save_norevive;
+                let by_u = !game.context.mon_moving;
+                let corpsenm = corpse_revive_type(obj);
+                let corpsname = cxname_singular(obj);
+
+                /* get corpse's location before revive() uses it up */
+                [ox, oy] = get_obj_location(obj, 0) || [obj.ox, obj.oy]; /* won't happen */
+
+                /* explicit revival magic overrides timer-based no-revive */
+                save_norevive = obj.norevive;
+                obj.norevive = 0;
+
+                mtmp = await revive(obj, true);
+                if (!mtmp) {
+                    obj.norevive = save_norevive;
+                    res = 0; /* no monster implies corpse was left intact */
+                } else {
+                    if (cansee(ox, oy)) {
+                        if (canspotmon(mtmp)) {
+                            await pline(`${mtmp.mtame ? YMonnam(mtmp) : Monnam(mtmp)} is resurrected!`);
+                            learn_it = by_u ? true : game.zap_oseen;
+                        } else {
+                            /* saw corpse but don't see monster: maybe
+                               mtmp is invisible, or has been placed at
+                               a different spot than <ox,oy> */
+                            if (!type_is_pname(mons[corpsenm]))
+                                corpsname = The(corpsname);
+                            await pline(`${corpsname} disappears.`);
+                        }
+                    } else {
+                        /* couldn't see corpse's location */
+                        if (Role_if(PM_HEALER) && !Deaf()
+                            && !nonliving(mons[corpsenm])) {
+                            if (!type_is_pname(mons[corpsenm]))
+                                corpsname = an(corpsname);
+                            if (!Hallucination())
+                                await You_hear(`${corpsname} reviving.`);
+                            else
+                                await You_hear("a defibrillator.");
+                            learn_it = by_u ? true : game.zap_oseen;
+                        }
+                        if (canspotmon(mtmp))
+                            /* didn't see corpse but do see monster: it
+                               has been placed somewhere other than <ox,oy>
+                               or blind hero spots it with ESP */
+                            await pline(`${Monnam(mtmp)} appears.`);
+                    }
+                    if (learn_it)
+                        exercise(A_WIS, true);
+                }
+            }
+            break;
+        case WAN_OPENING:
+        case SPE_KNOCK:
+        case WAN_LOCKING:
+        case SPE_WIZARD_LOCK:
+            if (Is_box(obj))
+                res = await boxlock(obj, otmp);
+            else
+                res = 0;
+            if (res)
+                learn_it = true;
+            break;
         case WAN_SLOW_MONSTER: /* no effect on objects */
         case SPE_SLOW_MONSTER:
         case WAN_SPEED_MONSTER:
@@ -1266,16 +1492,12 @@ export async function bhito(obj, otmp) {
         case SPE_EXTRA_HEALING:
             res = 0;
             break;
-        case WAN_TELEPORTATION_BM:
-        case SPE_TELEPORT_AWAY_BM: {
-            const ox = obj.ox, oy = obj.oy;
-
-            await rloco(obj);
-            maybe_unhide_at(ox, oy);
+        case SPE_STONE_TO_FLESH:
+            res = await stone_to_flesh_obj(obj);
             break;
-        }
         default:
-            throw new Error(`bhito(): wand/spell ${otmp.otyp} hitting an object not ported yet`);
+            impossible(`What an interesting effect (${otmp.otyp})`);
+            break;
         }
     /* if effect was observable then discover the wand type provided
        that the wand itself has been seen */
@@ -1394,7 +1616,7 @@ export function obj_shudders(obj) {
 
 
 // C ref: zap.c do_osshock() -- assumes obj is on the floor
-export function do_osshock(obj) {
+export async function do_osshock(obj) {
     const g = game;
 
     /* MAIL_STRUCTURES: SCR_MAIL isn't in this build */
@@ -1419,7 +1641,10 @@ export function do_osshock(obj) {
 
     /* appropriately add damage to bill */
     if (costly_spot(obj.ox, obj.oy))
-        throw new Error('do_osshock(): billing for shop goods not ported yet');
+        if (game.u.ushops)
+            await addtobill(obj, false, false, false);
+        else
+            await stolen_value(obj, obj.ox, obj.oy, false, false);
 
     /* zap the object */
     delobj(obj);
@@ -1465,8 +1690,29 @@ function replace_object(obj, otmp) {
         obj.ocarry = null;
         break;
     }
+    case 'OBJ_INVENT':
+        otmp.nobj = obj.nobj;
+        if (game.invent === obj)
+            game.invent = otmp;
+        else
+            for (let o = game.invent; o; o = o.nobj)
+                if (o.nobj === obj) {
+                    o.nobj = otmp;
+                    break;
+                }
+        obj.nobj = null;
+        obj.where = 'OBJ_FREE';
+        break;
+    case 'OBJ_CONTAINED': {
+        const cobj = obj.ocontainer.cobj;
+        otmp.ocontainer = obj.ocontainer;
+        cobj.splice(cobj.indexOf(obj), 1, otmp);
+        obj.where = 'OBJ_FREE';
+        obj.ocontainer = null;
+        break;
+    }
     default:
-        throw new Error(`replace_object(): where=${obj.where} not ported yet`);
+        throw new Error("replace_object: obj position"); /* panic() */
     }
 }
 
@@ -1597,7 +1843,29 @@ export async function poly_obj(obj, id) {
 
     /* avoid abusing eggs laid by you */
     if (obj.otyp === EGG && obj.spe)
-        throw new Error('poly_obj(): hero-laid egg not ported yet');
+    {
+        let tryct = 100;
+
+        /* first, turn into a generic egg */
+        if (otmp.otyp === EGG)
+            kill_egg(otmp);
+        else {
+            otmp.otyp = EGG;
+            otmp.owt = weight(otmp);
+        }
+        otmp.corpsenm = NON_PM;
+        otmp.spe = 0;
+
+        /* now change it into something laid by the hero */
+        while (tryct--) {
+            const mnum = can_be_hatched(random_monster(rn2));
+            if (mnum !== NON_PM && !dead_species(mnum, true)) {
+                otmp.spe = 1; /* laid by hero */
+                set_corpsenm(otmp, mnum); /* also sets hatch timer */
+                break;
+            }
+        }
+    }
 
     /* keep special fields (including charges on wands) */
     if (charged_objs.includes(otmp.oclass))
@@ -1722,12 +1990,58 @@ export async function poly_obj(obj, id) {
     if (oloc)
         [ox, oy] = oloc;
     const old_wornmask = (obj.owornmask || 0) & ~(W_ART | W_ARTI);
-    if (obj_location !== 'OBJ_FLOOR' && obj_location !== 'OBJ_MINVENT')
-        /* OBJ_INVENT: freeinv_core(), addinv_core1/2() and the worn-item
-           handling (old_wornmask); OBJ_CONTAINED, OBJ_BURIED */
-        throw new Error(`poly_obj(): object at where=${obj_location} (worn ${old_wornmask}) not ported yet`);
+
     /* swap otmp for obj */
     replace_object(obj, otmp);
+    if (obj_location === 'OBJ_INVENT') {
+        /*
+         * We may need to do extra adjustments for the hero if we're
+         * messing with the hero's inventory.  The following calls are
+         * equivalent to calling freeinv() on obj and addinv_nomerge()
+         * on otmp, while doing an in-place swap of the actual objects.
+         */
+        freeinv_core(obj);
+        await addinv_core1(otmp);
+        await addinv_core2(otmp);
+        /*
+         * Handle polymorph of worn item.  Stone-to-flesh cast on self can
+         * affect multiple objects at once, but their new forms won't
+         * produce any side-effects.  A single worn item dipped into potion
+         * of polymorph can produce side-effects but those won't yield out
+         * of sequence messages because current polymorph is finished.
+         */
+        if (old_wornmask) {
+            let was_twohanded = bimanual(obj), was_twoweap = g.u.twoweap;
+
+            /* wearslot() expects us to deal with wielded/alt-wep/quivered
+               items in case they're not weapons; for other slots it might
+               return multiple bits (ring left|right); narrow that down to
+               the bit(s) currently in use */
+            const new_wornmask = (old_wornmask & W_WEAPONS) ? old_wornmask
+                           : (wearslot(otmp) & old_wornmask);
+            await remove_worn_item(obj, true);
+            /* if the new form can be worn in the same slot, make it so */
+            if ((new_wornmask & W_WEP) !== 0) {
+                if (was_twohanded || !bimanual(otmp) || !game.uarms)
+                    setuwep(otmp);
+                if (was_twoweap && game.uwep && !bimanual(game.uwep))
+                    set_twoweap(true); /* u.twoweap = TRUE */
+            } else if ((new_wornmask & W_SWAPWEP) !== 0) {
+                if (was_twohanded || !bimanual(otmp))
+                    setuswapwep(otmp);
+                if (was_twoweap && game.uswapwep)
+                    set_twoweap(true); /* u.twoweap = TRUE */
+            } else if ((new_wornmask & W_QUIVER) !== 0) {
+                setuqwep(otmp);
+            } else if (new_wornmask) {
+                setworn(otmp, new_wornmask);
+                /* set_wear() might result in otmp being destroyed if
+                   worn amulet has been turned into an amulet of change */
+                await set_wear(otmp);
+                otmp = wearmask_to_obj(new_wornmask); /* might be Null */
+            }
+        } /* old_wornmask */
+    }
     if (obj_location === 'OBJ_FLOOR') {
         if (obj.otyp === BOULDER && otmp.otyp !== BOULDER) {
             if (!does_block(ox, oy, g.level.at(ox, oy)))
@@ -1998,7 +2312,10 @@ export async function bhitpile(
     let prevotyp = BOULDER;
     for (otmp of pile_at()) {
         if (otmp.otyp === BOULDER && prevotyp !== BOULDER)
-            throw new Error('bhitpile(): recreate_pile_at() not ported yet');
+        {
+            recreate_pile_at(tx, ty);
+            break;
+        }
         prevotyp = otmp.otyp;
     }
 
@@ -2036,28 +2353,70 @@ export function find_drawbridge(x, y) {
     return null;
 }
 
-// C ref: zap.c zap_map() -- occurs before hitting monsters or objects and
-// handles wands or spells that don't dish out 'elemental' damage
-export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spell */
+// C ref: zap.c zap_map()
+export async function zap_map(x, y, obj) /* zapped wand, or book for cast spell */
+{
     const u = game.u;
-    const ttmp = t_at(x, y);
-    let dbx = x, dby = y; /* might be changed by drawbridge handling */
-    let learn_it = false;
 
-    /* cancellation: maybe_explode_trap(ttmp, obj, &learn_it) */
-    if (ttmp && (obj.otyp === WAN_CANCELLATION || obj.otyp === SPE_CANCELLATION))
-        throw new Error('zap_map(): maybe_explode_trap() not ported yet');
+    let ttmp = t_at(x, y);
+    let dbx = x, dby = y; /* might be changed by drawbridge handling */
+    const learn = { v: false };
+    let learn_it;
+
+    /*
+     * We handle drawbridge for lateral zaps; zap_updown() handles up/down.
+     * Engravings only get hit by down zaps and we handle that here.
+     */
+
+    /* cancellation */
+    await maybe_explode_trap(ttmp, obj, learn);
+    learn_it = learn.v;
+    ttmp = t_at(x, y); /* refresh in case trap was altered or is gone */
 
     if (u.dz > 0) { /* zapping down */
-        const e = engr_at(x, y);
-        if (e && e.engr_type !== HEADSTONE)
-            throw new Error('zap_map(): zapping down at an engraving not ported yet');
-    } else if (!u.dz) {
-        const ltyp = game.level.at(x, y).typ;
-        const db = find_drawbridge(dbx, dby);
+        let ebuf = '', pristinebuf = '', etxt;
+        let e = engr_at(x, y);
 
-        if (db) {
-            dbx = db.x, dby = db.y;
+        /* subset of engraving effects; none sets `disclose' */
+        if (e && e.engr_type !== HEADSTONE) {
+            switch (obj.otyp) {
+            case WAN_POLYMORPH:
+            case SPE_POLYMORPH:
+                del_engr(e);
+                etxt = random_engraving(ebuf, pristinebuf);
+                make_engr_at(x, y, etxt, pristinebuf, game.moves, 0);
+                break;
+            case WAN_CANCELLATION:
+            case SPE_CANCELLATION:
+            case WAN_MAKE_INVISIBLE:
+                del_engr(e);
+                break;
+            case WAN_TELEPORTATION:
+            case SPE_TELEPORT_AWAY:
+                rloc_engr(e);
+                break;
+            case SPE_STONE_TO_FLESH:
+                if (e.engr_type === ENGRAVE) {
+                    /* only affects things in stone */
+                    await pline_The(Hallucination()
+                                  ? "floor runs like butter!"
+                                  : "edges on the floor get smoother.");
+                    wipe_engr_at(x, y, d(2, 4), true);
+                }
+                break;
+            case WAN_STRIKING:
+            case SPE_FORCE_BOLT:
+                wipe_engr_at(x, y, d(2, 4), true);
+                break;
+            default:
+                break;
+            }
+        }
+
+    } else if (!u.dz) {
+        let ltyp = game.level.at(x, y).typ;
+
+        if (find_drawbridge(dbx, dby)) {
             switch (obj.otyp) {
             case WAN_OPENING:
             case SPE_KNOCK:
@@ -2072,7 +2431,7 @@ export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spel
             case SPE_WIZARD_LOCK:
                 /* drawbridge_down: span of lowered drawbridge */
                 if ((cansee(dbx, dby) || cansee(x, y))
-                    && game.level.at(dbx, dby).typ === DRAWBRIDGE_DOWN_ZP)
+                    && game.level.at(dbx, dby).typ === DRAWBRIDGE_DOWN)
                     learn_it = true;
                 await close_drawbridge(dbx, dby);
                 break;
@@ -2080,7 +2439,7 @@ export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spel
             case SPE_FORCE_BOLT:
                 /* !drawbridge_up: not spot in front of raised bridge,
                    so either span of lowered bridge or portcullis */
-                if (ltyp !== DRAWBRIDGE_UP_ZP) {
+                if (ltyp !== DRAWBRIDGE_UP) {
                     learn_it = true;
                     await destroy_drawbridge(dbx, dby);
                 }
@@ -2093,27 +2452,26 @@ export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spel
         /*
          * Probing, either up/down or lateral.
          */
-        const lv = game.level;
+        let ltyp;
+        let oldtyp, oldglyph;
 
         /* map terrain; might reveal a special room which is already within
            view that hasn't been entered yet */
-        const oldtyp = lv.lastseentyp?.[x]?.[y] ?? 0;
-        const oldglyph = glyph_at(x, y);
+        oldtyp = lastseentyp_array()[x][y];
+        oldglyph = glyph_at(x, y);
         show_map_spot(x, y, false);
-        if (oldtyp !== (lv.lastseentyp?.[x]?.[y] ?? 0) || oldglyph !== glyph_at(x, y)) {
+        if (oldtyp !== lastseentyp_array()[x][y] || oldglyph !== glyph_at(x, y)) {
             /* TODO: ought to give some message */
             learn_it = true;
         }
-        const lev = lv.at(x, y);
-        const ltyp = (lev.typ === DRAWBRIDGE_UP_ZP) /* SURFACE_AT(x, y) */
-            ? db_under_typ(lev.drawbridgemask || 0) : lev.typ;
+        ltyp = SURFACE_AT(x, y);
         /* secret door gets revealed, converted into regular door */
         if (ltyp === SDOOR) {
-            cvt_sdoor_to_door(lev); /* .typ = DOOR */
+            cvt_sdoor_to_door(game.level.at(x, y)); /* .typ = DOOR */
             recalc_block_point(x, y);
             newsym(x, y);
             if (cansee(x, y)) {
-                await door_says(x, y, 'revealed', 'magic', pline, "Probing reveals a secret door.");
+                await pline("Probing reveals a secret door.");
                 learn_it = true;
             } else if (Is_rogue_level(u.uz)) { /* from zap_over_floor() */
                 await draft_message(false); /* "You feel a draft." (open doorway) */
@@ -2123,7 +2481,7 @@ export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spel
            still be secret; for the !cansee(x,y) case, show_map_spot()
            above has already converted the spot to regular corridor */
         } else if (ltyp === SCORR) {
-            lev.typ = CORR;
+            game.level.at(x, y).typ = CORR;
             unblock_point(x, y);
             newsym(x, y);
             await pline("Probing exposes a secret corridor.");
@@ -2144,8 +2502,9 @@ export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spel
          * ceiling traps even when zapping down.
          */
         if (ttmp) {
-            const t_already_seen = ttmp.tseen;
-            const hallu = Hallucination();
+            let ttmpname;
+            let t_already_seen = ttmp.tseen;
+            let use_the, hallu = Hallucination() !== 0;
 
             /* should probably be changed to use sense_trap(detect.c)
                so that trap can temporarily be forced to be shown and
@@ -2155,12 +2514,11 @@ export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spel
             newsym(x, y);
 
             if (!t_already_seen || hallu) {
-                const ttmpname = trapname(ttmp.ttyp, false);
-                const use_the = !hallu ? (ttmp.ttyp === VIBRATING_SQUARE
-                                          && Invocation_lev(u.uz))
-                                       : !rn2(4);
-                await You(`find ${use_the ? the(ttmpname) : an(ttmpname)}${
-                    use_the ? '!' : '.'}`);
+                ttmpname = trapname(ttmp.ttyp, false);
+                use_the = !hallu ? (ttmp.ttyp === VIBRATING_SQUARE
+                                    && Invocation_lev(u.uz))
+                                 : !rn2(4);
+                await You(`find ${use_the ? the(ttmpname) : an(ttmpname)}${use_the ? '!' : '.'}`);
                 learn_it = !hallu;
             }
         } /* t_at() */
@@ -2168,6 +2526,7 @@ export async function zap_map(x, y, obj) { /* zapped wand, or book for cast spel
 
     if (learn_it)
         learnwand(obj);
+    return;
 }
 
 // C ref: zap.c zappable()
@@ -2285,7 +2644,7 @@ export async function dozap() {
     if (!obj)
         return ECMD_CANCEL;
 
-    check_unpaid(obj);
+    await check_unpaid(obj);
 
     const need_dir = objects[obj.otyp].oc_dir !== NODIR;
     if (!(await zappable(obj))) {
@@ -2329,12 +2688,9 @@ export async function dozap() {
     return ECMD_TIME;
 }
 
-// C ref: shk.c check_unpaid() -> check_unpaid_usage(otmp, FALSE)
-export function check_unpaid(otmp) {
-    if (!otmp.unpaid || !game.u.ushops || !game.u.ushops[0]
-        || (otmp.spe <= 0 && objects[otmp.otyp].oc_charged))
-        return;
-    throw new Error('check_unpaid(): usage fee for unpaid item not ported yet');
+// C ref: shk.c check_unpaid()
+export async function check_unpaid(otmp) {
+    await check_unpaid_usage(otmp, false);
 }
 
 // C ref: zap.c boxlock_invent()
@@ -2645,7 +3001,38 @@ export async function zapyourself(obj, ordinary) {
         break;
     }
     case O_zy.SPE_STONE_TO_FLESH:
-        throw new Error('zapyourself(): stone to flesh on yourself not ported yet');
+        if (game.u.umonnum === PM_STONE_GOLEM) {
+            learn_it = true;
+            await polymon(PM_FLESH_GOLEM);
+        }
+        if (Stoned()) {
+            learn_it = true;
+            await fix_petrification(); /* saved! */
+        }
+        /* but at a cost.. */
+        for (let otmp = game.invent, onxt; otmp; otmp = onxt) {
+            onxt = otmp.nobj;
+            if (await bhito(otmp, obj))
+                learn_it = true;
+        }
+        /*
+         * It is possible that we can now merge some inventory.
+         * Do a highly paranoid merge.  Restart from the beginning until
+         * no merges.
+         */
+        for (let didmerge = true; didmerge;) {
+            didmerge = false;
+            for (let otmp = game.invent; !didmerge && otmp; otmp = otmp.nobj) {
+                if (otmp.owornmask)
+                    continue;
+                for (let onxt = otmp.nobj; onxt; onxt = onxt.nobj)
+                    if (merged({ otmp, obj: onxt })) {
+                        didmerge = true;
+                        break;
+                    }
+            }
+        }
+        break;
     default:
         /* impossible("zapyourself: object %d used?", obj->otyp) */
         break;
@@ -2692,14 +3079,14 @@ export async function weffects(obj) {
     await exercise(A_WIS, true);
     if (u.usteed && (objects[otyp].oc_dir !== NODIR) && !u.dx && !u.dy
         && (u.dz > 0)) {
-        throw new Error('weffects(): zap_steed() not ported yet');
+        disclose = await zap_steed(obj);
     } else if (objects[otyp].oc_dir === IMMEDIATE) {
         zapsetup(); /* reset obj_zapped */
         if (u.uswallow) {
             await bhitm(u.ustuck, obj);
             /* [how about `bhitpile(u.ustuck->minvent)' effect?] */
         } else if (u.dz) {
-            throw new Error('weffects(): zap_updown() not ported yet');
+            disclose = await zap_updown(obj);
         } else {
             const pobj = { obj };
             await bhit(u.dx, u.dy, rn1(8, 6), ZAPPED_WAND, bhitm, bhito, pobj);
@@ -2996,7 +3383,7 @@ function zap_hit(ac, type) { /* either hero cast spell type or 0 */
 
 // C ref: zap.c spell_damage_bonus()
 /* adjust damage of a hero's spell by Int and experience level */
-function spell_damage_bonus(
+export function spell_damage_bonus(
     dmg) { /* base amount to be adjusted by bonus or penalty */
     const intell = ACURR_ZP(A_INT_ZP);
 
@@ -3161,7 +3548,7 @@ export async function boomhit(obj, dx, dy) {
 
 // C ref: zap.c zhitm()
 /* returns damage to mon */
-async function zhitm(
+export async function zhitm(
     mon,     /* monster being hit */
     type,    /* zap or breath type */
     nd,      /* number of hit dice to use */
@@ -3880,28 +4267,75 @@ function revive_egg(obj) { /* nonnull */
 }
 
 // C ref: zap.c unturn_dead()
-/* try to revive all corpses and eggs carried by `mon' */
-function unturn_dead(mon) {
-    const is_u = (mon === game.youmonst);
-    const chain = is_u ? [] : (mon.minvent || []).slice().reverse();
-    if (is_u)
-        for (let o = game.invent; o; o = o.nobj)
-            chain.push(o);
-    const res = 0;
+export async function unturn_dead(mon) {
+    let otmp;
+    let mtmp2;
+    let owner = '', corpse = '';
+    let save_norevive;
+    let youseeit, different_type, is_u = (mon === game.youmonst);
+    let corpsenm, res = 0;
 
-    for (const otmp of chain) {
+    youseeit = is_u ? true : canseemon(mon);
+    const objs = [];
+    if (is_u)
+        for (otmp = game.invent; otmp; otmp = otmp.nobj)
+            objs.push(otmp);
+    else
+        objs.push(...(mon.minvent || []).slice().reverse());
+
+    for (otmp of objs) {
         if (otmp.otyp === EGG)
             revive_egg(otmp);
         if (otmp.otyp !== CORPSE)
             continue;
-        throw new Error('unturn_dead(): revive() not ported yet');
+        /* save the name; the object is liable to go away */
+        if (youseeit) {
+            corpse = corpse_xname(otmp, null, CXN_NORMAL);
+            /* shk_your/Shk_Your produces a value with a trailing space */
+            if (otmp.quan > 1) {
+                owner = "One of " + shk_your(otmp);
+            } else
+                owner = Shk_Your(otmp);
+        }
+        /* for a stack, only one is revived; if is_u, revive() calls
+           useup() which calls update_inventory() but not encumber_msg() */
+        corpsenm = otmp.corpsenm;
+        /* norevive applies to revive timer, not to explicit unturn_dead() */
+        save_norevive = otmp.norevive;
+        otmp.norevive = 0;
+
+        if ((mtmp2 = await revive(otmp, !game.context.mon_moving)) ) {
+            ++res;
+            /* might get revived as a zombie rather than corpse's monster */
+            different_type = (mtmp2.data !== mons[corpsenm]);
+            if (game.iflags.last_msg === PLNMSG_OBJ_GLOWS) {
+                /* when hero zaps undead turning at self (or breaks
+                   non-empty wand), revive() reports "[one of] your <mon>
+                   corpse[s] glows iridescently"; override saved corpse
+                   and owner names to say "It comes alive" [note: we did
+                   earlier setup because corpse gets used up but need to
+                   do the override here after revive() sets 'last_msg'] */
+                corpse = "It";
+                owner = '';
+            }
+            if (youseeit)
+                await pline(`${owner}${corpse} suddenly ${nonliving(mtmp2.data) ? "reanimates" : "comes alive"}${different_type ? " as " : ""}${different_type ? an(mon_pmname(mtmp2)) : ""}!`);
+            else if (canseemon(mtmp2))
+                await pline(`${Amonnam(mtmp2)} suddenly appears!`);
+        } else {
+            /* revival failed; corpse 'otmp' is intact */
+            otmp.norevive = save_norevive ? 1 : 0;
+        }
     }
+    if (is_u && res)
+        await encumber_msg();
+
     return res;
 }
 
 // C ref: zap.c unturn_you()
-async function unturn_you() {
-    unturn_dead(game.youmonst); /* hit carried corpses and eggs */
+export async function unturn_you() {
+    await unturn_dead(game.youmonst); /* hit carried corpses and eggs */
 
     if (is_undead_zp(game.youmonst.data)) {
         const HStun = game.u.uprops[STUNNED_ZP].intrinsic;
@@ -4227,8 +4661,16 @@ export async function melt_ice(x, y, msg) {
     newsym(x, y);
     if (cansee(x, y) || u_at(x, y))
         await Norep_zp(msg);
-    if ((otmp = sobj_at(O_zy.BOULDER, x, y)) !== null && otmp !== undefined)
-        throw new Error('melt_ice(): a boulder settling into the pool (boulder_hits_pool()) not ported yet');
+    if ((otmp = sobj_at(O_zy.BOULDER, x, y)) !== null && otmp !== undefined) {
+        if (cansee(x, y))
+            await pline(`${An(xname(otmp))} settles...`);
+        do {
+            obj_extract_self(otmp); /* boulder isn't being pushed */
+            await boulder_hits_pool(otmp, x, y, false);
+            /* try again if there's another boulder and pool didn't fill */
+        } while (is_pool(x, y) && (otmp = sobj_at(O_zy.BOULDER, x, y)));
+        newsym(x, y);
+    }
     if (u_at(x, y))
         await spoteffects_zp(true); /* possibly drown, notice objects */
     else if (is_pool(x, y) && (mtmp = m_at(x, y)) !== null && mtmp !== undefined)
@@ -4423,7 +4865,13 @@ export async function zap_over_floor(
                         await docrt();
                         g.vision_full_recalc = 1;
                     } else if (g.u.utrap && g.u.utraptype === TT_LAVA_ZP) {
-                        throw new Error('zap_over_floor(): hero stuck in cooling lava not ported yet');
+                        if (Passes_walls()) {
+                            await You("pass through the now-solid rock.");
+                            await reset_utrap(true);
+                        } else {
+                            set_utrap(rn1(50, 20), TT_INFLOOR);
+                            await You("are firmly stuck in the cooling rock.");
+                        }
                     }
                 } else if ((mon = m_at(x, y)) !== null && mon !== undefined) {
                     /* probably ought to do some hefty damage to any
@@ -4881,7 +5329,8 @@ export async function montraits(
         if (mtmp2.isshk) {
             /* neweshk(mtmp); *ESHK(mtmp) = *ESHK(mtmp2); ...; and
                replmon()'s replshk() */
-            throw new Error('montraits(): shopkeeper traits (replshk()) not ported yet');
+            (mtmp.mextra ||= {}).eshk = ESHK(mtmp2);
+            mtmp.isshk = 1;
         }
         replmon_rv(mtmp, mtmp2);
         newsym(mtmp2.mx, mtmp2.my); /* Might now be invisible */
@@ -5064,21 +5513,71 @@ export async function revive(corpse, by_hero) {
     if (by_hero) {
         /* costly_spot()/shop_keeper(), the "%s glows iridescently."
            message and stolen_value() */
-        throw new Error('revive(): by_hero shop handling not ported yet');
+        let shkp = null;
+
+        x = corpse.ox;
+        y = corpse.oy;
+        if (costly_spot(x, y)
+            && (carried(corpse) ? corpse.unpaid : !corpse.no_charge))
+            shkp = shop_keeper(in_rooms(x, y, SHOPBASE).charCodeAt(0) || 0);
+
+        if (cansee(x, y)) {
+            let buf = (one_of ? "one of " : "") + shk_your(corpse);
+            if (one_of)
+                corpse.quan++; /* force plural */
+            buf += corpse_xname(corpse, null, CXN_NO_PFX);
+            if (one_of) /* could be simplified to ''corpse->quan = 1L;'' */
+                corpse.quan--;
+            await pline(`${upstart(buf)} glows iridescently.`);
+            game.iflags.last_msg = PLNMSG_OBJ_GLOWS; /* usually for BUC change */
+        } else if (shkp) {
+            /* need some prior description of the corpse since
+               stolen_value() will refer to the object as "it" */
+            await pline("A corpse is resuscitated.");
+        }
+        /* don't charge for shopkeeper's own corpse if we just revived him */
+        if (shkp && mtmp !== shkp)
+            await stolen_value(corpse, x, y, !!shkp.mpeaceful, false);
     }
 
+    let use_corpse_name = true;
     /* handle recorporealization of an active ghost */
     if (has_omid_rv(corpse)) {
         const m_id = corpse.oextra?.omid || corpse.omid; /* OMID(corpse) */
         const ghost = (game.level.monsters || []).find(
             m => m.m_id === m_id && !m.dead); /* find_mid(m_id, FM_FMON) */
         if (ghost && ghost.data === mons_rv[PM_GHOST_RV])
-            throw new Error('revive(): ghost recorporealization not ported yet');
+        {
+            if (canseemon(ghost))
+                await pline(`${Monnam(ghost)} is suddenly drawn into its former body!`);
+            /* transfer the ghost's inventory along with it */
+            for (const otmp of (ghost.minvent || []).slice().reverse()) {
+                obj_extract_self(otmp);
+                add_to_minv(mtmp, otmp);
+            }
+            /* tame the revived monster if its ghost was tame */
+            if (ghost.mtame && !mtmp.mtame) {
+                if (await tamedog(mtmp, null, false)) {
+                    /* ghost's edog data is ignored */
+                    mtmp.mtame = ghost.mtame;
+                }
+            }
+            if (has_mgivenname(ghost)) {
+                mtmp = christen_monst_rv(mtmp, MGIVENNAME(ghost));
+                use_corpse_name = false;
+            }
+            if (ghost.mextra?.ebones) /* copy_mextra() */
+                (mtmp.mextra ||= {}).ebones = ghost.mextra.ebones;
+            /* was ghost, now alive, it's all very confusing */
+            mtmp.mconf = 1;
+            /* separate ghost monster no longer exists */
+            await mongone(ghost);
+        }
         free_omid_rv(corpse);
     }
 
     /* monster retains its name */
-    if (has_oname_rv(corpse) && !((mtmp.data.geno & G_UNIQ_RV) !== 0))
+    if (use_corpse_name && has_oname_rv(corpse) && !((mtmp.data.geno & G_UNIQ_RV) !== 0))
         mtmp = christen_monst_rv(mtmp, ONAME_rv(corpse));
     /* partially eaten corpse yields wounded monster */
     if (corpse.oeaten)
@@ -5277,8 +5776,8 @@ export async function revive_mon(arg, timeout) {
         let action;
 
         if (is_rider(mptr) && rn2(99)) { /* Rider usually tries again */
-            /* action = REVIVE_MON; when = rider_revival_time(body, TRUE); */
-            throw new Error('revive_mon(): rider_revival_time() not ported yet');
+            action = REVIVE_MON;
+            when = rider_revival_time(body, true);
         } else { /* rot this corpse away */
             if (!obj_has_timer_rv(body, ROT_CORPSE_RV))
                 await You_feel(`${is_rider(mptr) ? "much " : ""}less hassled.`);
@@ -5416,7 +5915,7 @@ export function cancel_item(obj) {
                 obj.otyp = O_ci.SPE_BLANK_PAPER;
                 /* cancelling a novel is more involved than a spellbook */
                 if (otyp === O_ci.SPE_NOVEL) /* old type */
-                    throw new Error('cancel_item(): blank_novel() not ported yet');
+                    blank_novel(obj);
             }
             break;
         case O_ci.POTION_CLASS:
@@ -5525,4 +6024,451 @@ export async function cancel_monst(mdef, obj, youattack, allow_cancel_kill, self
         }
     }
     return true;
+}
+
+// C ref: zap.c ubreatheu()
+export async function ubreatheu(mattk) {
+    const u = game.u;
+
+    let dtyp = 20 + mattk.adtyp - 1;      /* breath by hero */
+
+    await zhitu(dtyp, mattk.damn, flash_str(dtyp, true), u.ux, u.uy);
+}
+
+// C ref: zap.c zap_updown()
+async function zap_updown(obj) /* wand or spell, nonnull */
+{
+    const u = game.u;
+
+    let db, striking = false, disclose = { v: false }, map_zapped = false;
+    let x, y, xx, yy;
+    let ptmp;
+    let otmp;
+    let e;
+    let ttmp;
+    let stway = game.stairs;
+
+    /* some wands have special effects other than normal bhitpile */
+    /* drawbridge might change <u.ux,u.uy> */
+    x = xx = u.ux;     /* <x,y> is zap location */
+    y = yy = u.uy;     /* <xx,yy> is drawbridge (portcullis) position */
+    ttmp = t_at(x, y); /* trap if there is one */
+
+    switch (obj.otyp) {
+    case WAN_PROBING:
+        ptmp = 0;
+        if (u.dz < 0) {
+            await You(`probe towards the ${ceiling(x, y)}.`);
+        } else { /* down */
+            let surf;
+            let ltyp, rememberedltyp = update_mapseen_for(x, y);
+
+            ptmp += await bhitpile(obj, bhito, x, y, u.dz);
+            /* sequencing: zap_map() calls force_decor() for ice or furniture;
+               we need to call it before probing for buried objects */
+            ltyp = SURFACE_AT(x, y);
+            await zap_map(x, y, obj);
+            /*map_zapped = TRUE; // not needed due to early return*/
+            if (ltyp === ICE || IS_FURNITURE(ltyp)) {
+                surf = "it";
+                if (lastseentyp_array()[x][y] !== rememberedltyp)
+                    ptmp += 1;
+            } else {
+                surf = the(surface(x, y));
+            }
+            await You(`probe beneath ${surf}.`);
+            ptmp += await display_binventory(x, y, true);
+        }
+        if (!ptmp)
+            await Your("probe reveals nothing.");
+        return true; /* we've done our own bhitpile */
+    case WAN_OPENING:
+    case SPE_KNOCK:
+        while (stway) {
+            if (!stway.isladder && !stway.up
+                && stway.tolev.dnum === u.uz.dnum)
+                break;
+            stway = stway.next;
+        }
+        /* up or down, but at closed portcullis only */
+        if (is_db_wall(x, y) && (db = find_drawbridge(x, y))) {
+            await open_drawbridge(db.x, db.y);
+            disclose.v = true;
+        } else if (u.dz > 0 && stway && stway.sx === x && stway.sy === y
+                   /* can't use the stairs down to quest level 2 until
+                      leader "unlocks" them; give feedback if you try */
+                   && Is_qstart(u.uz) && !ok_to_quest()) {
+            await pline_The("stairs seem to ripple momentarily.");
+            disclose.v = true;
+        }
+        /* down will release you from bear trap or web */
+        if (u.dz > 0 && u.utrap) {
+            await openholdingtrap(game.youmonst, disclose);
+            /* down will trigger trapdoor, hole, or [spiked-] pit */
+        } else if (u.dz > 0 && !u.utrap) {
+            await openfallingtrap(game.youmonst, false, disclose);
+        }
+        break;
+    case WAN_STRIKING:
+    case SPE_FORCE_BOLT:
+        striking = true;
+        /*FALLTHROUGH*/
+        /*FALLTHRU*/
+    case WAN_LOCKING:
+    case SPE_WIZARD_LOCK:
+        /* down at open bridge or up or down at open portcullis */
+        if (((game.level.at(x, y).typ === DRAWBRIDGE_DOWN)
+                 ? (u.dz > 0)
+                 : (is_drawbridge_wall(x, y) >= 0 && !is_db_wall(x, y)))
+            && (db = find_drawbridge(x, y))) {
+            if (!striking)
+                await close_drawbridge(db.x, db.y);
+            else
+                await destroy_drawbridge(db.x, db.y);
+            disclose.v = true;
+        } else if (striking && u.dz < 0 && rn2(3) && !Is_airlevel(u.uz)
+                   && !Is_waterlevel(u.uz) && !Underwater()
+                   && !Is_qstart(u.uz)) {
+            let dmg;
+            /* similar to zap_dig() */
+            await pline(`A rock is dislodged from the ${ceiling(x, y)} and falls on your ${body_part(HEAD)}.`);
+            dmg = rnd(hard_helmet(game.uarmh) ? 2 : 6);
+            await losehp(Maybe_Half_Phys(dmg), "falling rock", KILLED_BY_AN);
+            if ((otmp = mksobj_at(ROCK, x, y, false, false)) ) {
+                xname(otmp); /* set dknown, maybe bknown */
+                stackobj(otmp);
+            }
+            newsym(x, y);
+        } else if (u.dz > 0 && ttmp) {
+            if (!striking && await closeholdingtrap(game.youmonst, disclose)) {
+                ; /* now stuck in web or bear trap */
+            } else if (striking && ttmp.ttyp === TRAPDOOR) {
+                /* striking transforms trapdoor into hole */
+                if (Blind() && !ttmp.tseen) {
+                    await pline(`${Something} beneath you shatters.`);
+                } else if (!ttmp.tseen) { /* => !Blind */
+                    await pline("There's a trapdoor beneath you; it shatters.");
+                } else {
+                    await pline("The trapdoor beneath you shatters.");
+                    disclose.v = true;
+                }
+                ttmp.ttyp = HOLE;
+                ttmp.tseen = 1;
+                newsym(x, y);
+                /* might fall down hole */
+                await dotrap(ttmp, NO_TRAP_FLAGS);
+            } else if (!striking && ttmp.ttyp === HOLE) {
+                /* locking transforms hole into trapdoor */
+                ttmp.ttyp = TRAPDOOR;
+                if (Blind() || !ttmp.tseen) {
+                    await pline(`Some ${is_ice(x, y) ? "frost" : "dust"} swirls beneath you.`);
+                } else {
+                    ttmp.tseen = 1;
+                    newsym(x, y);
+                    await pline("A trapdoor appears beneath you.");
+                    disclose.v = true;
+                }
+                /* hadn't fallen down hole; won't fall now */
+            }
+        }
+        break;
+    case SPE_STONE_TO_FLESH:
+        if (Is_airlevel(u.uz) || Is_waterlevel(u.uz) || Underwater()
+            || (Is_qstart(u.uz) && u.dz < 0)) {
+            await pline(nothing_happens);
+        } else if (u.dz < 0) { /* we should do more... */
+            await pline(`Blood drips on your ${body_part(FACE)}.`);
+        } else if (u.dz > 0 && !OBJ_AT(u.ux, u.uy)) {
+            /*
+            Print this message only if there wasn't an engraving
+            affected here.  If water or ice, act like waterlevel case.
+            */
+            e = engr_at(u.ux, u.uy);
+            if (!(e && e.engr_type === ENGRAVE)) {
+                if (is_pool(u.ux, u.uy) || is_ice(u.ux, u.uy))
+                    await pline(nothing_happens);
+                else
+                    await pline(`Blood ${is_lava(u.ux, u.uy) ? "boil" : "pool"}s ${Levitation() ? "beneath" : "at"} your ${makeplural(body_part(FOOT))}.`);
+            }
+        }
+        break;
+    default:
+        break;
+    }
+
+    if (u.dz > 0) {
+        /* zapping downward */
+        await bhitpile(obj, bhito, x, y, u.dz);
+
+        /* note: engraving handling that used to be here has been moved
+           to zap_map() */
+        if (!map_zapped)
+            await zap_map(x, y, obj);
+
+    } else if (u.dz < 0) {
+        /* zapping upward */
+
+        /* game flavor: if you're hiding under "something"
+         * a zap upward should hit that "something".
+         */
+        if (u.uundetected && hides_under(game.youmonst.data)) {
+            let hitit = 0;
+            otmp = vobj_at(u.ux, u.uy);
+
+            if (otmp)
+                hitit = await bhito(otmp, obj);
+            if (hitit) {
+                await hideunder_async(game.youmonst);
+                disclose.v = true;
+            }
+        }
+    }
+
+    return disclose.v;
+}
+
+// C ref: zap.c zap_steed()
+async function zap_steed(obj) /* wand or spell */
+{
+    const u = game.u;
+
+    let steedhit = false;
+
+    game.bhitpos.x = u.usteed.mx, game.bhitpos.y = u.usteed.my;
+    game.notonhead = false;
+    switch (obj.otyp) {
+    /*
+     * Wands that are allowed to hit the steed
+     * Carefully test the results of any that are
+     * moved here from the bottom section.
+     */
+    case WAN_PROBING:
+        await probe_monster(u.usteed);
+        learnwand(obj);
+        steedhit = true;
+        break;
+    case WAN_TELEPORTATION:
+    case SPE_TELEPORT_AWAY:
+        /* you go together */
+        await tele();
+        /* same criteria as when unmounted (zapyourself) */
+        if ((Teleport_control() && !Stunned()) || !couldsee(u.ux0, u.uy0)
+            || distu(u.ux0, u.uy0) >= 16)
+            learnwand(obj);
+        steedhit = true;
+        break;
+
+    /* Default processing via bhitm() for these */
+    case SPE_CURE_SICKNESS:
+    case WAN_MAKE_INVISIBLE:
+    case WAN_CANCELLATION:
+    case SPE_CANCELLATION:
+    case WAN_POLYMORPH:
+    case SPE_POLYMORPH:
+    case WAN_STRIKING:
+    case SPE_FORCE_BOLT:
+    case WAN_SLOW_MONSTER:
+    case SPE_SLOW_MONSTER:
+    case WAN_SPEED_MONSTER:
+    case SPE_HEALING:
+    case SPE_EXTRA_HEALING:
+    case SPE_DRAIN_LIFE:
+    case WAN_OPENING:
+    case SPE_KNOCK:
+        await bhitm(u.usteed, obj);
+        steedhit = true;
+        break;
+
+    default:
+        steedhit = false;
+        break;
+    }
+    return steedhit;
+}
+
+// C ref: zap.c stone_to_flesh_obj()
+async function stone_to_flesh_obj(obj) /* nonnull */
+{
+    const u = game.u;
+
+    let ptr;
+    let mon, shkp;
+    let item;
+    let oox, ooy;
+    let smell = false, golem_xform = false;
+    let res = 1; /* affected object by default */
+
+    if (objects[obj.otyp].oc_material !== MINERAL
+        && objects[obj.otyp].oc_material !== GEMSTONE)
+        return 0;
+    /* Heart of Ahriman usually resists; ordinary items rarely do */
+    if (obj_resists(obj, 2, 98))
+        return 0;
+
+    [oox, ooy] = get_obj_location(obj, 0) || [0, 0];
+    /* add more if stone objects are added... */
+    switch (objects[obj.otyp].oc_class) {
+    case ROCK_CLASS: /* boulders and statues */
+    case TOOL_CLASS: /* figurines */
+        if (obj.otyp === BOULDER) {
+            obj = await poly_obj(obj, ENORMOUS_MEATBALL);
+            smell = true;
+        } else if (obj.otyp === STATUE || obj.otyp === FIGURINE) {
+            ptr = mons[obj.corpsenm];
+            if (is_golem(ptr)) {
+                golem_xform = (ptr !== mons[PM_FLESH_GOLEM]);
+            } else if (vegetarian(ptr)) {
+                /* Don't animate monsters that aren't flesh */
+                obj = await poly_obj(obj, MEATBALL);
+                smell = true;
+                break;
+            }
+            if (obj.otyp === STATUE) {
+                /* animate_statue() forces all golems to become flesh golems */
+                mon = await animate_statue(obj, oox, ooy, ANIMATE_SPELL, null);
+            } else { /* (obj->otyp == FIGURINE) */
+                if (golem_xform)
+                    ptr = mons[PM_FLESH_GOLEM];
+                mon = makemon(ptr, oox, ooy, NO_MINVENT|MM_NOMSG);
+                if (mon) {
+                    if (costly_spot(oox, ooy)
+                        && (carried(obj) ? obj.unpaid : !obj.no_charge)) {
+                        shkp = shop_keeper((in_rooms(oox, ooy, SHOPBASE) || '').charCodeAt(0) || 0);
+                        await stolen_value(obj, oox, ooy,
+                                     (shkp && shkp.mpeaceful), false);
+                    }
+                    if (obj.timed)
+                        obj_stop_timers(obj);
+                    if (carried(obj))
+                        useup(obj);
+                    else
+                        delobj(obj);
+                    if (cansee(mon.mx, mon.my))
+                        await pline_The(`figurine ${golem_xform ? "turns to flesh and " : ""}animates!`);
+                }
+            }
+            if (mon) {
+                ptr = mon.data;
+                /* this golem handling is redundant... */
+                if (is_golem(ptr) && ptr !== mons[PM_FLESH_GOLEM])
+                    await newcham(mon, mons[PM_FLESH_GOLEM],
+                                   NC_VIA_WAND_OR_SPELL);
+            } else if ((ptr.geno & (G_NOCORPSE | G_UNIQ)) ) {
+                /* didn't revive but can't leave corpse either */
+                res = 0;
+            } else {
+                /* unlikely to get here since genociding monsters also
+                   sets the G_NOCORPSE flag; drop statue's contents */
+                while ((item = obj.cobj?.[0])) {
+                    bypass_obj(item); /* make stone-to-flesh miss it */
+                    obj_extract_self(item);
+                    place_object(item, oox, ooy);
+                }
+                obj = await poly_obj(obj, CORPSE);
+            }
+        } else { /* miscellaneous tool or unexpected rock... */
+            res = 0;
+        }
+        break;
+    /* maybe add weird things to become? */
+    case RING_CLASS: /* some of the rings are stone */
+        obj = await poly_obj(obj, MEAT_RING);
+        smell = true;
+        break;
+    case WAND_CLASS: /* marble wand */
+        obj = await poly_obj(obj, MEAT_STICK);
+        smell = true;
+        break;
+    case GEM_CLASS: /* stones & gems */
+        obj = await poly_obj(obj, MEATBALL);
+        smell = true;
+        break;
+    case WEAPON_CLASS: /* crysknife */
+        /*FALLTHROUGH*/
+        /*FALLTHRU*/
+    default:
+        res = 0;
+        break;
+    }
+     /* avoid 'assigned value not used' for poly_obj() calls */
+
+    if (smell) {
+        /* non-meat eaters smell meat, meat eaters smell its flavor;
+           monks are considered non-meat eaters regardless of behavior;
+           other roles are non-meat eaters if they haven't broken
+           vegetarian conduct yet (or if poly'd into non-carnivorous/
+           non-omnivorous form, regardless of whether it's herbivorous,
+           non-eating, or something stranger) */
+        if (Role_if(PM_MONK) || !u.uconduct.unvegetarian
+            || !carnivorous(game.youmonst.data))
+            await Norep("You smell the odor of meat.");
+        else
+            await Norep("You smell a delicious smell.");
+    }
+    newsym(oox, ooy);
+    return res;
+}
+
+// C ref: mkobj.c recreate_pile_at()
+function recreate_pile_at(x, y) {
+    const pile = floor_pile_at(x, y);
+
+    /* remove all objects at x,y, then place each of them back; boulders
+       go on top of the pile */
+    for (const otmp of pile)
+        obj_extract_self(otmp); /* remove_object() for floor */
+    for (const otmp of pile.reverse())
+        place_object(otmp, x, y);
+}
+
+// C ref: zap.c maybe_explode_trap()
+async function maybe_explode_trap(ttmp, otmp, learn_it) {
+    if (!ttmp || !otmp)
+        return;
+    if (otmp.otyp === WAN_CANCELLATION || otmp.otyp === SPE_CANCELLATION) {
+        let x = ttmp.tx, y = ttmp.ty;
+
+        if (undestroyable_trap(ttmp.ttyp)) {
+            await shieldeff(x, y);
+            if (cansee(x, y)) {
+                ttmp.tseen = 1;
+                newsym(x, y);
+                learn_it = true;
+            }
+        } else if (is_magical_trap(ttmp.ttyp)) {
+            let seeit = cansee(x, y);
+
+            /* note: this explosion mustn't destroy otmp */
+            await explode(x, y, -WAN_CANCELLATION,
+                    20 + d(3, 6), TRAP_EXPLODE, EXPL_MAGICAL);
+            deltrap(ttmp);
+            newsym(x, y);
+            if (seeit)
+                learn_it.v = true;
+        }
+    }
+}
+
+// C ref: zap.c blank_novel()
+function blank_novel(obj) {
+    ;
+    /* novelidx overloads corpsenm, not used for spellbooks */
+    obj.novelidx = 0;
+    delete obj.oname; /* get rid of [former] novel's title */
+    /* a blank spellbook weighs more than a novel; update obj's weight and
+       recursively the weight of any container holding it */
+    container_weight(obj);
+}
+
+// C ref: mkobj.c corpse_revive_type()
+function corpse_revive_type(obj) {
+    let revivetype = obj.corpsenm;
+    let mtmp;
+
+    if (has_omonst(obj) && ((mtmp = get_mtraits(obj, false)) )) {
+        /* mtmp is a temporary pointer to a monster's stored
+        attributes, not a real monster */
+        revivetype = mtmp.mnum;
+    }
+    return revivetype;
 }

@@ -169,7 +169,7 @@ import { LAND_MINE, BEARTRAP } from './objects.js';
 import { door_says } from './ext_events.js';
 
 /* C ref: invent.c update_inventory() -- no perm_invent window */
-function update_inventory() { }
+export function update_inventory() { }
 
 // C ref: dig.c pick_can_reach()
 function pick_can_reach(pick, x, y) {

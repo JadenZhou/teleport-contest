@@ -124,6 +124,9 @@ import { show_menu_controls as show_menu_controls_cm } from './pager.js';
 import { level_objects_at } from './mkobj.js';
 import { Jumping } from './youprop.js';
 import { ext_command } from './ext_events.js';
+import { MAXPCHARS } from './const.js';
+import { defsyms } from './pager.js';
+import { Is_astralevel, In_endgame, Is_sanctum, In_sokoban, In_V_tower } from './const.js';
 export { domove };
 
 // C ref: cmd.c extcmds_match() -- the indices of the extcmdlist[]
@@ -401,7 +404,7 @@ export function cmdq_add_dir(dx, dy, dz) {
 /* C ref: wintype.h CLICK_1, CLICK_2 */
 const CLICK_1 = 1, CLICK_2 = 2;
 /* C ref: defsym.h S_sink, S_fountain (defsyms[] indices) */
-const S_sink = 36, S_fountain = 37;
+export const S_sink = 36, S_fountain = 37;
 
 // C ref: cmd.c doherecmdmenu() -- #herecmdmenu command
 async function doherecmdmenu() {
@@ -2965,4 +2968,45 @@ export async function getdir(s) {
     if (!u.dz)
         confdir(false);
     return 1;
+}
+
+// C ref: drawing.c def_char_is_furniture()
+export function def_char_is_furniture(ch) {
+    /* note: these refer to defsyms[] order which is much different from
+       levl[][].typ order but both keep furniture in a contiguous block */
+    let first_furniture = "stair", last_furniture = "fountain";
+    let i;
+    let furniture = false;
+
+    for (i = 0; i < MAXPCHARS; ++i) {
+        if (!furniture) {
+            if (defsyms[i][1].startsWith(first_furniture))
+                furniture = true;
+        }
+        if (furniture) {
+            if (defsyms[i][0] === ch)
+                return i;
+            if ((defsyms[i][1] === last_furniture))
+                break; /* reached last furniture */
+        }
+    }
+    return -1;
+}
+
+// C ref: music.c generic_lvl_desc()
+export function generic_lvl_desc() {
+    const u = game.u;
+
+    if (Is_astralevel(u.uz))
+        return "astral plane";
+    else if (In_endgame(u.uz))
+        return "plane";
+    else if (Is_sanctum(u.uz))
+        return "sanctum";
+    else if (In_sokoban(u.uz))
+        return "puzzle";
+    else if (In_V_tower(u.uz))
+        return "tower";
+    else
+        return "dungeon";
 }

@@ -60,6 +60,8 @@ import { Deaf, Strangled, Blind } from './youprop.js';
 import { u_at, VAULT_GUARD_TIME } from './const.js';
 import { noit_mhis } from './mhitu.js';
 import { m_carrying } from './mthrowu.js';
+import { m_canseeu } from './monmove.js';
+import { GD_DESTROYGOLD } from './const.js';
 
 /* C ref: invent.c g_at() */
 export function g_at(x, y) {
@@ -1263,3 +1265,12 @@ export async function gd_move(grd) {
     return 1;
 }
 
+// C ref: vault.c vault_gd_watching()
+export function vault_gd_watching(activity) {
+    let guard = findgd();
+
+    if (guard && guard.mx && guard.mcansee && m_canseeu(guard)) {
+        if (activity === GD_EATGOLD || activity === GD_DESTROYGOLD)
+            guard.egd.witness = activity;
+    }
+}

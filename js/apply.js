@@ -337,6 +337,54 @@ import { Flying, Wwalking } from './youprop.js';
 import { is_pool } from './makemon.js';
 import { set_msg_xy } from './display.js';
 import { ext_object_used } from './ext_events.js';
+import { use_saddle } from './steed.js';
+import { use_crystal_ball } from './detect.js';
+import { Tobjnam, yname } from './objnam.js';
+import { GETOBJ_PROMPT, TIMEOUT, GETOBJ_EXCLUDE_INACCESS, HOMEMADE_TIN, nothing_happens, nothing_seems_to_happen,
+         NON_PM, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_AIR, KILLED_BY, FIG_TRANSFORM, IS_OBSTRUCTED, IS_TREE, AIR, CLOUD, LANDMINE, BEAR_TRAP, P_RIDING, FORCEBUNGLE } from './const.js';
+import { inaccessible_equipment } from './do_wear.js';
+import { hands_obj, useupf, addinv_nomerge, obfree } from './invent.js';
+import { make_glib } from './potion.js';
+import { rn1, rnl } from './rng.js';
+import { update_inventory } from './dig.js';
+import { floorfood } from './eat.js';
+import { something } from './dokick.js';
+import { is_rider, verysmall, bigmonst, strongmonst, passes_walls, throws_rocks, digests } from './mondata.js';
+import { revive_corpse } from './zap.js';
+import { mksobj,
+         weight, set_tin_variety, unsplitobj } from './mkobj.js';
+import { TIN, carried, EGG, LAND_MINE } from './objects.js';
+import { shop_keeper, add_damage } from './shk.js';
+import { PM_KILLER_BEE, PM_QUEEN_BEE } from './monsters.js';
+import { kill_egg, attach_egg_hatch_timeout, stop_timer, obj_to_any } from './timeout.js';
+import { setnotworn } from './worn.js';
+import { wield_tool } from './wield.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow,
+         tty_yn_function } from './wintty.js';
+import { ATR_NONE, NO_COLOR } from './terminal.js';
+import { vobj_at, cmap_to_glyph, stairway_at, Your } from './display.js';
+import { pickup_object } from './pickup.js';
+import { enexto, rloc_to } from './teleport.js';
+import { check_caitiff } from './uhitm.js';
+import { mon_nam } from './do_name.js';
+import { hurtle } from './dothrow.js';
+import { sgn } from './hacklib.js';
+import { spoteffects } from './hack.js';
+import { make_familiar } from './dog.js';
+import { may_passwall, is_lava } from './makemon.js';
+import { On_stairs } from './dogmove.js';
+import { trapname, maketrap, feeltrap, dotrap } from './trap.js';
+import { set_occupation } from './allmain.js';
+import { the } from './iactions.js';
+import { check_unpaid_usage } from './shk.js';
+import { start_timer } from './timeout.js';
+import { TIMER_OBJECT, M_AP_TYPE, M_AP_NOTHING } from './const.js';
+import { m_monnam, a_monnam } from './do_name.js';
+import { S_MIMIC, S_EEL } from './monsters.js';
+import { hides_under } from './mondata.js';
+import { locomotion, use_unpaid_trapobj } from './trap.js';
+import { You_see } from './display.js';
+import { inaccessible_msg } from './do_wear.js';
 
 // C ref: apply.c its_dead() -- the stethoscope applied to a corpse or
 // statue at <rx,ry>; returns TRUE if it gave a message
@@ -488,7 +536,7 @@ async function use_bell(obj) {
 
     } else {
         /* charged Bell of Opening */
-        consume_obj_charge(obj, true);
+        await consume_obj_charge(obj, true);
 
         if (u.uswallow) {
             if (!obj.cursed)
@@ -812,9 +860,9 @@ export async function dorub() {
         return ECMD_CANCEL;
     if (obj.oclass === O.GEM_CLASS || obj.oclass === O.FOOD_CLASS) {
         if (is_graystone(obj)) {
-            throw new Error('dorub(): use_stone() not ported yet');
+            return await use_stone(obj);
         } else if (obj.otyp === O.LUMP_OF_ROYAL_JELLY) {
-            throw new Error('dorub(): use_royal_jelly() not ported yet');
+            return await use_royal_jelly({ obj });
         } else {
             await pline("Sorry, I don't know how to use that.");
             return ECMD_OK;
@@ -837,8 +885,7 @@ export async function dorub() {
     if (uwep.otyp === MAGIC_LAMP) {
         if (uwep.spe > 0 && !rn2(3)) {
             /* check_unpaid_usage(uwep, TRUE): unusual item use */
-            if (uwep.unpaid && game.u.ushops && game.u.ushops[0])
-                throw new Error('dorub(): check_unpaid_usage() not ported yet');
+            await check_unpaid_usage(uwep, true);
             /* bones preparation:  perform the lamp transformation
                before releasing the djinni in case the latter turns out
                to be fatal (a hostile djinni has no chance to attack yet,
@@ -996,7 +1043,7 @@ async function do_break_wand(obj) {
      * the freeinv() below also hides it from setpaid() which causes problems.
      */
     if (obj.unpaid) {
-        check_unpaid_lp(obj); /* Extra charge for use */
+        await check_unpaid_lp(obj); /* Extra charge for use */
         costly_alteration_ap(obj, COST_DSTROY_BW);
     }
 
@@ -1430,13 +1477,18 @@ export async function doapply() {
     case CREAM_PIE:
         res = await use_cream_pie(obj);
         break;
-    case LUMP_OF_ROYAL_JELLY:
-        throw new Error('doapply(): use_royal_jelly() not ported yet');
+    case LUMP_OF_ROYAL_JELLY: {
+        const optr = { obj };
+        res = await use_royal_jelly(optr);
+        obj = optr.obj;
+        break;
+    }
     case BULLWHIP:
         res = await use_whip(obj);
         break;
     case O.GRAPPLING_HOOK:
-        throw new Error('doapply(): use_grapple() not ported yet');
+        res = await use_grapple(obj);
+        break;
     case O.LARGE_BOX:
     case O.CHEST:
     case O.ICE_BOX:
@@ -1449,7 +1501,8 @@ export async function doapply() {
         await bagotricks(obj, false, null);
         break;
     case O.CAN_OF_GREASE:
-        throw new Error('doapply(): use_grease() not ported yet');
+        res = await use_grease(obj);
+        break;
     case O.LOCK_PICK:
     case O.CREDIT_CARD:
     case O.SKELETON_KEY:
@@ -1460,12 +1513,14 @@ export async function doapply() {
         res = await use_pick_axe(obj);
         break;
     case O.TINNING_KIT:
-        throw new Error('doapply(): use_tinning_kit() not ported yet');
+        res = await use_tinning_kit(obj);
+        break;
     case O.LEASH:
         res = await use_leash(obj);
         break;
     case O.SADDLE:
-        throw new Error('doapply(): use_saddle() not ported yet');
+        res = await use_saddle(obj);
+        break;
     case O.MAGIC_WHISTLE:
         await use_magic_whistle(obj);
         break;
@@ -1519,16 +1574,24 @@ export async function doapply() {
     case O.TOWEL:
         res = await use_towel(obj);
         break;
-    case O.CRYSTAL_BALL:
-        throw new Error('doapply(): use_crystal_ball() not ported yet');
+    case O.CRYSTAL_BALL: {
+        const optr = { obj };
+        await use_crystal_ball(optr);
+        obj = optr.obj;
+        break;
+    }
     case O.MAGIC_MARKER:
         res = await dowrite(obj);
         break;
     case O.TIN_OPENER:
         res = await use_tin_opener(obj);
         break;
-    case O.FIGURINE:
-        throw new Error('doapply(): use_figurine() not ported yet');
+    case O.FIGURINE: {
+        const optr = { obj };
+        res = await use_figurine(optr);
+        obj = optr.obj;
+        break;
+    }
     case O.UNICORN_HORN: {
         const optr = { obj };
         await use_unicorn_horn(optr);
@@ -2179,7 +2242,7 @@ async function use_lamp(obj) {
         }
     } else {
         if (lamp) { /* lamp or lantern */
-            check_unpaid_lp(obj);
+            await check_unpaid_lp(obj);
             await pline(`${Shk_Your_lp(obj)}${lamp} is now on.`);
         } else { /* candle(s) */
             await pline(`${s_suffix(Yname2(obj))} flame${plur(obj.quan)} ${
@@ -2394,7 +2457,7 @@ async function light_cocktail(obj) { /* obj is a potion of oil */
         /* Normally, we shouldn't both partially and fully charge
          * for an item, but (Yendorian Fuel) Taxes are inevitable...
          */
-        check_unpaid(obj);
+        await check_unpaid(obj);
         /* SetVoice(shkp, 0, 80, 0) */
         await verbalize("That's in addition to the cost of the potion, of course.");
         await bill_dummy_object(obj);
@@ -2413,9 +2476,109 @@ async function light_cocktail(obj) { /* obj is a potion of oil */
 }
 
 // C ref: apply.c fig_transform()
-/* figurine timeout callback */
 export async function fig_transform(arg, timeout) {
-    throw new Error('fig_transform() not ported yet');
+    let figurine = arg.a_obj;
+    let mtmp;
+    const cc = {};
+    let cansee_spot, silent;
+    let redraw = false;
+    let suppress_see = false;
+    let monnambuf = '', carriedby = '';
+
+    if (!figurine) {
+        impossible("null figurine in fig_transform()");
+        return;
+    }
+    silent = (timeout !== game.moves); /* happened while away */
+    let okay_spot = get_obj_location(figurine, 0);
+    if (okay_spot)
+        [cc.x, cc.y] = okay_spot;
+    if (figurine.where === 'OBJ_INVENT' || figurine.where === 'OBJ_MINVENT')
+        okay_spot = enexto(cc, cc.x, cc.y, mons[figurine.corpsenm]);
+    if (!okay_spot || !await figurine_location_checks(figurine, cc, true)) {
+        /* reset the timer to try again later */
+        start_timer(rnd(5000), TIMER_OBJECT, FIG_TRANSFORM,
+                           obj_to_any(figurine));
+        return;
+    }
+
+    cansee_spot = cansee(cc.x, cc.y);
+    mtmp = await make_familiar(figurine, cc.x, cc.y, true);
+    if (mtmp) {
+        let and_vanish = '';
+        let mshelter = vobj_at(mtmp.mx, mtmp.my);
+
+        /* [m_monnam() yields accurate mon type, overriding hallucination] */
+        monnambuf = `${an(m_monnam(mtmp))}`;
+        if ((mtmp.minvis && !See_invisible())
+            || (mtmp.data.mlet === S_MIMIC
+                && M_AP_TYPE(mtmp) !== M_AP_NOTHING))
+            suppress_see = true;
+
+        if (mtmp.mundetected) {
+            if (hides_under(mtmp.data) && mshelter) {
+                and_vanish = ` and ${locomotion(mtmp.data, "crawl")} under ${doname(mshelter)}`;
+            } else if (mtmp.data.mlet === S_MIMIC
+                       || mtmp.data.mlet === S_EEL) {
+                suppress_see = true;
+            } else
+                and_vanish = " and vanish";
+        }
+
+        switch (figurine.where) {
+        case 'OBJ_INVENT':
+            if (Blind() || suppress_see)
+                await You_feel(`${something} ${locomotion(mtmp.data, "drop")} from your pack!`);
+            else
+                await You_see(`${monnambuf} ${locomotion(mtmp.data, "drop")} out of your pack${and_vanish}!`);
+            break;
+
+        case 'OBJ_FLOOR':
+            if (cansee_spot && !silent) {
+                set_msg_xy(cc.x, cc.y);
+                if (suppress_see)
+                    await pline(`${an(xname(figurine))} suddenly vanishes!`);
+                else
+                    await You_see(`a figurine transform into ${monnambuf}${and_vanish}!`);
+                redraw = true; /* update figurine's map location */
+            }
+            break;
+
+        case 'OBJ_MINVENT':
+            if (cansee_spot && !silent && !suppress_see) {
+                let mon;
+
+                mon = figurine.ocarry;
+                /* figurine carrying monster might be invisible */
+                if (canseemon(figurine.ocarry)
+                    && (!mon.wormno || cansee(mon.mx, mon.my)))
+                    carriedby = `${s_suffix(a_monnam(mon))} pack`;
+                else if (is_pool(mon.mx, mon.my))
+                    carriedby = "empty water";
+                else
+                    carriedby = "thin air";
+                await You_see(`${monnambuf} ${locomotion(mtmp.data, "drop")} out of ${carriedby}${and_vanish}!`);
+            }
+            break;
+//#if 0
+        case 'OBJ_MIGRATING':
+            break;
+//#endif
+
+        default:
+            impossible(`figurine came to life where? (${figurine.where})`);
+            break;
+        }
+    }
+    /* free figurine now */
+    if (carried(figurine)) {
+        useup(figurine);
+    } else {
+        obj_extract_self(figurine);
+        obfree(figurine, null);
+    }
+    if (redraw)
+        newsym(cc.x, cc.y);
 }
 
 // C ref: apply.c beautiful()
@@ -2877,7 +3040,7 @@ export async function use_whip(obj) {
 
     if (obj !== g.uwep) {
         if (await wield_tool_ap(obj, "lash")) {
-            /* cmdq_add_ec(CQ_CANNED, doapply);
+            /* cmdq_add_ec('doapply');
                cmdq_add_key(CQ_CANNED, obj->invlet); */
             if (!g.cmdq) g.cmdq = [];
             g.cmdq.push({ typ: 'ec', fn: 'doapply' });
@@ -3273,7 +3436,7 @@ export async function use_pole(obj, autohit) {
     }
     if (obj !== g.uwep) {
         if (await wield_tool_ap(obj, "swing")) {
-            cmdq_add_ec("doapply"); /* cmdq_add_ec(CQ_CANNED, doapply) */
+            cmdq_add_ec("doapply"); /* cmdq_add_ec('doapply') */
             cmdq_add_key(obj.invlet); /* cmdq_add_key(CQ_CANNED, obj->invlet) */
             return ECMD_TIME;
         }
@@ -3397,10 +3560,10 @@ export async function use_pole(obj, autohit) {
 }
 
 // C ref: invent.c consume_obj_charge()
-export function consume_obj_charge(obj,
+export async function consume_obj_charge(obj,
                             maybe_unpaid) { /* false if caller handles shop billing */
     if (maybe_unpaid)
-        check_unpaid_cam(obj);
+        await check_unpaid_cam(obj);
     obj.spe -= 1;
     /* if (obj->known) update_inventory(): no perm_invent */
 }
@@ -3439,7 +3602,7 @@ async function use_camera(obj) {
         await pline(nothing_happens_ap);
         return ECMD_TIME;
     }
-    consume_obj_charge(obj, true);
+    await consume_obj_charge(obj, true);
 
     if (obj.cursed && !rn2(2)) {
         await zapyourself_cam(obj, true);
@@ -3782,7 +3945,7 @@ export async function bagotricks(
         let mtmp;
         let creatcnt = 1, seecount = 0;
 
-        consume_obj_charge(bag, !tipping);
+        await consume_obj_charge(bag, !tipping);
 
         if (!rn2(23))
             creatcnt += rnd(7);
@@ -3840,7 +4003,7 @@ export async function hornoplenty(
         let obj;
         let what;
 
-        consume_obj_charge(horn, !tipping);
+        await consume_obj_charge(horn, !tipping);
         if (!rn2(13)) {
             obj = mkobj_hp(POTION_CLASS, false);
             if (O.objects[obj.otyp].oc_magic) {
@@ -3911,4 +4074,610 @@ export async function hornoplenty(
             makeknown(O.HORN_OF_PLENTY);
     }
     return objcount;
+}
+
+// C ref: apply.c use_grease()
+async function use_grease(obj) {
+    let otmp;
+
+    if (Glib()) {
+        await pline(`${Tobjnam(obj, "slip")} from your ${fingers_or_gloves(false)}.`);
+        await dropx(obj);
+        return ECMD_TIME;
+    }
+
+    if (obj.spe > 0) {
+        let oldglib;
+
+        if ((obj.cursed || Fumbling()) && !rn2(2)) {
+            await consume_obj_charge(obj, true);
+
+            await pline(`${Tobjnam(obj, "slip")} from your ${fingers_or_gloves(false)}.`);
+            await dropx(obj);
+            return ECMD_TIME;
+        }
+        otmp = await getobj("grease", grease_ok, GETOBJ_PROMPT);
+        if (!otmp)
+            return ECMD_CANCEL;
+        if (await inaccessible_msg(otmp, "grease"))
+            return ECMD_OK;
+        await consume_obj_charge(obj, true);
+
+        oldglib = (Glib() & TIMEOUT);
+        if (otmp !== hands_obj) {
+            await You(`cover ${yname(otmp)} with a thick layer of grease.`);
+            otmp.greased = 1;
+            if (obj.cursed && !nohands(game.youmonst.data)) {
+                make_glib(oldglib + rn1(6, 10)); /* + 10..15 */
+                await pline(`Some of the grease gets all over your ${fingers_or_gloves(true)}.`);
+            }
+        } else {
+            make_glib(oldglib + rn1(11, 5)); /* + 5..15 */
+            await You(`coat your ${fingers_or_gloves(true)} with grease.`);
+        }
+    } else {
+        if (obj.known)
+            await pline(`${Tobjnam(obj, "are")} empty.`);
+        else
+            await pline(`${Tobjnam(obj, "seem")} to be empty.`);
+    }
+    update_inventory();
+    return ECMD_TIME;
+}
+
+// C ref: apply.c grease_ok()
+function grease_ok(obj) {
+    if (!obj)
+        return GETOBJ_SUGGEST;
+
+    /* note: if changing the list of ungreasable objects, also change
+       special_throne_effect in sit.c */
+    if (obj.oclass === COIN_CLASS)
+        return GETOBJ_EXCLUDE;
+
+    if (inaccessible_equipment(obj, null, false))
+        return GETOBJ_EXCLUDE_INACCESS;
+
+    /* Possible extension: don't suggest greasing objects which are already
+     * greased. */
+    return GETOBJ_SUGGEST;
+}
+
+// C ref: apply.c use_tinning_kit()
+async function use_tinning_kit(obj) {
+    const u = game.u;
+
+    let corpse, can;
+    let mptr;
+
+    /* This takes only 1 move.  If this is to be changed to take many
+     * moves, we've got to deal with decaying corpses...
+     */
+    if (obj.spe <= 0) {
+        await You("seem to be out of tins.");
+        return;
+    }
+    if (!(corpse = await floorfood("tin", 2)))
+        return;
+    if (corpse.oeaten) {
+        await You(`cannot tin ${something} which is partly eaten.`);
+        return;
+    }
+    mptr = mons[corpse.corpsenm];
+    if (touch_petrifies(mptr) && !Stone_resistance() && !game.uarmg) {
+        let kbuf = '';
+        let corpse_name = an(cxname(corpse));
+
+        if (poly_when_stoned(game.youmonst.data)) {
+            await You(`tin ${corpse_name} without wearing gloves.`);
+            kbuf[0] = '\0';
+        } else {
+            await pline(`Tinning ${corpse_name} without wearing gloves is a fatal mistake...`);
+            kbuf = `trying to tin ${corpse_name} without gloves`;
+        }
+        await instapetrify(kbuf);
+    }
+    if (is_rider(mptr)) {
+        if (await revive_corpse(corpse))
+            await verbalize("Yes...  But War does not preserve its enemies...");
+        else
+            await pline_The("corpse evades your grasp.");
+        return;
+    }
+    if (mptr.cnutrit === 0) {
+        await pline("That's too insubstantial to tin.");
+        return;
+    }
+    await consume_obj_charge(obj, true);
+
+    if ((can = mksobj(TIN, false, false)) ) {
+        let you_buy_it = "You tin it, you bought it!";
+
+        can.corpsenm = corpse.corpsenm;
+        can.cursed = obj.cursed;
+        can.blessed = obj.blessed;
+        can.owt = weight(can);
+        can.known = 1;
+        /* Mark tinned tins. No spinach allowed... */
+        set_tin_variety(can, HOMEMADE_TIN);
+        if (carried(corpse)) {
+            if (corpse.unpaid) {
+                let shkp = shop_keeper(in_rooms(
+                                                       u.ux, u.uy, SHOPBASE));
+
+                
+                await verbalize(you_buy_it);
+            }
+            useup(corpse);
+        } else {
+            if (costly_spot(corpse.ox, corpse.oy) && !corpse.no_charge) {
+                let shkp = shop_keeper(in_rooms(corpse.ox, corpse.oy, SHOPBASE));
+
+                
+                await verbalize(you_buy_it);
+            }
+            await useupf(corpse, 1);
+        }
+        await hold_another_object(can, "You make, but cannot pick up, %s.",
+                                   doname(can), null);
+    } else
+        impossible("Tinning failed.");
+}
+
+// C ref: apply.c use_royal_jelly()
+async function use_royal_jelly(optr) {
+    let oldcorpsenm;
+    let was_timed;
+    let eobj, obj = optr.obj;
+    let splitit = (obj.quan > 1);
+
+    if (splitit)
+        obj = splitobj(obj, 1);
+    /* remove from inventory so that it won't be offered as a choice
+       to rub on itself */
+    freeinv(obj);
+
+    /* right now you can rub one royal jelly on an entire stack of eggs */
+    eobj = await getobj("rub the royal jelly on", jelly_ok, GETOBJ_PROMPT);
+    if (!eobj) {
+        if (splitit) {
+            unsplitobj(obj);
+            update_inventory(); /* freeinv() updated perminv w/ obj omitted */
+        } else {
+            /* this lump was already separate; pervent merge */
+            await addinv_nomerge(obj); /* put unused lump back; updates perminv */
+        }
+        return ECMD_CANCEL;
+    }
+
+    await You(`smear royal jelly all over ${yname(eobj)}.`);
+    useup_jelly: {
+    if (eobj.otyp !== EGG) {
+        await pline(nothing_happens);
+        break useup_jelly;
+    }
+
+    oldcorpsenm = eobj.corpsenm;
+    if (eobj.corpsenm === PM_KILLER_BEE)
+        eobj.corpsenm = PM_QUEEN_BEE;
+
+    if (obj.cursed) {
+        if (eobj.timed || eobj.corpsenm !== oldcorpsenm)
+            await pline(`The ${xname(eobj)} ${otense(eobj, "quiver")} feebly.`);
+        else
+            await pline(`${nothing_seems_to_happen}`);
+        kill_egg(eobj);
+        break useup_jelly;
+    }
+
+    was_timed = eobj.timed;
+    if (eobj.corpsenm !== NON_PM) {
+        if (!eobj.timed)
+            attach_egg_hatch_timeout(eobj, 0);
+        /* blessed royal jelly will make the hatched creature think
+           you're the parent - but has no effect if you laid the egg */
+        if (obj.blessed && !eobj.spe)
+            eobj.spe = 2;
+    }
+
+    if ((eobj.timed && !was_timed) || eobj.spe === 2
+        || eobj.corpsenm !== oldcorpsenm)
+        await pline(`The ${xname(eobj)} ${otense(eobj, "quiver")} briefly.`);
+    else
+        await pline(`${nothing_seems_to_happen}`);
+    }
+    /* not useup() because we've already done freeinv() */
+    setnotworn(obj);
+    obfree(obj, null);
+    optr.obj = null;
+    return ECMD_TIME;
+}
+
+// C ref: apply.c jelly_ok()
+function jelly_ok(obj) {
+    if (obj && obj.otyp === EGG)
+        return GETOBJ_SUGGEST;
+
+    return GETOBJ_EXCLUDE;
+}
+
+// C ref: apply.c use_grapple()
+async function use_grapple(obj) {
+    const u = game.u;
+
+    let res = ECMD_OK, typ, tohit;
+    let save_confirm;
+    const cc = {};
+    let mtmp;
+    let otmp;
+
+    /* Are you allowed to use the hook? */
+    if (u.uswallow) {
+        await pline(not_enough_room);
+        return ECMD_OK;
+    }
+    if (obj !== game.uwep) {
+        /* "cast": grappling hook evolved from slash'em's fishing pole */
+        if (await wield_tool(obj, "cast")) {
+            cmdq_add_ec('doapply');
+            cmdq_add_key(obj.invlet);
+            return ECMD_TIME;
+        }
+        return ECMD_OK;
+    }
+    /* assert(obj == uwep); */
+
+    /* Prompt for a location */
+    await pline(where_to_hit);
+    cc.x = u.ux;
+    cc.y = u.uy;
+    await getpos_sethilite(display_grapple_positions, can_grapple_location);
+    if (await getpos(cc, true, "the spot to hit") < 0)
+        /* ESC; uses turn iff grapnel became wielded */
+        return (res | ECMD_CANCEL);
+
+    /* Calculate range; unlike use_pole(), there's no minimum for range */
+    typ = uwep_skill_type();
+    if (distu(cc.x, cc.y) > grapple_range()) {
+        await pline("Too far!");
+        return res;
+    } else if (!cansee(cc.x, cc.y)) {
+        await You(cant_see_spot);
+        return res;
+    } else if (!couldsee(cc.x, cc.y)) { /* Eyes of the Overworld */
+        await You(cant_reach);
+        return res;
+    }
+
+    /* What do you want to hit? */
+    tohit = rn2(5);
+    if (typ !== P_NONE && P_SKILL(typ) >= P_SKILLED) {
+        const tmpwin = tty_create_nhwindow(NHW_MENU), where = surface(cc.x, cc.y);
+        const what = [`an object on the ${where}`, "a monster", `the ${where}`];
+
+        tty_start_menu(tmpwin, MENU_BEHAVE_STANDARD);
+        for (let k = 0; k < 3; k++) /* 1 is an object, as in the switch below */
+            tty_add_menu(tmpwin, null, k + 2, 0, 0, ATR_NONE, NO_COLOR, what[k],
+                         MENU_ITEMFLAGS_NONE);
+        tty_end_menu(tmpwin, "Aim for what?");
+        tohit = rn2(4);
+        const res = await tty_select_menu(tmpwin, PICK_ONE);
+        if (res.n > 0 && rn2(P_SKILL(typ) > P_SKILLED ? 20 : 2))
+            tohit = (res.selected[0].item ?? res.selected[0]) - 1;
+        await tty_destroy_nhwindow(tmpwin);
+    }
+
+    /* possibly scuff engraving at your feet;
+       any engraving at the target location is unaffected */
+    if (tohit === 2 || !rn2(2))
+        u_wipe_engr(rnd(2));
+
+    /* What did you hit? */
+    switch (tohit) {
+    case 0: /* Trap */
+        /* FIXME -- untrap needs to deal with non-adjacent traps */
+        break;
+    case 1: /* Object */
+        if ((otmp = vobj_at(cc.x, cc.y)) ) {
+            await You(`snag an object from the ${surface(cc.x, cc.y)}!`);
+            await pickup_object(otmp, 1, false);
+            /* If pickup fails, leave it alone */
+            newsym(cc.x, cc.y);
+            return ECMD_TIME;
+        }
+        break;
+    case 2: /* Monster */
+        game.bhitpos = { ...cc };
+        if ((mtmp = m_at(cc.x, cc.y)) === null)
+            break;
+        game.notonhead = (game.bhitpos.x !== mtmp.mx || game.bhitpos.y !== mtmp.my);
+        save_confirm = game.flags.confirm;
+        if (verysmall(mtmp.data) && !rn2(4)
+            && enexto(cc, u.ux, u.uy, null)) {
+            game.flags.confirm = false;
+            await attack_checks(mtmp, game.uwep);
+            game.flags.confirm = save_confirm;
+            await check_caitiff(mtmp); /* despite fact there's no damage */
+            await You(`pull in ${mon_nam(mtmp)}!`);
+            mtmp.mundetected = 0;
+            await rloc_to(mtmp, cc.x, cc.y);
+            return ECMD_TIME;
+        } else if ((!bigmonst(mtmp.data) && !strongmonst(mtmp.data))
+                   || rn2(4)) {
+            game.flags.confirm = false;
+            await attack_checks(mtmp, game.uwep);
+            game.flags.confirm = save_confirm;
+            await thitmonst(mtmp, game.uwep);
+            return ECMD_TIME;
+        }
+        /*FALLTHROUGH*/
+    /*FALLTHRU*/
+    case 3: /* Surface */
+        if (IS_AIR(game.level.at(cc.x, cc.y).typ) || is_pool(cc.x, cc.y))
+            await pline_The(`hook slices through the ${surface(cc.x, cc.y)}.`);
+        else {
+            await You(`are yanked toward the ${surface(cc.x, cc.y)}!`);
+            await hurtle(sgn(cc.x - u.ux), sgn(cc.y - u.uy), 1, false);
+            await spoteffects(true);
+        }
+        return ECMD_TIME;
+    default: /* Yourself (oops!) */
+        if (P_SKILL(typ) <= P_BASIC) {
+            await You("hook yourself!");
+            await losehp(Maybe_Half_Phys(rn1(10, 10)), "a grappling hook",
+                   KILLED_BY);
+            return ECMD_TIME;
+        }
+        break;
+    }
+    await pline(nothing_happens);
+    return ECMD_TIME;
+}
+
+// C ref: apply.c grapple_range()
+function grapple_range() {
+    let typ = uwep_skill_type();
+    let max_range = 4;
+
+    if (typ === P_NONE || P_SKILL(typ) <= P_BASIC)
+        max_range = 4;
+    else if (P_SKILL(typ) === P_SKILLED)
+        max_range = 5;
+    else
+        max_range = 8;
+    return max_range;
+}
+
+// C ref: apply.c can_grapple_location()
+function can_grapple_location(x, y) {
+    return (isok(x, y) && cansee(x, y) && distu(x, y) <= grapple_range());
+}
+
+// C ref: apply.c display_grapple_positions()
+async function display_grapple_positions(on_off) {
+    const u = game.u;
+
+    let x, y, dx, dy;
+
+    if (on_off) {
+        /* on */
+        await tmp_at(DISP_BEAM, 0); /* cmap_to_glyph(S_goodpos) */
+        for (dx = -3; dx <= 3; dx++)
+            for (dy = -3; dy <= 3; dy++) {
+                x = dx + u.ux;
+                y = dy + u.uy;
+                if (can_grapple_location(x, y) && !u_at(x, y)) {
+                    await tmp_at(x, y);
+                }
+            }
+    } else {
+        /* off */
+        await tmp_at(DISP_END, 0);
+    }
+}
+
+// C ref: apply.c use_figurine()
+async function use_figurine(optr) {
+    const u = game.u;
+
+    let obj = optr.obj;
+    let x, y;
+    const cc = {};
+
+    if (u.uswallow) {
+        /* can't activate a figurine while swallowed */
+        if (!await figurine_location_checks(obj, null, false))
+            return ECMD_OK;
+    }
+    if (!await getdir(null)) {
+        game.context.move = game.multi = 0;
+        return ECMD_CANCEL;
+    }
+    x = u.ux + u.dx;
+    y = u.uy + u.dy;
+    cc.x = x;
+    cc.y = y;
+    /* Passing FALSE arg here will result in messages displayed */
+    if (!await figurine_location_checks(obj, cc, false))
+        return ECMD_TIME;
+    await You(`${(u.dx || u.dy) ? "set the figurine beside you" : (Is_airlevel(u.uz) || Is_waterlevel(u.uz) || is_pool(cc.x, cc.y)) ? "release the figurine" : (u.dz < 0 ? "toss the figurine into the air" : "set the figurine on the ground")} and it ${Blind() ? "supposedly " : ""}transforms.`);
+    await make_familiar(obj, cc.x, cc.y, false);
+    stop_timer(FIG_TRANSFORM, obj_to_any(obj));
+    useup(obj);
+    if (Blind())
+        map_invisible(cc.x, cc.y);
+    optr.obj = null;
+    return ECMD_TIME;
+}
+
+// C ref: apply.c figurine_location_checks()
+async function figurine_location_checks(obj, cc, quietly) {
+    const u = game.u;
+
+    let x, y;
+
+    if (carried(obj) && u.uswallow) {
+        if (!quietly)
+            await You("don't have enough room in here.");
+        return false;
+    }
+    x = cc ? cc.x : u.ux;
+    y = cc ? cc.y : u.uy;
+    if (!isok(x, y)) {
+        if (!quietly)
+            await You("cannot put the figurine there.");
+        return false;
+    }
+    if (IS_OBSTRUCTED(game.level.at(x, y).typ)
+        && !(passes_walls(mons[obj.corpsenm]) && may_passwall(x, y))) {
+        if (!quietly)
+            await You(`cannot place a figurine in ${IS_TREE(game.level.at(x, y).typ) ? "a tree" : "solid rock"}!`);
+        return false;
+    }
+    if (sobj_at(BOULDER, x, y) && !passes_walls(mons[obj.corpsenm])
+        && !throws_rocks(mons[obj.corpsenm])) {
+        if (!quietly)
+            await You("cannot fit the figurine on the boulder.");
+        return false;
+    }
+    return true;
+}
+
+// C ref: apply.c use_trap()
+async function use_trap(otmp) {
+    const u = game.u;
+
+    let ttyp, tmp;
+    let what = null;
+    let buf = '';
+    let levtyp = game.level.at(u.ux, u.uy).typ;
+    let occutext = "setting the trap";
+
+    if (nohands(game.youmonst.data))
+        what = "without hands";
+    else if (Stunned())
+        what = "while stunned";
+    else if (u.uswallow)
+        what = digests(u.ustuck.data) ? "while swallowed" : "while engulfed";
+    else if (Underwater())
+        what = "underwater";
+    else if (Levitation())
+        what = "while levitating";
+    else if (is_pool(u.ux, u.uy))
+        what = "in water";
+    else if (is_lava(u.ux, u.uy))
+        what = "in lava";
+    else if (On_stairs(u.ux, u.uy)) {
+        let stway = stairway_at(u.ux, u.uy);
+        what = stway.isladder ? "on the ladder" : "on the stairs";
+    } else if (IS_FURNITURE(levtyp) || IS_OBSTRUCTED(levtyp)
+             || closed_door(u.ux, u.uy) || t_at(u.ux, u.uy))
+        what = "here";
+    else if (Is_airlevel(u.uz) || Is_waterlevel(u.uz))
+        what = (levtyp === AIR)
+                   ? "in midair"
+                   : (levtyp === CLOUD)
+                         ? "in a cloud"
+                         : "in this place"; /* Air/Water Plane catch-all */
+    if (what) {
+        await You_cant(`set a trap ${what}!`);
+        reset_trapset();
+        return;
+    }
+    ttyp = (otmp.otyp === LAND_MINE) ? LANDMINE : BEAR_TRAP;
+    if (otmp === game.trapinfo.tobj && u_at(game.trapinfo.tx, game.trapinfo.ty)) {
+        await You(`resume setting ${shk_your(otmp)}${trapname(ttyp, false)}.`);
+        set_occupation(set_trap, occutext, 0);
+        return;
+    }
+    game.trapinfo.tobj = otmp;
+    game.trapinfo.tx = u.ux, game.trapinfo.ty = u.uy;
+    tmp = ACURR(A_DEX);
+    game.trapinfo.time_needed =
+        (tmp > 17) ? 2 : (tmp > 12) ? 3 : (tmp > 7) ? 4 : 5;
+    if (Blind())
+        game.trapinfo.time_needed *= 2;
+    tmp = ACURR(A_STR);
+    if (ttyp === BEAR_TRAP && tmp < 18)
+        game.trapinfo.time_needed += (tmp > 12) ? 1 : (tmp > 7) ? 2 : 4;
+    /*[fumbling and/or confusion and/or cursed object check(s)
+       should be incorporated here instead of in set_trap]*/
+    if (u.usteed && P_SKILL(P_RIDING) < P_BASIC) {
+        let chance;
+
+        if (Fumbling() || otmp.cursed)
+            chance = (rnl(10) > 3);
+        else
+            chance = (rnl(10) > 5);
+        await You(`aren't very skilled at reaching from ${mon_nam(u.usteed)}.`);
+        buf = `Continue your attempt to set ${the(trapname(ttyp, false))}?`;
+        if (await tty_yn_function(buf, "yn", 'n') === 'y') {
+            if (chance) {
+                switch (ttyp) {
+                case LANDMINE: /* set it off */
+                    game.trapinfo.time_needed = 0;
+                    game.trapinfo.force_bungle = true;
+                    break;
+                case BEAR_TRAP: /* drop it without arming it */
+                    reset_trapset();
+                    await You(`drop ${the(trapname(ttyp, false))}!`);
+                    await dropx(otmp);
+                    return;
+                }
+            }
+        } else {
+            reset_trapset();
+            return;
+        }
+    }
+    await You(`begin setting ${shk_your(otmp)}${trapname(ttyp, false)}.`);
+    await use_unpaid_trapobj(otmp, u.ux, u.uy);
+    set_occupation(set_trap, occutext, 0);
+    return;
+}
+
+// C ref: apply.c set_trap()
+async function set_trap() {
+    const u = game.u;
+
+    let otmp = game.trapinfo.tobj;
+    let ttmp;
+    let ttyp;
+
+    if (!otmp || !carried(otmp) || !u_at(game.trapinfo.tx, game.trapinfo.ty)) {
+        /* trap object might have been stolen or hero teleported */
+        reset_trapset();
+        return 0;
+    }
+
+    if (--game.trapinfo.time_needed > 0)
+        return 1; /* still busy */
+
+    ttyp = (otmp.otyp === LAND_MINE) ? LANDMINE : BEAR_TRAP;
+    ttmp = maketrap(u.ux, u.uy, ttyp);
+    if (ttmp) {
+        ttmp.madeby_u = 1;
+        feeltrap(ttmp);
+        if (in_rooms(u.ux, u.uy, SHOPBASE)) {
+            add_damage(u.ux, u.uy, 0); /* schedule removal */
+        }
+        if (!game.trapinfo.force_bungle)
+            await You(`finish arming ${the(trapname(ttyp, false))}.`);
+        if (((otmp.cursed || Fumbling()) && (rnl(10) > 5))
+            || game.trapinfo.force_bungle)
+            await dotrap(ttmp,
+                   (game.trapinfo.force_bungle ? FORCEBUNGLE : 0));
+    } else {
+        /* this shouldn't happen */
+        await Your("trap setting attempt fails.");
+    }
+    useup(otmp);
+    reset_trapset();
+    return 0;
+}
+
+// C ref: apply.c reset_trapset()
+function reset_trapset() {
+    game.trapinfo.tobj = 0;
+    game.trapinfo.force_bungle = 0;
 }

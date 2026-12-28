@@ -467,7 +467,7 @@ export function u_wipe_engr(cnt) {
 
 /* C ref: obj.h is_blade(); objclass.h is_boots(); artifact.h is_art() */
 /* C ref: rm.h SURFACE_AT() */
-function SURFACE_AT(x, y) {
+export function SURFACE_AT(x, y) {
     const lev = game.level.at(x, y);
     return (lev.typ === DRAWBRIDGE_UP) ? db_under_typ(lev.drawbridgemask || 0)
                                        : lev.typ;
@@ -807,7 +807,7 @@ async function doengrave_sfx_item(de) {
      */
     case WAND_CLASS:
         if (await zappable(de.otmp)) {
-            check_unpaid(de.otmp);
+            await check_unpaid(de.otmp);
             if (de.otmp.cursed && !rn2(WAND_BACKFIRE_CHANCE)) {
                 throw new Error('doengrave_sfx_item(): wand_explode() not ported yet');
             }

@@ -85,6 +85,18 @@ import { haseyes as haseyes_wd } from './mondata.js';
 import { body_part as body_part_wd } from './insight.js';
 import { EYE as EYE_WD } from './const.js';
 import { pline_mon } from './display.js';
+import { MM_IGNOREWATER, MM_NOMSG, CORPSTAT_GENDER, CORPSTAT_FEMALE, MM_FEMALE, CORPSTAT_MALE, MM_MALE,
+         has_oname, ONAME } from './const.js';
+import { pline_The, You } from './display.js';
+import { is_pool } from './makemon.js';
+import { minliquid } from './mon.js';
+import { free_emin } from './minion.js';
+import { G_EXTINCT, MAXMONNO } from './const.js';
+import { mbirth_limit, rndmonst_adj } from './makemon.js';
+import { spell_skilltype } from './spell.js';
+import { SPE_CREATE_FAMILIAR } from './objects.js';
+import { P_SKILL } from './weapon.js';
+import { There } from './display.js';
 
 const DF_ALL = 0x04; /* hack.h */
 
@@ -1109,4 +1121,113 @@ export async function wary_dog(mtmp, was_dead) {
             edog.apport = 5;
         } /* else lifesaved, so retain current values */
     }
+}
+
+// C ref: dog.c make_familiar()
+export async function make_familiar(otmp, x, y, quietly) {
+    let pm;
+    let mtmp = 0;
+    let chance, trycnt = 100;
+    let reallytame = true;
+
+    do {
+        let mmflags;
+        let cgend;
+
+        if (!(pm = await pick_familiar_pm(otmp, quietly)))
+            break;
+
+        mmflags = MM_EDOG | MM_IGNOREWATER | NO_MINVENT | MM_NOMSG;
+        cgend = otmp ? (otmp.spe & CORPSTAT_GENDER) : 0;
+        mmflags |= ((cgend === CORPSTAT_FEMALE) ? MM_FEMALE
+                    : (cgend === CORPSTAT_MALE) ? MM_MALE : 0);
+
+        mtmp = makemon(pm, x, y, mmflags);
+        if (otmp) { /* figurine */
+            if (!mtmp) {
+                /* monster has been genocided or target spot is occupied */
+                if (!quietly)
+                    await pline_The("figurine writhes and then shatters into pieces!");
+                break;
+            } else if (mtmp.isminion) {
+                /* Fixup for figurine of an Angel:  makemon() is willing to
+                   create a random Angel as either an ordinary monster or as
+                   a minion of random allegiance.  We don't want the latter
+                   here in case it successfully becomes a pet. */
+                mtmp.isminion = 0;
+                free_emin(mtmp);
+                /* [This could and possibly should be redone as a new
+                   MM_flag passed to makemon() to suppress making a minion
+                   so that no post-creation fixup would be needed.] */
+            }
+        }
+    } while (!mtmp && --trycnt > 0);
+
+    if (!mtmp)
+        return null;
+
+    if (is_pool(mtmp.mx, mtmp.my) && await minliquid(mtmp))
+        return null;
+
+    if (otmp) { /* figurine; resulting monster might not become a pet */
+        chance = rn2(10); /* 0==tame, 1==peaceful, 2==hostile */
+        if (chance > 2)
+            chance = otmp.blessed ? 0 : !otmp.cursed ? 1 : 2;
+        /* 0,1,2:  b=80%,10,10; nc=10%,80,10; c=10%,10,80 */
+        if (chance > 0) {
+            reallytame = false; /* not tame after all */
+            if (chance === 2) {  /* hostile (cursed figurine) */
+                if (!quietly)
+                    await You("get a bad feeling about this.");
+                mtmp.mpeaceful = 0;
+                set_malign(mtmp);
+            }
+        }
+        /* if figurine has been named, give same name to the monster */
+        if (has_oname(otmp))
+            mtmp = christen_monst(mtmp, ONAME(otmp));
+    }
+    if (reallytame)
+        initedog(mtmp, true);
+    mtmp.msleeping = 0;
+    set_malign(mtmp); /* more alignment changes */
+    newsym(mtmp.mx, mtmp.my);
+
+    /* must wield weapon immediately since pets will otherwise drop it */
+    if (mtmp.mtame && attacktype(mtmp.data, AT_WEAP)) {
+        mtmp.weapon_check = NEED_HTH_WEAPON;
+        await mon_wield_item(mtmp);
+    }
+    return mtmp;
+}
+
+// C ref: dog.c pick_familiar_pm()
+async function pick_familiar_pm(otmp, quietly) {
+    let pm = null;
+
+    if (otmp) { /* figurine; otherwise spell */
+        let mndx = otmp.corpsenm;
+        pm = mons[mndx];
+        /* activating a figurine provides one way to exceed the
+           maximum number of the target critter created--unless
+           it has a special limit (erinys, Nazgul) */
+        if ((game.mvitals[mndx].mvflags & G_EXTINCT)
+            && mbirth_limit(mndx) !== MAXMONNO) {
+            if (!quietly)
+                /* have just been given "You <do something with>
+                   the figurine and it transforms." message */
+                await pline("... into a pile of dust.");
+            return null;
+        }
+    } else if (!rn2(3)) {
+        pm = mons[pet_type()];
+    } else {
+        let skill = spell_skilltype(SPE_CREATE_FAMILIAR);
+        let max = 3 * P_SKILL(skill);
+
+        pm = rndmonst_adj(0, max);
+        if (!pm && !quietly)
+            await There("seems to be nothing available for a familiar.");
+    }
+    return pm;
 }

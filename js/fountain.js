@@ -85,6 +85,7 @@ import {
 import { Role_if, u_at } from './const.js';
 import { mhe } from './mhitu.js';
 import { uprop } from './youprop.js';
+import { polymorph_sink } from './do.js';
 
 /* C ref: youprop.h -- the property macros used here */
 void HALLUC; void HALLUC_RES; void BLINDED;
@@ -94,7 +95,7 @@ function lev(x, y) { return game.level.at(x, y); }
 function FOUNTAIN_IS_WARNED(x, y) { return (lev(x, y).flags || 0) & F_WARNED; }
 function FOUNTAIN_IS_LOOTED(x, y) { return (lev(x, y).flags || 0) & F_LOOTED; }
 function SET_FOUNTAIN_WARNED(x, y) { lev(x, y).flags = (lev(x, y).flags || 0) | F_WARNED; }
-function SET_FOUNTAIN_LOOTED(x, y) { lev(x, y).flags = (lev(x, y).flags || 0) | F_LOOTED; }
+export function SET_FOUNTAIN_LOOTED(x, y) { lev(x, y).flags = (lev(x, y).flags || 0) | F_LOOTED; }
 function CLEAR_FOUNTAIN_LOOTED(x, y) { lev(x, y).flags = (lev(x, y).flags || 0) & ~F_LOOTED; }
 
 
@@ -802,7 +803,9 @@ export async function dipsink(obj) {
               } down the drain.`);
     switch (obj.otyp) {
     case POT_POLYMORPH:
-        throw new Error('dipsink(): polymorph_sink() not ported yet');
+        await polymorph_sink();
+        try_call = true;
+        break;
     case POT_OIL:
         if (!Blind()) {
             await pline("It leaves an oily film on the basin.");

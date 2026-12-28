@@ -180,6 +180,7 @@ import { corpse_xname, CXN_SINGULAR, CXN_ARTICLE } from './objnam.js';
 import { killer_xname } from './mthrowu.js';
 import { obj_is_burning } from './light.js';
 import { ext_notify, ext_object_used, object_view } from './ext_events.js';
+import { rider_cant_reach } from './steed.js';
 
 /* C ref: invent.c invlet_basic */
 const invlet_basic = 52;
@@ -371,7 +372,10 @@ export async function pickup(what) /* should be a long */ {
                             oclasses = [obj.oclass];
                         }
                     } else if (c === '#') {
-                        throw new Error('pickup(): a count (yn_number) not ported yet');
+                        /* count was entered */
+                        if (!game.yn_number)
+                            continue; /* 0 count => No */
+                        lcount = Math.min(game.yn_number, obj.quan);
                     }
                     /* default: 'y' */
                 }
@@ -2066,7 +2070,7 @@ async function pickup_prinv(obj, count, verb) {
 }
 
 /* C ref: pickup.c u_safe_from_fatal_corpse() test bits */
-const st_gloves = 0x1, st_corpse = 0x2, st_petrifies = 0x4, st_resists = 0x8;
+export const st_gloves = 0x1, st_corpse = 0x2, st_petrifies = 0x4, st_resists = 0x8;
 export const st_all = (st_gloves | st_corpse | st_petrifies | st_resists);
 
 // C ref: pickup.c u_safe_from_fatal_corpse()
@@ -2098,7 +2102,7 @@ async function fatal_corpse_mistake(obj, remotely) {
 
 // C ref: pickup.c rider_corpse_revival()
 /* attempting to manipulate a Rider's corpse triggers its revival */
-async function rider_corpse_revival(obj, remotely) {
+export async function rider_corpse_revival(obj, remotely) {
     if (!obj || obj.otyp !== CORPSE || !is_rider(mons[obj.corpsenm]))
         return false;
 
@@ -2363,7 +2367,7 @@ export async function dotip() {
         await pline(`Some ${spillage} ${vtense(spillage, "spill")} onto the ${surface(u.ux, u.uy)}${buf}.`);
         /* shop usage message comes after the spill message */
         if (cobj.otyp === CAN_OF_GREASE && cobj.spe > 0) {
-            consume_obj_charge(cobj, true);
+            await consume_obj_charge(cobj, true);
         }
         /* something [useless] happened */
         return ECMD_TIME;
@@ -2717,7 +2721,7 @@ async function able_to_loot(x, y, looting) { /* loot vs tip */
 
     if (!can_reach_floor(!!(t && is_pit(t.ttyp)))) {
         if (game.u.usteed && P_SKILL(P_RIDING) < P_BASIC)
-            throw new Error('able_to_loot(): rider_cant_reach() not ported yet');
+            await rider_cant_reach();
         else
             await cant_reach_floor(x, y, false, true, false);
         return false;

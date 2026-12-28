@@ -93,6 +93,7 @@ import { invault } from './vault.js';
 import { sink_into_lava as sink_into_lava_am } from './trap.js';
 import { check_special_room, pooleffects as pooleffects_am, overexert_hp } from './hack.js';
 import { ext_notify, has_listeners } from './ext_events.js';
+import { under_water, under_ground } from './display.js';
 
 const MON_AT = (x, y) => !!m_at(x, y); /* C ref: display.h MON_AT() */
 
@@ -766,8 +767,10 @@ async function moveloop_core() {
             await pooleffects_am(false);
 
         /* vision while buried or underwater is updated here */
-        if (u.uinwater || u.uburied)
-            throw new Error('moveloop_core(): under_water() not ported yet');
+        if (u.uinwater)
+            await under_water(0);
+        else if (u.uburied)
+            await under_ground(0);
 
         await see_nearby_monsters();
     } /* actual time passed */

@@ -55,6 +55,14 @@ import { TOWEL } from './objects.js';
 import { Fixed_abil, Unaware, Half_gas_damage } from './youprop.js';
 import { Role_if } from './const.js';
 import { shieldeff } from './display.js';
+import { A_CG_CONVERT, LL_ALIGNMENT, A_CURRENT, A_CG_HELM_ON, Is_astralevel, A_CG_HELM_OFF } from './const.js';
+import { livelog_printf,
+         You, Your } from './display.js';
+import { HELM_OF_OPPOSITE_ALIGNMENT } from './objects.js';
+import { Hallucination } from './youprop.js';
+import { make_confused } from './potion.js';
+import { retouch_equipment } from './artifact.js';
+import { summon_furies } from './makemon.js';
 
 // C ref: attrib.h ABASE(), ABON(), AMAX(), ATEMP()
 export function ABASE(x) { return game.u.acurr.a[x]; }
@@ -1325,4 +1333,47 @@ export function adj_erinys(abuse) {
     /* mlevel >= 50 has a special meaning, so don't exceed 49 */
     pm.mlevel = Math.min(7 + game.u.ualign.abuse, 49);
     pm.difficulty = Math.min(10 + Math.trunc(game.u.ualign.abuse / 3), 25);
+}
+
+// C ref: align.h ALIGNLIM
+export const ALIGNLIM = () => 10 + Math.trunc(game.moves / 200);
+
+// C ref: attrib.c uchangealign()
+export async function uchangealign(newalign, reason) /* A_CG_CONVERT, A_CG_HELM_ON, or A_CG_HELM_OFF */
+{
+    const u = game.u;
+
+    let oldalign = u.ualign.type;
+
+    u.ublessed = 0; /* lose divine protection */
+    /* You/Your/pline message with call flush_screen(), triggering bot(),
+       so the actual data change needs to come before the message */
+    game.disp_botl = true; /* status line needs updating */
+    if (reason === A_CG_CONVERT) {
+        /* conversion via altar */
+        livelog_printf(LL_ALIGNMENT, `permanently converted to ${aligns[1 - newalign].adj}`);
+        u.ualignbase[A_CURRENT] = newalign;
+        /* worn helm of opposite alignment might block change */
+        if (!game.uarmh || game.uarmh.otyp !== HELM_OF_OPPOSITE_ALIGNMENT)
+            u.ualign.type = u.ualignbase[A_CURRENT];
+        await You(`have a ${(u.ualign.type !== oldalign) ? "sudden " : ""}sense of a new direction.`);
+    } else {
+        /* putting on or taking off a helm of opposite alignment */
+        u.ualign.type = newalign;
+        if (reason === A_CG_HELM_ON) {
+            adjalign(-7); /* for abuse -- record will be cleared shortly */
+            await Your(`mind oscillates ${Hallucination() ? "wildly" : "briefly"}.`);
+            await make_confused(rn1(2, 3), false);
+            if (Is_astralevel(u.uz) || (rn2(50) < u.ualign.abuse))
+                summon_furies(Is_astralevel(u.uz) ? 0 : 1);
+            /* don't livelog taking it back off */
+            livelog_printf(LL_ALIGNMENT, `used a helm to turn ${aligns[1 - newalign].adj}`);
+        } else if (reason === A_CG_HELM_OFF) {
+            await Your(`mind is ${Hallucination() ? "much of a muchness" : "back in sync with your body"}.`);
+        }
+    }
+    if (u.ualign.type !== oldalign) {
+        u.ualign.record = 0; /* slate is wiped clean */
+        await retouch_equipment(0);
+    }
 }

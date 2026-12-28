@@ -111,6 +111,39 @@ import { PM_TENGU as PM_TENGU_DT } from './monsters.js';
 import { level_objects_at } from './mkobj.js';
 import { findgold } from './steal.js';
 import { detect_wsegs } from './worm.js';
+import { under_water, under_ground } from './display.js';
+import { the } from './iactions.js';
+import { xname, Tobjnam } from './objnam.js';
+import { is_quest_artifact } from './questpgr.js';
+import { ACURR } from './attrib.js';
+import { A_INT, TIMEOUT, KILLED_BY_AN, Never_mind, SYM_BOULDER, M_AP_TYPE, TER_DETECT } from './const.js';
+import { make_confused,
+         make_blinded, make_hallucinated } from './potion.js';
+import { HConfusion, BlindedTimeout, HHallucination } from './youprop.js';
+import { resists_blnd } from './mondata.js';
+import { Your, You, pline_The, You_see, There } from './display.js';
+import { useup } from './invent.js';
+import { losehp, Maybe_Half_Phys } from './trap.js';
+import { consume_obj_charge } from './apply.js';
+import { hcolor } from './do_name.js';
+import { poly_gender } from './polyself.js';
+import { tty_yn_function } from './wintty.js';
+import { makeknown } from './o_init.js';
+import { CRYSTAL_BALL, MAXOCLASSES, ROCK_CLASS } from './objects.js';
+import { DEF_MIMIC_DEF, DEF_MIMIC, MAXMCLASSES } from './monsters.js';
+import { def_char_is_furniture } from './cmd.js';
+import { def_char_to_objclass, def_char_to_monclass } from './drawing.js';
+import { SYM_OFF_X } from './symbols.js';
+import { depth } from './dungeon.js';
+import { glyph_cmapidx, is_cmap_furniture } from './getpos.js';
+import { same_glyph } from './lock.js';
+import { tty_display_map_nhwindow } from './wintty.js';
+import { Clairvoyant, EDetect_monsters, uprop } from './youprop.js';
+import { IN_SIGHT, DETECT_MONSTERS, I_SPECIAL, OBJ_AT, u_at } from './const.js';
+import { vobj_at, see_monsters } from './display.js';
+import { observe_object } from './o_init.js';
+import { glyph_is_monster } from './pager.js';
+import { PM_LONG_WORM_TAIL } from './monsters.js';
 
 // C ref: lock.c cvt_sdoor_to_door()
 export function cvt_sdoor_to_door(lev) {
@@ -348,9 +381,9 @@ async function map_redisplay() {
     reconstrain_map();
     await docrt(); /* redraw the screen to remove unseen traps from the map */
     if (game.u.uinwater && !Is_waterlevel(game.u.uz)) /* Underwater */
-        throw new Error('map_redisplay(): under_water() not ported yet');
+        await under_water(2);
     if (game.u.uburied)
-        throw new Error('map_redisplay(): under_ground() not ported yet');
+        await under_ground(2);
 }
 
 // C ref: detect.c browse_map()
@@ -1282,7 +1315,7 @@ export async function monster_detect(otmp, /* detecting object (if any) */
 
         if ((otmp && otmp.blessed) && !unconstrained) {
             /* persistent detection--just show updated map */
-            throw new Error('monster_detect(): display_nhwindow(WIN_MAP, TRUE) not ported yet');
+            await tty_display_map_nhwindow(true);
         } else {
             /* one-shot detection--allow player to move cursor around and
                get autodescribe feedback */
@@ -1887,3 +1920,396 @@ const COULD_SEE_DT = 0x1, IN_SIGHT_DT = 0x2;
 
 /* C ref: detect.c ALL_CLASSES -- wildcard class for clear_stale_map */
 const ALL_CLASSES_DT = MAXOCLASSES_DT + 1;
+
+// C ref: detect.c level_detects[]
+const level_detects = [
+    { what: "Delphi", where: 'd_oracle_level' },
+    { what: "Medusa's lair", where: 'd_medusa_level' },
+    { what: "a castle", where: 'd_stronghold_level' },
+    { what: "the Wizard of Yendor's tower", where: 'd_wiz1_level' },
+];
+
+// C ref: detect.c use_crystal_ball()
+export async function use_crystal_ball(optr) {
+    let ch;
+    let oops;
+    let obj = optr.obj;
+    let charged = (obj.spe > 0);
+
+    if (Blind()) {
+        await pline(`Too bad you can't see ${the(xname(obj))}.`);
+        return;
+    }
+    oops = is_quest_artifact(obj) ? 8 : obj.blessed ? 16 : 20;
+    if (charged && (obj.cursed || rnd(oops) > ACURR(A_INT))) {
+        let impair = rnd(100 - 3 * ACURR(A_INT));
+
+        switch (rnd((obj.oartifact || obj.blessed) ? 4 : 5)) {
+        case 1:
+            await pline(`${Tobjnam(obj, "are")} too much to comprehend!`);
+            break;
+        case 2:
+            await pline(`${Tobjnam(obj, "confuse")} you!`);
+            await make_confused((HConfusion() & TIMEOUT) + impair, false);
+            break;
+        case 3:
+            if (!resists_blnd(game.youmonst)) {
+                await pline(`${Tobjnam(obj, "damage")} your vision!`);
+                await make_blinded(BlindedTimeout() + impair, false);
+                if (!Blind())
+                    await Your("vision seems to clear.");
+            } else {
+                await pline(`${Tobjnam(obj, "assault")} your vision.`);
+                await You("are unaffected!");
+            }
+            break;
+        case 4:
+            await pline(`${Tobjnam(obj, "zap")} your mind!`);
+            await make_hallucinated((HHallucination() & TIMEOUT) + impair,
+                                     false, 0);
+            break;
+        case 5:
+            await pline(`${Tobjnam(obj, "explode")}!`);
+            useup(obj);
+            optr = obj = 0; /* it's gone */
+            /* physical damage cause by the shards and force */
+            await losehp(Maybe_Half_Phys(rnd(30)), "exploding crystal ball",
+                   KILLED_BY_AN);
+            break;
+        }
+        if (obj)
+            await consume_obj_charge(obj, true);
+        return;
+    }
+
+    if (Hallucination()) {
+        nomul(-rnd(charged ? 4 : 2));
+        game.multi_reason = "gazing into a Magic 8-Ball (tm)";
+        game.nomovemsg = "";
+
+        if (!charged) {
+            await pline(`All you see is funky ${hcolor(null)} haze.`);
+            if (obj.spe < 0)
+                return await implode(optr); /* destroy it when it has been cancelled */
+        } else {
+            switch (rnd(6)) {
+            case 1:
+                await You("grok some groovy globs of incandescent lava.");
+                break;
+            case 2:
+                await pline(`Whoa!  Psychedelic colors, ${poly_gender() === 1 ? "babe" : "dude"}!`);
+                break;
+            case 3:
+                await pline_The(`crystal pulses with sinister ${hcolor(null)} light!`);
+                break;
+            case 4:
+                await You_see("goldfish swimming above fluorescent rocks.");
+                break;
+            case 5:
+                await You_see("tiny snowflakes spinning around a miniature farmhouse.");
+                break;
+            default:
+                await pline("Oh wow... like a kaleidoscope!");
+                break;
+            }
+            await consume_obj_charge(obj, true);
+        }
+        return;
+    }
+
+    /* read a single character */
+    if (game.flags.verbose)
+        await You("may look for an object, monster, or special map symbol.");
+    ch = await tty_yn_function("What do you look for?", null, '\0', true);
+    /* Don't filter out ' ' here; it has a use */
+    if ((ch !== ' ') && "\x1b\r\n q".includes(ch)) {
+        if (game.flags.verbose)
+            await pline(Never_mind);
+        return;
+    }
+    /* Possible extension:
+     *  If ch=='?', ask whether player wants to find scrolls or is asking
+     *  for help in using the crystal ball.
+     */
+
+    await You(`peer into ${the(xname(obj))}...`);
+    nomul(-rnd(charged ? 10 : 2));
+    game.multi_reason = "gazing into a crystal ball";
+    game.nomovemsg = "";
+
+    if (!charged) {
+        await pline_The("vision is unclear.");
+
+        if (obj.spe < 0) { /* destroy ball if used after being cancelled */
+            return await implode(optr);
+        }
+    } else {
+        let oclass, i;
+        let ret = 0;
+
+        makeknown(CRYSTAL_BALL);
+        await consume_obj_charge(obj, true);
+
+        /* special case: accept ']' as synonym for mimic
+         * we have to do this before the def_char_to_objclass check
+         */
+        if (ch === DEF_MIMIC_DEF)
+            ch = DEF_MIMIC;
+
+        /* checking furniture before objects allows '_' to find altars
+           (along with other furniture) instead of finding iron chains */
+        if (def_char_is_furniture(ch) >= 0) {
+            ret = await furniture_detect();
+        } else if ((oclass = def_char_to_objclass(ch)) !== MAXOCLASSES) {
+            ret = await object_detect(null, oclass);
+        } else if ((oclass = def_char_to_monclass(ch)) !== MAXMCLASSES) {
+            ret = await monster_detect(null, oclass);
+        } else if (game.showsyms[SYM_BOULDER + SYM_OFF_X]
+                 && (ch === game.showsyms[SYM_BOULDER + SYM_OFF_X])) {
+            ret = await object_detect(null, ROCK_CLASS);
+        } else if (ch === '^') {
+            ret = await trap_detect(null);
+        } else {
+            i = rn2(level_detects.length);
+            await You_see(`${level_detects[i].what}, ${level_distance(game.dungeon_topology[level_detects[i].where])}.`);
+            ret = 0;
+        }
+
+        if (ret) {
+            if (!rn2(100)) /* make them nervous */
+                await You_see("the Wizard of Yendor gazing out at you.");
+            else
+                await pline_The("vision is unclear.");
+        }
+    }
+    return;
+}
+
+// C ref: detect.c use_crystal_ball() implode:
+async function implode(optr) {
+    await pline(`${Tobjnam(optr.obj, "implode")}!`);
+    useup(optr.obj);
+    optr.obj = null; /* it's gone */
+}
+
+// C ref: detect.c furniture_detect()
+async function furniture_detect() {
+    let mon;
+    let x, y;
+    let glyph, sym, found = 0, revealed = 0;
+
+    unconstrain_map();
+
+    for (y = 0; y < ROWNO; ++y)
+        for (x = 1; x < COLNO; ++x) {
+            glyph = glyph_at(x, y);
+            sym = glyph_cmapidx(glyph);
+            if (IS_FURNITURE(game.level.at(x, y).typ)) {
+                ++found;
+                magic_map_background(x, y, 1);
+            } else if (is_cmap_furniture(sym)) {
+                ++found;
+                if ((mon = m_at(x, y)) 
+                    && M_AP_TYPE(mon) === M_AP_FURNITURE)
+                    seemimic(mon);
+                if (!mon || !canspotmon(mon))
+                    map_invisible(x, y);
+            }
+            if (!same_glyph(glyph_at(x, y), glyph))
+                ++revealed;
+        }
+
+    if (!found)
+        await There("seems to be nothing of interest on this level.");
+    else if (!revealed)
+        /* [what about clipped map with points of interest outside of the
+            currently shown area?] */
+        await Your("map already shows all relevant locations.");
+
+    if (!revealed)
+        await tty_display_map_nhwindow(true);
+    else /* we need to browse all types because we haven't redrawn the map
+          * with only points of interest */
+        await browse_map(TER_DETECT | TER_MAP | TER_TRP | TER_OBJ | TER_MON,
+                   "location");
+
+    await map_redisplay();
+    return 0;
+}
+
+// C ref: detect.c level_distance()
+function level_distance(where) {
+    const u = game.u;
+
+    let ll = depth(u.uz) - depth(where);
+    let indun = (u.uz.dnum === where.dnum);
+    let res = ""; /* always replaced by some other non-Null value */
+
+    if (ll < 0) {
+        if (ll < (-8 - rn2(3)))
+            if (!indun)
+                res = "far away";
+            else
+                res = "far below";
+        else if (ll < -1)
+            if (!indun)
+                res = "away below you";
+            else
+                res = "below you";
+        else if (!indun)
+            res = "in the distance";
+        else
+            res = "just below";
+    } else if (ll > 0) {
+        if (ll > (8 + rn2(3)))
+            if (!indun)
+                res = "far away";
+            else
+                res = "far above";
+        else if (ll > 1)
+            if (!indun)
+                res = "away above you";
+            else
+                res = "above you";
+        else if (!indun)
+            res = "in the distance";
+        else
+            res = "just above";
+    } else { /* l1 == 0 */
+        if (!indun)
+            res = "in the distance";
+        else
+            res = "near you";
+    }
+    return res;
+}
+
+// C ref: detect.c do_vicinity_map()
+export async function do_vicinity_map(sobj) /* scroll--actually fake spellbook--object */
+{
+    const u = game.u;
+
+    let zx, zy;
+    let mtmp;
+    let otmp;
+    let save_EDetect_mons;
+    let save_viz_uyux;
+    let unconstrained, refresh = false, mdetected = false, odetected = false, extended = (sobj && (sobj.blessed || Clairvoyant())), random_farsight = !sobj;
+    let newglyph, oldglyph, lo_y = ((u.uy - 5 < 0) ? 0 : u.uy - 5), hi_y = ((u.uy + 6 >= ROWNO) ? ROWNO - 1 : u.uy + 6), lo_x = ((u.ux - 9 < 1) ? 1 : u.ux - 9), hi_x = ((u.ux + 10 >= COLNO) ? COLNO - 1 : u.ux + 10), ter_typ = TER_DETECT | TER_MAP | TER_TRP | TER_OBJ;
+
+    /*
+     * 3.6.0 attempted to emphasize terrain over transient map
+     * properties (monsters and objects) but that led to problems.
+     * Notably, known trap would be displayed instead of a monster
+     * on or in it and then the display remained that way after the
+     * clairvoyant snapshot finished.  That could have been fixed by
+     * issuing --More-- and then regular vision update, but we want
+     * to avoid that when having a clairvoyant episode every N turns
+     * (from donating to a temple priest or by carrying the Amulet).
+     * Unlike when casting the spell, it is much too intrusive when
+     * in the midst of walking around or combatting monsters.
+     *
+     * As of 3.6.2, show terrain, then object, then monster like regular
+     * map updating, except in this case the map locations get marked
+     * as seen from every direction rather than just from direction of
+     * hero.  Skilled spell marks revealed objects as 'seen up close'
+     * (but for piles, only the top item) and shows monsters as if
+     * detected.  Non-skilled and timed clairvoyance reveals non-visible
+     * monsters as 'remembered, unseen'.
+     */
+
+    /* if hero is engulfed, show engulfer at <u.ux,u.uy> */
+    save_viz_uyux = game.viz_array[u.uy][u.ux];
+    if (u.uswallow)
+        game.viz_array[u.uy][u.ux] |= IN_SIGHT; /* <x,y> are reversed, [y][x] */
+    save_EDetect_mons = EDetect_monsters();
+    /* for skilled spell, getpos() scanning of the map will display all
+       monsters within range; otherwise, "unseen creature" will be shown */
+    uprop(DETECT_MONSTERS).extrinsic |= I_SPECIAL;
+    unconstrained = unconstrain_map();
+    for (zx = lo_x; zx <= hi_x; zx++)
+        for (zy = lo_y; zy <= hi_y; zy++) {
+            oldglyph = glyph_at(zx, zy);
+            /* this will remove 'remembered, unseen mon' (and objects) */
+            show_map_spot(zx, zy, Confusion());
+            /* if there are any objects here, see the top one */
+            if (OBJ_AT(zx, zy)) {
+                /* not vobj_at(); this is not vision-based access;
+                   unlike object detection, we don't notice buried items */
+                otmp = vobj_at(zx, zy);
+                if (extended)
+                    observe_object(otmp);
+                map_object(otmp, true);
+                newglyph = glyph_at(zx, zy);
+                /* if otmp is underwater, we'll need to redisplay the water */
+                if (!same_glyph(newglyph, oldglyph) && covers_objects(zx, zy))
+                    odetected = true;
+            }
+            /* if there is a monster here, see or detect it,
+               possibly as "remembered, unseen monster" */
+            if ((mtmp = m_at(zx, zy)) 
+                && mtmp.mx === zx && mtmp.my === zy) { /* skip worm tails */
+                /* if we're going to offer browse_map()/getpos() scanning of
+                   the map and we're not doing extended/blessed clairvoyance
+                   (hence must be swallowed or underwater), show "unseen
+                   creature" unless map already displayed a monster here */
+                if ((unconstrained || !game.level.flags.hero_memory)
+                    && !extended && (zx !== u.ux || zy !== u.uy)
+                    && !glyph_is_monster(oldglyph))
+                    map_invisible(zx, zy);
+                else
+                    map_monst(mtmp, false);
+                newglyph = glyph_at(zx, zy);
+                if (extended && !same_glyph(newglyph, oldglyph)
+                    && !glyph_is_invisible(newglyph))
+                    mdetected = true;
+            }
+        }
+
+    /* when this instance of clairvoyance is random (see allmain()) and
+       the only reason to browse the map is that previously undetected
+       monster(s) or object(s) have been revealed, player can prevent
+       the you-sense-your-surroundings message and browse operation from
+       happening by setting 'quick_farsight' option; for clairvoyance
+       spell, that option is ignored because the message and the pause
+       for map browsing isn't as intrusive in that circumstance */
+    if (random_farsight && game.flags.quick_farsight)
+        mdetected = odetected = false;
+
+    if (!game.level.flags.hero_memory || unconstrained
+        || mdetected || odetected) {
+        await flush_screen(1);                 /* flush temp screen */
+        /* the getpos() prompt from browse_map() is only shown when
+           flags.verbose is set, but make this unconditional so that
+           not-verbose users become aware of the prompting situation */
+        await You("sense your surroundings.");
+        if (extended || glyph_is_monster(glyph_at(u.ux, u.uy)))
+            ter_typ |= TER_MON;
+        await browse_map(ter_typ, "anything of interest");
+        refresh = true;
+    }
+    reconstrain_map();
+    uprop(DETECT_MONSTERS).extrinsic = save_EDetect_mons;
+    game.viz_array[u.uy][u.ux] = save_viz_uyux;
+
+    /* replace monsters with remembered,unseen monster, then run
+       see_monsters() to update visible ones and warned-of ones */
+    for (zx = lo_x; zx <= hi_x; zx++)
+        for (zy = lo_y; zy <= hi_y; zy++) {
+            if (u_at(zx, zy))
+                continue;
+            newglyph = glyph_at(zx, zy);
+            if (glyph_is_monster(newglyph)
+                && newglyph.mndx !== PM_LONG_WORM_TAIL) {
+                /* map_invisible() was unconditional here but that made
+                   remembered objects be forgotten for the case where a
+                   monster is immediately redrawn by see_monsters() */
+                if ((mtmp = m_at(zx, zy)) === 0 || !canspotmon(mtmp))
+                    map_invisible(zx, zy);
+            }
+        }
+    see_monsters();
+
+    if (refresh)
+        await docrt();
+}

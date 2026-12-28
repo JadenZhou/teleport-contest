@@ -30,6 +30,8 @@ import { cansee } from './vision.js';
 import { PM_LONG_WORM_TAIL } from './monsters.js';
 import { BOULDER, ROCK } from './objects.js';
 import { xytodir as xytodir_gp, directionname as directionname_gp } from './hack.js';
+import { S_upstair } from './pager.js';
+import { S_fountain } from './cmd.js';
 
 /* C ref: getpos.c getpos_hilitefunc, getpos_getvalid (static) */
 /* C ref: getpos.c enum getposHiliteState */
@@ -57,7 +59,7 @@ const S_trwall = 11, S_ndoor = 12, S_vodoor = 13, S_hcdoor = 16,
 /* C ref: display.h glyph_is_cmap() + glyph_to_cmap() -- for a glyph_at(),
    remembered (lev->glyph) or back_to_glyph() glyph: its defsym.h S_* index,
    or null when it isn't a cmap glyph (or is the unexplored glyph) */
-function glyph_cmapidx(glyph) {
+export function glyph_cmapidx(glyph) {
     if (!glyph || glyph_kind_gp(glyph) !== 'cmap' || glyph.cmapidx === undefined)
         return null;
     return glyph.cmapidx;
@@ -76,6 +78,7 @@ const S_stone_gp = 0, S_tree = 18, S_bars = 17, S_ice = 39, S_air = 46,
 function is_cmap_door(i) { return i >= S_vodoor && i <= S_hcdoor; }
 function is_cmap_wall(i) { return i >= S_stone_gp && i <= S_trwall; }
 function is_cmap_room(i) { return i >= S_room && i <= S_darkroom; }
+export function is_cmap_furniture(i) { return i >= S_upstair && i <= S_fountain; }
 function is_cmap_corr(i) { return i >= S_corr && i <= S_litcorr; }
 function is_cmap_water(i) { return i === S_pool || i === S_water; }
 function is_cmap_lava(i) { return i === S_lava || i === S_lavawall; }

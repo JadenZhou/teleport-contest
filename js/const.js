@@ -1,6 +1,6 @@
 // const.js — game constants imported from upstream NetHack 5.0 headers.
 // Edit freely; the contest only freezes isaac64.js and terminal.js.
-const MAXPCHARS = 105; // from symbols.js
+export const MAXPCHARS = 105; // from symbols.js
 // Mirrors constants from include/hack.h, include/global.h, include/rm.h
 //
 // Constant file DAG (must remain acyclic for initialization order):

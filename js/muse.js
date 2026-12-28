@@ -172,6 +172,11 @@ import { pline_mon } from './display.js';
 import { in_your_sanctuary } from './priest.js';
 import { shieldeff } from './display.js';
 import { ext_attack } from './ext_events.js';
+import { unturn_dead } from './zap.js';
+import { unturn_you } from './zap.js';
+import { is_undead } from './mondata.js';
+import { NOTELL } from './const.js';
+import { wakeup } from './mon.js';
 
 const WAND_BACKFIRE_CHANCE = 100; /* hack.h */
 const QBUFSZ = 128; /* global.h */
@@ -2485,10 +2490,29 @@ async function mbhitm(mtmp, otmp) {
         await cancel_monst(mtmp, otmp, false, true, false);
         break;
     case WAN_UNDEAD_TURNING:
-        if (hits_you)
-            throw new Error('mbhitm(): unturn_you() not ported yet');
-        else
-            throw new Error('mbhitm(): unturn_dead() not ported yet');
+        if (hits_you) {
+            await unturn_you();
+            learnit = game.zap_oseen;
+        } else {
+            let wake = false;
+
+            if (await unturn_dead(mtmp)) /* affects mtmp's invent */
+                wake = true;
+            if (is_undead(mtmp.data) || is_vampshifter(mtmp)) {
+                wake = reveal_invis = true;
+                /* context.bypasses=True: if resist() happens to be fatal,
+                   make_corpse() will set obj->bypass on the new corpse
+                   so that mbhito() will skip it instead of reviving it */
+                game.context.bypasses = true; /* for make_corpse() */
+                await resist_async(mtmp, WAND_CLASS, rnd(8), NOTELL);
+            }
+            if (wake) {
+                if (!DEADMONSTER(mtmp))
+                    await wakeup(mtmp, false);
+                learnit = game.zap_oseen;
+            }
+        }
+        break;
     default:
         break;
     }
