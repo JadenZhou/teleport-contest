@@ -64,7 +64,7 @@ import { POLYMORPH, GENOCIDED } from './const.js';
 import { buried_ball_to_freedom } from './dig.js';
 import { newpw } from './exper.js';
 import { newuhs } from './eat.js';
-import { max_rank_sz } from './botl.js';
+import { max_rank_sz, rank_of } from './botl.js';
 import { losehp, selftouch, set_utrap, reset_utrap } from './trap.js';
 import { instapetrify } from './trap.js';
 import { tty_getlin } from './wintty.js';
@@ -99,7 +99,7 @@ import { set_ustuck } from './uhitm.js';
 import { spoteffects, nomul } from './hack.js';
 import { encumber_msg } from './pickup.js';
 import { retouch_equipment, artifact_light } from './artifact.js';
-import { character_race } from './role.js';
+import { character_race, genders } from './role.js';
 import { dropx, canletgo } from './do.js';
 import { donning, cancel_don, Armor_gone, Cloak_off, Helmet_off,
     can_be_strangled_you,
@@ -769,6 +769,19 @@ export async function polyself(psflags) {
     game.sex_change_ok--; /* reset */
 }
 
+// C ref: polyself.c livelog_newform()
+/* log a message if non-poly'd hero's gender has changed */
+export function livelog_newform(viapoly, oldgend, newgend) {
+    if (Upolyd() || newgend === oldgend)
+        return;
+    const { name, mnum } = game.urole, role = gend => (gend && name.f) || name.m;
+    const rank = gend => rank_of(game.u.ulevel, mnum, gend);
+    const what = role(newgend) !== role(oldgend) ? role(newgend)
+        : rank(newgend) !== rank(oldgend) ? rank(newgend)
+          : `${genders[game.flags.female ? 1 : 0].adj} ${rank(newgend)}`;
+    livelog_printf(LL_MINORAC, `${viapoly ? "polymorphed" : "transformed"} into ${an(what)}`);
+}
+
 // C ref: polyself.c poly_gender()
 /* Returns gender of polymorphed player;
  * 0/1=same meaning as flags.female, 2=none.
@@ -870,7 +883,7 @@ async function newman() {
         u.ulevelmax = newlvl;
     u.ulevel = newlvl;
 
-    poly_gender(); /* oldgend: only used by livelog_newform() */
+    const oldgend = poly_gender();
     if (game.sex_change_ok && !rn2(10))
         change_sex();
 
@@ -940,11 +953,13 @@ async function newman() {
                    : game.urace.noun;
     await polyman("You feel like a new %s!", newform);
 
-    poly_gender(); /* newgend: only used by livelog_newform() */
-    /* note: newman() bypasses achievements for new ranks attained; not ported
-       yet: livelog_newform(), for a change of gender without one of level */
+    const newgend = poly_gender();
+    /* note: newman() bypasses achievements for new ranks attained and
+       doesn't log "new <form>" when that isn't accompanied by level change */
     if (newlvl !== oldlvl)
         livelog_printf(LL_MINORAC, `became experience level ${newlvl} as a new ${newform}`);
+    else
+        livelog_newform(true, oldgend, newgend);
 
     if (Slimed()) {
         await Your("body transforms, but there is still slime on you.");

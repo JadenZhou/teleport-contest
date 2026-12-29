@@ -7,6 +7,8 @@
 // adjabil(), newhp(), acurr(), adjattrib(), rnd_attr(),
 // init_attr_role_redist(), init_attr(), vary_init_attr().
 
+import { make_confused } from './potion.js';
+import { summon_furies } from './makemon.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1 } from './rng.js';
 import { near_capacity } from './hack.js';
@@ -21,8 +23,7 @@ import {
     HVY_ENCUMBER, EXT_ENCUMBER, CLAIRVOYANT, REGENERATION, SICK, VOMITING,
     CONFUSION, HALLUC, HALLUC_RES, WOUNDED_LEGS, FUMBLING, STUNNED, TIMEOUT,
     LUCKMIN, LUCKMAX, FROMFORM, DRAIN_RES, JUMPING, BLINDED,
-    BLND_RES, DEAF, STRANGLED, INVIS, W_ARMF, W_ARMC, W_ARMH, FACE, ismnum,
-} from './const.js';
+    BLND_RES, DEAF, STRANGLED, INVIS, W_ARMF, W_ARMC, W_ARMH, FACE, ismnum, A_CG_HELM_ON, Is_astralevel } from './const.js';
 import {
     PM_ARCHEOLOGIST, PM_BARBARIAN, PM_CAVE_DWELLER, PM_HEALER, PM_KNIGHT,
     PM_MONK, PM_CLERIC, PM_RANGER, PM_ROGUE, PM_SAMURAI, PM_TOURIST,
@@ -1349,7 +1350,19 @@ export async function uchangealign(newalign, reason) /* A_CG_CONVERT, A_CG_HELM_
         await You(`have a ${u.ualign.type !== oldalign ? "sudden " : ""}sense of a new direction.`);
     } else {
         /* putting on or taking off a helm of opposite alignment */
-        throw new Error('uchangealign(): summon_furies() not ported yet');
+        u.ualign.type = newalign;
+        if (reason === A_CG_HELM_ON) {
+            adjalign(-7); /* for abuse -- record will be cleared shortly */
+            await Your(`mind oscillates ${Hallucination() ? "wildly" : "briefly"}.`);
+            await make_confused(rn1(2, 3), false);
+            const astral = Is_astralevel(u.uz);
+            if (astral || rn2(50) < (u.ualign.abuse || 0))
+                await summon_furies(astral ? 0 : 1);
+            /* don't livelog taking it back off */
+            livelog_printf(LL_ALIGNMENT, `used a helm to turn ${aligns[1 - newalign].adj}`);
+        } else {
+            await Your(`mind is ${Hallucination() ? "much of a muchness" : "back in sync with your body"}.`);
+        }
     }
     if (u.ualign.type !== oldalign) {
         u.ualign.record = 0; /* slate is wiped clean */

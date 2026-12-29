@@ -162,7 +162,7 @@ import { cmdq_pop } from './cmdq.js';
 import { useup } from './invent.js';
 import { uchangealign } from './attrib.js';
 import { instapetrify } from './trap.js';
-import { poly_gender, change_sex } from './polyself.js';
+import { poly_gender, change_sex, livelog_newform } from './polyself.js';
 import { simpleonames } from './iactions.js';
 import { Sting_effects, sting_done } from './artifact.js';
 
@@ -731,7 +731,7 @@ async function Amulet_on(amul) {
         if (!Unchanging())
             change_sex();
 
-        const changed = poly_gender() !== orig_sex;
+        const new_sex = poly_gender(), changed = new_sex !== orig_sex;
         if (changed)
             makeknown(O.AMULET_OF_CHANGE);
         await on_msg(g.uamul); /* show 'z - amulet of change (being worn)' */
@@ -748,7 +748,7 @@ async function Amulet_on(amul) {
                changed the character's base sex */
             await You("don't feel like yourself.");
         }
-        /* livelog_newform(): only for the chronicle, not ported */
+        livelog_newform(false, orig_sex, new_sex);
         await pline_The("amulet disintegrates!");
         if (!changed && g.uamul.dknown)
             await trycall(g.uamul);
