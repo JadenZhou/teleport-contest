@@ -286,8 +286,8 @@ function savegamestate(nhfp) {
     Sfo(nhfp, g.wtreserved || 0, "wtreserved");
     /* youmonst isn't saved; carry the hero's disguise (hiding via #monster
        or mimicking after eating a mimic) in a spare field */
-    g.u.uspare1 = ((g.youmonst.mappearance || 0) << 8)
-                  | (g.youmonst.m_ap_type || 0);
+    const { mappearance: mimicked_thing = 0, m_ap_type: disguise_type = 0 } = g.youmonst;
+    g.u.uspare1 = (mimicked_thing << 8) | disguise_type;
     Sfo(nhfp, g.u, "gamestate-you");
     g.u.uspare1 = 0;
     Sfo(nhfp, g.ubirthday ?? 0, "gamestate-ubirthday");

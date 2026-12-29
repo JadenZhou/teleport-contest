@@ -224,7 +224,7 @@ import { trycall, fruitname } from './potion.js';
 import { remember_topl } from './wintty.js';
 import { reset_pick, maybe_reset_pick } from './lock.js';
 import { reset_remarm } from './do_wear.js';
-import { ext_admits, ext_notify, ext_level_id, take_stashes } from './ext_events.js';
+import { ext_allows, ext_notify, ext_level_id, take_stashes } from './ext_events.js';
 import { land_transfer } from './ext_api.js';
 
 /* C ref: cmd.c DIR_DOWN, DIR_UP (after the 8 compass directions) */
@@ -429,7 +429,7 @@ export async function doup() {
     }
 
     if (!stway || (stway && !stway.up)) {
-        if (!await ext_admits('hero_climb', { at: { x: u.ux, y: u.uy },
+        if (!await ext_allows('hero_climb', { at: { x: u.ux, y: u.uy },
                                               level: ext_level_id() }))
             return ECMD_TIME;
         await You_cant("go up here.");

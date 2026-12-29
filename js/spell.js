@@ -541,7 +541,8 @@ async function learn() {
 
     /* the book can be destroyed mid-study without interrupting the hero
        (burned by a fire explosion, for one) */
-    if (!book) {
+    const book_was_destroyed = !book;
+    if (book_was_destroyed) {
         sb.delay = 0;
         sb.o_id = 0;
         return 0;

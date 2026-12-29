@@ -90,7 +90,7 @@ import { couldsee } from './vision.js';
 import { Conflict, Invis } from './youprop.js';
 import { mhis } from './mhitu.js';
 import { currency } from './insight.js';
-import { ext_takes, monster_view } from './ext_events.js';
+import { ext_handled_by_listener, monster_view } from './ext_events.js';
 
 /* C ref: mondata.h predicates */
 
@@ -1400,7 +1400,7 @@ async function dochat() {
             canspotmon(mtmp) ? mon_nam(mtmp) : ""} ${xresponse}.`);
         return ECMD_OK;
     }
-    if (await ext_takes('chat', monster_view(mtmp)))
+    if (await ext_handled_by_listener('chat', monster_view(mtmp)))
         return ECMD_TIME;
     return await domonnoise(mtmp);
 }

@@ -5,7 +5,7 @@
 // ring's enchantment, a tin's preparation, a box's special contents.  For each
 // object type the registry gives a `stateKind`, which says what spe and
 // corpsenm stand for, and `conditionSemantics`, which says it of the bits for
-// damage, locks and traps.  KINDS below has the codecs of each stateKind.
+// damage, locks and traps.  FIELDS_BY_STATE_KIND below has the codecs of each stateKind.
 //
 // A value with no meaning for its type (a leftover, or a wizard-mode wish) is
 // kept as it is in `unmodeledState`.
@@ -28,7 +28,7 @@ const pickupState = labels('untouched', 'picked up');
 //
 // A number kept whole by its field when it lies in lo..hi; anything else is
 // written as `lo` and the true value goes to unmodeledState.
-const num = (field, key, lo, hi, codec) => ({
+const numberField = (field, key, lo, hi, codec) => ({
     put(o, w, unmodeled) {
         const v = o[key] || 0, fits = v >= lo && v <= hi;
         w[field] = codec ? codec.put(fits ? v : lo) : fits ? v : lo;
@@ -38,12 +38,12 @@ const num = (field, key, lo, hi, codec) => ({
 });
 const yes = { put: v => !!v, get: v => (v ? 1 : 0) }, no = { put: v => !v, get: v => (v ? 0 : 1) };
 // The species in corpsenm
-const mon = (field, codec = species) => ({
+const speciesField = (field, codec = species) => ({
     put(o, w) { w[field] = codec.put(o.corpsenm ?? NON_PM); },
     get(w, o) { o.corpsenm = codec.get(w[field]); },
 });
 // A body's gender, in the low two bits of spe, and whether a statue is historic
-const body = (extra = {}) => ({
+const genderField = (extra = {}) => ({
     put(o, w, unmodeled) {
         const spe = o.spe || 0, rest = spe & ~(3 | (extra.historic || 0));
         w.gender = statueGender.put(spe & 3);
@@ -53,16 +53,16 @@ const body = (extra = {}) => ({
     get(w, o) { o.spe = statueGender.get(w.gender) | (w.historic ? CORPSTAT_HISTORIC : 0); },
 });
 const INT = 2 ** 31;
-const spe = (field, lo, hi, codec) => num(field, 'spe', lo, hi, codec);
-const studied = num('studyCount', 'spestudied', 0, INT);
-const KINDS = {
+const spe = (field, lo, hi, codec) => numberField(field, 'spe', lo, hi, codec);
+const studied = numberField('studyCount', 'spestudied', 0, INT);
+const FIELDS_BY_STATE_KIND = {
     none: [],
     enchantment: [spe('enchantment', -INT, INT)],
     charges: [spe('charges', -INT, INT)],
-    corpse: [mon('species'), body()],
-    statue: [mon('species'), body({ historic: CORPSTAT_HISTORIC })],
-    figurine: [mon('species'), body()],
-    egg: [mon('species', speciesOrNull), {
+    corpse: [speciesField('species'), genderField()],
+    statue: [speciesField('species'), genderField({ historic: CORPSTAT_HISTORIC })],
+    figurine: [speciesField('species'), genderField()],
+    egg: [speciesField('species', speciesOrNull), {
         put(o, w, unmodeled) {
             w.laidByHero = o.spe === 1;
             w.royalJellyUpgraded = o.spe === 2;
@@ -70,7 +70,7 @@ const KINDS = {
         },
         get(w, o) { o.spe = w.laidByHero ? 1 : w.royalJellyUpgraded ? 2 : 0; },
     }],
-    tin: [mon('species', speciesOrNull), {
+    tin: [speciesField('species', speciesOrNull), {
         put(o, w, unmodeled) {
             const v = o.spe || 0, filled = o.corpsenm >= 0;
             w.tinContents = v === 1 ? 'spinach' : filled ? 'monster' : 'empty';
@@ -89,9 +89,9 @@ const KINDS = {
     'magic lamp': [spe('djinniPresent', 0, 1, yes)],
     'special container': [spe('specialContents', 0, 2, boxContents)],
     leash: [],                      // a reference: see leashedMonster in the callers
-    'potion origin': [num('fromSink', 'fromsink', 0, 1, yes)],
+    'potion origin': [numberField('fromSink', 'fromsink', 0, 1, yes)],
     'spellbook study': [studied],
-    novel: [num('novelIndex', 'corpsenm', -INT, INT), studied],
+    novel: [numberField('novelIndex', 'corpsenm', -INT, INT), studied],
     'scare monster scroll': [spe('pickupState', 0, 1, pickupState)],
     'mail scroll': [spe('provenance', 0, 2, mailOrigin)],
     venom: [spe('createdByHero', 0, 1, yes)],
@@ -109,10 +109,10 @@ const COUNTED = ['recharged', 'on_ice'], DAMAGE1 = ['oeroded', 'odiluted', 'orot
 const either = (o, names) => names.reduce((v, k) => v || Number(o[k]) || 0, 0);
 
 // Adds to w the fields of o's kind, its condition and its unmodeledState.
-export function state_to_wire(o, w) {
+export function type_fields_to_wire(o, w) {
     const { stateKind, conditionSemantics: sem } = objectInfo(o.otyp);
     const unmodeled = {};
-    for (const part of KINDS[stateKind]) part.put(o, w, unmodeled);
+    for (const part of FIELDS_BY_STATE_KIND[stateKind]) part.put(o, w, unmodeled);
     if (!usesSpe(stateKind) && o.spe) unmodeled.spe = o.spe;
     if (!['spellbook study', 'novel'].includes(stateKind) && o.usecount) unmodeled.usecount = o.usecount;
     if (o.wishedfor && !unmodeled.usecount) unmodeled.usecount = o.wishedfor;
@@ -130,11 +130,11 @@ export function state_to_wire(o, w) {
     w.unmodeledState = unmodeled;
 }
 
-export function state_from_wire(w, o) {
+export function type_fields_from_wire(w, o) {
     const { stateKind, conditionSemantics: sem } = objectInfo(o.otyp);
     const c = w.condition, bit = v => (v ? 1 : 0);
     o.spe = 0;
-    for (const part of KINDS[stateKind]) part.get(w, o);
+    for (const part of FIELDS_BY_STATE_KIND[stateKind]) part.get(w, o);
     o[{ dilution: 'odiluted', rot: 'orotten' }[sem.primaryDamage] ?? 'oeroded'] = c.primaryDamage;
     o[sem.secondaryDamage === 'revival prevented' ? 'norevive' : 'oeroded2'] = c.secondaryDamage;
     o[sem.recharge === 'on ice' ? 'on_ice' : 'recharged'] = c.rechargeCount;

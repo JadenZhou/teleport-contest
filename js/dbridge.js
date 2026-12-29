@@ -545,7 +545,8 @@ async function do_entity(etmp) {
     }
     if (relocates && !e_at(newx, newy)) { /* if e_at() entity = worm tail */
         if (!is_u(etmp)) {
-            if (etmp.edata === mons[PM_LONG_WORM_TAIL]) {
+            const is_tail_segment = etmp.edata === mons[PM_LONG_WORM_TAIL];
+            if (is_tail_segment) {
                 /* a tail segment can't be moved on its own (emon is the
                    worm's head, elsewhere); it stays put and the survival
                    check below decides what happens to the worm */

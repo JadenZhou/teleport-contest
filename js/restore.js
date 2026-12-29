@@ -486,8 +486,9 @@ async function restgamestate(nhfp) {
     g.u = Sfi(nhfp, "gamestate-you");
     const u = g.u;
     g.youmonst.cham = u.mcham;
-    g.youmonst.m_ap_type = u.uspare1 & 0xff;
-    g.youmonst.mappearance = u.uspare1 >> 8;
+    const saved_disguise = u.uspare1;
+    g.youmonst.m_ap_type = saved_disguise & 0xff;
+    g.youmonst.mappearance = saved_disguise >> 8;
     u.uspare1 = 0;
 
     g.ubirthday = Sfi(nhfp, "gamestate-ubirthday");
@@ -826,6 +827,16 @@ export async function dorecover(nhfp) {
 }
 
 
+function reversed_to_saved_order(chain) {
+    let reversed = null;
+    for (let entry = chain, next; entry; entry = next) {
+        next = entry.next;
+        entry.next = reversed;
+        reversed = entry;
+    }
+    return reversed;
+}
+
 // C ref: restore.c rest_stairs()
 function rest_stairs(nhfp) {
     const g = game;
@@ -845,13 +856,7 @@ function rest_stairs(nhfp) {
     }
     /* stairway_add() prepends; reverse once so the rebuilt chain
        keeps the order that was saved */
-    let sprev = null;
-    for (let scur = g.stairs, snxt; scur; scur = snxt) {
-        snxt = scur.next;
-        scur.next = sprev;
-        sprev = scur;
-    }
-    g.stairs = sprev;
+    g.stairs = reversed_to_saved_order(g.stairs);
 }
 
 // C ref: restore.c restcemetery()

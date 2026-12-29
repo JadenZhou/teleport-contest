@@ -207,7 +207,7 @@ import { is_quest_artifact } from './questpgr.js';
 import { is_home_elemental } from './makemon.js';
 import { sting_done } from './artifact.js';
 import { minuhpmax } from './attrib.js';
-import { ext_admits, monster_view } from './ext_events.js';
+import { ext_allows, monster_view } from './ext_events.js';
 
 /* C ref: global.h LARGEST_INT */
 const LARGEST_INT = 32767;
@@ -991,7 +991,7 @@ export async function mattacku(mtmp) {
             continue;
 
         if (mtmp.data.mod_id && mattk.aatyp !== AT_NONE) {
-            const admitted = await ext_admits('monster_attack_hero',
+            const admitted = await ext_allows('monster_attack_hero',
                                               { ...monster_view(mtmp), slot: i + 1 });
             if (DEADMONSTER(mtmp))
                 return 1;

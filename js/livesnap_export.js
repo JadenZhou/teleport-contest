@@ -32,12 +32,12 @@ import { REST_LEVELS, NHCORE_ENTER_TUTORIAL, COLNO, ROWNO, MAXNROFROOMS, I_SPECI
     MON_LIMBO, MON_MIGRATING, MON_OFFMAP } from './const.js';
 import { objects, obj_descr, STATUE, CORPSE, TIN, EGG, FIGURINE, SLIME_MOLD, SADDLE, LEASH } from './objects.js';
 import { level_objects_at } from './mkobj.js';
-import { MODULES, check_bundle, requirements, record_config } from './livesnap_schema.js';
+import { MODULES, check_against_schema, extensions_used_by, record_config } from './livesnap_schema.js';
 import { level_key } from './ext_events.js';
 import { mons } from './monsters.js';
 import { chain, toWire } from './livesnap_fields.js';
-import { state_to_wire } from './livesnap_objects.js';
-import { cell_to_wire, shopDamage, FAKE_CORRIDOR } from './livesnap_map.js';
+import { type_fields_to_wire } from './livesnap_objects.js';
+import { map_square_to_wire, shopDamage, FAKE_CORRIDOR } from './livesnap_map.js';
 import { glyph_to_wire, wall_set } from './livesnap_glyphs.js';
 import { glyph_at } from './display.js';
 import { depth, maxledgerno } from './dungeon.js';
@@ -46,7 +46,7 @@ import { isaac64_init } from './isaac64.js';
 const RULESET = { name: 'NetHack', version: '5.0.0', variant: 'upstream' };
 
 const byId = things => Object.fromEntries(things.map(t => [t.id, t]));
-const oid = o => `object:${o.o_id}`, mid = m => `monster:${m.m_id}`;
+const objectId = o => `object:${o.o_id}`, monsterId = m => `monster:${m.m_id}`;
 // A monster's extra record, which the port keeps in mextra or on the monster
 const mextra = (m, k) => m.mextra?.[k] ?? m[k] ?? null;
 
@@ -62,11 +62,11 @@ function levelAddress(lev) {
 //
 // A reference says which part its entity is in ("level:3#/entities/...", or
 // "#/entities/..." within the same part).  That may not be known yet when the
-// reference is written, so link() spells them all at the end.
+// reference is written, so resolveRefs() spells them all at the end.
 class Entities {
     constructor() {
-        this.home = new Map();      // id -> the part it is in
-        this.refs = [];             // [reference, id, the part it stands in]
+        this.ownerPart = new Map();      // id -> the part it is in
+        this.pendingRefs = [];             // [reference, id, the part it stands in]
         this.global = this.begin('global');
     }
     begin(part) {
@@ -77,29 +77,29 @@ class Entities {
         if (!id)
             return null;
         const ref = { $ref: id };
-        this.refs.push([ref, id, this.current.part]);
+        this.pendingRefs.push([ref, id, this.current.part]);
         return ref;
     }
-    object(o) { return this.ref(o && oid(o)); }
-    monster(m) { return this.ref(m && mid(m)); }
+    object(o) { return this.ref(o && objectId(o)); }
+    monster(m) { return this.ref(m && monsterId(m)); }
     // for a pointer that may be stale: null unless the entity has been written
-    known(id) { return this.home.has(id) ? this.ref(id) : null; }
-    link() {
-        for (const [ref, id, part] of this.refs) {
-            const home = this.home.get(id);
-            if (!home)
+    known(id) { return this.ownerPart.has(id) ? this.ref(id) : null; }
+    resolveRefs() {
+        for (const [ref, id, part] of this.pendingRefs) {
+            const ownerPart = this.ownerPart.get(id);
+            if (!ownerPart)
                 throw new Error(`exportLivesnap: ${id} is referred to but not in the record`);
             const kind = id.startsWith('object') ? 'objects' : 'monsters';
-            ref.$ref = `${home === part ? '' : home}#/entities/${kind}/${id}`;
+            ref.$ref = `${ownerPart === part ? '' : ownerPart}#/entities/${kind}/${id}`;
         }
     }
 
     // Writes an object with all it contains, and returns its id.
     addObject(o, placement, position = null) {
-        const id = oid(o), { oname, omid, omonst } = o.oextra ?? {};
+        const id = objectId(o), { oname, omid, omonst } = o.oextra ?? {};
         const w = { id, placement, position, ...toWire(F.OBJECT, o), propertiesMask: '0', timersAttached: o.timed || 0,
                     extensions: {} };
-        state_to_wire(o, w);
+        type_fields_to_wire(o, w);
         if (o.otyp === LEASH)
             w.leashedMonster = this.ref(o.leashmon ? `monster:${o.leashmon}` : null);
         w.nameSource = !oname ? 'none' : o.oartifact ? 'artifact' : o.ghostly ? 'bones' : 'player';
@@ -114,14 +114,14 @@ class Entities {
             w.extensions[F.SADDLE_HISTORY] = { formerCarrier: `monster:${o.corpsenm}` };
         w.contents = chain(o.cobj).map(c => this.addObject(c, { kind: 'contained', container: this.ref(id) }));
         this.current.objects[id] = w;
-        this.home.set(id, this.current.part);
+        this.ownerPart.set(id, this.current.part);
         return id;
     }
 
     // `remnant` is a monster kept inside a corpse or statue (oextra->omonst):
     // it has no belongings and no place of its own.
     monsterRecord(m, placement, remnant = false) {
-        const id = mid(m), worn = m.misc_worn_check || 0, mstate = m.mstate || 0;
+        const id = monsterId(m), worn = m.misc_worn_check || 0, mstate = m.mstate || 0;
         const betweenLevels = placement === 'migrating' || placement === 'limbo';
         const w = { id, species: F.species.put(m.data?.pmidx ?? m.mnum), placement, ...toWire(F.MONSTER, m),
             position: placement === 'floor' || m.mx || m.my ? [m.mx || 0, m.my || 0] : null,
@@ -162,8 +162,8 @@ class Entities {
         return w;
     }
     addMonster(m, placement) {
-        const id = mid(m);
-        this.home.set(id, this.current.part);
+        const id = monsterId(m);
+        this.ownerPart.set(id, this.current.part);
         this.current.monsters[id] = this.monsterRecord(m, placement);
         return id;
     }
@@ -194,19 +194,19 @@ function placementOf({ mstate, mhp, mx }) {
 // Writes the level now in `game`, called `uz`.  `at` is the move the hero was
 // last there; for the current level, now.  Returns the part and three things
 // that export_livesnap() collects over all levels.
-function levelPart(entities, uz, at, isCurrent) {
-    const L = game.level, id = F.level.put(uz), here = entities.begin(id);
+function levelPart(entities, uz, lastActiveMove, isCurrentLevel) {
+    const level = game.level, id = F.level.put(uz), here = entities.begin(id);
     const onLevel = kind => o => entities.addObject(o, { kind, level: id }, [o.ox, o.oy]);
     const monsters = chain(game.fmon, 'nmon').map(m => entities.addMonster(m, placementOf(m)));
-    const floorObjects = L.objects.map(onLevel('floor'));
-    const buriedObjects = chain(L.buriedobjlist).map(onLevel('buried'));
-    const traps = (L.traps ?? []).map(trap_to_wire);
-    const engravings = chain(L.head_engr, 'nxt_engr').map(engraving_to_wire);
+    const floorObjects = level.objects.map(onLevel('floor'));
+    const buriedObjects = chain(level.buriedobjlist).map(onLevel('buried'));
+    const traps = (level.traps ?? []).map(trap_to_wire);
+    const engravings = chain(level.head_engr, 'nxt_engr').map(engraving_to_wire);
     const stairs = chain(game.stairs, 'next')
         .map(s => ({ id: `stair:${s.sx}:${s.sy}`, ...toWire(F.STAIRWAY, s), extensions: {} }));
-    const regions = (L.regions ?? []).map((r, i) => region_to_wire(r, i, at, isCurrent, entities));
+    const regions = (level.regions ?? []).map((r, i) => region_to_wire(r, i, lastActiveMove, isCurrentLevel, entities));
     const worms = wormRecords(entities);
-    const rooms = roomRecords(L, entities, here);
+    const rooms = roomRecords(level, entities, here);
     const lights = lightSources(entities, here);
     const timers = timersOf(entities, id);
 
@@ -220,32 +220,32 @@ function levelPart(entities, uz, at, isCurrent) {
     const track = game._track, ids = list => list.map(t => t.id);
     return { timers, lights, billObjects, wire: {
         format: 'nethack-livesnap-level-1', schemaVersion: 1, ruleset: RULESET, partId: id, levelId: id,
-        identity: levelAddress(uz), lastActiveMove: String(at),
-        regionAllocationCapacity: isCurrent ? L.max_regions || 0 : regions.length,
-        flags: toWire(F.LEVEL_FLAGS, L.flags),
+        identity: levelAddress(uz), lastActiveMove: String(lastActiveMove),
+        regionAllocationCapacity: isCurrentLevel ? level.max_regions || 0 : regions.length,
+        flags: toWire(F.LEVEL_FLAGS, level.flags),
         arrival: { upDestination: F.arrivalRegion.put(game.updest), downDestination: F.arrivalRegion.put(game.dndest) },
-        map: mapColumns(L, uz), doors: (L.doors ?? []).slice(0, L.doorindex || 0).map(F.point.put),
+        map: mapColumns(level, uz), doors: (level.doors ?? []).slice(0, level.doorindex || 0).map(F.point.put),
         rooms: byId(rooms), roomOrder: ids(rooms),
         entities: { monsters: here.monsters, objects: here.objects, traps: byId(traps), engravings: byId(engravings),
             stairs: byId(stairs), regions: byId(regions), lightSources: lights.local, worms: byId(worms),
-            cemetery: F.cemetery.put(L.bonesinfo), shopDamage: shopDamage.put(L.damagelist) },
+            cemetery: F.cemetery.put(level.bonesinfo), shopDamage: shopDamage.put(level.damagelist) },
         // the engine's lists are ordered, and play depends on the order
-        ordering: { monsters, floorObjects, buriedObjects, piles: piles(L), traps: ids(traps),
+        ordering: { monsters, floorObjects, buriedObjects, piles: pilesTopToBottom(level), traps: ids(traps),
             engravings: ids(engravings), stairs: ids(stairs), regions: ids(regions),
             lightSources: Object.keys(lights.local), worms: ids(worms) },
         exclusions: F.exclusions.put(game.exclusion_zones),
         heroTrack: { capacity: 100, count: track?.utcnt || 0, nextIndex: track?.utpnt || 0,
             slots: Array.from({ length: 100 }, (_, i) => F.point.put(track?.utrack?.[i])) },
-        waterLevel: waterLevel(uz, isCurrent), specialState: { kind: 'none', data: {} }, extensions: descriptions(uz),
+        waterLevel: waterLevel(uz, isCurrentLevel), specialState: { kind: 'none', data: {} }, extensions: descriptions(uz),
     } };
 }
 
 // Each square with objects, in row-major order, and its pile from the top down
-function piles(L) {
-    const squares = new Set(L.objects.map(o => o.oy * COLNO + o.ox));
+function pilesTopToBottom(level) {
+    const squares = new Set(level.objects.map(o => o.oy * COLNO + o.ox));
     return [...squares].sort((a, b) => a - b).map(square => {
         const x = square % COLNO, y = (square - x) / COLNO;
-        return { at: [x, y], objects: level_objects_at(x, y).map(oid) };
+        return { at: [x, y], objects: level_objects_at(x, y).map(objectId) };
     });
 }
 
@@ -278,15 +278,15 @@ function engraving_to_wire(e) {
 
 // Every region is a gas cloud.  Its remaining time is written as the move it
 // ends at.
-function region_to_wire(r, i, at, isCurrent, entities) {
+function region_to_wire(r, i, lastActiveMove, isCurrentLevel, entities) {
     return {
         id: `region:${i + 1}`, kind: 'gas cloud', rectangles: r.rects.map(F.rect.put), ...toWire(F.REGION, r),
         attachment: r.attach_2_u ? { kind: 'hero' } : r.attach_2_m
             ? { kind: 'monster', monster: entities.ref(`monster:${r.attach_2_m}`) } : { kind: 'none' },
-        expirationMove: r.ttl === -1 ? null : String(at + r.ttl),
+        expirationMove: r.ttl === -1 ? null : String(lastActiveMove + r.ttl),
         heroInside: !!(r.player_flags & REG_HERO_INSIDE), blamedOnHero: !(r.player_flags & REG_NOT_HEROS),
         monstersInside: (r.monsters ?? []).slice(0, r.n_monst ?? undefined).map(m => `monster:${m}`),
-        monsterRosterCapacity: isCurrent ? r.max_monst || 0 : r.n_monst || 0,
+        monsterRosterCapacity: isCurrentLevel ? r.max_monst || 0 : r.n_monst || 0,
         displaySymbol: r.arg?.a_int > 0 ? 'poison cloud' : 'cloud', extensions: {},
     };
 }
@@ -300,21 +300,21 @@ function wormRecords(entities) {
 }
 
 // Rooms are numbered as in C, where subrooms stand after the last room.
-function roomRecords(L, entities, here) {
-    const rooms = [...L.rooms.slice(0, L.nroom || 0).entries(),
-                   ...(L.subrooms ?? []).slice(0, L.nsubroom || 0).map((r, i) => [MAXNROFROOMS + 1 + i, r])];
+function roomRecords(level, entities, here) {
+    const rooms = [...level.rooms.slice(0, level.nroom || 0).entries(),
+                   ...(level.subrooms ?? []).slice(0, level.nsubroom || 0).map((r, i) => [MAXNROFROOMS + 1 + i, r])];
     const idOf = new Map(rooms.map(([n, r]) => [r, `room:${n}`]));
     return rooms.map(([n, r]) => ({
         id: `room:${n}`, ...toWire(F.ROOM, r), needsFilling: !!r.needfill, roomNumberIndex: r.made_as ?? r.roomnoidx,
         ...(r.needfill === 2 && { fillingMode: 'level flags only' }),
         subrooms: (r.sbrooms ?? []).slice(0, r.nsubrooms || 0).map(s => idOf.get(s)),
-        resident: r.resident?.m_id && here.monsters[mid(r.resident)] ? entities.monster(r.resident) : null,
+        resident: r.resident?.m_id && here.monsters[monsterId(r.resident)] ? entities.monster(r.resident) : null,
     }));
 }
 
 // The moving bubbles of the Plane of Water, or the clouds of the Plane of Air.
 // The engine's bounds include a border of one square.
-function waterLevel(uz, isCurrent) {
+function waterLevel(uz, isCurrentLevel) {
     if (!game.bbubbles)
         return null;
     const bubbles = chain(game.bbubbles, 'next'), idOf = b => `bubble:${bubbles.indexOf(b) + 1}`;
@@ -328,7 +328,7 @@ function waterLevel(uz, isCurrent) {
                      rows: rows.slice(0, height), extensions: {} };
         })),
         order: bubbles.map(idOf),
-        heroSteeringBubble: isCurrent && isWater && bubbles.includes(game.hero_bubble) ? idOf(game.hero_bubble) : null,
+        heroSteeringBubble: isCurrentLevel && isWater && bubbles.includes(game.hero_bubble) ? idOf(game.hero_bubble) : null,
     };
 }
 
@@ -338,8 +338,8 @@ function waterLevel(uz, isCurrent) {
 function lightSources(entities, here) {
     const all = [], local = {}, globals = {};
     for (const { id: { a_obj, a_monst }, range } of chain(game.light_base, 'next')) {
-        const isHero = a_monst === game.youmonst, target = isHero ? null : a_obj ? oid(a_obj) : mid(a_monst);
-        const id = `light:${target ?? 'hero'}`, isLocal = !isHero && entities.home.get(target) === here.part;
+        const isHero = a_monst === game.youmonst, target = isHero ? null : a_obj ? objectId(a_obj) : monsterId(a_monst);
+        const id = `light:${target ?? 'hero'}`, isLocal = !isHero && entities.ownerPart.get(target) === here.part;
         entities.current = isLocal ? here : entities.global;
         (isLocal ? local : globals)[id] =
             { id, target: entities.ref(target), radius: range || 0, heroAttached: isHero, extensions: {} };
@@ -363,18 +363,18 @@ function timersOf(entities, levelId) {
 
 // The map as columns: one array per field of a square, in row-major order.  A
 // field that has its neutral value everywhere is left out.
-function mapColumns(L, uz) {
+function mapColumns(level, uz) {
     const columns = {}, rememberedGlyph = [], lastSeenTerrain = [], walls = wall_set(uz);
     const emptyCellValue = (field, value) => (field === 'terrain' ? 'stone' : value === true ? false
         : field === 'seenDirections' || field === 'terrainTransitionResidue' ? 0 : null);
     for (let i = 0; i < COLNO * ROWNO; i++) {
-        const x = i % COLNO, y = (i - x) / COLNO, loc = L.at(x, y);
-        for (const [field, value] of Object.entries(cell_to_wire(loc))) {
+        const x = i % COLNO, y = (i - x) / COLNO, loc = level.at(x, y);
+        for (const [field, value] of Object.entries(map_square_to_wire(loc))) {
             if (columns[field] || (value && value !== 'stone'))
                 (columns[field] ??= new Array(COLNO * ROWNO).fill(emptyCellValue(field, value)))[i] = value;
         }
         rememberedGlyph.push(glyph_to_wire(loc.remembered_glyph, walls));
-        lastSeenTerrain.push(F.terrain.put(L.lastseentyp?.[x]?.[y] || 0));
+        lastSeenTerrain.push(F.terrain.put(level.lastseentyp?.[x]?.[y] || 0));
     }
     const memory = {};
     if (rememberedGlyph.some(g => g.kind !== 'unexplored'))
@@ -426,13 +426,13 @@ function dungeonState() {
     const g = game, topo = g.dungeon_topology;
     const branches = chain(g.branches, 'next').map(b => toWire(F.BRANCH, b));
     const special = chain(g.sp_levchn, 'next').map((s, i) => [`special:${i + 1}`, toWire(F.SPECIAL_LEVEL, s)]);
-    const generated = {};
+    const generatedLevels = {};
     for (let n = 1; n < (g.level_info?.length ?? 0); n++) {
         const flags = g.level_info[n]?.flags || 0;
         const seen = chain(g.mapseenchn, 'next').find(m => F.ledgerOf(m.lev) === n);
         if (!(flags & 7) && !seen)
             continue;
-        generated[`level:${n}`] = { level: `level:${n}`, address: levelAddress(F.levelAt(n)),
+        generatedLevels[`level:${n}`] = { level: `level:${n}`, address: levelAddress(F.levelAt(n)),
             visited: !!(flags & VISITED),
             partExists: g.levelfiles?.has?.(n) || n === F.ledgerOf(g.u.uz) || !!(flags & LFILE_EXISTS),
             annotation: seen?.custom || null };
@@ -446,7 +446,7 @@ function dungeonState() {
     const w = {
         dungeons, branches: byId(branches), branchOrder: branches.map(b => b.id),
         specialLevels: Object.fromEntries(special), specialLevelOrder: special.map(([id]) => id),
-        generatedLevels: generated, mainDungeon: g.dungeons[0].dname, levelAnchors: {},
+        generatedLevels: generatedLevels, mainDungeon: g.dungeons[0].dname, levelAnchors: {},
         planeBubbleTraversal: g.bubbles_up ? 'forward' : 'reverse', invocationPosition: F.pointOrNull.put(g.inv_pos),
     };
     for (const [role, field] of Object.entries(F.DUNGEON_ROLES))
@@ -498,7 +498,7 @@ function progress() {
 }
 
 // The game's object types after shuffling: which description, color... each has
-function overlays() {
+function staticOverlays() {
     const definition = i => {
         const from = objects[i].oc_descr_idx ?? i;
         return { ...toWire(F.OBJECT_DEFINITION, objects[i]), unidentifiedDescription: obj_descr[from].oc_descr ?? null,
@@ -622,7 +622,7 @@ function globalPart(entities, config) {
         identity: { gameId: 'game:livesnap', nextLightSource: String(g.context.ident), ...toWire(F.IDENTITY, g) },
         time: { moves: String(g.moves), turnSequence: String(g.moves), elapsedSimulationSeconds: '0',
             birthDatetime: birthDatetime(config), realTimeSeconds: '0' },
-        rng: { core: generator(g.coreCtx), display: generator(g.dispCtx), lua: generator(luaRngFromSeed(config.seed)) },
+        rng: { core: generator(g.coreCtx), display: generator(g.dispCtx), lua: generator(unusedLuaRngFromSeed(config.seed)) },
         player: { ...toWire(F.PLAYER, g), alignment: F.align.put(u.ualignbase[1]), gameSeed: String(config.seed),
             preferredPet: { c: 'kitten', d: 'little dog', h: 'pony' }[g.preferred_pet] ?? null },
         gameplayFlags: { ...toWire(F.GAMEPLAY_FLAGS, g), messageRules: [], commandBindings: changed_bindings(),
@@ -632,7 +632,7 @@ function globalPart(entities, config) {
         dungeon: dungeonState(), knowledge: knowledge(), progress: progress(),
         entities: { monsters: part.monsters, objects: part.objects },
         ordering: { migratingMonsters, migratingObjects, followersInTransit: following },
-        commandContext: commandContext(entities), history: historyState(), staticOverlays: overlays(),
+        commandContext: commandContext(entities), history: historyState(), staticOverlays: staticOverlays(),
         scriptState: { kind: 'upstream-5.0.0', data: { callbacks: callbacks(),
             tutorialTransitionAvailable: !!g.nhcore_call_available?.[NHCORE_ENTER_TUTORIAL],
             questTextLoaded: !!g.questlua } },
@@ -640,7 +640,7 @@ function globalPart(entities, config) {
     };
 }
 // The script's generator is seeded like the core one and never advanced.
-function luaRngFromSeed(seed) {
+function unusedLuaRngFromSeed(seed) {
     let s = BigInt.asUintN(64, BigInt(seed));
     const bytes = new Uint8Array(8);
     for (let i = 0; i < 8; i++, s >>= 8n)
@@ -689,7 +689,7 @@ function presentation() {
 // it was saved, or null if there is none.  The game's clock is set back to that
 // move, so that getlev() finds no time to catch up on: the level stays as the
 // hero left it.  Only for use under a checkpoint.
-async function load_level(n) {
+async function load_saved_level(n) {
     const g = game, u = g.u;
     const nhfp = open_levelfile(n, { v: '' });
     if (!nhfp)
@@ -745,9 +745,9 @@ async function saved_level_parts(entities, here) {
     const levels = [], checkpoint = takeCheckpoint();
     try {
         for (let n = 1; n <= maxledgerno(); n++) {
-            const at = n !== here && await load_level(n);
-            if (at)
-                levels.push(levelPart(entities, game.u.uz, at, false));
+            const lastActiveMove = n !== here && await load_saved_level(n);
+            if (lastActiveMove)
+                levels.push(levelPart(entities, game.u.uz, lastActiveMove, false));
         }
     } finally {
         restoreCheckpoint(checkpoint);
@@ -770,9 +770,9 @@ export async function export_livesnap(config, historyEnabled) {
     wire.entities.lightSources = Object.assign({}, ...levels.map(l => l.lights.globals));
     wire.scheduler = { timerQueue: timers.map(t => t.id), extensions: {} };
     wire.ordering.lightSources = levels.flatMap(l => l.lights.all)
-        .map(([id, home]) => ({ $ref: `${home === 'global' ? '' : home}#/entities/lightSources/${id}` }));
+        .map(([id, ownerPart]) => ({ $ref: `${ownerPart === 'global' ? '' : ownerPart}#/entities/lightSources/${id}` }));
     wire.ordering.billObjects = levels.flatMap(l => l.billObjects);
-    entities.link();
+    entities.resolveRefs();
 
     const parts = levels.map(l => l.wire);
     parts.sort((a, b) => (a.levelId < b.levelId ? -1 : 1));
@@ -780,7 +780,7 @@ export async function export_livesnap(config, historyEnabled) {
     const moves = String(game.moves);
     return {
         format: 'mazes-phase2-session-3', config: record_config(config), settings: { historyEnabled },
-        game: check_bundle({
+        game: check_against_schema({
             format: 'nethack-livesnap-bundle-1', schemaVersion: 1,
             manifest: {
                 format: 'nethack-livesnap-manifest-1', schemaVersion: 1, profile: 'continuous', ruleset: RULESET,
@@ -788,7 +788,7 @@ export async function export_livesnap(config, historyEnabled) {
                 checkpoint: { kind: 'top-level-command-boundary', moves, inputSequence: moves, turnSequence: moves },
                 currentLevel: `level:${here}`, global: part('global', 'global'),
                 levels: parts.map(l => ({ levelId: l.levelId, part: part(l.partId, 'level'), roomOrder: l.roomOrder })),
-                presentation: part('presentation', 'presentation'), requirements: requirements([wire, ...parts]),
+                presentation: part('presentation', 'presentation'), requirements: extensions_used_by([wire, ...parts]),
                 extensions: {},
             },
             parts: { global: wire, ...Object.fromEntries(parts.map(l => [l.partId, l])), presentation: presentation() },

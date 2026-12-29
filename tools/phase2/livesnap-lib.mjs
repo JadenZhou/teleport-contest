@@ -2,15 +2,15 @@
 // compares two records by FIELDS.md's rules.
 import { readFileSync, readdirSync } from 'node:fs';
 import '../../phase2-adapter.mjs'; // reads the schema
-const { check_bundle } = await import( '../../js/livesnap_schema.js');
-export const validate = bundle => check_bundle(bundle)[0];
+const { check_against_schema } = await import( '../../js/livesnap_schema.js');
+export const validate = bundle => check_against_schema(bundle)[0];
 
 const IGNORED = new Set(['generation', 'gameId', 'producer', 'integrity', 'meta', 'inputSequence', 'turnSequence']);
 const trimRows = s => s.split('\n').map(r => r.trimEnd()).join('\n');
 // The comparable form of a record's game.  withPresentation: for comparing
 // two of our own exports.
 export function semantic(record, withPresentation = false) {
-    const g = structuredClone(check_bundle(record.game)[1]);
+    const g = structuredClone(check_against_schema(record.game)[1]);
     const strip = o => { for (const k of IGNORED) delete o[k]; };
     strip(g); strip(g.manifest); strip(g.manifest.checkpoint);
     const G = g.parts.global;

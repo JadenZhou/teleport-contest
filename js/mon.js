@@ -263,7 +263,7 @@ import { defer_async } from './artifact.js';
 import { poly_steed } from './steed.js';
 import { Flying, Levitation } from './youprop.js';
 import { cant_drown } from './do_wear.js';
-import { ext_takes, ext_notify, monster_view } from './ext_events.js';
+import { ext_handled_by_listener, ext_notify, monster_view } from './ext_events.js';
 
 /* monster inventory: makemon.js keeps mon->minvent as an array in pickup
    order; C prepends, so walk it newest first */
@@ -856,7 +856,7 @@ async function lifesaved_monster(mtmp) {
                 await pline(`Unfortunately, ${mon_nam(mtmp)} is still genocided...`);
             mtmp.mhp = 0;
         }
-    } else if (await ext_takes('monster_lifesave', monster_view(mtmp))) {
+    } else if (await ext_handled_by_listener('monster_lifesave', monster_view(mtmp))) {
         /* saved by an extension module, which says its own words */
         mtmp.mcanmove = 1;
         mtmp.mfrozen = 0;
@@ -1337,7 +1337,8 @@ async function make_corpse(mtmp, corpseflags) {
         num = undead_to_corpse(mndx);
         corpstatflags |= CORPSTAT_INIT;
         obj = mkcorpstat(CORPSE, mtmp, mons[num], x, y, corpstatflags);
-        obj.age -= (TAINT_AGE + 1); /* this is an *OLD* corpse */
+        const already_tainted = TAINT_AGE + 1;
+        obj.age -= already_tainted; /* this is an *OLD* corpse */
         break;
     case MM.PM_IRON_GOLEM:
         num = d(2, 6);

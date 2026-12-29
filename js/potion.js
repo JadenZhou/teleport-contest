@@ -592,7 +592,8 @@ export async function make_deaf(xtime, talk) {
 
 // C ref: potion.c make_glib() -- set or clear "slippery fingers"
 export function make_glib(xtime) {
-    if ((!!Glib()) !== (!!xtime))
+    const starts_or_stops_being_slippery = !!Glib() !== !!xtime;
+    if (starts_or_stops_being_slippery)
         game.disp_botl = true; /* disp.botl |= (!!Glib ^ !!xtime) */
     set_itimeout(GLIB, xtime);
     /* may change "(being worn)" to "(being worn; slippery)" or vice versa;

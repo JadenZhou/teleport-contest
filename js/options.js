@@ -65,6 +65,7 @@ import { regex_compile } from './posixregex.js';
 import { clr2colorname, attr2attrname, query_attr, query_color, query_color_attr,
     add_menu_coloring_parsed } from './coloratt.js';
 import { COIN_CLASS, GOLD_SYM } from './objects.js';
+
 // options.js — Parse .nethackrc options.
 // C ref: options.c — handles OPTIONS=, BIND=, etc.
 //

@@ -63,7 +63,7 @@ function flags_from_wire(typ, at) {
 
 // roomno: none, or a square shared by rooms; higher numbers name one room
 const NO_ROOM = 0, SHARED = 1, SHARED_PLUS = 2;
-export function cell_to_wire(loc) {
+export function map_square_to_wire(loc) {
     const typ = loc.typ;
     const w = flags_to_wire(typ, loc.flags & 31, { terrain: F.terrain.put(typ) });
     // `horizontal` has other names on fountains and graves
@@ -85,7 +85,7 @@ export function cell_to_wire(loc) {
 }
 
 // `at(field)` reads this square's entry of a map column, or undefined.
-export function cell_from_wire(at, loc) {
+export function map_square_from_wire(at, loc) {
     const typ = loc.typ = F.terrain.get(at('terrain') ?? 'stone');
     loc.flags = flags_from_wire(typ, at);
     loc.horizontal = at('orientation') === 'horizontal' || at('fountainBlessed') || at('graveDisturbed') ? 1 : 0;

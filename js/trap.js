@@ -4328,7 +4328,9 @@ async function trapeffect_landmine(mtmp, trap, trflags) {
         await blow_up_landmine(trap);
         if (steed_mid && saddle_oid && !u.usteed) {
             const fobj = game.level.objects.filter(o => o.where === 'OBJ_FLOOR');
-            if ((saddle = o_on(saddle_oid, fobj)))
+            saddle = o_on(saddle_oid, fobj);
+            const saddle_survived_blast = !!saddle;
+            if (saddle_survived_blast)
                 keep_saddle_with_steedcorpse(steed_mid, fobj, saddle);
         }
         newsym(u.ux, u.uy); /* update trap symbol */
@@ -6721,7 +6723,8 @@ export async function lava_effects() {
                 useupall_dr(obj);
                 ++burncount;
                 /* if so, start over; whatever was already burned is gone */
-                if (nextoid && !o_on(nextoid, g.invent))
+                const next_item_is_gone = nextoid && !o_on(nextoid, g.invent);
+                if (next_item_is_gone)
                     obj2 = g.invent;
             }
         }

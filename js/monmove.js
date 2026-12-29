@@ -184,7 +184,7 @@ import { money_cnt } from './u_init.js';
 import { swallowed } from './display.js';
 import { u_on_newpos } from './mklev.js';
 import { level_objects_at } from './mkobj.js';
-import { door_says, ext_admits, ext_notify, monster_view, has_listeners } from './ext_events.js';
+import { door_says, ext_allows, ext_notify, monster_view, has_listeners } from './ext_events.js';
 
 // ── small helpers (C ref: youprop.h / mondata.h / display.h macros) ──
 
@@ -978,7 +978,7 @@ async function gelcube_digests(mtmp) {
 async function ext_dochug(mtmp) {
     if (!mtmp.data.mod_id || !has_listeners('monster_action'))
         return dochug(mtmp);
-    if (!await ext_admits('monster_action', { ...monster_view(mtmp), phase: 'before' }))
+    if (!await ext_allows('monster_action', { ...monster_view(mtmp), phase: 'before' }))
         return 0;
     if (mtmp.mhp < 1) /* DEADMONSTER(mtmp) */
         return 1;

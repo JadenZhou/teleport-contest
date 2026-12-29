@@ -244,7 +244,7 @@ import { Invis } from './youprop.js';
 import { P_SKILL } from './weapon.js';
 import { sting_done } from './artifact.js';
 import { Shknam } from './shknam.js';
-import { ext_admits, ext_notify, has_listeners, step_payload, water_support_at,
+import { ext_allows, ext_notify, has_listeners, step_payload, water_support_at,
     sokoban_adjective } from './ext_events.js';
 
 // C's impossible() (pline.c) is not ported yet.
@@ -1903,7 +1903,7 @@ function IS_SHOP(x) {
 
 /* C ref: '*in_rooms(x, y, SHOPBASE)' -- the first char of the buffer,
    '\0' when the spot is in no shop */
-function first_shop_rno(x, y) {
+function roomno_of_shop_at(x, y) {
     const ptr = in_rooms(x, y, SHOPBASE);
     return ptr.length ? ptr.charCodeAt(0) : 0;
 }
@@ -1914,7 +1914,7 @@ function first_shop_rno(x, y) {
  * x,y should always be a door.
  */
 async function block_door(x, y) {
-    const roomno = first_shop_rno(x, y);
+    const roomno = roomno_of_shop_at(x, y);
 
     if (roomno < ROOMOFFSET || !IS_SHOP(roomno - ROOMOFFSET))
         return false;
@@ -1954,7 +1954,7 @@ async function block_entry(x, y) {
           && game.level.at(u.ux, u.uy).doormask === D_BROKEN))
         return false;
 
-    const roomno = first_shop_rno(x, y);
+    const roomno = roomno_of_shop_at(x, y);
     if (roomno < ROOMOFFSET || !IS_SHOP(roomno - ROOMOFFSET))
         return false;
     const shkp = shop_keeper(roomno);
@@ -3001,7 +3001,7 @@ async function moverock_core(sx, sy) {
             ttmp = t_at(rx, ry);
             mtmp = m_at(rx, ry);
             costly = !!(costly_spot(sx, sy)
-                        && shop_keeper(first_shop_rno(sx, sy)));
+                        && shop_keeper(roomno_of_shop_at(sx, sy)));
 
             /* KMH -- Sokoban doesn't let you push boulders diagonally */
             if (Sokoban() && game.u.dx && game.u.dy) {
@@ -4000,7 +4000,7 @@ async function domove_core() {
 
         if (has_listeners('hero_step')) {
             const { ux, uy } = u;
-            if (!await ext_admits('hero_step', step_payload(x, y))) {
+            if (!await ext_allows('hero_step', step_payload(x, y))) {
                 ctx.move = 0;
                 nomul(0);
                 return;

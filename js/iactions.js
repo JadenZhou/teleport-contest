@@ -556,7 +556,8 @@ function itemactions_pushkeys(otmp, act) {
         break;
     case IA_SACRIFICE:
         /* The selected corpse or amulet is in inventory. */
-        cmdq_add_ec("do_reqmenu");
+        const skip_offerings_on_altar = "do_reqmenu";
+        cmdq_add_ec(skip_offerings_on_altar);
         cmdq_add_ec("dosacrifice");
         cmdq_add_key(otmp.invlet);
         break;

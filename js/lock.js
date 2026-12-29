@@ -93,7 +93,7 @@ import { WAN_POLYMORPH as WAN_POLYMORPH_LK, SPE_POLYMORPH as SPE_POLYMORPH_LK } 
 import {
     Stunned, Confusion, Blind, Deaf, Passes_walls, Protection_from_shape_changers, Unaware
 } from './youprop.js';
-import { door_says, ext_admits, ext_object_used, object_view } from './ext_events.js';
+import { door_says, ext_allows, ext_object_used, object_view } from './ext_events.js';
 import { D_NODOOR as D_NODOOR_LK } from "./const.js";
 import { dist2 as dist2_lk } from "./hacklib.js";
 /* boxlock() */
@@ -449,7 +449,7 @@ export async function pick_lock(pick, rx, ry, container) {
                     /* note: for !autounlock, apply already did touch check */
                     return PICKLOCK_DID_SOMETHING;
                 }
-                if (!await ext_admits('pick_lock', {
+                if (!await ext_allows('pick_lock', {
                     tool: pick !== dummypick ? object_view(pick) : null,
                     target: 'box', x: cc.x, y: cc.y, object: object_view(otmp),
                 }))
@@ -565,7 +565,7 @@ export async function pick_lock(pick, rx, ry, container) {
             if (autounlock && !(await touch_artifact(pick, game.youmonst)))
                 return PICKLOCK_DID_SOMETHING;
 
-            if (!await ext_admits('pick_lock', {
+            if (!await ext_allows('pick_lock', {
                 tool: pick !== dummypick ? object_view(pick) : null,
                 target: 'door', x: cc.x, y: cc.y,
             }))

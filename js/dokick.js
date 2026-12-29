@@ -181,7 +181,7 @@ import { bhit, thitmonst } from './dothrow.js';
 import { KICKED_WEAPON } from './const.js';
 import { costly_gold, subfrombill, contained_gold, donate_gold } from './shk.js';
 import { Is_box } from './objects.js';
-import { ext_admits, step_payload, door_says } from './ext_events.js';
+import { ext_allows, step_payload, door_says } from './ext_events.js';
 
 /* C ref: dokick.c is_bigfoot(), martial() */
 function is_bigfoot(x) { return x === mons[PM_SASQUATCH]; }
@@ -1199,7 +1199,7 @@ export async function dokick() {
         return ECMD_TIME;
     }
     g.maploc = g.level.at(x, y);
-    if (!await ext_admits('hero_kick', step_payload(x, y)))
+    if (!await ext_allows('hero_kick', step_payload(x, y)))
         return ECMD_TIME;
 
     /*
@@ -1737,7 +1737,8 @@ export async function impact_drop(
         if (obj === game.uball || obj === game.uchain)
             continue;
         /* an object in use, such as a bag of holding blowing up, stays */
-        if (obj.in_use)
+        const blowing_up = obj.in_use;
+        if (blowing_up)
             continue;
         /* boulders can fall too, but rarely & never due to rocks */
         if ((isrock && obj.otyp === BOULDER)

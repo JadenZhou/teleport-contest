@@ -598,7 +598,8 @@ export function autopick_testobj(otmp, calc_costly) {
     if (autopick_costly && !otmp.no_charge)
         return false;
     /* or if it's in use, such as a bag of holding blowing up */
-    if (otmp.in_use || objects[otmp.otyp].mod_fixed)
+    const blowing_up = otmp.in_use;
+    if (blowing_up || objects[otmp.otyp].mod_fixed)
         return false;
 
     /* pickup_thrown/pickup_stolen/nopick_dropped override pickup_types and

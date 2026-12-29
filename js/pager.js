@@ -2471,7 +2471,7 @@ async function look_engrs(nearby) {
     const win = tty_create_nhwindow(NHW_TEXT);
     for (let y = lo_y; y <= hi_y; y++) {
         for (let x = lo_x; x <= hi_x; x++) {
-            let lookbuf, obscbuf = '';
+            let lookbuf, obscured_by = '';
             if (!game.level.at(x, y).seenv)
                 continue;
             /* this won't find remembered engravings which aren't there
@@ -2504,7 +2504,7 @@ async function look_engrs(nearby) {
                 /* engraving or grave covered by object(s); kept separate
                    from lookbuf so that truncating the engraving text can't
                    cut the encoded glyph in half */
-                obscbuf = `, obscured by ${encglyph(glyph)}`;
+                obscured_by = `, obscured by ${encglyph(glyph)}`;
                 glyph = is_headstone ? cmap_to_glyph(S_grave)
                                      : engraving_to_glyph_pg(e);
                 ++count;
@@ -2525,8 +2525,8 @@ async function look_engrs(nearby) {
                 outbuf = coord_prefix(cmode, coord_desc(x, y, cmode));
                 outbuf += `${encglyph(glyph)} `;
                 /* guard against potential overflow */
-                lookbuf = lookbuf.slice(0, BUFSZ - 1 - outbuf.length - obscbuf.length);
-                outbuf += lookbuf + obscbuf;
+                lookbuf = lookbuf.slice(0, BUFSZ - 1 - outbuf.length - obscured_by.length);
+                outbuf += lookbuf + obscured_by;
                 await putmixed(win, 0, outbuf);
             }
         }

@@ -53,8 +53,8 @@ import { CALLBACKS, modules } from './livesnap_export.js';
 import { restore_extensions, rebuild_reflections } from './ext_host.js';
 import { level_key } from './ext_events.js';
 import { link, fromWire, idNumber } from './livesnap_fields.js';
-import { state_from_wire } from './livesnap_objects.js';
-import { cell_from_wire, shopDamage, FAKE_CORRIDOR } from './livesnap_map.js';
+import { type_fields_from_wire } from './livesnap_objects.js';
+import { map_square_from_wire, shopDamage, FAKE_CORRIDOR } from './livesnap_map.js';
 import { glyph_from_wire, glyph_to_wire, wall_set } from './livesnap_glyphs.js';
 
 // The id a reference { $ref: "<part>#/entities/<kind>/<id>" } names
@@ -100,7 +100,7 @@ class LiveEntities {
             nobj: null, where: WHERE[placement.kind] };
         this.built.set(w.id, o);
         fromWire(F.OBJECT, w, o);
-        state_from_wire(w, o);
+        type_fields_from_wire(w, o);
         [o.ox, o.oy] = w.position ?? [0, 0];
         if (w.timersAttached)
             o.timed = w.timersAttached;
@@ -264,7 +264,7 @@ function build_level(part, things) {
 function build_map(L, { columns, memory }) {
     for (let i = 0; i < COLNO * ROWNO; i++) {
         const x = i % COLNO, y = (i - x) / COLNO, loc = L.at(x, y);
-        cell_from_wire(field => columns[field]?.[i], loc);
+        map_square_from_wire(field => columns[field]?.[i], loc);
         const seen = memory.rememberedGlyph?.[i];
         remember(loc, seen && glyph_from_wire(seen));
     }

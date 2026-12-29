@@ -2074,8 +2074,8 @@ function count_feat_lastseentyp(
              */
             for (ty = y - 1; ty <= y + 1; ++ty)
                 /* (flip_level_rnd() can mirror this level) */
-                if ((isok(x - 4, ty) && IS_THRONE(game.level.at(x - 4, ty).typ))
-                    || (isok(x + 4, ty) && IS_THRONE(game.level.at(x + 4, ty).typ))) {
+                if ([x - 4, x + 4].some(throne_x => isok(throne_x, ty)
+                        && IS_THRONE(game.level.at(throne_x, ty).typ))) {
                     mptr.flags.ludios = 1;
                     break;
                 }

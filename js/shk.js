@@ -4215,7 +4215,8 @@ export function gem_learned(oindx) {
                doesn't search, so they won't be found and aren't repriced */
             const obj = find_oid(bp.bo_id);
 
-            if (!obj)
+            const used_up = !obj;
+            if (used_up)
                 continue;
             if ((oindx !== STRANGE_OBJECT) ? (obj.otyp === oindx)
                                            : (obj.oclass === GEM_CLASS))
@@ -4528,10 +4529,10 @@ export async function stolen_value(obj, x, y, peaceful, silent) {
             value += get_pricing_units(obj) * get_cost(obj, shkp);
 
         if (obj.cobj && obj.cobj.length) { /* Has_contents(obj) */
-            const ininv = obj.where === 'OBJ_INVENT';
+            const carried_by_hero = obj.where === 'OBJ_INVENT';
 
-            value += await stolen_container(obj, shkp, 0, ininv);
-            if (!ininv)
+            value += await stolen_container(obj, shkp, 0, carried_by_hero);
+            if (!carried_by_hero)
                 gvalue += contained_gold(obj, true);
         }
     }

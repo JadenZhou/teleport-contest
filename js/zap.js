@@ -2594,13 +2594,13 @@ export async function dozap() {
     } else if (need_dir && !u.dx && !u.dy && !u.dz) {
         /* the effect might use up the wand, so name it first and track
            it through current_wand, which destroying it clears */
-        const buf = `zapped ${uhim()}self with ${killer_xname_zp(obj)}`;
+        const death_reason = `zapped ${uhim()}self with ${killer_xname_zp(obj)}`;
         g.current_wand = obj;
         damage = await zapyourself(obj, true);
         obj = g.current_wand;
         g.current_wand = null;
         if (damage)
-            await losehp(Maybe_Half_Phys(damage), buf, NO_KILLER_PREFIX_ZY);
+            await losehp(Maybe_Half_Phys(damage), death_reason, NO_KILLER_PREFIX_ZY);
     } else {
         /*      Are we having fun yet?
          * weffects -> buzz(obj->otyp) -> zhitm (temple priest) ->
@@ -2951,7 +2951,8 @@ export async function zapyourself(obj, ordinary) {
         break;
     }
     /* the effect might have used up the wand */
-    if (tracked && !game.current_wand)
+    const wand_was_used_up = tracked && !game.current_wand;
+    if (wand_was_used_up)
         learn_it = false;
     /* if effect was observable then discover the wand type provided
        that the wand itself has been seen */
@@ -3176,7 +3177,8 @@ export async function weffects(obj) {
     }
     /* angering a temple priest brings down his god's lightning, which
        might have destroyed the wand */
-    if (tracked && !game.current_wand)
+    const wand_was_destroyed = tracked && !game.current_wand;
+    if (wand_was_destroyed)
         disclose = false;
     if (disclose) {
         learnwand(obj);

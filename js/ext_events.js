@@ -5,8 +5,8 @@
 // How an event flows: a module's install() registers listeners with api.on()
 // (ext_api.js), kept in game.extension_host.listeners.  At the place API.md
 // names, NetHack's own function calls one of the helpers below with a payload:
-//   ext_admits()  may this go on?       the first false says no
-//   ext_takes()   will a module do it?  the first true (or 'used_up') says yes
+//   ext_allows()  may this go on?       the first false says no
+//   ext_handled_by_listener() will a module do it?  the first true (or 'used_up') says yes
 //   ext_notify()  this has happened     everyone hears, answers are ignored
 //   ext_command(), ext_object_used(), ext_attack(), door_says()
 //                 the same three, with an event's own rules around them
@@ -84,17 +84,17 @@ export function has_listeners(event) {
 }
 
 // Call the listeners until `is_final(answer)`; each gets its own payload copy.
-async function call_listeners(event, payload, is_final) {
+async function call_listeners(event, payload, stops_the_chain) {
     for (const listener of game.extension_host?.listeners[event] ?? []) {
         const answer = await listener(structuredClone(payload));
-        if (is_final(answer))
+        if (stops_the_chain(answer))
             return answer;
     }
     return undefined;
 }
 
 // Admission hooks: may NetHack go on?  The first false forbids it.
-export async function ext_admits(event, payload) {
+export async function ext_allows(event, payload) {
     return await call_listeners(event, payload, a => a === false) !== false;
 }
 // cmd_before: false vetoes the command, 'handled' replaces it.
@@ -102,7 +102,7 @@ export function ext_command(name) {
     return call_listeners('cmd_before', name, a => a === false || a === 'handled');
 }
 // Offers: the first true (or 'used_up') takes the event over.
-export function ext_takes(event, payload) {
+export function ext_handled_by_listener(event, payload) {
     return call_listeners(event, payload, a => a === true || a === 'used_up');
 }
 // Announcements: everyone hears, no one answers.
@@ -116,17 +116,17 @@ export async function ext_object_used(obj, how) {
     if (!payload)
         return undefined;
     return how === 'loot' || how === 'broken' ? ext_notify('object_used', payload)
-                                              : ext_takes('object_used', payload);
+                                              : ext_handled_by_listener('object_used', payload);
 }
 
 // May the hero (or whatever `kind` tells) affect this monster?  Module
 // monsters are asked first about attacks by anyone, then all about hers.
 export async function ext_attack(mon, kind, by_hero = true) {
     if (mon.data.mod_id && has_listeners('attack_monster')
-        && !await ext_admits('attack_monster', { ...monster_view(mon), kind }))
+        && !await ext_allows('attack_monster', { ...monster_view(mon), kind }))
         return false;
     return !by_hero || !has_listeners('hero_attack_monster')
-        || ext_admits('hero_attack_monster', { ...monster_view(mon), kind });
+        || ext_allows('hero_attack_monster', { ...monster_view(mon), kind });
 }
 
 // Tell what happened to the door at (x, y) with say(...args), whose first

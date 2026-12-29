@@ -100,7 +100,7 @@ export function list_modules(configured = []) {
 // --- Choosing: module.json defaults, the `mods` option, the ? selector ---
 
 // At most one module may replace a branch: keep the first of `ids` for it.
-function drop_rivals(ids, on_rival = () => {}) {
+function keep_first_of_each_branch(ids, on_rival = () => {}) {
     const listed = game.extension_host.listed, kept = [];
     for (const id of ids) {
         const { replaces } = listed.find(m => m.id === id);
@@ -113,7 +113,7 @@ function drop_rivals(ids, on_rival = () => {}) {
     return kept;
 }
 
-function enable(ids) {
+function set_enabled(ids) {
     game.ext.enabled = game.extension_host.listed.map(m => m.id).filter(id => ids.includes(id));
 }
 
@@ -129,18 +129,18 @@ export function init_extensions(listed, mods) {
         return;
     const names = (mods ?? '').toLowerCase().split(/[ +]+/).filter(Boolean);
     if (!names.length) {
-        enable(drop_rivals(listed.filter(m => m.defaultEnabled).map(m => m.id)));
+        set_enabled(keep_first_of_each_branch(listed.filter(m => m.defaultEnabled).map(m => m.id)));
         return;
     }
     /* unknown names and rivals are skipped; the startup messages about
        option errors aren't shown (config_error_add() isn't ported there) */
     const known = names.filter(n => listed.some(m => m.id === n));
-    enable(drop_rivals([...new Set(known)]));
+    set_enabled(keep_first_of_each_branch([...new Set(known)]));
 }
 
 
 // A description line of the selector, wrapped at 72 columns
-function wrap(text, width = 72) {
+function wrap_text(text, width = 72) {
     const lines = [];
     while (text.length > width) {
         const at = text.lastIndexOf(' ', width);
@@ -166,7 +166,7 @@ export async function select_extensions() {
         tty_add_menu(win, null, i + 1, i < 26 ? String.fromCharCode(97 + i) : 0, 0,
                      ATR_NONE, NO_COLOR, m.name,
                      game.ext.enabled.includes(m.id) ? MENU_ITEMFLAGS_SELECTED : 0);
-        for (const line of wrap(m.description))
+        for (const line of wrap_text(m.description))
             add_menu_str(win, `    ${line}`);
     });
     tty_end_menu(win, 'Enable which game extensions?');
@@ -176,7 +176,7 @@ export async function select_extensions() {
         /* a newly chosen module wins over the one it replaces */
         const chosen = (selected ?? []).map(s => listed[s.item - 1].id);
         const before = game.ext.enabled;
-        enable(drop_rivals([...chosen.filter(id => !before.includes(id)),
+        set_enabled(keep_first_of_each_branch([...chosen.filter(id => !before.includes(id)),
                             ...chosen.filter(id => before.includes(id))]));
     }
     restore_screen();
@@ -201,7 +201,7 @@ function remember_screen() {
 
 // Load a module tree from memory: each file becomes a data: URL, with its
 // relative imports replaced by the URLs of the files they name.
-function import_tree(id, files, entry) {
+function import_from_strings(id, files, entry) {
     const urls = new Map(), pending = new Set();
     const url_of = path => {
         if (urls.has(path))
@@ -272,7 +272,7 @@ export async function load_extensions() {
     for (const { id, version, name, entry, replaces, files } of host.listed) {
         if (!game.ext.enabled.includes(id))
             continue;
-        const module = await import_tree(id, files, entry);
+        const module = await import_from_strings(id, files, entry);
         const { content, definition, levels, notices = [], install } = module;
         if (typeof install !== 'function')
             refuse(id, 'its entry does not export install(api)');
@@ -300,7 +300,7 @@ export async function load_extensions() {
     }
     for (const [id, content] of loaded)
         if (content)
-            add_types(id, content);
+            add_content_types(id, content);
 }
 
 // Resume a saved game with the modules it was played with, before anything of
@@ -331,7 +331,7 @@ export function rebuild_reflections() {
 
 const own_name = (spec) => spec.name ?? spec.id.split(':')[1].replaceAll('_', ' ');
 
-function add_types(id, { namespace, objects = [], monsters = [], artifacts = [] }) {
+function add_content_types(id, { namespace, objects = [], monsters = [], artifacts = [] }) {
     for (const spec of [...objects, ...monsters, ...artifacts])
         if (typeof spec.id !== 'string' || !spec.id.startsWith(`${namespace}:`))
             refuse(id, `type id '${spec.id}' is outside its namespace`);

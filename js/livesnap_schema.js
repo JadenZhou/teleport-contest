@@ -2,10 +2,10 @@
 // configuration it is to be run with?
 //
 // importLivesnap() calls, in this order, before any game is started:
-//   accept_record()   format, the three top-level members, size, the published
+//   validate_record()  format, the three top-level members, size, the published
 //                     JSON Schema, the levels the manifest names, the
 //                     extensions it requires, the modules and their state
-//   config_for_import()
+//   check_config_against_record()
 //                     seed, datetime, tzOffset, nethackrc and the like equal
 //                     to the record's, and every module it was played with
 //                     present, in the same order and with the same bytes
@@ -29,7 +29,7 @@ export const MODULES = 'ai.mazesofmenace.phase2.modules.v1';
 // The schema lists only the ruleset's own types.  A module's type ("mod:...")
 // fits wherever the native type it is `like` does, and an added artifact
 // wherever any artifact does: a Map from each added key to such a native one.
-function stand_ins(bundle) {
+function native_stand_ins(bundle) {
     const added = bundle?.parts?.global?.extensions?.[MODULES] ?? {};
     const anyArtifact = schema.$defs.enum_artifact.enum[0];
     const list = k => (Array.isArray(added[k]) ? added[k] : []);
@@ -45,8 +45,8 @@ const resolve = ref => ref.split('/').slice(1)
 
 // Checks a record's game.  Returns [errors, game]: the game with every default
 // written out, or left out if `omitDefaults`, as a writer should.
-export function check_bundle(bundle, omitDefaults = false) {
-    const natives = stand_ins(bundle), native = k => natives.get(k) ?? k;
+export function check_against_schema(bundle, omitDefaults = false) {
+    const natives = native_stand_ins(bundle), native = k => natives.get(k) ?? k;
 
     // Checks value v against schema node s, and returns [errors, v] likewise.
     // It knows the keywords that the published schema uses.
@@ -56,7 +56,7 @@ export function check_bundle(bundle, omitDefaults = false) {
         if (s.$ref)
             return visit(resolve(s.$ref), v, path);
         if (s.oneOf || s.anyOf) {
-            const best = best_arm(s.oneOf ?? s.anyOf, v, path);
+            const best = best_alternative(s.oneOf ?? s.anyOf, v, path);
             if (!s.properties || best[0].length)
                 return best;
             v = best[1];
@@ -122,13 +122,13 @@ export function check_bundle(bundle, omitDefaults = false) {
 
     // The result for the alternative with the fewest errors.  Only those whose
     // fixed fields (format, kind) agree with v are tried, if any do.
-    function best_arm(arms, v, path) {
-        const agrees = arm => Object.entries((arm.$ref ? resolve(arm.$ref) : arm).properties ?? {})
+    function best_alternative(alternatives, v, path) {
+        const agrees = alternative => Object.entries((alternative.$ref ? resolve(alternative.$ref) : alternative).properties ?? {})
             .every(([k, p]) => p.const === undefined || !v || !(k in v) || equal(p.const, native(v[k])));
-        const likely = arms.filter(agrees);
+        const likely = alternatives.filter(agrees);
         let best = null;
-        for (const arm of likely.length ? likely : arms) {
-            const result = visit(arm, v, path);
+        for (const alternative of likely.length ? likely : alternatives) {
+            const result = visit(alternative, v, path);
             if (!best || result[0].length < best[0].length)
                 best = result;
             if (!best[0].length)
@@ -141,7 +141,7 @@ export function check_bundle(bundle, omitDefaults = false) {
 }
 
 // The extensions a record's parts carry, for its manifest to require.
-export const requirements = parts =>
+export const extensions_used_by = parts =>
     [...new Set(Object.values(parts).flatMap(p => Object.keys(p.extensions ?? {})))].sort();
 
 // The `config` of a record: the launch settings without the history limit.
@@ -155,27 +155,27 @@ export function record_config(c) {
     return config;
 }
 
-function refuse(why) {
+function refuse_record(why) {
     throw new Error(`importLivesnap: ${why}`);
 }
 
 // The record with its game's defaults written out; throws if it is malformed.
-export function accept_record(record) {
+export function validate_record(record) {
     if (record?.format !== 'mazes-phase2-session-3')
-        refuse('not a mazes-phase2-session-3 record');
+        refuse_record('not a mazes-phase2-session-3 record');
     if (!record.config || !record.game || typeof record.settings?.historyEnabled !== 'boolean')
-        refuse('the record lacks config, settings or game');
+        refuse_record('the record lacks config, settings or game');
     if (JSON.stringify(record).length > SIZE_LIMIT)
-        refuse('the record is over 32 MiB');
-    const [problems, game] = check_bundle(record.game);
+        refuse_record('the record is over 32 MiB');
+    const [problems, game] = check_against_schema(record.game);
     if (problems.length)
-        refuse(`malformed game: ${problems.slice(0, 3).join('; ')}`);
+        refuse_record(`malformed game: ${problems.slice(0, 3).join('; ')}`);
 
     const { parts, manifest: { levels, currentLevel, requirements: required } } = game;
     if (levels.some(l => parts[l.part.partId]?.levelId !== l.levelId) || !levels.some(l => l.levelId === currentLevel))
-        refuse('the manifest names a level the record lacks');
-    if (String(required) !== String(requirements(parts)))
-        refuse("the manifest's requirements are not the extensions the record carries");
+        refuse_record('the manifest names a level the record lacks');
+    if (String(required) !== String(extensions_used_by(parts)))
+        refuse_record("the manifest's requirements are not the extensions the record carries");
 
     // The extension is there exactly when a module is enabled, and has a state
     // for each enabled one.  (Lists of ids are compared as strings.)
@@ -183,28 +183,28 @@ export function accept_record(record) {
     const { modules = [], moduleState = {} } = extension ?? {};
     const ids = list => list.map(m => m.id), enabled = ids(modules);
     if ((extension && !enabled.length) || String(enabled) !== String(ids(record.config.jsModules ?? [])))
-        refuse("the record's own config and its game name different modules");
+        refuse_record("the record's own config and its game name different modules");
     if (String(Object.keys(moduleState).sort()) !== String(enabled.sort())
         || Object.values(moduleState).some(s => s.__host_enabled !== true))
-        refuse("its modules' state is not of those modules");
+        refuse_record("its modules' state is not of those modules");
     return { ...record, game };
 }
 
 // The configuration to run a record with: the one given, which may add only a
 // history limit and modules that stay disabled, or else the record's own.
-export function config_for_import(record, config) {
+export function check_config_against_record(record, config) {
     if (!config)
         return record.config;
     const ours = record_config(config), theirs = record_config(record.config);
     for (const k of new Set([...Object.keys(ours), ...Object.keys(theirs)]))
         if (k !== 'jsModules' && ours[k] !== theirs[k])
-            refuse(`config.${k} differs from the record's`);
+            refuse_record(`config.${k} differs from the record's`);
     let from = 0;       // each module must stand after the one before it
     for (const { id, entry, files } of theirs.jsModules ?? []) {
         const at = (config.jsModules ?? []).findIndex((m, i) => i >= from && m.id === id);
         const mine = config.jsModules?.[at];
         if (at < 0 || mine.entry !== entry || !same_files(mine.files, files))
-            refuse(`module '${id}' is missing, out of order or different in config.jsModules`);
+            refuse_record(`module '${id}' is missing, out of order or different in config.jsModules`);
         from = at + 1;
     }
     return config;

@@ -21,16 +21,16 @@
 // their boundary does: when a new move discards the waiting ones, or when
 // the boundary falls behind what the limit still needs.
 
-const DEFAULT_LIMIT = 100;      // moves that can be undone
+const DEFAULT_HISTORY_LIMIT = 100;      // moves that can be undone
 const CHECKPOINT_EVERY = 25;    // so that undo replays fewer moves than this
-const NO_COUNT = 1;             // a bare ^Z, #undo or #redo means one move
+const COUNT_IF_OMITTED = 1;             // a bare ^Z, #undo or #redo means one move
 
 // What a typed extended command asks of the history: "undo" and "redo", alone
 // or followed by one space and a number worth at least 1.
 export function parseHistoryCommand(line) {
     const m = /^(undo|redo)(?: (0*[1-9]\d*))?$/i.exec(line);
     return m && { kind: m[1].toLowerCase(), counted: m[2] !== undefined,
-                  count: m[2] === undefined ? NO_COUNT : Number(m[2]) };
+                  count: m[2] === undefined ? COUNT_IF_OMITTED : Number(m[2]) };
 }
 
 // The count typed before the undo key: 1 if there is none, null if the keys
@@ -39,43 +39,43 @@ export function countBeforeUndoKey(keys, numberPad) {
     const m = (numberPad ? /^(?:n(\d*))?$/ : /^(\d*)$/).exec(keys);
     if (!m)
         return null;
-    return m[1] ? Number(m[1]) : NO_COUNT;
+    return m[1] ? Number(m[1]) : COUNT_IF_OMITTED;
 }
 
 // The boundaries of one session, oldest first, and where the game now is.
 //
-//   boundaries:   [base] ... [oldest] ........ [at] ....... [last]
+//   boundaries:   [base] ... [oldestReachable] .. [position] ....... [last]
 //                 replay only | can be undone |  | can be redone
-export class History {
-    constructor(limit = DEFAULT_LIMIT) {
-        this.limit = limit;
+export class UndoHistory {
+    constructor(historyLimit = DEFAULT_HISTORY_LIMIT) {
+        this.historyLimit = historyLimit;
         // Boundaries in order, each { keys, branch, observation, checkpoint }:
         // the move that led there, what was shown on arrival, and for some of
         // them the state.  boundaries[0] always has a checkpoint.
         this.boundaries = [];
-        this.at = -1;               // where the game is now
-        this.oldest = 0;            // the furthest undo can reach: `limit` back
+        this.position = -1;               // where the game is now
+        this.oldestReachable = 0;            // the furthest undo can reach: `limit` back
     }
 
-    get current() { return this.boundaries[this.at]; }
-    get canRedo() { return this.at < this.boundaries.length - 1; }
+    get current() { return this.boundaries[this.position]; }
+    get canRedo() { return this.position < this.boundaries.length - 1; }
 
     // A completed move: it replaces any moves waiting to be redone.
-    record(keys, branch, observation) {
-        this.boundaries.length = this.at + 1;
-        this.boundaries.push({ keys, branch, observation, checkpoint: null });
-        this.at++;
-        this.oldest = Math.max(this.oldest, this.at - this.limit);
+    addMove(keys, discardedRedo, observation) {
+        this.boundaries.length = this.position + 1;
+        this.boundaries.push({ keys, branch: discardedRedo, observation, checkpoint: null });
+        this.position++;
+        this.oldestReachable = Math.max(this.oldestReachable, this.position - this.historyLimit);
         this._forgetUnreachable();
     }
 
     // Drop the boundaries before the checkpoint that `oldest` is replayed from.
     _forgetUnreachable() {
-        const base = this._lastCheckpointUpTo(this.oldest);
+        const base = this._lastCheckpointUpTo(this.oldestReachable);
         if (base > 0) {
             this.boundaries.splice(0, base);
-            this.at -= base;
-            this.oldest -= base;
+            this.position -= base;
+            this.oldestReachable -= base;
         }
     }
 
@@ -88,7 +88,7 @@ export class History {
 
     // Is a checkpoint due at the current boundary?
     get needsCheckpoint() {
-        return this.at - this._lastCheckpointUpTo(this.at) >= CHECKPOINT_EVERY
+        return this.position - this._lastCheckpointUpTo(this.position) >= CHECKPOINT_EVERY
             || !this.boundaries[0].checkpoint;
     }
 
@@ -101,16 +101,16 @@ export class History {
     }
 
     // Move `count` boundaries back (negative) or forward, as far as possible.
-    go(count) {
+    moveBy(count) {
         const last = this.boundaries.length - 1;
-        this.at = Math.min(Math.max(this.at + count, this.oldest), last);
+        this.position = Math.min(Math.max(this.position + count, this.oldestReachable), last);
         return this.current;
     }
 
     // How to reach the current boundary: a checkpoint, then these moves.
     replayPlan() {
-        const from = this._lastCheckpointUpTo(this.at);
+        const from = this._lastCheckpointUpTo(this.position);
         return { checkpoint: this.boundaries[from].checkpoint,
-                 moves: this.boundaries.slice(from + 1, this.at + 1) };
+                 moves: this.boundaries.slice(from + 1, this.position + 1) };
     }
 }
