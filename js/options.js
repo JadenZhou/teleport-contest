@@ -24,7 +24,7 @@ import { bind_key, bind_mousebtn } from './cmd.js';
 import { def_char_to_objclass, def_oc_syms, def_oc_explain } from './drawing.js';
 import { pline, flush_screen, docrt, bot } from './display.js';
 import { vision_recalc } from './vision.js';
-import { condtests } from './botl.js';
+import { condtests, cond_menu } from './botl.js';
 import { def_inv_order, add_menu_heading, reassign } from './invent.js';
 import { count_bind_keys, update_rest_on_space } from './cmd.js';
 import { allopt, BoolOpt, CompOpt, OthrOpt, OptS_General, OptS_Advanced,
@@ -2538,7 +2538,9 @@ async function optfn_do_handler(o) {
     case "optfn_o_message_types":
         return await handler_msgtype();
     case "optfn_o_status_cond":
-        throw new Error('optfn_o_status_cond(): cond_menu() not ported yet');
+        if (await cond_menu()) /* in botl.c */
+            game.opt_need_redraw = true;
+        return optn_ok;
     default:
         throw new Error(`${o.optfn}(): do_handler not ported yet`);
     }

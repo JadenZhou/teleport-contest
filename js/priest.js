@@ -59,8 +59,17 @@ import { buzz } from './zap.js';
 import { a_gname_at } from './pray.js';
 import { s_suffix, sgn } from './hacklib.js';
 import { AD_ELEC } from './monsters.js';
+import { money_cnt } from './u_init.js';
+import { bribe } from './minion.js';
+import { incr_itimeout } from './potion.js';
 import { m_break_boulder } from './monmove.js';
 import { PM_ANGEL } from './monsters.js';
+import { LL_CONDUCT, CLAIRVOYANT, PROTECTION, INTRINSIC, FROMOUTSIDE } from './const.js';
+import { livelog_printf } from './display.js';
+import { money2u } from './shk.js';
+import { mhis } from './mhitu.js';
+import { adjalign } from './attrib.js';
+import { currency } from './insight.js';
 
 // C ref: priest.c ALGN_SINNED, ALGN_DEVOUT
 const ALGN_SINNED = (-4); /* worse than strayed (-1..-3) */
@@ -673,4 +682,139 @@ export function reset_hostility(roamer) {
         set_malign(roamer);
     }
     newsym(roamer.mx, roamer.my);
+}
+
+// C ref: priest.c priest_talk()
+/* #chat with a priest (domonnoise() won't call this if the hero is deaf) */
+export async function priest_talk(priest) {
+    const g = game, u = g.u, P = u.uprops;
+    const coaligned = p_coaligned(priest), strayed = (u.ualign.record < 0);
+    const epri = priest.epri || {};
+    const purse = () => money_cnt(g.invent);
+    const cheapskate = () => { epri.cheapskate_count = (epri.cheapskate_count || 0) + 1; };
+
+    /* KMH, conduct */
+    if (!u.uconduct.gnostic++)
+        livelog_printf(LL_CONDUCT, `rejected atheism by consulting with ${mon_nam(priest)}`);
+
+    if (priest.mflee || (!priest.ispriest && coaligned && strayed)) {
+        await pline(`${Monnam(priest)} doesn't want anything to do with you!`);
+        priest.mpeaceful = 0;
+        return;
+    }
+
+    /* priests don't chat unless peaceful and in their own temple */
+    if (!inhistemple(priest) || !priest.mpeaceful || helpless(priest)) {
+        const cranky_msg = [
+            "Thou wouldst have words, eh?  I'll give thee a word or two!",
+            "Talk?  Here is what I have to say!",
+            "Pilgrim, I would speak no longer with thee."
+        ];
+
+        if (helpless(priest)) {
+            await pline(`${Monnam(priest)} breaks out of ${mhis(priest)} reverie!`);
+            priest.mfrozen = priest.msleeping = 0;
+            priest.mcanmove = 1;
+        }
+        priest.mpeaceful = 0;
+        await verbalize(cranky_msg[rn2(3)]);
+        return;
+    }
+
+    /* you desecrated the temple and now you want to chat? */
+    if (in_rooms(priest.mx, priest.my, TEMPLE) && !has_shrine(priest)) {
+        await verbalize("Begone!  Thou desecratest this holy place with thy presence.");
+        priest.mpeaceful = 0;
+        return;
+    }
+    if (!purse()) {
+        if (coaligned && !strayed) {
+            const pmoney = money_cnt(priest.minvent);
+
+            if (pmoney > 0) {
+                const bits = Hallucination() ? currency(pmoney)
+                                             : (pmoney === 1) ? "bit" : "bits";
+                /* Note: two bits is actually 25 cents.  Hmm. */
+                await pline(`${Monnam(priest)} gives you ${
+                      (pmoney === 1) ? "one " : "two "}${bits} for an ale.`);
+                await money2u(priest, pmoney > 1 ? 2 : 1);
+            } else
+                await pline(`${Monnam(priest)} preaches the virtues of poverty.`);
+            await exercise(A_WIS, true);
+        } else
+            await pline(`${Monnam(priest)} is not interested.`);
+        return;
+    }
+
+    /* there's now some randomization in how much you need to donate, but
+       you are given suggested donation values that will guarantee
+       clairvoyance and protection respectively; with more gold visible
+       you need to donate more but get a greater effect; and if you
+       cheapskate out to rerandomize the donation amounts they will be
+       higher next time */
+    const suggested = (u.ulevelpeak || 1)
+                      * rn1(101, 150 + (epri.cheapskate_count || 0) * 40);
+    const quan = Math.max(Math.trunc(purse() / (suggested * 3)), 1);
+
+    await pline(`${Monnam(priest)} asks you for a contribution for the temple${
+                g.flags.debug ? ` (base ${suggested})` : ""}.`);
+    let offer = await bribe(priest, `How much will you offer (suggested: ${
+                            suggested * quan} or ${suggested * quan * 2})?`);
+    if (offer === 0) {
+        await verbalize("Thou shalt regret thine action!");
+        if (coaligned)
+            adjalign(-1);
+        cheapskate();
+    } else if (offer < suggested * quan) {
+        if (purse() > (offer * 2)) {
+            await verbalize("Cheapskate.");
+            cheapskate();
+        } else {
+            await verbalize("I thank thee for thy contribution.");
+            /* give player some token */
+            await exercise(A_WIS, true);
+        }
+    } else if (offer < suggested * quan * 2) {
+        await verbalize("Thou art indeed a pious individual.");
+        if (purse() < (offer * 2)) {
+            if (coaligned && u.ualign.record <= ALGN_SINNED)
+                adjalign(1);
+        }
+        await verbalize("I bestow upon thee a blessing.");
+        const dur = Math.trunc(500 * offer / suggested);
+        incr_itimeout(CLAIRVOYANT, rn1(dur, dur));
+    } else if (offer < suggested * quan * 3) {
+        let orig_ublessed = u.ublessed;
+
+        /* u.ublessed is only active when Protection is enabled via
+           something other than worn gear (theft by gremlin clears the
+           intrinsic but not its former magnitude, making it
+           recoverable) */
+        if (!(P[PROTECTION].intrinsic & INTRINSIC)) {
+            P[PROTECTION].intrinsic |= FROMOUTSIDE;
+            orig_ublessed = -1; /* force "rewarded" message */
+        }
+
+        for (; offer >= (2 * suggested); offer -= (2 * suggested)) {
+            if (!u.ublessed)
+                u.ublessed = rn1(3, 2);
+            else if (u.ublessed < 20 && (u.ublessed < 9 || !rn2(u.ublessed)))
+                u.ublessed++;
+        }
+        await verbalize(u.ublessed > orig_ublessed
+                        ? "Thou hast been rewarded for thy devotion."
+                        : "Thy selfless generosity is deeply appreciated.");
+    } else {
+        await verbalize("Thy selfless generosity is deeply appreciated.");
+        /* money_cnt check is preserved for futureproofing but probably
+           can't fail in the current code */
+        if (purse() < (offer * 2) && coaligned) {
+            if (strayed && (g.moves - (u.ucleansed || 0)) > 5000) {
+                u.ualign.record = 0; /* cleanse thee */
+                u.ucleansed = g.moves;
+            } else {
+                adjalign(2);
+            }
+        }
+    }
 }

@@ -5,12 +5,15 @@
 // max_rank_sz(), describe_level(). The status-line rendering itself is
 // still in display.js.
 
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
+import { ATR_NONE, NO_COLOR } from './terminal.js';
+import { add_menu_heading } from './invent.js';
 import { game } from './gstate.js';
 import { roles } from './role.js';
-import { str_start_is } from './hacklib.js';
-import { NON_PM, In_endgame } from './const.js';
+import { str_start_is, strcmpi } from './hacklib.js';
+import { NON_PM, In_endgame, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SKIPINVERT, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE, PICK_ANY } from './const.js';
 import { depth, dunlev, on_level, endgamelevelname } from './dungeon.js';
-import { db_under_typ } from './display.js';
+import { db_under_typ, STAT_CONDITIONS } from './display.js';
 import { STONE, TREE, CORR, ROOM, DOOR, MOAT, WATER, DRAWBRIDGE_UP, MAX_TYPE, D_ISOPEN, D_CLOSED, D_LOCKED, D_TRAPPED,
     Is_earthlevel, Is_medusa_level, Is_juiblex_level, Is_waterlevel, P_LANCE, P_QUARTERSTAFF, P_MORNING_STAR,
     P_POLEARMS, P_UNICORN_HORN } from './const.js';
@@ -175,6 +178,49 @@ export const condtests = [
     { useropt: "woundedlegs", opt: opt_in,  enabled: false },
     { useropt: "holding",     opt: opt_in,  enabled: false },
 ];
+
+// C ref: botl.c cond_menu()
+/* display a menu of all available status condition options and let player
+   toggled them on or off; returns true iff any changes are made */
+export async function cond_menu() {
+    const menutitle = ["alphabetically", "by ranking"];
+    const alphabetically = (a, b) => strcmpi(condtests[a].useropt, condtests[b].useropt);
+    let n, selected;
+
+    for (;;) {
+        const sortorder = game.condmenu_sortorder ? 1 : 0;
+        const sequence = condtests.map((_, idx) => idx).sort(
+            sortorder ? (a, b) => STAT_CONDITIONS[a][0] - STAT_CONDITIONS[b][0]
+                                  || alphabetically(a, b)
+                      : alphabetically);
+        const tmpwin = tty_create_nhwindow(NHW_MENU);
+        tty_start_menu(tmpwin, MENU_BEHAVE_STANDARD);
+        tty_add_menu(tmpwin, null, 1, 'S', 0, ATR_NONE, NO_COLOR,
+                     `change sort order from "${menutitle[sortorder]}" to "${
+                         menutitle[1 - sortorder]}"`, MENU_ITEMFLAGS_SKIPINVERT);
+        add_menu_heading(tmpwin, `sorted ${menutitle[sortorder]}`);
+        for (const idx of sequence)
+            tty_add_menu(tmpwin, null, idx + 2, 0, 0, ATR_NONE, NO_COLOR,
+                         `cond_${condtests[idx].useropt.padEnd(14)}`,
+                         cond_enabled(idx) ? MENU_ITEMFLAGS_SELECTED
+                                           : MENU_ITEMFLAGS_NONE);
+        tty_end_menu(tmpwin, "Choose status conditions to toggle");
+        ({ n, selected } = await tty_select_menu(tmpwin, PICK_ANY));
+        await tty_destroy_nhwindow(tmpwin);
+        if (!selected.some(s => s.item === 1))
+            break;
+        game.condmenu_sortorder = 1 - sortorder; /* sort change requested */
+    }
+    if (n < 0)
+        return false;
+    const picked = new Set(selected.map(s => s.item - 2));
+    const changed = condtests.some((_, idx) => cond_enabled(idx) !== picked.has(idx));
+    if (changed) {
+        game.cond_enabled = condtests.map((_, idx) => picked.has(idx));
+        game.disp_botl = true;
+    }
+    return changed;
+}
 
 // condtests[idx].enabled: the option's default until a game changes it
 export function cond_enabled(idx) {
