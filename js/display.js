@@ -3484,7 +3484,6 @@ export async function flush_screen(cursor_on_u) {
         return;
     paint_reflections();
     /* get this done now, before we place the cursor on the hero */
-    const all_fields = game.disp_botlx && !game.bot_disabled;
     if (game.disp_botl || game.disp_botlx)
         bot();
     else if (game.disp_time_botl)
@@ -3502,21 +3501,38 @@ export async function flush_screen(cursor_on_u) {
             game.ttyDisplay.curx = last.x;
             game.ttyDisplay.cury = row;
         }
-    } else if (all_fields && !cursor_on_u && game._status_lines) {
-        /* only the status was drawn: the cursor stays after its last field */
-        cursor_after_status();
     }
     _buildScreenOutput(cursor_on_u, printed);
 }
 
-function cursor_after_status() {
-    const display = game.nhDisplay, last = game._status_lines.at(-1);
-    const col = last.replace(/\x1b\[(\d+)C/g, (m, n) => ' '.repeat(+n)).length;
+const with_blanks = line => line.replace(/\x1b\[(\d+)C/g, (m, n) => ' '.repeat(+n));
 
-    display?.setCursor?.(col, display.rows - 1);
+function cursor_after_status() {
+    put_status_cursor(with_blanks(game._status_lines.at(-1)).length, game._status_lines.length - 1);
+}
+
+// C ref: wintty.c render_status() -- only the changed fields are printed
+function cursor_after_changed_field(before) {
+    const old = before.map(with_blanks), now = game._status_lines.map(with_blanks);
+    const line = now.findLastIndex((text, i) => text !== old[i]);
+    if (line < 0)
+        return;
+    let col = now[line].length;
+    if (old[line]?.length === col) {
+        while (now[line][col - 1] === old[line][col - 1])
+            col--;
+        col += now[line].slice(col).search(/[ (]|$/);
+    }
+    put_status_cursor(col, line);
+}
+
+function put_status_cursor(col, line) {
+    const display = game.nhDisplay, row = display.rows - game._status_lines.length + line;
+
+    display.setCursor(col, row);
     if (game.ttyDisplay) {
         game.ttyDisplay.curx = col;
-        game.ttyDisplay.cury = display.rows - 1;
+        game.ttyDisplay.cury = row;
     }
 }
 
@@ -3781,7 +3797,12 @@ export function bot() {
        have a menu or prompt up */
     if (game.bot_disabled)
         return;
+    const before = game._status_lines, all_fields = game.disp_botlx || !before;
     render_status(false);
+    if (all_fields && game._status_lines)
+        cursor_after_status();
+    else if (game._status_lines)
+        cursor_after_changed_field(before);
     game.disp_botl = game.disp_botlx = game.disp_time_botl = false;
 }
 
