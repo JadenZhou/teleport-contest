@@ -31,7 +31,7 @@ import {
 import { distmin, upstart } from './hacklib.js';
 import { maketrap } from './trap.js';
 import { mkobj_at, mksobj_at, mkgold, mk_tt_object, mkcorpstat, set_corpsenm,
-    level_objects_at, obj_extract_self, place_object,
+    place_object,
          rndmonnum } from './mkobj.js';
 import { makemon, goodpos } from './makemon.js';
 import { poly_when_stoned } from './mondata.js';
@@ -40,7 +40,6 @@ import { GEM_CLASS, RANDOM_CLASS, BOULDER, STATUE } from './objects.js';
 import { dmonsfree } from './mon.js';
 import { bughack } from './mklev.js';
 import { COLNO, ROWNO, W_NONDIGGABLE, POOL, IRONBARS, TLWALL, TRWALL, TUWALL,
-    MON_BUBBLEMOVE, u_at, WATER,
          TDWALL, BRCORNER, BLCORNER, TRCORNER, TLCORNER, RLOC_ERR,
          RLOC_NOMSG } from './const.js';
 import { m_at } from './makemon.js';
@@ -77,12 +76,10 @@ import { vision_recalc as vision_recalc_wl, block_point as block_point_wl,
 import { waterlevel_glyph as waterlevel_glyph_wl } from './display.js';
 import { update_file as update_file_wl, release_data as release_data_wl } from './save.js';
 import { Sfo as Sfo_wl, Sfi as Sfi_wl } from './sfbase.js';
-import { unplacebc_and_covet_placebc, lift_covet_and_placebc } from './ball.js';
-import { remove_worm } from './worm.js';
+import { lift_covet_and_placebc } from './ball.js';
 import { stackobj } from './invent.js';
 import { is_ice } from './dig.js';
 import { u_on_newpos } from './mklev.js';
-import { t_at } from './trap.js';
 import { mnearto, elemental_clog } from './mon.js';
 import { mnexto } from './teleport.js';
 import { newsym } from './display.js';
@@ -1040,52 +1037,7 @@ export async function movebubbles() {
 
     if (Is_waterlevel_wl(g.u.uz)) {
         /* keep attached ball&chain separate from bubble objects */
-        if (g.uball)
-            bcpin = unplacebc_and_covet_placebc();
-
-        /*
-         * Pick up everything inside of a bubble then fill all bubble
-         * locations.
-         */
-        for (b = g.bubbles_up ? g.bbubbles : g.ebubbles; b;
-             b = g.bubbles_up ? b.next : b.prev) {
-            b.cons = [];
-            for (let i = 0; i < b.bm[0]; i++)
-                for (let j = 0; j < b.bm[1]; j++) {
-                    if (!(b.bm[j + 2] & (1 << i)))
-                        continue;
-                    x = b.x + i, y = b.y + j;
-                    /* pick up objects, monsters, hero, and traps; b.cons is
-                       kept newest first, like C's list */
-                    const olist = level_objects_at(x, y).reverse();
-                    if (olist.length) {
-                        for (const otmp of olist) {
-                            obj_extract_self(otmp);
-                            otmp.ox = otmp.oy = 0;
-                        }
-                        b.cons.unshift({ x, y, olist });
-                    }
-                    const mon = m_at(x, y);
-                    if (mon) {
-                        b.cons.unshift({ x, y, mon });
-                        if (mon.wormno)
-                            remove_worm(mon);
-                        mon.mx = mon.my = 0;
-                        newsym(x, y); /* clean up old position */
-                        mon.mstate = (mon.mstate || 0) | MON_BUBBLEMOVE;
-                    }
-                    if (!g.u.uswallow && u_at(x, y)) {
-                        b.cons.unshift({ x, y, hero: true });
-                        g.hero_bubble = b;
-                    }
-                    const trap = t_at(x, y);
-                    if (trap)
-                        b.cons.unshift({ x, y, trap });
-
-                    refill(x, y, WATER, WATER, false);
-                    block_point_wl(x, y);
-                }
-        }
+        throw new Error('movebubbles(): moving the Plane of Water bubbles and their contents not ported yet');
     } else if (Is_airlevel_wl(g.u.uz)) {
         let xedge, yedge;
 

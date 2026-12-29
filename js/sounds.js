@@ -86,7 +86,6 @@ import { shop_object, price_quote, shk_chat } from './shk.js';
 import { SPE_NOVEL } from './objects.js';
 import { accessible } from './makemon.js';
 import { noveltitle } from './do_name.js';
-import { priest_talk } from './priest.js';
 import { couldsee } from './vision.js';
 import { Conflict, Invis } from './youprop.js';
 import { mhis } from './mhitu.js';
@@ -94,7 +93,6 @@ import { currency } from './insight.js';
 import { ext_takes, monster_view } from './ext_events.js';
 
 /* C ref: mondata.h predicates */
-
 
 // C ref: sounds.c mon_in_room()
 function mon_in_room(mon, rmtyp) {
@@ -1212,8 +1210,7 @@ async function domonnoise(mtmp) {
     case MM.MS_ORACLE:
         return await doconsult(mtmp);
     case MM.MS_PRIEST:
-        await priest_talk(mtmp);
-        break;
+        throw new Error('domonnoise(): priest_talk() not ported yet');
     case MM.MS_SELL: /* pitch, pay, total */
         if (!Hallucination() || is_silent(ptr) || (mtmp.isshk && !rn2(2)))
             await shk_chat(mtmp);

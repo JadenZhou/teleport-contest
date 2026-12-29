@@ -9,8 +9,7 @@ import { monhaskey, m_can_break_boulder } from './monmove.js';
 import { online2, sgn, plur, NODIAG, ordin } from './hacklib.js';
 import { game } from './gstate.js';
 import { LL_KILLEDPET, LL_UMONST, LL_ACHIEVE, ACH_MEDU,
-    NO_MM_FLAGS, SUPPRESS_HALLUCINATION, SUPPRESS_INVISIBLE, SUPPRESS_IT, TERRAIN_FALLOUT_MASK, W_ARMG, IS_FOUNTAIN,
-    nonflyer_vs_liquid, candrown_vs_liquid,
+    NO_MM_FLAGS, TERRAIN_FALLOUT_MASK, W_ARMG, IS_FOUNTAIN, nonflyer_vs_liquid, candrown_vs_liquid,
          has_mgivenname, MGIVENNAME, Is_stronghold,
          In_endgame } from './const.js';
 import { EXACT_NAME, Mgender } from './do_name.js';
@@ -146,7 +145,6 @@ import { G_GENOD as G_GENOD_VR, NO_NC_FLAGS as NO_NC_FLAGS_VR, NON_PM as NON_PM_
 import { noncorporeal as noncorporeal_vr, amorphous as amorphous_vr } from './mondata.js';
 import { Unaware as Unaware_vr } from './youprop.js';
 import { SUPPRESS_INVISIBLE as SUPPRESS_INVISIBLE_VR, AUGMENT_IT as AUGMENT_IT_VR,
-    Amonnam,
          SUPPRESS_NAME as SUPPRESS_NAME_VR, SUPPRESS_IT as SUPPRESS_IT_VR,
          ARTICLE_A as ARTICLE_A_VR, Monnam as Monnam_vr } from './do_name.js';
 import { expels as expels_vr } from './mhitu.js';
@@ -251,12 +249,11 @@ import { pline_mon, set_msg_xy } from './display.js';
 import { Blind, Blind_telepat } from './youprop.js';
 import { M_AP_TYPE, Role_if } from './const.js';
 import { PM_LONG_WORM, PM_LONG_WORM_TAIL, PM_TOURIST } from './monsters.js';
-import { tty_display_nhwindow } from './wintty.js';
 import { fill_pit } from './muse.js';
 import { pline_The } from './display.js';
 import { mon_set_minvis } from './worn.js';
 import { wizdeadorgone, stairway_find_type_dir } from './wizard.js';
-import { rloc_to, noteleport_level } from './teleport.js';
+import { noteleport_level } from './teleport.js';
 import { quickmimic } from './dogmove.js';
 import { expels } from './mhitu.js';
 import { makeplural } from './objnam.js';
@@ -267,7 +264,6 @@ import { poly_steed } from './steed.js';
 import { Flying, Levitation } from './youprop.js';
 import { cant_drown } from './do_wear.js';
 import { ext_takes, ext_notify, monster_view } from './ext_events.js';
-/* see_monster_closeup() */
 
 /* monster inventory: makemon.js keeps mon->minvent as an array in pickup
    order; C prepends, so walk it newest first */
@@ -1160,47 +1156,7 @@ export async function mon_to_stone(mtmp) {
 // C ref: mon.c vamp_stone()
 export async function vamp_stone(mtmp) {
     if (is_vampshifter(mtmp)) {
-        const mndx = mtmp.cham;
-
-        /* this only happens if shapeshifted */
-        if (mndx >= LOW_PM && mndx !== monsndx(mtmp.data)
-            && !(game.mvitals[mndx].mvflags & G_GENOD))
-        {
-            const x = mtmp.mx, y = mtmp.my;
-            /* construct the message before transformation */
-            const buf = `The lapidifying ${
-                x_monnam(mtmp, ARTICLE_NONE, null,
-                         (SUPPRESS_SADDLE | SUPPRESS_HALLUCINATION
-                          | SUPPRESS_INVISIBLE | SUPPRESS_IT), false)} ${
-                amorphous(mtmp.data) ? "coalesces on the"
-                : is_flyer(mtmp.data) ? "drops to the"
-                  : "writhes on the"} ${surface(x, y)}`;
-
-            mtmp.mcanmove = 1;
-            mtmp.mfrozen = 0;
-            set_mon_min_mhpmax(mtmp, 10); /* mtmp->mhpmax=max(m_lev+1,10) */
-            mtmp.mhp = mtmp.mhpmax;
-            /* this can happen if previously a fog cloud */
-            if (engulfing_u(mtmp))
-                await expels(mtmp, mtmp.data, false);
-            if (amorphous(mtmp.data) && closed_door(mtmp.mx, mtmp.my)) {
-                const new_xy = { x: 0, y: 0 };
-
-                if (enexto(new_xy, mtmp.mx, mtmp.my, mons[mndx]))
-                    await rloc_to(mtmp, new_xy.x, new_xy.y);
-            }
-            if (canspotmon(mtmp)) {
-                await pline_mon(mtmp, `${buf}!`);
-                await tty_display_nhwindow(game.WIN_MESSAGE, false);
-            }
-            await newcham(mtmp, mons[mndx], NO_NC_FLAGS);
-            mtmp.cham = (mtmp.data === mons[mndx]) ? NON_PM : mndx;
-            if (canspotmon(mtmp))
-                await pline_mon(mtmp, `${Amonnam(mtmp)} rises from the ${
-                    surface(mtmp.mx, mtmp.my)} with renewed agility!`);
-            newsym(mtmp.mx, mtmp.my);
-            return false; /* didn't petrify */
-        }
+        throw new Error('vamp_stone(): a shape-shifted vampire not ported yet');
     } else if (ismnum(mtmp.cham)
                && (mons[mtmp.cham].mresists & MR_STONE)) {
         /* sandestins are stoning-immune so if hit by stoning damage

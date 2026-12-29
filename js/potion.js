@@ -176,7 +176,6 @@ import { goto_level } from './do.js';
 import { ledger_no, Can_rise_up, assign_level, get_level, depth, on_level, ceiling } from './dungeon.js';
 import { uhis } from './mhitu.js';
 import { ext_object_used } from './ext_events.js';
-/* potion_dip() */
 /* C ref: color.h NH_RED, NH_ORANGE (hcolor() color names) */
 const NH_RED_PD = "red", NH_ORANGE_PD = "orange";
 

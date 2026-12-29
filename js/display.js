@@ -3285,7 +3285,6 @@ const STAT_CONDITIONS = [
     [20, ["Trap", "Trp", "Tr"]], [20, ["Out", "Out", "KO"]],
     [20, ["WLegs", "Leg", "Lg"]], [20, ["UHold", "UHld", "UHd"]],
 ];
-export function condition_ranking(idx) { return STAT_CONDITIONS[idx][0]; }
 const bl_bareh = 0, bl_blind = 1, bl_busy = 2, bl_conf = 3, bl_deaf = 4,
     bl_elf_iron = 5, bl_fly = 6, bl_foodpois = 7, bl_glowhands = 8,
     bl_grab = 9, bl_hallu = 10, bl_held = 11, bl_icy = 12, bl_inlava = 13,

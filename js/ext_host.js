@@ -329,8 +329,6 @@ export function rebuild_reflections() {
 
 // --- Types: a copy of a native type, then the module's own fields ---
 
-const lookup = (id, table, word, what) => Object.hasOwn(table, word) ? table[word]
-    : refuse(id, `unknown ${what} '${word}'`);
 const own_name = (spec) => spec.name ?? spec.id.split(':')[1].replaceAll('_', ' ');
 
 function add_types(id, { namespace, objects = [], monsters = [], artifacts = [] }) {

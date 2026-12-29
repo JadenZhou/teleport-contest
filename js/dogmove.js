@@ -53,8 +53,7 @@ import { vtense } from './objnam.js';
 import { locomotion } from './trap.js';
 import { Monnam, noit_Monnam } from './do_name.js';
 import { MMOVE_NOTHING, MMOVE_MOVED, MMOVE_DIED, MMOVE_DONE, MTSZ, M_ATTK_MISS,
-    DISMOUNT_THROWN, COST_DEGRD, M_AP_MONSTER, M_AP_FURNITURE, M_AP_OBJECT, PROT_FROM_SHAPE_CHANGERS, DISMOUNT_POLY,
-    COST_CONTENTS,
+    DISMOUNT_THROWN, COST_DEGRD, COST_CONTENTS,
          M_ATTK_HIT, M_ATTK_DEF_DIED, M_ATTK_AGR_DIED, ALLOW_U, ALLOW_M,
          ALLOW_MDISP, ALLOW_TRAPS, COLNO, ROWNO, DOGFOOD, CADAVER, ACCFOOD,
          MANFOOD, APPORT, POISON, UNDEF, TABU, IS_ROOM, IS_DOOR, IS_OBSTRUCTED,
@@ -80,16 +79,14 @@ import { N_DIRS as N_DIRS_DM } from './const.js';
 import { unpaid_cost } from './shk.js';
 import { currency } from './insight.js';
 import { lose_guardian_angel } from './minion.js';
-import { tty_display_map_nhwindow } from './wintty.js';
 import { dismount_steed } from './steed.js';
 import { beg } from './sounds.js';
-import { y_monnam, pmname, Mgender, noit_or_your_mon_nam } from './do_name.js';
+import { y_monnam, noit_or_your_mon_nam } from './do_name.js';
 import { stop_occupation } from './allmain.js';
 import { stale_egg } from './eat.js';
 import { upstart } from './hacklib.js';
 import { costly_alteration, level_objects_at } from './mkobj.js';
-import { an, xname } from './objnam.js';
-import { glyph_at, Your, same_glyph, You } from './display.js';
+import { xname } from './objnam.js';
 
 const DOG_HUNGRY = 300;
 const DOG_WEAK = 500;
@@ -1673,65 +1670,7 @@ export function finish_meating(mtmp) {
     }
 }
 
-/* C ref: dogmove.c qm[] -- things that some pets might be thinking about at
-   the time: monster, monster class, appearance, its type */
-const qm = [
-    [M.PM_LITTLE_DOG, 0, M.PM_KITTEN, M_AP_MONSTER],
-    [M.PM_DOG, 0, M.PM_HOUSECAT, M_AP_MONSTER],
-    [M.PM_LARGE_DOG, 0, M.PM_LARGE_CAT, M_AP_MONSTER],
-    [M.PM_KITTEN, 0, M.PM_LITTLE_DOG, M_AP_MONSTER],
-    [M.PM_HOUSECAT, 0, M.PM_DOG, M_AP_MONSTER],
-    [M.PM_LARGE_CAT, 0, M.PM_LARGE_DOG, M_AP_MONSTER],
-    [M.PM_HOUSECAT, 0, M.PM_GIANT_RAT, M_AP_MONSTER],
-    [0, M.S_DOG, 38 /* S_sink */, M_AP_FURNITURE], /* sorry, no fire hydrants */
-    [0, 0, O.TRIPE_RATION, M_AP_OBJECT], /* leave this at end */
-];
-
 // C ref: dogmove.c quickmimic() -- a pet ate a mimic corpse
 export async function quickmimic(mtmp) {
-    const was_leashed = mtmp.mleashed, P = game.u.uprops[PROT_FROM_SHAPE_CHANGERS];
-    let idx = 0, trycnt = 5;
-
-    if (P.intrinsic || P.extrinsic || !mtmp.meating)
-        return;
-
-    /* do this before changing so that dismount refers to original shape */
-    if (mtmp === game.u.usteed)
-        await dismount_steed(DISMOUNT_POLY);
-
-    do {
-        idx = rn2(qm.length);
-        const [mndx, mlet] = qm[idx];
-        if (mndx ? mtmp.data === mons[mndx] : (!mlet || mtmp.data.mlet === mlet))
-            break;
-    } while (--trycnt > 0);
-    if (trycnt === 0)
-        idx = qm.length - 1;
-
-    const buf = y_monnam(mtmp); /* "your <pet>" or "the <mon>" or "Fang" */
-    const spotted = canspotmon(mtmp), seeloc = cansee(mtmp.mx, mtmp.my);
-    const [, , appear, m_ap_type] = qm[idx];
-
-    mtmp.m_ap_type = m_ap_type;
-    mtmp.mappearance = appear;
-
-    if (spotted || seeloc || canspotmon(mtmp)) {
-        const prev_glyph = glyph_at(mtmp.mx, mtmp.my);
-        const what = (m_ap_type === M_AP_FURNITURE) ? "sink"
-                     : (m_ap_type === M_AP_OBJECT) ? "tripe ration"
-                       : pmname(mons[appear], Mgender(mtmp));
-
-        newsym(mtmp.mx, mtmp.my);
-        if (was_leashed && m_ap_type !== M_AP_MONSTER) {
-            await Your("leash goes slack.");
-            m_unleash(mtmp, false);
-        }
-        if (!same_glyph(glyph_at(mtmp.mx, mtmp.my), prev_glyph))
-            await You(`${seeloc ? "see" : "sense that"} ${an(what)} ${
-                seeloc ? "appear" : "has appeared"} where ${buf} was!`);
-        else
-            await You(`sense that ${buf} feels rather ${what}-ish.`);
-
-        await tty_display_map_nhwindow(true); /* display_nhwindow(WIN_MAP, TRUE) */
-    }
+    throw new Error('quickmimic() not ported yet');
 }

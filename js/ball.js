@@ -906,15 +906,3 @@ export async function drag_down() {
         }
     }
 }
-
-// C ref: ball.c unplacebc_and_covet_placebc()
-/* remove ball and chain and refuse placebc() until given the pin returned */
-export function unplacebc_and_covet_placebc() {
-    if (bcrestriction()) {
-        console.error('impossible: unplacebc_and_covet_placebc denied, already restricted');
-        return 0;
-    }
-    game.bcrestriction = rnd(400);
-    unplacebc_core();
-    return game.bcrestriction;
-}

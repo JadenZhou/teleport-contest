@@ -170,7 +170,6 @@ import { sticks } from './engrave.js';
 import { fingers_or_gloves } from './do_wear.js';
 import { stuck_ring } from './do_wear.js';
 import { dungeon_display_name, sokoban_name, sokoban_rules_name, kept_module_conducts } from './ext_events.js';
-/* mstatusline()/ustatusline() u.ustuck and Sick text */
 
 // C ref: insight.c align_str()
 export function align_str(alignment) {

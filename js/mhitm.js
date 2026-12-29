@@ -149,7 +149,6 @@ import { M_AP_NOTHING as M_AP_NOTHING_GZ } from './const.js';
 
 /* C ref: mondata.c sticks() is engrave.js sticks() */
 
-
 /* C ref: mhitu.c getmattk() is mhitu.js getmattk() (any defender) */
 
 // C ref: mondata.c max_passive_dmg()

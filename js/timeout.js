@@ -156,10 +156,6 @@ import { stuck_in_wall } from './pray.js';
 import { You_feel } from './display.js';
 import { Passes_walls, Poison_resistance } from './youprop.js';
 
-/* C ref: youprop.h -- (H* || E*) for the timeout cases; Blind */
-/* slimed_to_death() */
-/* hatch_egg() */
-
 // C ref: timeout.c propertynames[]
 /* used by wizard mode #timeout and #wizintrinsic; order by 'interest'
    for timeout countdown, where most won't occur in normal play */
@@ -1285,7 +1281,7 @@ async function timeout_func(func_index, arg, timeout) {
     case ZOMBIFY_MON: return zombify_mon(arg, timeout);
     case BURN_OBJECT: return burn_object(arg, timeout);
     case HATCH_EGG: return hatch_egg(arg, timeout);
-    case FIG_TRANSFORM: return fig_transform(arg, timeout);
+    case FIG_TRANSFORM: throw new Error('timeout_func(): fig_transform() not ported yet');
     case SHRINK_GLOB: return shrink_glob(arg, timeout);
     case MELT_ICE_AWAY: return melt_ice_away(arg, timeout);
     default: throw new Error(`run_timers: timeout function ${func_index}`);

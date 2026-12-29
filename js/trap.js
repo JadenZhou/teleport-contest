@@ -33,7 +33,7 @@ import { observe_object } from './o_init.js';
 import { poisoned } from './attrib.js';
 import { A_CON, UNCHANGING } from './const.js';
 import { TELEPORT, POISON_RES, COLD_RES, SHOCK_RES, DISINT_RES, TELEPORT_CONTROL,
-    TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY, MAXULEV, TEST_MOVE, A_WIS,
+    TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY, MAXULEV, A_WIS,
     WT_TOOMUCH_DIAGONAL, P_RIDING, P_BASIC, NOWEBMSG, DISMOUNT_FELL, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY,
     GETOBJ_PROMPT, FINGER, Is_waterlevel, ER_DESTROYED, CONTAINED_TOO, BURIED_TOO, DIR_180, COST_DECHNT,
     has_mgivenname, ARTICLE_NONE, ARTICLE_THE, SUPPRESS_SADDLE, D_NODOOR, D_ISOPEN, D_BROKEN, D_TRAPPED,
@@ -49,7 +49,7 @@ import {
     DEAF, BOLT_LIM, FORCETRAP, FORCEBUNGLE,
 } from './const.js';
 import { mons, S_UNICORN, M2_JEWELS, S_VORTEX, M1_AMORPHOUS, M1_UNSOLID,
-    PM_RANGER, PM_ROGUE, S_HUMAN,
+    PM_RANGER, PM_ROGUE,
          M1_CLING, MZ_SMALL, PM_AIR_ELEMENTAL, PM_CAVE_SPIDER,
          PM_GIANT_SPIDER, PM_IRON_GOLEM, AD_SLEE, AD_FIRE, AD_MAGM,
          M1_MINDLESS, M1_METALLIVORE, MZ_HUGE, PM_PIT_FIEND,
@@ -257,7 +257,7 @@ import { ARTICLE_THE as ARTICLE_THE_TR, ARTICLE_NONE as ARTICLE_NONE_TR,
 import { PM_RANGER as PM_RANGER_TR } from './monsters.js';
 import { on_level as on_level_tr } from './dungeon.js';
 import { unplacebc as unplacebc_tr, ballfall as ballfall_tr,
-    drag_ball, move_bc, unplacebc, placebc,
+    unplacebc, placebc,
          placebc as placebc_tr } from './ball.js';
 import { ECMD_OK as ECMD_OK_TR, ECMD_TIME as ECMD_TIME_TR,
          HVY_ENCUMBER as HVY_ENCUMBER_TR, HAND as HAND_TR } from './const.js';
@@ -296,7 +296,7 @@ import { LOADSTONE as LOADSTONE_DR, SCR_FIRE as SCR_FIRE_DR,
          objects as objects_dr, POTION_CLASS as POTION_CLASS_DR,
          is_organic as is_organic_dr } from './objects.js';
 import { switch_terrain as switch_terrain_dr, inv_cnt as inv_cnt_dr,
-    test_move, spoteffects, inv_weight, weight_cap, calc_capacity, check_capacity, movobj,
+    inv_weight, weight_cap, movobj,
          near_capacity as near_capacity_dr, spoteffects as spoteffects_dr } from './hack.js';
 import { welded as welded_dr } from './wield.js';
 import { mons as mons_dr, PM_FIRE_ELEMENTAL as PM_FIRE_ELEMENTAL_DR,
@@ -412,10 +412,8 @@ import { Confusion } from './youprop.js';
 import { wet_a_towel, dry_a_towel, P_SKILL } from './weapon.js';
 import { bad_rock, DEADMONSTER, killed } from './mon.js';
 import { setnotworn } from './worn.js';
-import { u_on_newpos } from './mklev.js';
-import { set_malign } from './makemon.js';
 import { vision_recalc, unblock_point } from './vision.js';
-import { mon_pmname, x_monnam, hcolor } from './do_name.js';
+import { x_monnam, hcolor } from './do_name.js';
 import { plur } from './hacklib.js';
 import { currency } from './insight.js';
 import { safe_qbuf } from './pickup.js';
@@ -426,9 +424,8 @@ import { rider_cant_reach } from './steed.js';
 import { more_experienced, newexplevel } from './exper.js';
 import { ice_descr } from './pager.js';
 import { stumble_onto_mimic, set_ustuck } from './uhitm.js';
-import { check_leash, consume_obj_charge } from './apply.js';
+import { consume_obj_charge } from './apply.js';
 import { sokoban_adjective } from './ext_events.js';
-
 
 // C ref: trap.c mk_trap_statue()
 /* create a "living" statue at x,y */
@@ -5861,49 +5858,6 @@ function untrap_prob(ttmp) {
     return rn2(chance);
 }
 
-// C ref: trap.c move_into_trap()
-/* while attempting to disarm an adjacent trap, we've fallen into it */
-async function move_into_trap(ttmp) {
-    const g = game, u = g.u;
-    const x = ttmp.tx, y = ttmp.ty;
-    const bc = { bc_control: 0, ballx: 0, bally: 0, chainx: 0, chainy: 0,
-                 cause_delay: false };
-
-    /* we know there's no monster in the way and we're not trapped, but
-       need to make sure the move is not diagonally into or out of a
-       doorway */
-    if (await test_move(u.ux, u.uy, x - u.ux, y - u.uy, TEST_MOVE)
-        && (!Punished() || await drag_ball(x, y, bc, true))) {
-        /* move hero and update map */
-        u.ux0 = u.ux, u.uy0 = u.uy;
-        /* set u.ux,u.uy and u.usteed->mx,my plus handle CLIPPING */
-        await u_on_newpos(x, y);
-        u.umoved = true;
-        newsym(u.ux0, u.uy0);
-        vision_recalc(1);
-        await check_leash(u.ux0, u.uy0);
-        if (Punished())
-            move_bc(0, bc.bc_control, bc.ballx, bc.bally, bc.chainx, bc.chainy);
-        /* marking the trap unseen forces dotrap() to treat it like a new
-           discovery and prevents pickup() -> look_here() -> check_here()
-           from giving a redundant "there is a <trap> here" message when
-           there are objects covering this trap */
-        ttmp.tseen = 0; /* hack for check_here() */
-        /* trigger the trap */
-        g.iflags.failing_untrap = (g.iflags.failing_untrap || 0) + 1;
-        await spoteffects(true); /* pickup() + dotrap(,FAILEDUNTRAP) */
-        g.iflags.failing_untrap--;
-        if ((ttmp = t_at(u.ux, u.uy)))
-            ttmp.tseen = 1;
-        exercise(A_WIS, false);
-    } else {
-        /* caller has just printed "Whoops..." so if hero is prevented from
-           moving, a followup message is needed */
-        await pline(`Fortunately, you don't move ${
-            into_vs_onto(ttmp.ttyp) ? "into" : "onto"} it.`);
-    }
-}
-
 // C ref: trap.c try_disarm()
 /* 0: doesn't even try; 1: tries and fails; 2: succeeds */
 async function try_disarm(ttmp, force_failure) {
@@ -5984,7 +5938,7 @@ async function try_disarm(ttmp, force_failure) {
         /* [don't need the iflags.failing_untrap hack here] */
         await dotrap(ttmp, FAILEDUNTRAP);
     } else {
-        await move_into_trap(ttmp);
+        throw new Error('try_disarm(): move_into_trap() not ported yet');
     }
     return 1;
 }
@@ -6092,106 +6046,6 @@ async function disarm_shooting_trap(ttmp, otyp) {
         return fails;
     await You(`disarm ${the_your[ttmp.madeby_u ? 1 : 0]} trap.`);
     await cnv_trap_obj(otyp, 50 - rnl(50), ttmp, false);
-    return 1;
-}
-
-// C ref: trap.c try_lift()
-/* trying to #untrap a monster from a pit; is the weight too heavy? */
-async function try_lift(mtmp, ttmp,
-                        xtra_wt, /* corpse weight + (stuff ? minvent weight : 0) */
-                        stuff) { /* False: monster w/o minvent; True: w/ minvent */
-    if (calc_capacity(xtra_wt) < HVY_ENCUMBER_TR)
-        return true;
-    await pline(`${Monnam(mtmp)} is ${
-        stuff ? "carrying too much" : "too heavy"} for you to lift.`);
-    if (!ttmp.madeby_u && !mtmp.mpeaceful && mtmp.mcanmove
-        && !mindless(mtmp.data) && mtmp.data.mlet !== S_HUMAN
-        && rnl(10) < 3) {
-        mtmp.mpeaceful = 1;
-        set_malign(mtmp); /* reset alignment */
-        await pline(`${Monnam(mtmp)} thinks it was nice of you to try.`);
-    }
-    return false;
-}
-
-// C ref: trap.c help_monster_out()
-/* Help trapped monster (out of a (spiked) pit) */
-async function help_monster_out(mtmp, ttmp) {
-    const awakens = async () => {
-        mtmp.msleeping = 0;
-        await pline(`${Monnam(mtmp)} awakens.`);
-    };
-    const arms = makeplural_tr(body_part_tr(ARM));
-
-    if (!mtmp.mtrapped) {
-        await pline(`${Monnam(mtmp)} isn't trapped.`);
-        return 0;
-    }
-    /* Do you have the necessary capacity to lift anything? */
-    if (await check_capacity(null))
-        return 1;
-
-    /* Will our hero succeed? */
-    const uprob = untrap_prob(ttmp);
-    if (uprob && !helpless(mtmp)) {
-        await You(`try to reach out your ${arms}, but ${
-            mon_nam_tr(mtmp)} backs away skeptically.`);
-        return 1;
-    }
-
-    /* is it a cockatrice?... */
-    if (touch_petrifies(mtmp.data) && !game.uarmg && !Stone_resistance()) {
-        const mtmp_pmname = mon_pmname(mtmp);
-
-        await You(`grab the trapped ${mtmp_pmname} using your bare ${
-            makeplural_tr(body_part_tr(HAND_TR))}.`);
-
-        if (poly_when_stoned(game.youmonst.data)
-            && await polymon(PM_STONE_GOLEM)) {
-            await tty_display_nhwindow(game.WIN_MESSAGE, false);
-        } else {
-            await instapetrify(`trying to help ${an(mtmp_pmname)} out of a pit`);
-            return 1;
-        }
-    }
-    /* need to do cockatrice check first if sleeping or paralyzed */
-    if (uprob) {
-        await You(`try to grab ${
-            mon_nam_tr(mtmp)}, but cannot get a firm grasp.`);
-        if (mtmp.msleeping)
-            await awakens();
-        return 1;
-    }
-
-    await You(`reach out your ${arms} and grab ${mon_nam_tr(mtmp)}.`);
-
-    if (mtmp.msleeping) {
-        await awakens();
-    } else if (mtmp.mfrozen && !rn2(mtmp.mfrozen)) {
-        /* After such manhandling, perhaps the effect wears off */
-        mtmp.mcanmove = 1;
-        mtmp.mfrozen = 0;
-        await pline(`${Monnam(mtmp)} stirs.`);
-    }
-
-    /* is the monster too heavy? */
-    let xtra_wt = mtmp.data.cwt;
-    if (!await try_lift(mtmp, ttmp, xtra_wt, false))
-        return 1;
-
-    /* monster without its inventory isn't too heavy; if it carries
-       anything, include that minvent weight and check again */
-    if (mtmp.minvent) {
-        for (let otmp = mtmp.minvent; otmp; otmp = otmp.nobj)
-            xtra_wt += otmp.owt;
-        if (!await try_lift(mtmp, ttmp, xtra_wt, true))
-            return 1;
-    }
-
-    await You(`pull ${mon_nam_tr(mtmp)} out of the pit.`);
-    mtmp.mtrapped = 0;
-    await reward_untrap(ttmp, mtmp);
-    await fill_pit(mtmp.mx, mtmp.my);
     return 1;
 }
 
@@ -6358,15 +6212,7 @@ export async function untrap(force, rx, ry, container) {
                     return await disarm_shooting_trap(ttmp, ARROW);
                 case PIT:
                 case SPIKED_PIT:
-                    if (here) {
-                        await You("are already on the edge of the pit.");
-                        return 0;
-                    }
-                    if (!mtmp) {
-                        await pline("Try filling the pit instead.");
-                        return 0;
-                    }
-                    return await help_monster_out(mtmp, ttmp);
+                    throw new Error('untrap(): untrapping in a direction not ported yet');
                 default:
                     await You(`cannot disable ${here ? "this" : "that"} trap.`);
                     return 0;

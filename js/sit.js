@@ -15,14 +15,12 @@ import { xname } from './objnam.js';
 import { OBJ_AT, IS_SINK, IS_ALTAR, IS_GRAVE, IS_THRONE, Is_waterlevel,
     A_WIS, TT_BEARTRAP, FOOT, TT_PIT, SPIKED_PIT, KILLED_BY, A_STR, TT_WEB, TT_INFLOOR, TT_BURIEDBALL, ROOM,
     In_V_tower, Never_mind, A_MAX, KILLED_BY_AN, A_CON, SICK_ALL, NO_MM_FLAGS, Luck, INTRINSIC, TIMEOUT, EYE, HEAD,
-    SEE_INVIS, FROMOUTSIDE, UTOTYPE_NONE, CONFUSION, POLY_NOFLAGS,
+    SEE_INVIS, FROMOUTSIDE,
          STAIRS, LADDER, FOUNTAIN, DRAWBRIDGE_DOWN, TT_LAVA, VIASITTING,
          LEVITATION, FLYING, COLD_RES, ECMD_OK, ECMD_TIME } from './const.js';
 import { objects, CLOTH, COIN_CLASS, LARGE_BOX, CHEST, TOWEL, CORPSE,
-    SPE_REMOVE_CURSE, SPBOOK_CLASS, EGG,
          CREAM_PIE, Is_box, u_wield_art } from './objects.js';
 import { mons, S_DRAGON, S_EEL, M1_HIDE, M1_HUMANOID, M1_SLITHY, M1_AMORPHOUS,
-    PM_GIANT_EEL, PM_ELECTRIC_EEL,
          M1_OVIPAROUS, M1_SWIM, PM_TRAPPER, PM_GREMLIN } from './monsters.js';
 import { curse_async, unbless } from './mkobj.js';
 import { spec_ability, SPFX_INTEL } from './artifact.js';
@@ -46,37 +44,30 @@ import { water_damage } from './trap.js';
 import { WATER_WALKING_BOOTS } from './objects.js';
 import { Deaf } from './youprop.js';
 import { humanoid, slithy, amorphous, is_hider,
-    likes_lava, eyecount, is_prince, is_vampire,
+    likes_lava, eyecount, is_prince,
          is_swimmer } from './mondata.js';
 import { shieldeff } from './display.js';
 import { exercise, adjattrib, change_luck } from './attrib.js';
 import { body_part } from './insight.js';
 import { altar_wrath } from './pray.js';
 import { remove_worn_item } from './steal.js';
-import { wizard, find_hell } from './dungeon.js';
+import { wizard } from './dungeon.js';
 import { tty_getlin, tty_yn_function } from './wintty.js';
 import { makewish } from './wizcmds.js';
 import { courtmon } from './mklev.js';
-import { do_genocide, seffects } from './read.js';
+import { do_genocide } from './read.js';
 import { do_mapping } from './detect.js';
 import { tele } from './teleport.js';
 import { cansee } from './vision.js';
-import { losexp } from './exper.js';
-import { schedule_goto, dropy } from './do.js';
-import { msummon } from './minion.js';
-import { polyself, egg_type_from_parent } from './polyself.js';
-import { observe_object } from './o_init.js';
-import { morehungry } from './eat.js';
 import { map_background, newsym_force, verbalize } from './display.js';
 import { losehp, heal_legs } from './trap.js';
 import { makemon, makemon_flush_msg } from './makemon.js';
 import { makeplural, vtense } from './objnam.js';
-import { mksobj, weight, set_corpsenm } from './mkobj.js';
 import { rn1, d } from './rng.js';
-import { burn_away_slime, make_blinded, make_sick, make_confused, aggravate, make_glib } from './potion.js';
+import { burn_away_slime, make_blinded, make_sick, make_confused, aggravate } from './potion.js';
 import { Half_physical_damage, Slimed, Fire_resistance, Shock_resistance, BlindedTimeout, HSee_invisible, HConfusion,
-    uprop, Drain_resistance, Acid_resistance } from './youprop.js';
-import { delobj, identify_pack, stackobj } from './invent.js';
+    uprop } from './youprop.js';
+import { delobj, identify_pack } from './invent.js';
 
 /* C ref: mondata.h macros used here */
 const lays_eggs = (ptr) => (ptr.mflags1 & M1_OVIPAROUS) !== 0;
@@ -232,7 +223,7 @@ export async function dosit() {
         await You(sit_message("opulent throne")); /* defsyms[S_throne].explanation */
         await throne_sit_effect();
     } else if (lays_eggs(youmonst.data)) {
-        return await lay_an_egg();
+        throw new Error('dosit(): lay_an_egg() not ported yet');
     } else {
         await pline(`Having fun sitting on the ${surface(u.ux, u.uy)}?`);
     }
@@ -503,8 +494,7 @@ async function throne_sit_effect() {
         }
 
         if (special_throne) {
-            await special_throne_effect(effect);
-            return;
+            throw new Error('throne_sit_effect(): special_throne_effect() not ported yet');
         }
 
         switch (effect) {
@@ -646,141 +636,4 @@ async function throne_sit_effect() {
         await pline_The(`throne ${
             cansee(tx, ty) ? "vanishes" : "has vanished"} in a puff of logic.`);
     }
-}
-
-// C ref: sit.c special_throne_effect()
-/* special throne in Vlad's tower: effect is 1 to 13 inclusive */
-async function special_throne_effect(effect) {
-    const g = game, u = g.u;
-
-    switch (effect) {
-    case 1:
-    case 2:
-    case 3:
-    case 4: {
-        const tx = u.ux, ty = u.uy;
-        /* 4 chances of a wish, but then the throne disappears. */
-        await makewish();
-        remove_throne(tx, ty);
-        await pline_The("throne disintegrates, having spent its power.");
-        break;
-    }
-    case 5:
-        /* permanent level drain */
-        await pline("Sitting on the throne was a terrible experience.");
-        if (!Drain_resistance()) {
-            await losexp("a bad experience sitting on a throne");
-            if (u.ulevelmax > u.ulevel)
-                u.ulevelmax -= 1;
-        }
-        break;
-    case 6:
-        /* grease hands and inventory; same rules for which items can be
-           affected as grease_ok in apply.c */
-        await pline("A greasy liquid sprays all over you!");
-        for (let otmp = g.invent; otmp; otmp = otmp.nobj)
-            if (otmp.oclass !== COIN_CLASS)
-                otmp.greased = 1;
-        make_glib(rn1(101, 100));
-        break;
-    case 7:
-        /* lose an intrinsic */
-        await attrcurse();
-        await pline_The("throne somehow seems to be amused.");
-        break;
-    case 8: {
-        /* level teleport to Vibrating Square level */
-        const vs_level = {};
-        find_hell(vs_level);
-        vs_level.dlevel = g.dungeons[vs_level.dnum].num_dunlevs - 1;
-        if (u.uhave.amulet)
-            await You_feel("extremely disoriented for a moment.");
-        else
-            schedule_goto(vs_level, UTOTYPE_NONE, null,
-                          "You feel extremely out of place.");
-        break;
-    }
-    case 9:
-        /* summon demons; a NULL argument to msummon summons demons as
-           though they were summoned by the Wizard of Yendor */
-        await pline_The("throne seeems to be calling for help!");
-        await msummon(null);
-        await msummon(null);
-        await msummon(null);
-        break;
-    case 10: {
-        /* confused blessed remove curse effect */
-        const save_confusion = HConfusion();
-
-        uprop(CONFUSION).intrinsic = 1;
-        await seffects({ otyp: SPE_REMOVE_CURSE, oclass: SPBOOK_CLASS,
-                         blessed: 1 });
-        uprop(CONFUSION).intrinsic = save_confusion;
-        break;
-    }
-    case 11:
-        /* polymorph effect (not blocked by magic resistance, but other things
-           that protect from polymorphs work) */
-        if (is_vampire(g.youmonst.data)) {
-            await You_feel("unworthy.");
-        } else {
-            await pline("This throne was not meant for those such as you!");
-            await You_feel("a change coming over you.");
-            await polyself(POLY_NOFLAGS);
-        }
-        break;
-    case 12:
-        /* acid damage */
-        await pline("The throne is covered in acid!");
-        await losehp(Acid_resistance() ? rnd(16) : rnd(80), "acidic chair",
-                     KILLED_BY_AN);
-        exercise(A_CON, false);
-        break;
-    case 13:
-        /* ability shuffle */
-        await pline(
-            "As you sit on the throne, your body and mind start to warp.");
-        for (let ability = 0; ability < A_MAX; ++ability)
-            await adjattrib(ability, rn2(5) - 2, -1);
-        break;
-    }
-}
-
-// C ref: sit.c lay_an_egg()
-/* hero lays an egg */
-async function lay_an_egg() {
-    const g = game, ptr = g.youmonst.data;
-
-    if (!g.flags.female) {
-        await pline(`${Hallucination()
-            ? "You may think you are a platypus, but a male still"
-            : "Males"} can't lay eggs!`);
-        return ECMD_OK;
-    } else if (g.u.uhunger < objects[EGG].oc_nutrition) {
-        await You("don't have enough energy to lay an egg.");
-        return ECMD_OK;
-    } else if (eggs_in_water(ptr)) {
-        if (!(Underwater() || Is_waterlevel(g.u.uz))) {
-            await pline("A splash tetra you are not.");
-            return ECMD_OK;
-        }
-        if (Upolyd()
-            && (ptr === mons[PM_GIANT_EEL] || ptr === mons[PM_ELECTRIC_EEL])) {
-            await You("yearn for the Sargasso Sea.");
-            return ECMD_OK;
-        }
-    }
-    const uegg = mksobj(EGG, false, false);
-    uegg.spe = 1;
-    uegg.quan = 1;
-    uegg.owt = weight(uegg);
-    /* this sets hatch timers if appropriate */
-    set_corpsenm(uegg, egg_type_from_parent(g.u.umonnum, false));
-    uegg.known = 1;
-    observe_object(uegg);
-    await You(`${eggs_in_water(ptr) ? "spawn" : "lay"} an egg.`);
-    await dropy(uegg);
-    stackobj(uegg);
-    await morehungry(objects[EGG].oc_nutrition);
-    return ECMD_TIME;
 }

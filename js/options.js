@@ -66,16 +66,14 @@ import { tty_putstr as tty_putstr_opt,
          tty_display_nhwindow as tty_display_nhwindow_opt } from './wintty.js';
 import { makeplural } from './objnam.js';
 import { cliparound, StatusRows, reglyph_darkroom } from './display.js';
-import { cond_enabled, cond_menu, classify_terrain } from './botl.js';
+import { cond_enabled, classify_terrain } from './botl.js';
 import { inv_order } from './invent.js';
-import { reset_commands, cmd_from_func, count_autocompletions, handler_change_autocompletions,
-    handler_rebind_keys } from './cmd.js';
+import { reset_commands, cmd_from_func, count_autocompletions, handler_change_autocompletions } from './cmd.js';
 import { set_vanq_order } from './insight.js';
 import { regex_compile } from './posixregex.js';
 import { clr2colorname, attr2attrname, query_attr, query_color, query_color_attr,
     add_menu_coloring_parsed } from './coloratt.js';
 import { COIN_CLASS, GOLD_SYM } from './objects.js';
-
 
 // C ref: options.c parse_role_opt()
 /* parse 'role' or 'race' or 'gender' or 'alignment';
@@ -3157,16 +3155,13 @@ async function optfn_do_handler(o) {
     case "optfn_o_autopickup_exceptions":
         return await handler_autopickup_exception();
     case "optfn_o_bind_keys":
-        await handler_rebind_keys(); /* cmd.c */
-        return optn_ok;
+        throw new Error('optfn_o_bind_keys(): handler_rebind_keys() not ported yet');
     case "optfn_o_menu_colors":
         return await handler_menu_colors();
     case "optfn_o_message_types":
         return await handler_msgtype();
     case "optfn_o_status_cond":
-        if (await cond_menu()) /* in botl.c */
-            game.opt_need_redraw = true;
-        return optn_ok;
+        throw new Error('optfn_o_status_cond(): cond_menu() not ported yet');
     default:
         throw new Error(`${o.optfn}(): do_handler not ported yet`);
     }

@@ -36,7 +36,7 @@ import * as M from './monsters.js';
 import { mons, AT_CLAW, AT_KICK, AT_BUTT, AT_WEAP, AT_HUGS, AT_ENGL, AT_TUCH,
          AD_PHYS, AD_ELEC, AD_STCK } from './monsters.js';
 import { M_ATTK_HIT, SHOCK_RES, M_SEEN_ELEC, A_STR, INVIS, W_ARMG, HALF_PHDAM,
-    W_SADDLE, xdir, ydir, NEED_WEAPON, FUMBLING, P_TWO_WEAPON_COMBAT, P_ISRESTRICTED, P_UNSKILLED, DISMOUNT_KNOCKED,
+    W_SADDLE, NEED_WEAPON, FUMBLING, P_TWO_WEAPON_COMBAT, P_ISRESTRICTED, P_UNSKILLED, DISMOUNT_KNOCKED,
          NON_PM, LOW_PM } from './const.js';
 import { objects, CORPSE, GAUNTLETS_OF_POWER, SILVER, IRON, METAL, is_blade,
     MON_EXPLODE,
@@ -89,7 +89,6 @@ import { abon, dbon, hitval, weapon_hit_bonus, weapon_dam_bonus, use_skill,
          P_SKILL } from './weapon.js';
 import { find_mac } from './worn.js';
 import { check_capacity, overexertion, near_capacity, nomul,
-    xytodir,
          test_move } from './hack.js';
 import { can_twoweapon, untwoweapon } from './wield.js';
 import { yname, makeplural, an, doname, xname, vtense, The } from './objnam.js';
@@ -220,7 +219,7 @@ import { mshot_xname as mshot_xname_uh, m_carrying } from './mthrowu.js';
 import { tended_shop } from './shk.js';
 /* flash_hits_mon(), light_hits_gremlin() */
 import { canseemon as canseemon_fh, glyph_at as glyph_at_fh, pline as pline_fh,
-    unmap_invisible, nh_delay_output,
+    nh_delay_output,
          canspotmon as canspotmon_fh, map_invisible as map_invisible_fh } from './display.js';
 import { M_AP_TYPE, M_AP_NOTHING as M_AP_NOTHING_FH,
          MHID_ALTMON as MHID_ALTMON_FH, ARTICLE_YOUR as ARTICLE_YOUR_FH,
@@ -313,7 +312,6 @@ import { Yname2 } from './objnam.js';
 import { uwepgone, set_twoweap } from './wield.js';
 import { m_useupall } from './mthrowu.js';
 import { ext_attack } from './ext_events.js';
-/* flash_hits_mon(), light_hits_gremlin() */
 
 const invlet_basic = 52; /* C ref: invent.c */
 
@@ -3641,51 +3639,7 @@ async function known_hitum(
 async function hitum_cleave(target, uattk) {
     /* swings will be delivered in alternate directions; with consecutive
        attacks it will simulate normal swing and backswing */
-    const u = game.u, clockwise = !!game.cleave_clockwise;
-    let i = xytodir(u.dx, u.dy); /* the direction toward primary target */
-    /* adjust direction by two so that loop's increment (for clockwise)
-       or decrement (for counter-clockwise) will point at the spot next
-       to primary target */
-    i = (i + (clockwise ? 6 : 2)) % 8;
-    const umort = u.umortality, /* used to detect life-saving */
-          save_bhitpos = { ...game.bhitpos }, save_notonhead = game.notonhead;
-
-    /*
-     * Three attacks:  adjacent to primary, primary, adjacent on other
-     * side.  The first attack might kill the primary target so we don't
-     * assume that it's still present on the second attack.
-     */
-    for (let count = 3; count > 0; --count) {
-        i = (i + (clockwise ? 1 : 7)) % 8;
-        const tx = u.ux + xdir[i], ty = u.uy + ydir[i];
-        if (!isok(tx, ty))
-            continue;
-        const mtmp = m_at(tx, ty);
-        if (!mtmp) {
-            unmap_invisible(tx, ty);
-            continue;
-        }
-        const attknum = { val: 0 }, armorpenalty = { val: 0 };
-        const tmp = await find_roll_to_hit(mtmp, uattk.aatyp, game.uwep, attknum,
-                                           armorpenalty);
-        mon_maybe_unparalyze(mtmp);
-        const dieroll = rnd(20);
-        const mhit = { val: (tmp > dieroll) ? 1 : 0 };
-        game.bhitpos = { x: tx, y: ty }; /* normally set by do_attack() */
-        game.notonhead = (mtmp.mx !== tx || mtmp.my !== ty);
-        await known_hitum(mtmp, game.uwep, mhit, tmp, armorpenalty.val, uattk, dieroll);
-        await passive(mtmp, game.uwep, mhit.val, !DEADMONSTER(mtmp), AT_WEAP, !game.uwep);
-
-        /* stop attacking if weapon is gone or hero got paralyzed or
-           killed (and then life-saved) by passive counter-attack */
-        if (!game.uwep || game.multi < 0 || u.umortality > umort)
-            break;
-    }
-    /* set up for next time */
-    game.cleave_clockwise = !clockwise; /* alternate */
-    game.bhitpos = save_bhitpos;
-    game.notonhead = save_notonhead;
-    return !DEADMONSTER(target);
+    throw new Error('hitum_cleave(): not ported yet');
 }
 
 // C ref: uhitm.c double_punch()

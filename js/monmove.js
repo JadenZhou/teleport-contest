@@ -185,7 +185,6 @@ import { swallowed } from './display.js';
 import { u_on_newpos } from './mklev.js';
 import { level_objects_at } from './mkobj.js';
 import { door_says, ext_admits, ext_notify, monster_view, has_listeners } from './ext_events.js';
-/* m_respond_shrieker() */
 
 // ── small helpers (C ref: youprop.h / mondata.h / display.h macros) ──
 

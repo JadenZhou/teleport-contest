@@ -41,7 +41,7 @@ import { The, xname, Tobjnam, vtense, cloak_simple_name, suit_simple_name,
          simple_typename } from './objnam.js';
 import { mon_nam } from './do_name.js';
 import { resists_blnd, resists_blnd_by_arti, nohands, is_mplayer, is_whirly,
-    type_is_pname, carnivorous, hides_under,
+    type_is_pname, hides_under,
          mindless, digests, is_rider, eyecount,
          breathless } from './mondata.js';
 import { make_blinded } from './potion.js';
@@ -52,15 +52,14 @@ import { fall_asleep } from './timeout.js';
 import { monstseesu, monstunseesu } from './uhitm.js';
 import { bhit } from './dothrow.js';
 import { GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, ECMD_OK,
-    ANIMATE_SPELL, NO_MINVENT, is_magical_trap, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN,
-    HEAD, FACE, FOOT, TRAPDOOR, HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX, W_SWAPWEP, W_QUIVER,
+    is_magical_trap, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN, HEAD, FACE, FOOT, TRAPDOOR,
+    HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX, W_SWAPWEP, W_QUIVER,
          ECMD_CANCEL, ECMD_TIME, WAND_BACKFIRE_CHANCE, WAND_WREST_CHANCE,
          A_STR, A_WIS, KILLED_BY_AN, SLEEP_RES, M_SEEN_SLEEP,
          ZAPPED_WAND } from './const.js';
 import { objects, WAND_CLASS, SPBOOK_CLASS, DWARVISH_CLOAK, NODIR, IMMEDIATE,
-    WAN_MAKE_INVISIBLE, OBJ_NAME, SPE_DRAIN_LIFE, WAN_UNDEAD_TURNING, SPE_TURN_UNDEAD, SPE_STONE_TO_FLESH,
-    ENORMOUS_MEATBALL, MEATBALL, MEAT_RING, MEAT_STICK, carried, WAN_TELEPORTATION, SPE_TELEPORT_AWAY, bimanual,
-    TRAP_EXPLODE, WEAPON_CLASS, SCR_MAIL,
+    WAN_MAKE_INVISIBLE, OBJ_NAME, SPE_DRAIN_LIFE, WAN_UNDEAD_TURNING, SPE_TURN_UNDEAD, SPE_STONE_TO_FLESH, carried,
+    WAN_TELEPORTATION, SPE_TELEPORT_AWAY, bimanual, TRAP_EXPLODE, WEAPON_CLASS, SCR_MAIL,
          WAN_SLEEP, SPE_SLEEP, WAN_NOTHING, WAN_OPENING, WAN_LOCKING,
          WAN_STASIS, WAN_CREATE_MONSTER, WAN_WISHING, WAN_ENLIGHTENMENT,
          WAN_LIGHT, WAN_SECRET_DOOR_DETECTION, WAN_DIGGING, SPE_DIG,
@@ -128,7 +127,7 @@ import { STONE, LAVAWALL, IRONBARS, FOUNTAIN, ICE, STRAT_WAITMASK, WEB,
          IS_ROOM, IS_WALL, In_mines, Is_airlevel, ZAP_POS, SDOOR } from './const.js';
 import { engr_at, wipe_engr_at } from './engrave.js';
 import { M1_NOHANDS, M1_CONCEAL, AD_COLD, AD_FIRE, AD_ELEC, AD_ACID,
-    PM_HEALER, PM_FLESH_GOLEM, G_NOCORPSE, G_UNIQ, PM_MONK, PM_STONE_GOLEM,
+    PM_HEALER, PM_FLESH_GOLEM, PM_STONE_GOLEM,
          AD_DISN, AD_MAGM } from './monsters.js';
 import {
     COLD_RES, FIRE_RES, SHOCK_RES, ACID_RES, DISINT_RES, W_ARMOR, W_ACCESSORY,
@@ -188,7 +187,7 @@ import { resists_magm as resists_magm_zp, defended as defended_zp,
          is_demon as is_demon_zp, is_vampshifter as is_vampshifter_zp,
          is_undead as is_undead_zp, haseyes as haseyes_zp } from './mondata.js';
 import { burnarmor as burnarmor_zp, ignite_items as ignite_items_zp,
-    animate_statue, undestroyable_trap, deltrap, openholdingtrap, openfallingtrap, closeholdingtrap, dotrap,
+    undestroyable_trap, deltrap, openholdingtrap, openfallingtrap, closeholdingtrap, dotrap,
          acid_damage as acid_damage_zp,
          sleep_monst as sleep_monst_zp } from './trap.js';
 import { healmon as healmon_zp, mlifesaver as mlifesaver_zp, xkilled,
@@ -199,7 +198,7 @@ import { PM_DEATH as PM_DEATH_ZP, PM_FAMINE as PM_FAMINE_ZP,
          PM_FLOATING_EYE as PM_FLOATING_EYE_ZP, PM_KNIGHT as PM_KNIGHT_ZP,
          AD_DRST as AD_DRST_ZP, M1_BREATHLESS as M1_BREATHLESS_ZP } from './monsters.js';
 import { which_armor as which_armor_zp, setnotworn as setnotworn_zp,
-    bypass_obj, wearslot, setworn,
+    wearslot, setworn,
          bypass_objlist as bypass_objlist_zp,
          nxt_unbypassed_obj as nxt_unbypassed_obj_zp } from './worn.js';
 import { m_useup, rnd_hallublast } from './mthrowu.js';
@@ -273,7 +272,6 @@ import { minliquid as minliquid_zp } from './mon.js';
 import { spoteffects as spoteffects_zp } from './hack.js';
 import { is_moat as is_moat_zp } from './makemon.js';
 import { start_timer as start_timer_zp, long_to_any as long_to_any_zp,
-    obj_stop_timers,
          spot_time_left as spot_time_left_zp, spot_stop_timers as spot_stop_timers_zp } from './timeout.js';
 import { TIMER_LEVEL as TIMER_LEVEL_ZP } from './const.js';
 import { obj_ice_effects as obj_ice_effects_zp } from './mkobj.js';
@@ -389,7 +387,7 @@ import { u_teleport_mon, rloco } from './teleport.js';
 import { closeholdingtrap as closeholdingtrap_bm, openholdingtrap as openholdingtrap_bm,
          openfallingtrap as openfallingtrap_bm } from './trap.js';
 import { See_invisible as See_invisible_bm, Detect_monsters as Detect_monsters_bm,
-    Stoned, Teleport_control, Stunned, Underwater, Levitation,
+    Stoned, Underwater, Levitation,
          HTelepat as HTelepat_bm } from './youprop.js';
 import { S_MIMIC as S_MIMIC_BM, S_LIGHT as S_LIGHT_BM, MZ_HUMAN as MZ_HUMAN_BM,
          PM_HEALER as PM_HEALER_BM, PM_STONE_GOLEM as PM_STONE_GOLEM_BM,
@@ -445,18 +443,15 @@ import { sting_done } from './artifact.js';
 import { ceiling, update_mapseen_for } from './dungeon.js';
 import { ok_to_quest } from './quest.js';
 import { shk_your, Shk_Your, check_unpaid_usage } from './shk.js';
-import { display_cinventory, set_cknown_lknown, useup, display_binventory, stackobj, merged, freeinv_core,
-    addinv_core1, addinv_core2 } from './invent.js';
+import { display_cinventory, set_cknown_lknown, display_binventory, stackobj, merged, freeinv_core, addinv_core1,
+    addinv_core2 } from './invent.js';
 import { polymon } from './polyself.js';
-import { nonliving, is_golem, hideunder } from './makemon.js';
+import { nonliving, hideunder } from './makemon.js';
 import { is_ice } from './dig.js';
 import { del_engr, random_engraving, make_engr_at, rloc_engr, SURFACE_AT } from './engrave.js';
 import { surface, wearmask_to_obj } from './iactions.js';
 import { hard_helmet, set_wear } from './do_wear.js';
 import { remove_worn_item } from './steal.js';
-import { distu } from './hacklib.js';
-import { tele } from './teleport.js';
-import { vegetarian } from './eat.js';
 import { encumber_msg } from './pickup.js';
 import { is_drawbridge_wall } from './dbridge.js';
 import { door_says, ext_attack } from './ext_events.js';
@@ -1329,8 +1324,7 @@ export async function bhito(obj, otmp) {
             learn_it = !!res;
             break;
         case SPE_STONE_TO_FLESH:
-            res = await stone_to_flesh_obj(obj);
-            break;
+            throw new Error('bhito(): stone_to_flesh_obj() not ported yet');
         case WAN_TELEPORTATION_BM:
         case SPE_TELEPORT_AWAY_BM: {
             const ox = obj.ox, oy = obj.oy;
@@ -1438,94 +1432,6 @@ async function resurrect_corpse(obj) {
     if (learn_it)
         await exercise(A_WIS, true);
     return learn_it;
-}
-
-// C ref: zap.c stone_to_flesh_obj()
-/* stone-to-flesh spell hits and maybe transforms or animates obj */
-async function stone_to_flesh_obj(obj) {
-    const { oc_material, oc_class } = objects[obj.otyp];
-    let smell = false, res = true; /* affected object by default */
-
-    if (oc_material !== MINERAL && oc_material !== GEMSTONE)
-        return false;
-    /* Heart of Ahriman usually resists; ordinary items rarely do */
-    if (obj_resists(obj, 2, 98))
-        return false;
-
-    const { x: oox, y: ooy } = get_obj_location(obj, 0) ?? { x: 0, y: 0 };
-    const becomes = async otyp => {
-        obj = await poly_obj(obj, otyp);
-        smell = true;
-    };
-    if (obj.otyp === BOULDER) {
-        await becomes(ENORMOUS_MEATBALL);
-    } else if (obj.otyp === STATUE || obj.otyp === FIGURINE) {
-        let ptr = mons[obj.corpsenm], mon;
-        const golem_xform = is_golem(ptr) && ptr !== mons[PM_FLESH_GOLEM];
-        if (!is_golem(ptr) && vegetarian(ptr)) {
-            /* Don't animate monsters that aren't flesh */
-            await becomes(MEATBALL);
-        } else {
-            if (obj.otyp === STATUE) {
-                /* animate_statue() forces all golems to become flesh golems */
-                mon = await animate_statue(obj, oox, ooy, ANIMATE_SPELL, null);
-            } else {
-                if (golem_xform)
-                    ptr = mons[PM_FLESH_GOLEM];
-                mon = await makemon(ptr, oox, ooy, NO_MINVENT | MM_NOMSG);
-                if (mon)
-                    await figurine_animates(obj, mon, oox, ooy, golem_xform);
-            }
-            if (!mon && (ptr.geno & (G_NOCORPSE | G_UNIQ)) !== 0) {
-                /* didn't revive but can't leave corpse either */
-                res = false;
-            } else if (!mon) {
-                /* unlikely to get here since genociding monsters also
-                   sets the G_NOCORPSE flag; drop statue's contents */
-                for (const item of (obj.cobj || []).slice()) {
-                    bypass_obj(item); /* make stone-to-flesh miss it */
-                    obj_extract_self(item);
-                    place_object(item, oox, ooy);
-                }
-                obj = await poly_obj(obj, CORPSE);
-            }
-        }
-    } else if (oc_class === RING_CLASS) { /* some of the rings are stone */
-        await becomes(MEAT_RING);
-    } else if (oc_class === WAND_CLASS) { /* marble wand */
-        await becomes(MEAT_STICK);
-    } else if (oc_class === GEM_CLASS) { /* stones & gems */
-        await becomes(MEATBALL);
-    } else {
-        res = false; /* crysknife, miscellaneous tool or unexpected rock */
-    }
-
-    if (smell)
-        /* non-meat eaters smell meat, meat eaters smell its flavor;
-           monks are considered non-meat eaters regardless of behavior;
-           other roles are non-meat eaters if they haven't broken
-           vegetarian conduct yet (or if poly'd into a non-carnivorous form) */
-        await Norep(Role_if(PM_MONK) || !game.u.uconduct.unvegetarian
-                    || !carnivorous(game.youmonst.data)
-                    ? "You smell the odor of meat." : "You smell a delicious smell.");
-    newsym(oox, ooy);
-    return res;
-}
-
-// stone_to_flesh_obj(): a figurine has become monster `mon`
-async function figurine_animates(obj, mon, x, y, golem_xform) {
-    if (costly_spot(x, y) && (carried(obj) ? obj.unpaid : !obj.no_charge)) {
-        const shkp = shop_keeper(in_rooms(x, y, SHOPBASE)[0]);
-        await stolen_value(obj, x, y, !!shkp?.mpeaceful, false);
-    }
-    if (obj.timed)
-        obj_stop_timers(obj);
-    if (carried(obj))
-        useup(obj);
-    else
-        delobj(obj);
-    if (cansee(mon.mx, mon.my))
-        await pline_The(`figurine ${golem_xform ? "turns to flesh and " : ""}animates!`);
 }
 
 /* C ref: obj.h unpolyable() */
@@ -3077,43 +2983,7 @@ export async function zapwrapup() {
 /* you've zapped a wand downwards while riding; returns whether it hit the
    steed rather than what is below */
 async function zap_steed(obj) {
-    const { u } = game;
-    game.bhitpos = { x: u.usteed.mx, y: u.usteed.my };
-    game.notonhead = false;
-    switch (obj.otyp) {
-    case WAN_PROBING:
-        await probe_monster(u.usteed);
-        learnwand(obj);
-        return true;
-    case WAN_TELEPORTATION:
-    case SPE_TELEPORT_AWAY:
-        /* you go together */
-        await tele();
-        /* same criteria as when unmounted (zapyourself) */
-        if ((Teleport_control() && !Stunned()) || !couldsee(u.ux0, u.uy0)
-            || distu(u.ux0, u.uy0) >= 16)
-            learnwand(obj);
-        return true;
-    case WAN_MAKE_INVISIBLE:
-    case WAN_CANCELLATION:
-    case SPE_CANCELLATION:
-    case WAN_POLYMORPH:
-    case SPE_POLYMORPH:
-    case WAN_STRIKING:
-    case SPE_FORCE_BOLT:
-    case WAN_SLOW_MONSTER:
-    case SPE_SLOW_MONSTER:
-    case WAN_SPEED_MONSTER:
-    case SPE_HEALING:
-    case SPE_EXTRA_HEALING:
-    case SPE_DRAIN_LIFE:
-    case WAN_OPENING:
-    case SPE_KNOCK:
-        await bhitm(u.usteed, obj);
-        return true;
-    default:
-        return false;
-    }
+    throw new Error('zap_steed() not ported yet');
 }
 
 // C ref: zap.c zap_updown()

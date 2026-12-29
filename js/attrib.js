@@ -56,10 +56,8 @@ import { Fixed_abil, Unaware, Half_gas_damage } from './youprop.js';
 import { Role_if } from './const.js';
 import { shieldeff } from './display.js';
 import { ALIGNLIM } from './mon.js';
-import { make_confused } from './potion.js';
-import { summon_furies } from './makemon.js';
 import { livelog_printf, You, Your } from './display.js';
-import { A_CG_CONVERT, LL_ALIGNMENT, A_CURRENT, A_CG_HELM_ON, Is_astralevel } from './const.js';
+import { A_CG_CONVERT, LL_ALIGNMENT, A_CURRENT } from './const.js';
 import { HELM_OF_OPPOSITE_ALIGNMENT } from './objects.js';
 import { retouch_equipment } from './artifact.js';
 import { Hallucination } from './youprop.js';
@@ -1351,19 +1349,7 @@ export async function uchangealign(newalign, reason) /* A_CG_CONVERT, A_CG_HELM_
         await You(`have a ${u.ualign.type !== oldalign ? "sudden " : ""}sense of a new direction.`);
     } else {
         /* putting on or taking off a helm of opposite alignment */
-        u.ualign.type = newalign;
-        if (reason === A_CG_HELM_ON) {
-            adjalign(-7); /* for abuse -- record will be cleared shortly */
-            await Your(`mind oscillates ${Hallucination() ? "wildly" : "briefly"}.`);
-            await make_confused(rn1(2, 3), false);
-            const astral = Is_astralevel(u.uz);
-            if (astral || rn2(50) < (u.ualign.abuse || 0))
-                await summon_furies(astral ? 0 : 1);
-            /* don't livelog taking it back off */
-            livelog_printf(LL_ALIGNMENT, `used a helm to turn ${aligns[1 - newalign].adj}`);
-        } else {
-            await Your(`mind is ${Hallucination() ? "much of a muchness" : "back in sync with your body"}.`);
-        }
+        throw new Error('uchangealign(): summon_furies() not ported yet');
     }
     if (u.ualign.type !== oldalign) {
         u.ualign.record = 0; /* slate is wiped clean */

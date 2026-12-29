@@ -37,7 +37,7 @@ import { getdir } from './cmd.js';
 import { doquiver_core } from './wield.js';
 import { ECMD_OK, ECMD_TIME, ECMD_CANCEL, W_WEP, W_SWAPWEP, Race_if } from './const.js';
 import { BULLWHIP, BOOMERANG, AKLYS, WAN_PROBING, WAN_OPENING, WAN_LOCKING,
-    GEMSTONE, AMULET_OF_YENDOR,
+    GEMSTONE,
          WAN_STRIKING, is_pick, is_spear, is_blade, is_sword, greatest_erosion,
          is_axe, is_weptool, matching_launcher, is_missile, is_wet_towel,
          is_ammo, is_pole, ammo_and_launcher } from './objects.js';
@@ -55,7 +55,7 @@ import { t_at, VIBRATING_SQUARE, WEB, losehp, Maybe_Half_Phys } from './trap.js'
 import { x_monnam, ARTICLE_A, SUPPRESS_SADDLE, AUGMENT_IT } from './do_name.js';
 import { BOULDER } from './objects.js';
 import { isok, IS_DOOR, IS_OBSTRUCTED, D_ISOPEN, IRONBARS, PASSES_WALLS,
-    has_oname, RLOC_MSG, A_ORIGINAL, TEST_MOVE, WT_TOOMUCH_DIAGONAL,
+    has_oname, RLOC_MSG, TEST_MOVE, WT_TOOMUCH_DIAGONAL,
          LEVITATION, FLYING, MAGIC_PORTAL, FIRE_TRAP, STRAT_WAITMASK } from './const.js';
 import { rn2, rnd, rn2_on_display_rng } from './rng.js';
 import { CONFUSION, STUNNED, FUMBLING, BLINDED, HALLUC, HALLUC_RES, STONE_RES, DEAF,
@@ -115,7 +115,7 @@ import { BRK_FROM_INV, BRK_KNOWN2BREAK, BRK_KNOWN2NOTBREAK, BRK_KNOWN_OUTCOME } 
 import { cansee } from './vision.js';
 import { obj_resists } from './dogmove.js';
 import { map_invisible, unmap_object, glyph_is_invisible, tmp_at, obj_to_glyph,
-    verbalize, You_hear, cmap_to_glyph, nh_delay_output,
+    You_hear, cmap_to_glyph, nh_delay_output,
          DISP_FLASH, DISP_TETHER, DISP_END } from './display.js';
 import { in_out_region } from './region.js';
 import { show_transient_light, transient_light_cleanup } from './light.js';
@@ -145,7 +145,6 @@ import { mintrap as mintrap_hu, t_at as t_at_hu,
          Trap_Moved_Mon as Trap_Moved_Mon_HU } from './trap.js';
 import { a_monnam as a_monnam_hu, Some_Monnam as Some_Monnam_hu } from './do_name.js';
 import { wakeup as wakeup_hu, seemimic as seemimic_hu,
-    monnear,
          minliquid as minliquid_hu } from './mon.js';
 import { which_armor as which_armor_hu } from './worn.js';
 import { stop_occupation as stop_occupation_hu } from './allmain.js';
@@ -254,14 +253,10 @@ import { INVIS_BEAM, FLASHED_LIGHT } from './const.js';
 import { DISP_BEAM } from './display.js';
 import { flash_hits_mon } from './uhitm.js';
 import { perceives } from './mondata.js';
-import { align_gname } from './pray.js';
-import { finish_quest } from './quest.js';
 import { tele_restrict, rloc } from './teleport.js';
 import { test_move, inv_weight, weight_cap } from './hack.js';
 import { check_caitiff } from './uhitm.js';
 import { sting_done } from './artifact.js';
-import { Some_Monnam } from './do_name.js';
-import { fully_identify_obj, addinv } from './invent.js';
 import { yname, distant_name } from './objnam.js';
 import { simpleonames } from './iactions.js';
 import { cant_drown } from './do_wear.js';
@@ -848,44 +843,7 @@ export async function thitmonst(mon,
 {
         /* AIS: changes to wakeup() means that it's now less inappropriate
            here than it used to be, but manual version works just as well */
-        mon.msleeping = 0;
-        mon.mstrategy = (mon.mstrategy || 0) & ~STRAT_WAITMASK;
-
-        if (!mon.mcanmove)
-            return 0;
-        await pline(`${Some_Monnam(mon)} catches ${the(xname(obj))}.`);
-        /* leader will keep tossed invocation item after you've done the
-           invocation and it's become unnecessary for completion.. */
-        if ((u.uevent.invoked && objects[obj.otyp].oc_unique
-             && obj.otyp !== AMULET_OF_YENDOR)
-            /* ...or any special item, if you've made him angry */
-            || !mon.mpeaceful) {
-            /* give an explanation for keeping the item only if leader is
-               not doing it out of anger */
-            if (mon.mpeaceful && !Deaf()) {
-                /* just in case, identify the object so its name will
-                   appear in the message */
-                fully_identify_obj(obj);
-                await verbalize(`${s_suffix(The(xname(obj)))} part in this is finished.`);
-                await verbalize(`We will guard it in case it is ever needed again, ${
-                    align_gname(u.ualignbase[A_ORIGINAL])} forbid.`);
-            }
-            if (u.ushops || obj.unpaid) /* not very likely... */
-                await check_shop_obj(obj, mon.mx, mon.my, false);
-            await mpickobj(mon, obj);
-        } else {
-            /* under normal circumstances, leader will say something and
-               then return the item to the hero */
-            const near = monnear(mon, u.ux, u.uy);
-
-            await finish_quest(obj); /* acknowledge quest completion */
-            await pline(`${Some_Monnam(mon)} ${near ? "hands" : "tosses"} ${the(xname(obj))} back to you.`);
-            if (!near)
-                await sho_obj_return_to_u(obj);
-            await addinv(obj); /* back into your inventory */
-            await encumber_msg();
-        }
-        return 1; /* caller doesn't need to place it */
+        throw new Error('thitmonst(): special object hits leader not ported yet');
     }
 
     const dieroll = rnd(20);

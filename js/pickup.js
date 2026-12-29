@@ -191,7 +191,6 @@ import { hliquid } from './potion.js';
 import { check_unpaid_usage, remote_burglary, pick_pick } from './shk.js';
 import { sting_done } from './artifact.js';
 import { ext_notify, ext_object_used, object_view } from './ext_events.js';
-/* query_classes(), traditional_loot() */
 
 /* C ref: invent.c invlet_basic */
 const invlet_basic = 52;

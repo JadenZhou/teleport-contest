@@ -20,8 +20,8 @@ import { LL_ACHIEVE, LL_DEBUG, LL_CONDUCT } from './const.js';
 import { describe_level } from './botl.js';
 import { container_impact_dmg, obj_delivery, drop_to } from './dokick.js';
 import { MIGR_NOWHERE, MIGR_RANDOM, MIGR_STAIRS_UP, MIGR_LADDER_UP, MIGR_SSTAIRS,
-    DISMOUNT_FELL, COST_DEGRD, TELEDS_NO_FLAGS, COLNO, ROWNO, SINK, FOUNTAIN, F_LOOTED, THRONE, T_LOOTED, ALTAR,
-    AM_NONE, Align2amask, ACH_ASTR, TT_BURIEDBALL, ALL_FINISHED,
+    DISMOUNT_FELL, COST_DEGRD, COLNO, ROWNO, SINK, FOUNTAIN, F_LOOTED, THRONE, T_LOOTED, ALTAR, AM_NONE, Align2amask,
+    ACH_ASTR, TT_BURIEDBALL, ALL_FINISHED,
          TRAPDOOR, CXN_PFX_THE, OBJ_AT } from './const.js';
 import { Tobjnam, otense, corpse_xname, an } from './objnam.js';
 import { is_unpaid } from './shk.js';
@@ -221,7 +221,6 @@ import { rndmonnam } from './do_name.js';
 import { set_levltyp } from './mkmaze.js';
 import { rnz, rn1 } from './rng.js';
 import { trycall, fruitname } from './potion.js';
-import { safe_teleds } from './teleport.js';
 import { remember_topl } from './wintty.js';
 import { reset_pick, maybe_reset_pick } from './lock.js';
 import { reset_remarm } from './do_wear.js';
@@ -800,32 +799,7 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
     if (In_hell(u.uz) && up && u.uhave?.amulet && !newdungeon && !portal
         && (dunlev(u.uz) < dunlevs_in_dungeon(u.uz) - 3)
         && !rn2(4 + (g.context.mysteryforce || 0))) {
-        const odds = 3 + u.ualign.type; /* 2..4 */
-        let diff = (odds <= 1) ? 0 : rn2(odds); /* paranoia */
-
-        if (diff !== 0) {
-            assign_rnd_level(newlevel, u.uz, diff);
-            /* assign_rnd_level() may have used a value less than diff */
-            diff = newlevel.dlevel - u.uz.dlevel; /* actual descent */
-            /* if inside the tower, stay inside */
-            if (was_in_W_tower && !On_W_tower_level(newlevel))
-                diff = 0;
-        }
-        if (diff === 0)
-            assign_level(newlevel, u.uz);
-
-        await pline("A mysterious force momentarily surrounds you...");
-        /* each time it kicks in, the chance of doing so again may drop */
-        g.context.mysteryforce = (g.context.mysteryforce || 0)
-                                 + rn2(diff + 2); /* L:0-4,N:0-3,C:0-2 */
-
-        if (on_level(newlevel, u.uz)) {
-            await safe_teleds(TELEDS_NO_FLAGS);
-            await next_to_u();
-            return;
-        }
-        new_ledger = ledger_no(newlevel);
-        at_stairs = g.at_ladder = false;
+        throw new Error('goto_level(): mysterious force not ported yet');
     }
 
     /* Prevent the player from going past the first quest level unless
@@ -2579,13 +2553,6 @@ async function dosinkring(obj) {
     } else {
         useup(obj);
     }
-}
-
-// C ref: dungeon.c assign_rnd_level()
-function assign_rnd_level(dest, src, range) {
-    dest.dnum = src.dnum;
-    dest.dlevel = src.dlevel + ((range > 0) ? rnd(range) : -rnd(-range));
-    dest.dlevel = Math.max(Math.min(dest.dlevel, dunlevs_in_dungeon(dest)), 1);
 }
 
 // C ref: do.c final_level()

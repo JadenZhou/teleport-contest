@@ -128,7 +128,6 @@ import { tport_spell } from './spell.js';
 import { unstuck } from './mhitu.js';
 import { is_home_elemental } from './makemon.js';
 
-
 // C ref: teleport.c enexto()
 /*
  * Attempt to find a good place for the given monster type in the closest

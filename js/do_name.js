@@ -84,8 +84,6 @@ import { ysimple_name } from './iactions.js';
 import { fully_identify_obj } from './invent.js';
 import { STRANGE_OBJECT, OBJ_NAME, objects } from './objects.js';
 
-
-
 const PL_PSIZ = 63; /* global.h */
 
 // C ref: do_name.c docallcmd() -- #call / #name command to give a name

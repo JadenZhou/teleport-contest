@@ -57,7 +57,7 @@ import { pline_The, You_hear, canseemon, newsym, Norep, Your } from './display.j
 import { xname } from './objnam.js';
 import { the } from './iactions.js';
 import { zapyourself, flash_str, ubuzz, find_drawbridge } from './zap.js';
-import { mungspaces, plur } from './hacklib.js';
+import { mungspaces } from './hacklib.js';
 import { tty_getlin } from './wintty.js';
 import { BOULDER } from './objects.js';
 import { Blind, Levitation, Flying, Fumbling } from './youprop.js';
@@ -464,50 +464,9 @@ async function play_tune(instr) {
             }
         }
     } else if (!Deaf()) {
-        if (!(u.uevent.uheard_tune >= 1))
-            u.uevent.uheard_tune = 1;
-        /* Okay, it wasn't the right tune, but perhaps
-         * we can give the player some hints like in the
-         * Mastermind game */
-        if (near.some(({ x, y }) => find_drawbridge(x, y)))
-            await mastermind_hint(buf);
+        throw new Error('play_tune(): mastermind_hint() not ported yet');
     }
     return ECMD_TIME;
-}
-
-/* hear the drawbridge's tumblers and gears react to a wrong tune */
-async function mastermind_hint(buf) {
-    const tune = game.tune;
-    const matched = [false, false, false, false, false];
-    let tumblers = 0, gears = 0;
-
-    for (let x = 0; x < buf.length && x < 5; x++) {
-        if (buf[x] === tune[x]) {
-            gears++;
-            matched[x] = true;
-        } else {
-            for (let y = 0; y < 5; y++)
-                if (!matched[y] && buf[x] === tune[y] && buf[y] !== tune[y]) {
-                    tumblers++;
-                    matched[y] = true;
-                    break;
-                }
-        }
-    }
-    const clicks = `${tumblers} tumbler${plur(tumblers)} click`,
-        turns = `${gears} gear${plur(gears)} turn`;
-    if (tumblers) {
-        await You_hear(gears ? `${clicks} and ${turns}.` : `${clicks}.`);
-    } else if (gears) {
-        await You_hear(`${turns}.`);
-        /* could only get `gears == 5' by playing five
-           correct notes followed by excess; otherwise,
-           tune would have matched above */
-        if (gears === 5) {
-            game.u.uevent.uheard_tune = 2;
-            record_achievement(ACH_TUNE);
-        }
-    }
 }
 
 // C ref: music.c charm_snakes()

@@ -14,9 +14,8 @@ import { tty_getlin } from './wintty.js';
 import { MAXULEV, IRONBARS, ICE, Is_airlevel, Is_waterlevel, ONAME_WISH,
     NHW_TEXT, COLNO, ROWNO, u_at, DIED, next2u, SUPPRESS_IT, SUPPRESS_HALLUCINATION, has_mgivenname, SUPPRESS_SADDLE,
     ARTICLE_YOUR, ARTICLE_THE, ARTICLE_A, XKILL_NOMSG, ECMD_CANCEL, ARM, LOW_PM, G_GONE, G_EXTINCT, G_GENOD, NEUTRAL,
-    Is_stronghold, Is_botlevel, NON_PM, MGIVENNAME, MIGR_EXACT_XY, MM_NOMSG, MIGR_RANDOM, IS_WALL, SDOOR, WM_MASK,
-    CORR, IS_ROOM, IS_DOOR, STONE, In_endgame, COLD_RES, LS_OBJECT, LS_MONSTER, MON_OFFMAP, ACH_MINE_PRIZE,
-    ACH_SOKO_PRIZE, PICK_ONE, isok,
+    Is_stronghold, Is_botlevel, MM_NOMSG, MIGR_RANDOM, IS_WALL, SDOOR, WM_MASK, CORR, IS_ROOM, IS_DOOR, STONE,
+    In_endgame, COLD_RES, LS_OBJECT, LS_MONSTER, MON_OFFMAP, ACH_MINE_PRIZE, ACH_SOKO_PRIZE, PICK_ONE, isok,
          ONAME_KNOW_ARTI } from './const.js';
 import { rn1 } from './rng.js';
 import { readobjnam_async, doname, The, aobjnam } from './objnam.js';
@@ -79,7 +78,7 @@ import { vision_reset } from './vision.js';
 import { initrack } from './track.js';
 import { deliver_splev_message } from './questpgr.js';
 import { getpos } from './getpos.js';
-import { mon_nam, x_monnam, mon_pmname, pmname, Mgender } from './do_name.js';
+import { mon_nam, x_monnam } from './do_name.js';
 import { PM_SAMURAI, AD_PHYS, NUMMONS, mons, G_UNIQ, PM_GRID_BUG } from './monsters.js';
 import { done } from './end.js';
 import { m_at, nonliving, makemon, rndmonst } from './makemon.js';
@@ -874,37 +873,7 @@ export async function wiz_migrate_mons() {
     if (!all.length) {
         await pline("No monsters currently migrating.");
     } else {
-        await pline(`${count('c')} mon${plur(count('c'))} pending for current level, ${
-            count('n')} for next level, ${count('o')} for others.`);
-        const xtra = [...'cno'].filter(c => !count(c)).join('');
-        const c = await tty_yn_function("List which?",
-            [...'cno'].filter(ch => count(ch)).join('') + "a q" + (xtra ? '\x1b' + xtra : ''), 'q');
-        const list = c === 'a' ? all : all.filter(m => going(m) === c);
-        if (list.length) {
-            const rows = ['cno'.includes(c)
-                ? `Monster${plur(list.length)} migrating to ${
-                    { c: "current level", n: "next level", o: "'other' levels" }[c]}:`
-                : "All migrating monsters:", ""];
-            list.sort((a, b) => a.mux - b.mux || a.muy - b.muy || a.m_id - b.m_id);
-            for (const mtmp of list) {
-                let buf = `  ${mtmp.mtame ? "tame " : mtmp.mpeaceful ? "peaceful " : ""}${
-                    mon_pmname(mtmp)}`;
-                if (mtmp.mx || mtmp.my)
-                    buf += ` <${mtmp.mx},${mtmp.my}>`;
-                if ((mtmp.cham ?? NON_PM) !== NON_PM)
-                    buf += `{${pmname(mons[mtmp.cham], Mgender(mtmp))}}`;
-                if (has_mgivenname(mtmp)) /* if mtmp is named, include that */
-                    buf += ` named ${MGIVENNAME(mtmp)}`;
-                if (c === 'o' || c === 'a')
-                    buf += ` to ${mtmp.mux}:${mtmp.muy}`;
-                if (mtmp.mtrack[0].x === MIGR_EXACT_XY)
-                    buf += ` at <${mtmp.mtrack[1].x},${mtmp.mtrack[1].y}>`;
-                rows.push(buf);
-            }
-            await show_rows(rows, false);
-        } else if (c !== 'q') {
-            await pline("None.");
-        }
+        throw new Error('wiz_migrate_mons(): making migrating monsters not ported yet');
     }
 
     if (!tolevel.dnum && !tolevel.dlevel) {

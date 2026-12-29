@@ -65,7 +65,7 @@ import { obj_sheds_light, obj_split_light_source, del_light_source } from './lig
 import { nartifact_exist, mk_artifact } from './artifact.js';
 import { A_NONE } from './const.js';
 import { splitbill, get_obj_location, unpaid_cost, subfrombill, shop_keeper,
-    costly_adjacent, find_objowner, globby_bill_fixup, billable, stolen_value,
+    costly_adjacent, find_objowner, billable, stolen_value,
          addtobill, alter_cost, oid_price_adjustment,
          costly_spot } from './shk.js';
 import { COST_SINGLEOBJ } from './const.js';
@@ -89,9 +89,7 @@ import { maybe_unhide_at } from './mon.js';
 import { ART_GRIMTOOTH } from './artilist.js';
 import { simpleonames } from './iactions.js';
 import { in_rooms } from './hack.js';
-import { You, Your, You_hear, verbalize } from './display.js';
-import { Hallucination } from './youprop.js';
-import { makeplural, obj_typename } from './objnam.js';
+import { You, verbalize } from './display.js';
 
 const NON_PM = -1;
 
@@ -2545,98 +2543,17 @@ export function obj_nexto_xy(obj, x, y, recurs) {
     return null;
 }
 
-// C ref: mkobj.c obj_absorb()
-/* absorb obj2 into obj1; returns obj1 */
-export async function obj_absorb(otmp1, otmp2) {
-    await globby_bill_fixup(otmp1, otmp2);
-    if (!!otmp1.bknown !== !!otmp2.bknown)
-        otmp1.bknown = otmp2.bknown = 0;
-    if (!!otmp1.rknown !== !!otmp2.rknown)
-        otmp1.rknown = otmp2.rknown = 0;
-    if (!!otmp1.greased !== !!otmp2.greased)
-        otmp1.greased = otmp2.greased = 0;
-    if (otmp1.orotten || otmp2.orotten)
-        otmp1.orotten = otmp2.orotten = 1;
-    const o1wt = otmp1.oeaten || otmp1.owt, o2wt = otmp2.oeaten || otmp2.owt;
-    /* averaging the relative ages is less likely to overflow
-       than averaging the absolute ages directly */
-    const agetmp = Math.trunc(((game.moves - otmp1.age) * o1wt
-                               + (game.moves - otmp2.age) * o2wt) / (o1wt + o2wt));
-    otmp1.age = game.moves - agetmp;
-    otmp1.owt += o2wt;
-    if (otmp1.oeaten || otmp2.oeaten)
-        otmp1.oeaten = o1wt + o2wt;
-    otmp1.quan = 1;
-    if (otmp1.globby && otmp2.globby) {
-        /* average (not weighted, no pun intended) the two globs'
-           shrink timers and use that to give otmp1 a new timer */
-        const tm1 = stop_timer(SHRINK_GLOB, obj_to_any(otmp1)),
-              tm2 = stop_timer(SHRINK_GLOB, obj_to_any(otmp2));
-
-        start_glob_timeout(otmp1, Math.trunc(((tm1 || 25) + (tm2 || 25) + 1) / 2));
-    }
-    /* get rid of second glob, return augmented first one */
-    obj_extract_self(otmp2);
-    dealloc_obj(otmp2);
-    return otmp1;
-}
-
 // C ref: mkobj.c obj_meld()
 /* causes the heavier object to absorb the lighter object; returns the
    surviving one */
 export async function obj_meld(otmp1, otmp2) {
-    let gone, result;
-
-    if (!(otmp2.where === 'OBJ_FLOOR' && otmp1.where === 'OBJ_FREE')
-        && (otmp1.owt > otmp2.owt || (otmp1.owt === otmp2.owt && rn2(2))))
-        [result, gone] = [otmp1, otmp2];
-    else
-        [result, gone] = [otmp2, otmp1];
-    const floor = (gone.where === 'OBJ_FLOOR'), { ox, oy } = gone;
-
-    await obj_absorb(result, gone);
-    /* callers really ought to take care of this; glob melding is
-       a bookkeeping issue rather than a display one */
-    if (floor) {
-        if (cansee(ox, oy))
-            newsym(ox, oy);
-        /* a hides-under monster might be hiding under the glob that went
-           away; if there's nothing else there to hide under, force it out
-           of hiding */
-        maybe_unhide_at(ox, oy);
-    }
-    return result;
+    throw new Error('obj_meld(): globs merging not ported yet');
 }
 
 // C ref: mkobj.c pudding_merge_message()
 /* give a message if hero notices two globs merging */
 export async function pudding_merge_message(otmp, otmp2) {
-    const visible = cansee(otmp.ox, otmp.oy) || cansee(otmp2.ox, otmp2.oy),
-          onfloor = (otmp.where === 'OBJ_FLOOR' || otmp2.where === 'OBJ_FLOOR'),
-          inpack = (otmp.where === 'OBJ_INVENT' || otmp2.where === 'OBJ_INVENT');
-
-    /* the player will know something happened inside his own inventory */
-    if ((!Blind() && visible) || inpack) {
-        if (Hallucination()) {
-            if (onfloor)
-                await You("see parts of the floor melting!");
-            else if (inpack)
-                await Your("pack reaches out and grabs something!");
-            /* even though we can see where they should be,
-             * they'll be out of our view (minvent or container)
-             * so don't actually show anything */
-        } else if (onfloor || inpack) {
-            const { ux, uy } = game.u;
-            const adj = ((otmp.ox !== ux || otmp.oy !== uy)
-                         && (otmp2.ox !== ux || otmp2.oy !== uy));
-
-            await pline(`The ${(onfloor && adj) ? "adjacent " : ""}${
-                makeplural(obj_typename(otmp.otyp))} coalesce${
-                inpack ? " inside your pack" : ""}.`);
-        }
-    } else {
-        await You_hear("a faint sloshing sound.");
-    }
+    throw new Error('pudding_merge_message() not ported yet');
 }
 
 // C ref: mkobj.c blank_novel()

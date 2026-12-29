@@ -369,10 +369,6 @@ import { start_timer, obj_to_any, stop_timer, kill_egg, attach_egg_hatch_timeout
 import { tty_yn_function, tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
     tty_destroy_nhwindow } from './wintty.js';
 import { ext_object_used } from './ext_events.js';
-/* do_break_wand() */
-/* use_mirror() */
-/* do_blinding_ray() */
-/* its_dead() */
 
 // C ref: apply.c its_dead() -- the stethoscope applied to a corpse or
 // statue at <rx,ry>; returns TRUE if it gave a message

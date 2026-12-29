@@ -172,7 +172,7 @@ import { in_town } from './hack.js';
 import { ledger_no } from './dungeon.js';
 import { xprname, getobj } from './invent.js';
 import { exercise } from './attrib.js';
-import { doname, obj_typename } from './objnam.js';
+import { doname } from './objnam.js';
 import { Doname2 } from './pickup.js';
 import { mdrop_special_objs } from './steal.js';
 
@@ -2003,27 +2003,7 @@ async function special_stock(obj, shkp, quietly) {
     /* for unique situations */
     if (shkp.mextra.eshk.shoptype === CANDLESHOP
         && obj.otyp === CANDELABRUM_OF_INVOCATION) {
-        if (!quietly) {
-            const quiet_shk = Deaf() || muteshk(shkp), spe = obj.spe;
-
-            if (is_izchak(shkp, true) && !game.u.uevent.invoked) {
-                if (quiet_shk) {
-                    await pline(`${Shknam(shkp)} seems ${
-                        spe < 7 ? "horrified" : "concerned"} that you want to sell that.`);
-                } else {
-                    await verbalize("No thanks, I'd hang onto that if I were you.");
-                    if (spe < 7)
-                        await verbalize(`You'll need ${7 - spe}${spe > 0 ? " more" : ""
-                            } candle${plur(7 - spe)} to go along with it.`);
-                }
-            } else if (!quiet_shk) {
-                await verbalize("I won't stock that.  Take it out of here!");
-            } else {
-                await pline(`${Shknam(shkp)} shakes ${noit_mhis(shkp)} ${
-                    mbodypart(shkp, HEAD)} in refusal.`);
-            }
-        }
-        return true;
+        throw new Error('special_stock(): refusing the Candelabrum not ported yet');
     }
     return false;
 }
@@ -5114,92 +5094,6 @@ function shk_embellish(itm, cost) {
         return ", one of a kind!";
     }
     return ".";
-}
-
-// C ref: shk.c globby_bill_fixup()
-/* when globs coalesce, the shop's bill and the hero's credit follow */
-export async function globby_bill_fixup(obj_absorber, obj_absorbed) {
-    const floor_absorber = (obj_absorber.where === 'OBJ_FLOOR');
-    const x = floor_absorber ? obj_absorber.ox : 0, y = floor_absorber ? obj_absorber.oy : 0;
-    let shkp = null;
-
-    if (obj_absorber.unpaid) {
-        /* look for a shopkeeper who owns this object */
-        for (shkp = next_shkp(game.fmon, true); shkp; shkp = next_shkp(shkp.nmon, true))
-            if (onbill(obj_absorber, shkp, true))
-                break;
-    } else if (obj_absorbed.unpaid && obj_absorbed.where === 'OBJ_FREE'
-               && floor_absorber && costly_spot(x, y)) {
-        shkp = shop_keeper(in_rooms(x, y, SHOPBASE).charCodeAt(0) || 0);
-    }
-    /* sanity check, in case obj is on bill but not marked 'unpaid' */
-    if (!shkp)
-        shkp = shop_keeper((game.u.ushops || '').charCodeAt(0) || 0);
-    if (!shkp)
-        return;
-    const bp_absorber = onbill(obj_absorber, shkp, false),
-          bp = onbill(obj_absorbed, shkp, false),
-          eshkp = shkp.mextra.eshk,
-          per_unit_cost = set_cost(obj_absorbed, shkp);
-    const what = obj_typename(obj_absorbed.otyp);
-
-    /* Scenario 1. Shop-owned glob absorbing into shop-owned glob */
-    if (bp && (!obj_absorber.no_charge
-               || billable({ v: shkp }, obj_absorber, eshkp.shoproom, false))) {
-        /* the glob being absorbed has a billing record */
-        const amount = bp.price;
-
-        eshkp.billct--;
-        Object.assign(bp, eshkp.bill_p[eshkp.billct]);
-        eshkp.bill_p.length = eshkp.billct;
-        clear_unpaid_obj(shkp, obj_absorbed);
-        if (bp_absorber)
-            bp_absorber.price += amount;
-        return;
-    }
-    /* Scenario 2. Player-owned glob absorbing into shop-owned glob */
-    if (!bp_absorber && !bp && !obj_absorber.no_charge) {
-        const amount = get_pricing_units(obj_absorbed) * per_unit_cost;
-
-        if (saleable(shkp, obj_absorbed)) {
-            if (eshkp.debit >= amount) {
-                if (eshkp.loan) /* you carry shop's gold */
-                    eshkp.loan = Math.max(eshkp.loan - amount, 0);
-                eshkp.debit -= amount;
-                await pline_The(`donated ${what} ${
-                    eshkp.debit ? "partially " : ""}pays off your debt.`);
-            } else {
-                const delta = amount - (eshkp.debit || 0);
-
-                eshkp.credit = (eshkp.credit || 0) + delta;
-                if (eshkp.debit) {
-                    eshkp.debit = 0;
-                    eshkp.loan = 0;
-                    await Your("debt is paid off.");
-                }
-                if (eshkp.credit === delta)
-                    await pline_The(`${what} established ${delta} ${currency(delta)} credit.`);
-                else
-                    await pline_The(`${what} added ${delta} ${
-                        currency(delta)} to your credit; total is now ${
-                        eshkp.credit} ${currency(eshkp.credit)}.`);
-            }
-        }
-        return;
-    } else if (bp_absorber) {
-        /* absorber has a billing record */
-        bp_absorber.price += per_unit_cost * get_pricing_units(obj_absorbed);
-        return;
-    }
-    /* Scenario 3. shop_owned glob merging into player_owned glob */
-    if (bp && (obj_absorber.no_charge || (floor_absorber && !costly_spot(x, y)))) {
-        const amount = bp.price;
-
-        await bill_dummy_object(obj_absorbed);
-        await verbalize(`You owe me ${amount} ${currency(amount)} for my ${what} that you ${
-            ANGRY(shkp) ? "had the audacity to mix" : "just mixed"} with your${
-            ANGRY(shkp) ? " stinking batch!" : "s."}`);
-    }
 }
 
 // C ref: shknam.c is_izchak()

@@ -209,7 +209,6 @@ import { sting_done } from './artifact.js';
 import { minuhpmax } from './attrib.js';
 import { ext_admits, monster_view } from './ext_events.js';
 
-
 /* C ref: global.h LARGEST_INT */
 const LARGEST_INT = 32767;
 

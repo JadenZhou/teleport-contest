@@ -83,7 +83,6 @@ import { P_SKILL } from './weapon.js';
 import { u_handsy } from './pickup.js';
 import { exercise, ACURR } from './attrib.js';
 
-
 // C ref: cmd.c dirtocoord()
 export function dirtocoord(cc, dd) {
     if (dd > DIR_ERR && dd < N_DIRS_Z) {

@@ -175,9 +175,6 @@ import { Underwater } from './youprop.js';
 import { def_char_to_objclass } from './drawing.js';
 import { s_suffix } from './hacklib.js';
 import { dungeon_display_name } from './ext_events.js';
-/* display_minventory() */
-/* ggetobj(), askchain() */
-/* feel_cockatrice() */
 
 const invlet_basic = 52;
 const GOLD_SYM = '$';
