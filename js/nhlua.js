@@ -71,7 +71,7 @@ import { endgame_lua_files } from './endgame_lua.js';
 import { tut_lua_files } from './tut_lua.js';
 import { pline } from './display.js';
 import { tty_display_nhwindow } from './wintty.js';
-import { parse_conf_str, parse_config_line } from './options.js';
+import { parse_conf_str, parse_config_line } from './cfgfiles.js';
 import { cmd_from_ecname } from './cmd.js';
 import { useupall, freeinv, addinv_nomerge, obfree } from './invent.js';
 import { setworn, setnotworn } from './worn.js';

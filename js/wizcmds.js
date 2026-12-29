@@ -33,7 +33,7 @@ import { prinv } from './invent.js';
 import * as O from './objects.js';
 import { create_particular } from './read.js';
 import { losexp, pluslvl } from './exper.js';
-import { near_capacity, inv_cnt } from './hack.js';
+import { near_capacity, inv_cnt, notice_mon_off, notice_mon_on } from './hack.js';
 import { encumber_msg } from './pickup.js';
 import { MOD_ENCUMBER, Upolyd } from './const.js';
 import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ANY, TIMEOUT,
@@ -610,7 +610,7 @@ export async function wiz_map() {
         const save_Hconf = up[CONFUSION].intrinsic,
               save_Hhallu = up[HALLUC].intrinsic;
 
-        /* notice_mon_off(): a11y mon_notices isn't ported (off by default) */
+        notice_mon_off();
         up[CONFUSION].intrinsic = up[HALLUC].intrinsic = 0;
         for (const t of g.level.traps || []) { /* gf.ftrap */
             t.tseen = 1;
@@ -620,7 +620,7 @@ export async function wiz_map() {
             map_engraving(ep, true);
         }
         await do_mapping();
-        /* notice_mon_on() */
+        notice_mon_on();
         up[CONFUSION].intrinsic = save_Hconf;
         up[HALLUC].intrinsic = save_Hhallu;
     } else

@@ -37,7 +37,7 @@ import { newsym, canseemon, canspotmon, sensemon, see_monsters } from './display
 import { couldsee, vision_recalc } from './vision.js';
 import { u_on_newpos, somexyspace } from './mklev.js';
 import { search_special } from './sounds.js';
-import { nomul, spoteffects, switch_terrain } from './hack.js';
+import { nomul, spoteffects, switch_terrain, notice_mon_off, notice_mon_on, notice_all_mons } from './hack.js';
 import { VIBRATING_SQUARE, deltrap, unconscious } from './trap.js';
 import { PASSES_WALLS, ANTIMAGIC } from './const.js';
 import { M1_FLY } from './monsters.js';
@@ -444,7 +444,7 @@ export async function teleds(nux, nuy, teleds_flags) {
     await see_monsters();
     game.vision_full_recalc = 1;
     nomul(0);
-    /* notice_mon_off(): a11y mon_notices is off by default */
+    notice_mon_off();
     vision_recalc(0); /* vision before effects */
 
     /* this used to take place sooner, but if a --More-- prompt was issued
@@ -473,7 +473,8 @@ export async function teleds(nux, nuy, teleds_flags) {
     /* possible shop entry message comes after guard's shrill whistle */
     await spoteffects(true);
     await invocation_message();
-    /* notice_mon_on(); notice_all_mons(TRUE): a11y mon_notices is off */
+    notice_mon_on();
+    notice_all_mons();
 }
 
 // C ref: teleport.c tele_to_rnd_pet()

@@ -5,6 +5,7 @@
 // polymon(), polyman(), rehumanize(), break_armor(), drop_weapon(),
 // uunstick(), skinback().  newman() is not ported yet.
 
+import { reset_status_hilites } from './status_hilites.js';
 import { is_golem, nonliving, weirdnonliving } from './makemon.js';
 import { is_pool_or_lava, rounddiv } from './hack.js';
 import { new_light_source, del_light_source } from './light.js';
@@ -270,7 +271,7 @@ export function set_uasmon() {
     polysense();
 
     /* status_initialize(REASSESS_ONLY): the next bot() redraws every field */
-    g.disp_botlx = true;
+    reset_status_hilites();
     /* we can reset this now, having just done what it is meant to trigger */
     g.were_changes = 0;
     /* note_uasmon_install(): every completed installation of a hero

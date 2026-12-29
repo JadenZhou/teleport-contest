@@ -16,6 +16,7 @@
 // The tables are rebuilt from scratch at the start of every game (early_init),
 // so nothing a module adds outlives its game.
 
+import { config_error_add } from './cfgfiles.js';
 import * as M from './monsters.js';
 import * as O from './objects.js';
 import { game } from './gstate.js';
@@ -117,25 +118,39 @@ function set_enabled(ids) {
     game.ext.enabled = game.extension_host.listed.map(m => m.id).filter(id => ids.includes(id));
 }
 
-// Start a game's extension state.  `mods` is the option's value, if set.
-export function init_extensions(listed, mods) {
+// Start a game's extension state, with the modules that are on by default.
+export function init_extensions(listed) {
     Object.defineProperty(game, 'extension_host', {  /* see ext_events.js */
         value: { listed, listeners: {}, builders: new Map(), apis: {},
                  artifacts: [], branch: null, notices: [] },
     });
     game.ext = { enabled: [], modules: [], state: {}, descriptions: {},
                  reflections: [], transfer: null };
-    if (!listed.length)
-        return;
-    const names = (mods ?? '').toLowerCase().split(/[ +]+/).filter(Boolean);
-    if (!names.length) {
-        set_enabled(keep_first_of_each_branch(listed.filter(m => m.defaultEnabled).map(m => m.id)));
-        return;
-    }
-    /* unknown names and rivals are skipped; the startup messages about
-       option errors aren't shown (config_error_add() isn't ported there) */
-    const known = names.filter(n => listed.some(m => m.id === n));
-    set_enabled(keep_first_of_each_branch([...new Set(known)]));
+    enable_defaults();
+}
+
+function enable_defaults() {
+    const { listed } = game.extension_host;
+    set_enabled(keep_first_of_each_branch(listed.filter(m => m.defaultEnabled).map(m => m.id)));
+}
+
+// OPTIONS=mods:name+name -- which modules to use instead: none of them for
+// "none", the usual ones for no name at all
+export function choose_extensions(mods) {
+    const { listed } = game.extension_host;
+    const names = mods.toLowerCase().split(/[ +]+/).filter(Boolean);
+    if (!names.length)
+        return enable_defaults();
+    if (names.every(n => n === "none"))
+        return set_enabled([]);
+    const known = names.filter(n => {
+        const found = listed.some(m => m.id === n);
+        if (!found)
+            config_error_add(`mods: no extension named '${n}'`);
+        return found;
+    });
+    set_enabled(keep_first_of_each_branch([...new Set(known)], (rival, first) =>
+        config_error_add(`mods: '${rival}' replaces the same branch as '${first}'`)));
 }
 
 

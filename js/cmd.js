@@ -3,13 +3,14 @@
 // (commands_init()/reset_commands()) and the command functions ported so
 // far; hack.c domove() is in hack.js.
 
+import { config_error_add } from './cfgfiles.js';
 import { split_mon } from './potion.js';
 import { dryup } from './fountain.js';
 import { is_pool } from './makemon.js';
-import { There } from './display.js';
+import { There, flush_deferred_plines } from './display.js';
 import { impossible } from './hack.js';
 import { nhcb_counts, nhcb_name } from './nhlua.js';
-import { NHCB_CMD_BEFORE } from './const.js';
+import { NHCB_CMD_BEFORE, MOUSECMD } from './const.js';
 import { dobreathe, dospit, dohide, doremove, dosummon,
          domindblast, dospinweb, dogaze, dopoly } from './polyself.js';
 import { game } from './gstate.js';
@@ -374,6 +375,56 @@ async function wiz_level_tele() {
     else
         await pline(unavailcmd("wizlevelport"));
     return ECMD_OK;
+}
+
+// C ref: cmd.c extcmd_via_menu() -- pick an extended command a letter at a
+// time; returns its index, or -1
+export async function extcmd_via_menu() {
+    let typed = '', biggest = 0; /* of all the menus shown */
+
+    for (;;) {
+        const choices = extcmdlist.filter(ec => !(ec.flags & (CMD_NOT_AVAILABLE | INTERNALCMD))
+            && autocompletes(ec) && (game.flags.debug || !(ec.flags & WIZMODECMD))
+            && ec.ef_txt.startsWith(typed));
+        if (choices.length <= 1)
+            return choices.length ? extcmdlist.indexOf(choices[0]) : -1;
+
+        biggest = Math.max(biggest, ...choices.map(ec => ec.ef_desc.length));
+        const width = biggest + 15;
+        const one_per_line = choices.length < ROWNO - 3;
+        const win = tty_create_nhwindow(NHW_MENU);
+        let names = [], letter = '', prompt = '', continued = false;
+        const add_line = () => {
+            if (names.length)
+                tty_add_menu(win, null, letter, letter, 0, ATR_NONE, NO_COLOR, prompt.padEnd(width),
+                             MENU_ITEMFLAGS_NONE);
+            names = [];
+        };
+        tty_start_menu(win, MENU_BEHAVE_STANDARD);
+        for (const { ef_txt, ef_desc } of choices) {
+            const next = ef_txt[typed.length] ?? '', another = next !== letter || one_per_line;
+            if (another) {
+                add_line();
+                continued = false;
+            } else if (names.length >= 2 && prompt.length + 4 + ef_txt.length >= COLNO - 6) {
+                add_line();
+                continued = true;
+            }
+            letter = next;
+            names.push(ef_txt);
+            prompt = (continued ? "or " : "") + (names.length === 1 ? `${ef_txt} [${ef_desc}]` : names.join(" or "));
+        }
+        add_line();
+        tty_end_menu(win, `Extended Command: ${typed}`);
+        const { n, selected } = await tty_select_menu(win, PICK_ONE);
+        await tty_destroy_nhwindow(win);
+        if (n === 1)
+            typed += selected[0].item;
+        else if (typed) /* start over */
+            typed = '';
+        else
+            return -1;
+    }
 }
 
 // C ref: cmd.c doextcmd() -- here is the main command dispatcher for
@@ -1436,6 +1487,26 @@ function autocompletes(ec) {
            !== !!game.autocomp_adj?.includes(ec.ef_txt);
 }
 
+// C ref: cmd.c parseautocomplete() -- AUTOCOMPLETE=name,!name: which commands
+// '#' completes, the last one first; returns the names that aren't commands
+export function parseautocomplete(list) {
+    const unknown = [];
+
+    for (const item of list.split(/[,:]/).reverse()) {
+        const [, not, name] = /^\s*(!?)\s*(.*?)\s*$/.exec(item);
+        const ec = extcmdlist.find(cmd => cmd.ef_txt === name);
+        if (!name)
+            continue;
+        if (!ec) {
+            unknown.push(name);
+        } else if (autocompletes(ec) !== !not) {
+            const adjusted = game.autocomp_adj || [];
+            game.autocomp_adj = adjusted.includes(name) ? adjusted.filter(n => n !== name) : [...adjusted, name];
+        }
+    }
+    return unknown;
+}
+
 // C ref: cmd.c count_autocompletions()
 export function count_autocompletions() {
     return (game.autocomp_adj || []).length;
@@ -1579,6 +1650,12 @@ export function count_bind_keys() {
     return nbinds;
 }
 
+// C ref: cmd.c bind_mousebtn() -- the mouse isn't used, only checked
+export function bind_mousebtn(btn, command) {
+    return !strcmpi(command, "nothing")
+           || extcmdlist.some(ec => !strcmpi(command, ec.ef_txt) && (ec.flags & MOUSECMD) !== 0);
+}
+
 // C ref: cmd.c bind_key()
 export function bind_key(key, command, user) {
     let buf, p = null, lastp;
@@ -1613,9 +1690,10 @@ export function bind_key(key, command, user) {
         cmdbind_add(key, extcmd, user);
 
         if ((extcmd.flags & CMD_PARAM) !== 0)
-            throw new Error('bind_key(): commands with a parameter not ported yet');
+            config_error_add(p === null ? `'${buf}' requires a parameter`
+                                        : "Required parameter cannot be empty");
         else if (p && p.length > 0)
-            throw new Error('bind_key(): config_error_add() not ported yet');
+            config_error_add(`'${buf}' does not take a parameter`);
         return true;
     }
 
@@ -2421,6 +2499,7 @@ async function parse() {
     game.iflags.in_parse = true;
     game.command_count = 0;
     game.context.move = 1; /* assume next command will take game time */
+    await flush_deferred_plines();
     await flush_screen(1); /* Flush screen buffer. Put the cursor on the hero. */
 
     /* affects readchar() behavior for ESC iff 'altmeta' option is On;

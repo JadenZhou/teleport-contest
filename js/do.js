@@ -46,7 +46,7 @@ import {
 import { bones_include_name } from './bones.js';
 import { sellobj } from './shk.js';
 import { stolen_value, costly_spot, picked_container } from './shk.js';
-import { in_rooms } from './hack.js';
+import { in_rooms, notice_mon_off, notice_mon_on, notice_all_mons } from './hack.js';
 import { SHOPBASE } from './const.js';
 import { olfaction } from './mondata.js';
 import { ACH_HELL, ACH_MINE, ACH_SOKO, ACH_BGRM } from './const.js';
@@ -1081,7 +1081,7 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
     /* Reset the screen. */
     vision_reset(); /* reset the blockages */
     /* reset_glyphmap(gm_levelchange): glyphs are mapped as they are shown */
-    /* notice_mon_off(): a11y mon_notices isn't ported (off by default) */
+    notice_mon_off();
     await docrt(); /* does a full vision recalc */
     await flush_screen(-1);
 
@@ -1210,7 +1210,8 @@ export async function goto_level(newlevel, at_stairs, falling, portal) {
 
     assign_level(u.uz0, u.uz); /* reset u.uz0 */
     await save_currentstate(); /* INSURANCE */
-    /* notice_mon_on(); notice_all_mons(TRUE): a11y mon_notices is off */
+    notice_mon_on();
+    notice_all_mons();
 
     await print_level_annotation();
     /* give room entrance message, if any */

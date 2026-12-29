@@ -7,7 +7,7 @@
 // 'not ported yet' error instead of skipping their rolls.
 
 import { fracture_rock } from './zap.js';
-import { pline_The, verbalize, You_see, You_hear, You } from './display.js';
+import { pline_The, verbalize, You_see, You_hear, You, flush_deferred_plines } from './display.js';
 import { rn1 } from './rng.js';
 import { minv } from './mon.js';
 import { m_lined_up, m_carrying } from './mthrowu.js';
@@ -16,13 +16,13 @@ import { worm_move, worm_nomove, wormhitu, see_wsegs } from './worm.js';
 import { picking_lock } from './lock.js';
 import { is_digging, watch_dig } from './dig.js';
 import { rn2, rnd, d } from './rng.js';
-import { dist2, distmin, mdistu } from './hacklib.js';
+import { dist2, distmin, mdistu, distu } from './hacklib.js';
 import { cansee, couldsee, clear_path, vision_recalc,
          recalc_block_point } from './vision.js';
 import { newsym, pline, canseemon, canspotmon, vobj_at } from './display.js';
 import { can_hide_under_obj, nonliving } from './makemon.js';
 import { Monnam, Adjmonnam, YMonnam } from './do_name.js';
-import { W_NONDIGGABLE as W_NONDIGGABLE_MM } from './const.js';
+import { W_NONDIGGABLE as W_NONDIGGABLE_MM, next2u } from './const.js';
 import { dmgtype as dmgtype_mm, is_animal, mindless, nohands, verysmall,
          hides_under, amorphous, likes_gems, throws_rocks, tunnels, needspick,
          is_covetous, is_mercenary, likes_gold, likes_magic, metallivorous,
@@ -32,8 +32,8 @@ import { dmgtype as dmgtype_mm, is_animal, mindless, nohands, verysmall,
          slimeproof_mo, is_armed, attacktype, noattacks,
          resist_conflict, can_blow } from './mondata.js';
 import { Norep as Norep_mm } from './display.js';
-import { makeplural as makeplural_mm } from './objnam.js';
-import { locomotion as locomotion_mm } from './trap.js';
+import { makeplural as makeplural_mm, vtense } from './objnam.js';
+import { locomotion as locomotion_mm, locomotion } from './trap.js';
 import { mintrap, Trap_Caught_Mon, Trap_Killed_Mon,
          Trap_Moved_Mon, t_at } from './trap.js';
 import { mon_knows_traps, get_atkdam_type,
@@ -135,7 +135,7 @@ import { ART_EXCALIBUR, ART_SNICKERSNEE } from './artilist.js';
 import { In_hell } from './dungeon.js';
 import { stop_occupation, stop_occupation_sync } from './allmain.js';
 import { shk_move, costly_spot, after_shk_move, inhishop, add_damage } from './shk.js';
-import { in_rooms, in_town } from './hack.js';
+import { in_rooms, in_town, notice_mon } from './hack.js';
 import { pri_move, in_your_sanctuary, inhistemple } from './priest.js';
 import { quest_stat_check, quest_talk } from './quest.js';
 import {
@@ -2517,7 +2517,7 @@ export async function m_move(mtmp, after) {
         /* remove_monster(omx, omy): game.level.monsters is a list keyed
            by mx/my, so place_monster() moving it is enough */
         place_monster(mtmp, nix, niy);
-        /* msg_mon_movement(): a11y.mon_movement is off by default */
+        await msg_mon_movement(mtmp, omx, omy);
         /* for a long worm, insert a new segment to reconnect the head
            with the tail; worm_move() keeps the end of the tail if worm
            is scheduled to grow, removes that for move-without-growing */
@@ -2615,13 +2615,26 @@ export async function m_everyturn_effect(mtmp) {
 }
 
 // ── C ref: monmove.c postmov() ──
+// C ref: monmove.c msg_mon_movement()
+async function msg_mon_movement(mtmp, omx, omy) {
+    if (!game.a11y.mon_movement || !canspotmon(mtmp) || !mtmp.mspotted)
+        return;
+    const { mx, my } = mtmp, distance = distu(mx, my);
+    const where = next2u(mx, my) ? " next to you"
+        : distance > BOLT_LIM * BOLT_LIM ? " in the distance"
+          : distance <= distu(omx, omy) ? " closer" : " further away";
+    set_msg_xy(mx, my);
+    await pline(`${Monnam(mtmp)} ${vtense(null, locomotion(mtmp.data, "move"))}${where}.`);
+}
+
 async function postmov(mtmp, ptr, omx, omy, mmoved, seenflgs,
                        can_tunnel, can_unlock, can_open) {
     let trapret;
     let canseeit = cansee(mtmp.mx, mtmp.my);
     const didseeit = canseeit;
 
-    /* notice_mon(mtmp): a11y.mon_notices is off by default */
+    notice_mon(mtmp);
+    await flush_deferred_plines();
 
     if (mmoved === MMOVE_MOVED) {
         const nix = mtmp.mx, niy = mtmp.my;

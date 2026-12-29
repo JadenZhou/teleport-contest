@@ -5,10 +5,13 @@
 // movemon() (mon.c/monmove.c), the once-per-turn and the
 // once-per-hero-took-time blocks are real.
 
+import { rcfile_mention_decor } from './cfgfiles.js';
+import { dolookaround } from './lookaround.js';
+import { status_eval_next_unhilite } from './status_hilites.js';
 import { game } from './gstate.js';
 import { you_were } from './were.js';
 import { fix_shop_damage } from './shk.js';
-import { livelog_printf } from './display.js';
+import { livelog_printf, flush_deferred_plines } from './display.js';
 import { LL_ACHIEVE } from './const.js';
 import { clear_bypasses } from './worn.js';
 import { rn2, rnd } from './rng.js';
@@ -66,7 +69,7 @@ import { S_EEL, PM_WIZARD } from './monsters.js';
 import { ACURR, exerchk } from './attrib.js';
 import { near_capacity, lookaround, end_running, nomul, monster_nearby,
     check_special_room,
-         runmode_delay_output } from './hack.js';
+         runmode_delay_output, notice_mon_off, notice_mon_on, notice_all_mons } from './hack.js';
 import { nh_timeout, do_storms } from './timeout.js';
 import { dosounds } from './sounds.js';
 import { gethungry, reset_eat, maybe_finished_meal, maybe_finished_meal_sync } from './eat.js';
@@ -117,6 +120,9 @@ export function early_init() {
 export async function newgame() {
     const g = game;
     let i;
+
+    /* make sure welcome messages are given before noticing monsters */
+    notice_mon_off();
 
     g.context.warnlevel = 1;
     g.context.next_attrib_check = 600; /* arbitrary first setting */
@@ -177,6 +183,12 @@ export async function newgame() {
 
     /* Success! */
     await welcome(true);
+    notice_mon_on(); /* now we can notice monsters */
+    if (g.a11y.glyph_updates)
+        await dolookaround();
+    else
+        notice_all_mons();
+    await flush_deferred_plines();
 }
 
 // C ref: allmain.c welcome()
@@ -762,6 +774,8 @@ async function moveloop_core() {
            immediately if their own action encumbered them */
         await encumber_msg();
 
+        if (g.iflags.hilite_delta)
+            status_eval_next_unhilite();
         if (g.moves >= g.context.seer_turn) {
             const HC = P[CLAIRVOYANT];
             if ((u.uhave.amulet || ((HC.intrinsic || HC.extrinsic) && !HC.blocked))
@@ -954,13 +968,6 @@ export async function moveloop_preamble(resuming) {
     g.program_state.in_moveloop = 1;
 }
 
-// C ref: cfgfiles.c rcfile_only_this_option(opt_mention_decor)
-/* read the config file again, heeding only its mention_decor option */
-export function rcfile_mention_decor() {
-    if (game.rc_mention_decor !== undefined)
-        game.flags.mention_decor = game.rc_mention_decor;
-}
-
 // C ref: allmain.c maybe_do_tutorial()
 export async function maybe_do_tutorial() {
     const sp = find_level("tut-1");
@@ -978,6 +985,9 @@ export async function maybe_do_tutorial() {
         vision_recalc(0);
         await docrt();
         game.iflags.nofollowers = false;
+    } else {
+        /* no tutorial, so okay to process mention_decor now */
+        await rcfile_mention_decor();
     }
 }
 
@@ -989,7 +999,7 @@ export async function moveloop(resuming) {
         await maybe_do_tutorial();
 
     /* process one deferred option post-tutorial */
-    rcfile_mention_decor();
+    await rcfile_mention_decor();
 
     for (;;) {
         await moveloop_core();

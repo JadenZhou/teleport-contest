@@ -17,9 +17,9 @@
 // (glyph_at()): hero, seen monster, seen object, seen trap, or the
 // background (back_to_glyph()).
 
-import { SYM_OFF_X } from './symbols.js';
+import { SYM_OFF_X, chosen_symbol, SYM_OFF_M, SYM_OFF_O } from './symbols.js';
 import { db_under_typ, glyph_is_warning,
-         glyph_is_invisible } from './display.js';
+         glyph_is_invisible, dec_symset } from './display.js';
 import { def_r_oc_syms } from './display.js';
 import { game } from './gstate.js';
 import { obj_stop_timers } from './timeout.js';
@@ -32,7 +32,7 @@ import { NHW_TEXT, MENU_SELECT_ALL, MENU_SELECT_PAGE, MENU_INVERT_ALL,
     is_hole, ROCKTRAP, HOLE, PIT, ECMD_CANCEL, IS_DOOR, D_NODOOR,
          MENU_INVERT_PAGE, MENU_UNSELECT_ALL, MENU_UNSELECT_PAGE,
          MENU_NEXT_PAGE, MENU_PREVIOUS_PAGE, MENU_FIRST_PAGE, MENU_LAST_PAGE,
-         MENU_SEARCH } from './const.js';
+         MENU_SEARCH, SYM_OFF_P } from './const.js';
 import { getpos, dxdy_to_dist_descr } from './getpos.js';
 import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE,
          ECMD_OK } from './const.js';
@@ -231,18 +231,15 @@ const invisexplain = "remembered, unseen, creature",
 
 const chcode = ch => (ch || '\0').charCodeAt(0);
 
-/* the DECgraphics symset is the primary one (options symset:DECgraphics) */
-function dec_symset_pg() {
-    return /^decgraphics$/i.test(game.symset_name || '');
-}
-
 // C ref: symbols.c init_showsyms(), load_symset("DECgraphics") and
 // display.c reglyph_darkroom() -- gs.showsyms[] for the cmap symbols of the
 // primary symset (an nhsym: DECgraphics symbols have the high bit set)
 function showsyms_cmap(i) {
+    const sym = chosen_symbol(i + SYM_OFF_P);
+    if (sym)
+        return sym;
     if (game.currentgraphics === ROGUESET) {
-        /* symbols.c init_rogue_symbols(): gr.rogue_syms[] (no
-           go.ov_rogue_syms[] overrides are set) */
+        /* symbols.c init_rogue_symbols(): gr.rogue_syms[] */
         if (i === S_vodoor || i === S_hodoor || i === S_ndoor)
             return chcode('+');
         if (i === S_upstair || i === S_dnstair)
@@ -255,26 +252,31 @@ function showsyms_cmap(i) {
             return showsyms_cmap(S_room);
         return showsyms_oth(SYM_NOTHING);
     }
-    if (dec_symset_pg() && DECgraphics_syms[i] !== undefined)
+    if (dec_symset() && DECgraphics_syms[i] !== undefined)
         return 0x80 | chcode(DECgraphics_syms[i]);
     return chcode(defsyms[i][0]);
 }
 
 // gs.showsyms[i + SYM_OFF_M], gs.showsyms[i + SYM_OFF_O] and
-// gw.warnsyms[i]: no symset in use changes these from their defaults
-function showsyms_mon(i) { return chcode(def_monsyms[i]); }
+// gw.warnsyms[i]
+function showsyms_mon(i) { return chosen_symbol(i + SYM_OFF_M) || chcode(def_monsyms[i]); }
 function showsyms_obj(i) {
+    const sym = chosen_symbol(i + SYM_OFF_O);
+    if (sym)
+        return sym;
     /* symbols.c init_rogue_symbols(): def_r_oc_syms[] on the Rogue level */
     if (game.currentgraphics === ROGUESET)
         return chcode(def_r_oc_syms[i]);
     return chcode(def_oc_syms[i]);
 }
-function warnsyms(i) { return chcode(def_warnsyms[i].ch); }
+function warnsyms(i) { return chcode(game.warnsyms?.[i] ?? def_warnsyms[i].ch); }
 
-// C ref: symbols.c get_othersym() -- gs.showsyms[idx + SYM_OFF_X]; no S_
-// overrides are set (go.ov_primary_syms[] are 0), so the defaults:
-// SYM_PET_OVERRIDE and SYM_HERO_OVERRIDE have none
+// C ref: symbols.c get_othersym() -- gs.showsyms[idx + SYM_OFF_X];
+// SYM_PET_OVERRIDE and SYM_HERO_OVERRIDE have no default
 function showsyms_oth(idx) {
+    const sym = chosen_symbol(idx + SYM_OFF_X);
+    if (sym)
+        return sym;
     switch (idx) {
     case SYM_NOTHING:
     case SYM_UNEXPLORED:

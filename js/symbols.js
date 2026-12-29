@@ -69,6 +69,8 @@ const mon_names = [
     'S_EEL', 'S_LIZARD', 'S_WORM_TAIL', 'S_MIMIC_DEF',
 ];
 
+const S_room = 19, S_darkroom = 20; /* pchar_names[] indexes */
+
 // C ref: hack.h SYM_OFF_P .. SYM_MAX -- the ranges of gs.showsyms[]
 export const SYM_OFF_P = 0;
 export const SYM_OFF_O = SYM_OFF_P + MAXPCHARS;
@@ -105,10 +107,76 @@ const loadsyms = [
     { range: SYM_INVALID, idx: 0, name: null } /* fence post */
 ];
 
+// C ref: dat/symbols -- the symbol sets, except the H_MAC one, which
+// do_symset() leaves out.  handling: what the terminal does with symbols
+// that have the high bit set.  colored_walls: the branches' walls have colors
+// of their own.  symbols: "code names", for the sets drawn here; DECgraphics
+// is built into display.js.
+export const symbol_sets = [
+    { name: "plain", description: "same as default symbols, except '+' for corner walls",
+      symbols: "2b tlcorn trcorn blcorn brcorn crwall tuwall tdwall tlwall trwall" },
+    { name: "Blank", description: "completely blank symbols" },
+    { name: "IBMgraphics", description: "special line-drawing characters used for walls",
+      handling: "IBM", colored_walls: true,
+      symbols: `b3 vwall vbeam sw_ml sw_mr expl_ml expl_mr, c4 hwall hbeam, da tlcorn, bf trcorn,
+          c0 blcorn, d9 brcorn, c5 crwall, c1 tuwall, c2 tdwall, b4 tlwall, c3 trwall,
+          fa ndoor room ice vodbridge hodbridge, fe vodoor hodoor, ee engroom, f0 bars, f1 tree,
+          b0 corr engrcorr, b1 litcorr, f4 fountain sink, f7 pool lava lavawall water` },
+    { name: "IBMGraphics_1", handling: "IBM" },
+    { name: "IBMGraphics_2", handling: "IBM" },
+    { name: "RogueIBM", restriction: "rogue" },
+    { name: "RogueEpyx", description: "rogue level color symbol set like Epyx Rogue", restriction: "rogue" },
+    { name: "RogueWindows", restriction: "rogue" },
+    { name: "curses", description: "approximation of IBMgraphics using DECgraphics",
+      restriction: "primary", handling: "DEC", colored_walls: true,
+      symbols: `f8 vwall vbeam sw_ml sw_mr expl_ml expl_mr, f1 hwall hbeam, ec tlcorn, eb trcorn,
+          ed blcorn, ea brcorn, ee crwall, f6 tuwall, f7 tdwall, f5 tlwall, f4 trwall,
+          fe ndoor room ice vodbridge hodbridge, fc bars, e7 tree, e1 corr litcorr engrcorr` },
+    { name: "DECgraphics", description: "special line-drawing characters used for walls",
+      restriction: "primary", handling: "DEC", colored_walls: true },
+    { name: "Enhanced1", description: "Enhanced with Unicode glyphs and 24-bit color",
+      restriction: "primary", handling: "UTF8" },
+    { name: "Enhanced2", description: "Enhanced with more Unicode glyphs and 24-bit color",
+      restriction: "primary", handling: "UTF8" },
+    { name: "AmigaFont", description: "Amiga hack.font line-drawing and effect characters" },
+];
+
+/* the set the map is drawn with; {} for the default symbols */
+export function current_symbol_set() {
+    const name = game.symset_name?.toLowerCase();
+    return (name && symbol_sets.find(set => set.name.toLowerCase() === name)) || {};
+}
+
+/* its symbol for index i of gs.showsyms[], or 0 for the default one */
+function set_symbol(i) {
+    const { name, symbols = "" } = current_symbol_set();
+    if (name === "Blank" && (i < SYM_OFF_W || i === SYM_BOULDER + SYM_OFF_X || i === SYM_INVISIBLE + SYM_OFF_X))
+        return 0x20;
+    const line = i < MAXPCHARS && symbols.split(',').find(l => l.split(/\s+/).includes(pchar_names[i].slice(2)));
+    return line ? parseInt(line, 16) : 0;
+}
+
+// C ref: symbols.c switch_symbols(TRUE), assign_graphics() -- what
+// gs.showsyms[i] is set to by the SYMBOLS options or a symbol set; 0 if it is
+// the default symbol (or DECgraphics's)
+export function chosen_symbol(i) {
+    if (game.currentgraphics === ROGUESET)
+        return game.ov_rogue_syms?.[i];
+    if (i === S_darkroom) {
+        if (game.darkroom_sym_reset) /* since reglyph_darkroom() copied one */
+            return game.ov_primary_syms?.[i] || set_symbol(i) || 0x2e;
+        if (game.flags.dark_room === false || game.iflags.wc_color === false)
+            return chosen_symbol(SYM_NOTHING + SYM_OFF_X);
+        i = S_room;
+    }
+    return game.ov_primary_syms?.[i] || (game.symset_name && set_symbol(i)) || 0;
+}
+
 // C ref: symbols.c init_ov_primary_symbols()
 /* initialize defaults for the overrides to the primary symset */
 export function init_ov_primary_symbols() {
     game.ov_primary_syms = new Array(SYM_MAX).fill(0);
+    game.ov_rogue_syms = new Array(SYM_MAX).fill(0);
 }
 
 // C ref: symbols.c update_ov_primary_symset()
@@ -209,7 +277,7 @@ function parsesymbols_at(buf, start, which_set) {
             } else {
                 val = sym_val(strvalS);
                 if (which_set === ROGUESET)
-                    throw new Error('parsesymbols(): update_ov_rogue_symset() not ported yet');
+                    game.ov_rogue_syms[symp.idx] = val & 0xff; /* update_ov_rogue_symset() */
                 else
                     update_ov_primary_symset(symp, val);
             }

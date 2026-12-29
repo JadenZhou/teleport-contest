@@ -5,6 +5,7 @@
 // more_experienced(), newexplevel(), pluslvl() (not for a polymorphed
 // hero) and losexp().
 
+import { exp_percent_changing } from './status_hilites.js';
 import { monhp_per_lvl } from './makemon.js';
 import { minuhpmax } from './attrib.js';
 import { game } from './gstate.js';
@@ -199,9 +200,9 @@ export function more_experienced(exper, rexp) {
             game.disp_botl = true;
         /* even when experience points aren't being shown, experience level
            might be highlighted with a percentage highlight rule and that
-           percentage depends upon experience points:
-           if (!disp.botl && exp_percent_changing()) disp.botl = TRUE;
-           exp_percent_changing() is FALSE without status hilite rules */
+           percentage depends upon experience points */
+        else if (exp_percent_changing())
+            game.disp_botl = true;
     }
     /* newrexp will always differ from oldrexp unless they're LONG_MAX */
     if (newrexp !== oldrexp) {

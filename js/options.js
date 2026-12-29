@@ -1,9 +1,12 @@
+import { config_error_add, first_symbol_name, assign_warnings } from './cfgfiles.js';
+import { status_hilite_lines, clear_status_hilites, parse_status_hl1 } from './status_hilites.js';
+import { choose_extensions } from './ext_host.js';
 import { choose_disco_sort } from './o_init.js';
 import { def_char_to_monclass } from './drawing.js';
 import { MAXMCLASSES } from './monsters.js';
-import { WARNCOUNT, SYM_BOULDER } from './const.js';
-import { SYM_OFF_X } from './symbols.js';
-import { visctrl } from './hacklib.js';
+import { WARNCOUNT, SYM_BOULDER, PRIMARYSET, ROGUESET } from './const.js';
+import { SYM_OFF_X, parsesymbols, current_symbol_set, symbol_sets } from './symbols.js';
+import { visctrl, str_start_is } from './hacklib.js';
 import { game } from './gstate.js';
 import { ROLE_NONE, ROLE_RANDOM, RS_ROLE, RS_RACE, RS_GENDER, RS_ALGNMNT, PL_NSIZ,
     GPCOORDS_COMPASS, GPCOORDS_COMFULL, GPCOORDS_MAP, GPCOORDS_SCREEN, GPCOORDS_NONE, GFILTER_NONE, GFILTER_VIEW,
@@ -17,7 +20,7 @@ import { name_to_mon } from './mondata.js';
 import { sanitize_name } from './bones.js';
 import { rnd } from './rng.js';
 import { authorize_wizard_mode, authorize_explore_mode } from './sys.js';
-import { bind_key } from './cmd.js';
+import { bind_key, bind_mousebtn } from './cmd.js';
 import { def_char_to_objclass, def_oc_syms, def_oc_explain } from './drawing.js';
 import { pline, flush_screen, docrt, bot } from './display.js';
 import { vision_recalc } from './vision.js';
@@ -63,7 +66,7 @@ import { inv_order } from './invent.js';
 import { set_vanq_order } from './insight.js';
 import { regex_compile } from './posixregex.js';
 import { clr2colorname, attr2attrname, query_attr, query_color, query_color_attr,
-    add_menu_coloring_parsed } from './coloratt.js';
+    add_menu_coloring_parsed, color_attr_parse_str, match_str2attr } from './coloratt.js';
 import { COIN_CLASS, GOLD_SYM } from './objects.js';
 
 // options.js — Parse .nethackrc options.
@@ -106,16 +109,16 @@ function parse_role_opt(which, negated, fullname, val) {
                 op = op.slice((op[0] === '!') ? 1 : (op[2] !== '-') ? 2 : 3);
             }
             if (!op.length || op[0] === ' ') {
-                /* config_error_add("Negated nothing for '%s'", fullname); */
+                config_error_add(`Negated nothing for '${fullname}'`);
                 return null;
             }
             if (!first) {
                 if ((val_negated !== prev_negated)
                     || (negated && val_negated)) {
-                    /* "Invalid mixed negation for '%s%s'" */
+                    config_error_add(`Invalid mixed negation for '${negated ? "!" : ""}${fullname}'`);
                     return null;
                 } else if (!negated && !val_negated) {
-                    /* "Multiple role values only allowed when list is negated" */
+                    config_error_add("Multiple role values only allowed when list is negated");
                     return null;
                 }
             }
@@ -134,11 +137,15 @@ function parse_role_opt(which, negated, fullname, val) {
                 if (!preval || preval[0] !== '!')
                     clearrolefilter(which);
                 if (!setrolefilter(word)) {
-                    /* config_error_add("Invalid %s '%s'", fullname, op); */
+                    config_error_add(`Invalid ${fullname} '${word}'`);
                     return null;
                 }
                 result = '!';
             } else {
+                if (preval?.[0] === '!' && game.duplicate_options?.has(fullname)) {
+                    complain_about_duplicate(allopt.find(o => o.name === fullname), false);
+                    return null;
+                }
                 /* save raw string value; caller will validate it and
                    if it's ok, replace it with canonical form */
                 result = word;
@@ -163,7 +170,7 @@ function optfn_role(result, negated, val) {
 
     if (op[0] !== '!') {
         if ((result.flags.initrole = str2role(op)) === ROLE_NONE) {
-            /* config_error_add("Unknown %s '%s'", allopt[optidx].name, op); */
+            config_error_add(`Unknown role '${op}'`);
             return false;
         }
         result.pl_character = op.slice(0, PL_NSIZ - 1); /* Backwards compat */
@@ -180,6 +187,7 @@ function optfn_race(result, negated, val) {
 
     if (op[0] !== '!') {
         if ((result.flags.initrace = str2race(op)) === ROLE_NONE) {
+            config_error_add(`Unknown race '${op}'`);
             return false;
         }
         result.pl_race = op[0]; /* Backwards compatibility */
@@ -196,6 +204,7 @@ function optfn_gender(result, negated, val) {
 
     if (op[0] !== '!') {
         if ((result.flags.initgend = str2gend(op)) === ROLE_NONE) {
+            config_error_add(`Unknown gender '${op}'`);
             return false;
         }
         result.flags.female = result.flags.initgend;
@@ -212,6 +221,7 @@ function optfn_alignment(result, negated, val) {
 
     if (op[0] !== '!') {
         if ((result.flags.initalign = str2align(op)) === ROLE_NONE) {
+            config_error_add(`Unknown alignment '${op}'`);
             return false;
         }
     }
@@ -236,7 +246,7 @@ function optfn_pickup_types(result, negated, op) {
         return true;
     }
     if (negated)
-        throw new Error('optfn_pickup_types(): bad_negation() not ported yet');
+        return bad_negation('pickup_types', true);
     while (op[0] === ' ')
         op = op.slice(1);
     if (op[0] !== 'a' && op[0] !== 'A') {
@@ -252,7 +262,7 @@ function optfn_pickup_types(result, negated, op) {
                 badopt = true;
         }
         if (badopt)
-            throw new Error('optfn_pickup_types(): config_error_add() not ported yet');
+            config_error_add("Unknown pickup_types parameter ''"); /* (C: op is at the end) */
     }
     return true;
 }
@@ -294,37 +304,20 @@ function optfn_autounlock(result, negated, op) {
             }
         }
         if (!matched)
-            return false; /* config_error_add("Invalid value ...") */
+            {
+            config_error_add(`Invalid value for "autounlock": "${part}"`);
+            return false;
+        }
     }
     if (negated && newflags !== 0)
-        return false; /* 'none' with some */
+        {
+        config_error_add("Invalid value combination for \"autounlock\": 'none' with some");
+        return false;
+    }
     result.flags.autounlock = negated ? 0 : newflags;
     return true;
 }
 
-// C ref: options.c optfn_playmode() (req == do_set)
-/* play mode: normal, explore/discovery, or debug/wizard;
-   'wizard' is flags.debug and 'discover' is flags.explore (flag.h) */
-function optfn_playmode(result, negated, op) {
-    const flags = result.flags;
-
-    if (negated) /* duplicate || negated */
-        return false;
-    if (!op)
-        return false;
-    if (!strncmpi(op, "normal", 6) || !strcmpi(op, "play")) {
-        flags.debug = flags.explore = false;
-    } else if (!strncmpi(op, "explore", 6)
-               || !strncmpi(op, "discovery", 6)) {
-        flags.debug = false, flags.explore = true;
-    } else if (!strncmpi(op, "debug", 5) || !strncmpi(op, "wizard", 6)) {
-        flags.debug = true, flags.explore = false;
-    } else {
-        /* config_error_add("Invalid value for \"%s\":%s", "playmode", op); */
-        return false;
-    }
-    return true;
-}
 
 // C ref: options.c set_playmode()
 /* wizard mode access is deferred until here (after the options are read) */
@@ -351,21 +344,6 @@ export function set_playmode() {
     /* don't need to do anything special for normal play */
 }
 
-// C ref: options.c optfn_suppress_alert() (do_set) and
-// feature_alert_opts() -- the version (major.minor.patch) as
-// FEATURE_NOTICE_VER(); version.c get_feature_notice_ver()
-function optfn_suppress_alert(result, negated, op) {
-    if (negated) {
-        result.flags.suppress_alert = 0;
-        return true;
-    }
-    const v = (op || '').split('.').map(x => parseInt(x, 10));
-    if (v.length !== 3 || v.some(x => Number.isNaN(x)))
-        return false; /* get_feature_notice_ver() == 0L */
-    /* fnv > get_current_feature_ver(): future versions aren't checked */
-    result.flags.suppress_alert = (v[0] * 0x1000000) + (v[1] << 16) + (v[2] << 8);
-    return true;
-}
 
 // C ref: options.c optfn_disclose() (do_set) -- things to disclose at end
 // of game; flags.end_disclose[] starts out as the default (prompt, default
@@ -384,7 +362,7 @@ function optfn_disclose(result, negated, op) {
             () => DISCLOSE_PROMPT_DEFAULT_NO);
     const end_disclose = result.flags.end_disclose;
     if (op && negated)
-        return false; /* bad_negation() */
+        return bad_negation('disclose', true);
     /* "disclose" without a value means "all with prompting"
        and negated means "none without prompting" */
     if (!op || !strcmpi(op, "all") || !strcmpi(op, "none")) {
@@ -422,140 +400,22 @@ function optfn_disclose(result, negated, op) {
         } else if (c === ' ') {
             ; /* do nothing */
         } else {
-            return false; /* config_error_add("Unknown %s parameter '%c'") */
-        }
-    }
-    return true;
-}
-
-// C ref: options.c optfn_msg_window() (do_set; PREV_MSGS)
-function optfn_msg_window(result, negated, op) {
-    if (negated)
-        return false; /* bad_negation() */
-    const tmp = (op || ' ')[0].toLowerCase();
-    if (tmp === ' ') {
-        /* (default) */
-        result.iflags.prevmsg_window = 's';
-    } else if ("scfr".includes(tmp)) {
-        result.iflags.prevmsg_window = tmp;
-    } else {
-        return false; /* config_error_add("Unknown %s parameter '%s'") */
-    }
-    return true;
-}
-
-// C ref: options.c optfn_runmode() (do_set)
-// C ref: options.c optfn_number_pad() -- do_set from the config file
-// (go.opt_initial)
-function optfn_number_pad(result, negated, op) {
-    let num_pad, num_pad_mode;
-
-    if (!op) {
-        num_pad = !negated;
-        num_pad_mode = 0;
-    } else if (negated) {
-        throw new Error('optfn_number_pad(): bad_negation() not ported yet');
-    } else {
-        const mode = parseInt(op, 10) || 0; /* atoi() */
-
-        if (mode < -1 || mode > 4 || (mode === 0 && op[0] !== '0'))
-            throw new Error('optfn_number_pad(): config_error_add() not ported yet');
-        else if (mode <= 0) {
-            num_pad = false;
-            /* German keyboard; y and z keys swapped */
-            num_pad_mode = (mode < 0) ? 1 : 0; /* 0 or 1 */
-        } else { /* number_pad on */
-            num_pad = true;
-            num_pad_mode = 0;
-            /* PC Hack / MSDOS compatibility */
-            if (mode === 2 || mode === 4)
-                num_pad_mode |= 1;
-            /* phone keypad layout */
-            if (mode === 3 || mode === 4)
-                num_pad_mode |= 2;
-        }
-    }
-    result.iflags.num_pad = num_pad;
-    result.iflags.num_pad_mode = num_pad_mode;
-    /* reset_commands(FALSE); number_pad(iflags.num_pad ? 1 : 0): the game
-       start-up runs reset_commands(FALSE) in config-file order with the
-       BIND= lines (result.bindings); tty_number_pad() only sends the
-       keypad's terminal escape */
-    (result.bindings ||= []).push({ reset_commands: false, num_pad, num_pad_mode });
-}
-
-function optfn_runmode(result, negated, op) {
-    const str_start_is = (full, part) =>
-        part.length > 0 && full.toLowerCase().startsWith(part.toLowerCase());
-    if (negated) {
-        result.flags.runmode = 0; /* RUN_TPORT */
-    } else if (op) {
-        if (str_start_is("teleport", op))
-            result.flags.runmode = 0; /* RUN_TPORT */
-        else if (str_start_is("run", op))
-            result.flags.runmode = 1; /* RUN_LEAP */
-        else if (str_start_is("walk", op))
-            result.flags.runmode = 2; /* RUN_STEP */
-        else if (str_start_is("crawl", op))
-            result.flags.runmode = 3; /* RUN_CRAWL */
-        else
-            return false;
-    } else {
-        return false;
-    }
-    return true;
-}
-
-// C ref: options.c optfn_pickup_burden() (req == do_set)
-/* maximum burden picked up before prompt (Warren Cheung) */
-function optfn_pickup_burden(result, op) {
-    if (op) { /* string_for_env_opt() != empty_optstr */
-        switch (op[0].toLowerCase()) {
-        case 'u': /* Unencumbered */
-            result.flags.pickup_burden = 0; /* UNENCUMBERED */
-            break;
-        case 'b': /* Burdened (slight encumbrance) */
-            result.flags.pickup_burden = 1; /* SLT_ENCUMBER */
-            break;
-        case 's': /* streSsed (moderate encumbrance) */
-            result.flags.pickup_burden = 2; /* MOD_ENCUMBER */
-            break;
-        case 'n': /* straiNed (heavy encumbrance) */
-            result.flags.pickup_burden = 3; /* HVY_ENCUMBER */
-            break;
-        case 'o': /* OverTaxed (extreme encumbrance) */
-        case 't':
-            result.flags.pickup_burden = 4; /* EXT_ENCUMBER */
-            break;
-        case 'l': /* overLoaded */
-            result.flags.pickup_burden = 5; /* OVERLOADED */
-            break;
-        default:
-            config_error_add(`Unknown pickup_burden parameter '${op}'`);
+            config_error_add(`Unknown disclose parameter '${op[i]}'`);
             return false;
         }
-    } else
-        return false;
+    }
     return true;
 }
 
-// C ref: options.c petname_optfn() (req == do_set) -- catname, dogname,
-// horsename; sets result.catname &c (jsmain.js copies them to game)
-function petname_optfn(result, which, negated, op) {
-    if (!op && !negated)
-        return false; /* optn_err */
-    if (negated || op === "none" || op === none)
-        op = '';
-    result[which] = sanitize_name(nmcpy(op, PL_PSIZ));
-    return true; /* optn_ok */
-}
+
+
 
 // C ref: options.c match_optname()
-function match_optname(user_string, optn_name, min_length, val_allowed) {
+export function match_optname(user_string, optn_name, min_length, val_allowed) {
     let len = user_string.length;
 
     if (val_allowed) /* length_without_val() */
-        len = user_string.search(/[:=]|$/);
+        len = user_string.search(/\s*([:=]|$)/);
 
     return (len >= min_length
             && !strncmpi(optn_name, user_string, len)
@@ -580,6 +440,8 @@ function optfn_paranoid_confirmation(result, opt_negated, opts, op) {
      * "!prayconfirm" has become one for paranoid_confirm:-pray.
      */
     if (!strncmpi(opts, "prayconfirm", 4)) {
+        config_error_add(`${opt_negated ? "!" : ""}prayconfirm option is deprecated; switching to paranoid_confirmation:${
+            opt_negated ? "-" : "+"}pray`);
         if (op) {
             /* presence of any value is treated as an error */
             config_error_add(`deprecated ${opt_negated ? "!" : ""}prayconfirm option takes no parameters (found '${op}')`);
@@ -689,275 +551,7 @@ function optfn_paranoid_confirmation(result, opt_negated, opts, op) {
     return true; /* optn_ok */
 }
 
-// C ref: options.c optfn_menustyle() -- do_set:
-// menustyle:traditional or combination or full or partial
-function optfn_menustyle(result, negated, op) {
-    let tmp;
-    const val_required = !negated; /* strlen(opts) > 5: "menustyle:..." */
 
-    if (!op) {
-        if (val_required)
-            return false; /* optn_err; string_for_opt gave feedback */
-        tmp = negated ? 'n' : 'f';
-    } else {
-        tmp = op[0].toLowerCase();
-    }
-    switch (tmp) {
-    case 'n': /* none */
-    case 't': /* traditional: prompt for class(es) by symbol,
-                 prompt for each item within class(es) one at a time */
-        result.flags.menu_style = MENU_TRADITIONAL;
-        break;
-    case 'c': /* combination: prompt for class(es) by symbol,
-                 choose items within selected class(es) by menu */
-        result.flags.menu_style = MENU_COMBINATION;
-        break;
-    case 'f': /* full: choose class(es) by first menu,
-                 choose items within selected class(es) by second menu */
-        result.flags.menu_style = MENU_FULL;
-        break;
-    case 'p': /* partial: skip class filtering, choose items among all
-                 classes by menu */
-        result.flags.menu_style = MENU_PARTIAL;
-        break;
-    default:
-        config_error_add(`Unknown menustyle parameter '${op}'`);
-        return false; /* optn_err */
-    }
-    return true; /* optn_ok */
-}
-
-// C ref: options.c match_optname(), determine_ambiguities() -- an option
-// name may be shortened as long as only one option starts with it; returns
-// the name given when it isn't an abbreviation
-function full_optname(name) {
-    const lname = name.toLowerCase();
-    if (lname.length < 3
-        || allopt.some(o => !strcmpi(lname, o.name) || (o.alias && !strcmpi(lname, o.alias))))
-        return name;
-    const matches = allopt.filter(o => !o.pfx && o.name.toLowerCase().startsWith(lname));
-    return (matches.length === 1) ? matches[0].name : name;
-}
-
-// C ref: options.c optfn_sortloot(), optfn_sortdiscoveries(),
-// optfn_sortvanquished(), optfn_pile_limit(), optfn_msghistory(),
-// optfn_whatis_coord(), optfn_whatis_filter() (do_set) -- options that keep
-// one letter or number of their value; false for any other option
-function set_letter_option(result, key, negated, val) {
-    const { flags, iflags } = result;
-    const c = val[0]?.toLowerCase() ?? '';
-    const one_of = (letters) => c !== '' && letters.includes(c);
-
-    switch (key) {
-    case "sortloot":
-        if (one_of("nlf"))
-            flags.sortloot = c;
-        return true;
-    case "sortdiscoveries":
-        if (negated)
-            flags.discosort = 'o';
-        else if (one_of("0o1s2c3a"))
-            flags.discosort = "osca"[+c] ?? c;
-        return true;
-    case "sortvanquished": {
-        const vndx = val ? Math.max("tdaACcnz".indexOf(val[0]), "01234567".indexOf(val[0])) : -1;
-        if (negated || vndx >= 0)
-            flags.vanq_sortmode = negated ? 0 : vndx;
-        return true;
-    }
-    case "pile_limit":
-        flags.pile_limit = parseInt(val, 10) || 0;
-        if (flags.pile_limit < 0)
-            flags.pile_limit = PILE_LIMIT_DFLT;
-        return true;
-    case "msghistory":
-        iflags.msg_history = parseInt(val, 10) || 0;
-        return true;
-    case "whatis_coord":
-        if (negated || one_of("ncfms"))
-            iflags.getpos_coords = negated ? 'n' : c;
-        return true;
-    case "menu_objsyms": {
-        /* a prefix of the name; "one-or-the-other" is an alternate for 5 */
-        const osyms = /^\d/.test(val) ? parseInt(val, 10)
-            : objsymvals.findIndex((nam, i) =>
-                nam.startsWith(val.toLowerCase().slice(0, val.length >= 4 ? undefined : nam.length))
-                || i === 5 && "one-or-the-other".startsWith(val.toLowerCase()));
-        iflags.menuobjsyms = negated || osyms < 0 ? 0 : osyms;
-        iflags.menu_head_objsym = (iflags.menuobjsyms & 1) !== 0;
-        return true;
-    }
-    case "whatis_filter":
-        if (negated || one_of("nva"))
-            iflags.getloc_filter = negated ? 0 : "nva".indexOf(c);
-        return true;
-    }
-    return false;
-}
-
-export function parseNethackrc(rc) {
-    const result = {
-        name: '', role: -1, race: -1, gender: -1, align: -1,
-        flags: {}, iflags: {},
-    };
-    // C ref: options.c initoptions_init()
-    /* hero's role, race, &c haven't been chosen yet */
-    result.flags.initrole = result.flags.initrace = result.flags.initgend
-        = result.flags.initalign = ROLE_NONE;
-    result.flags.female = 0; /* boolopt 'female' defaults to off */
-    result.flags.bones = true; /* boolopt 'bones' defaults to on */
-    if (!rc) return result;
-
-    for (const rawLine of rc.split('\n')) {
-        const line = rawLine.trim();
-        if (!line || line.startsWith('#')) continue;
-
-        /* C ref: cfgfiles.c parse_config_line() -- BIND= (match_varname()
-           of "BINDINGS", at least 4 letters) goes to cnf_line_BINDINGS(),
-           i.e. parsebindings(), which the game start-up applies after
-           reset_commands(TRUE) */
-        const stmt = mungspaces(line).match(/^([A-Za-z_]+) ?[=:] ?(.*)$/);
-        if (stmt && stmt[1].length >= 4
-            && !strncmpi(stmt[1], "BINDINGS", stmt[1].length)) {
-            result.bindings = result.bindings || [];
-            result.bindings.push(stmt[2]);
-            continue;
-        }
-        /* SYMBOLS= (match_varname() of "SYMBOLS", at least 4 letters)
-           goes to cnf_line_SYMBOLS(), i.e. parsesymbols(bufp, PRIMARYSET),
-           which the game start-up applies after init_ov_primary_symbols() */
-        if (stmt && stmt[1].length >= 4
-            && !strncmpi(stmt[1], "SYMBOLS", stmt[1].length)) {
-            result.symbols = result.symbols || [];
-            result.symbols.push(stmt[2]);
-            continue;
-        }
-
-        const optMatch = line.match(/^OPTIONS=(.+)/i);
-        if (!optMatch) continue;
-
-        for (const opt of optMatch[1].split(',')) {
-            const trimmed = opt.trim();
-            if (!trimmed) continue;
-
-            /* C ref: options.c parseoptions() -- "!opt", "noopt" or "no-opt" */
-            let negated = false, stripped = trimmed;
-            for (let m; (m = stripped.match(/^(!|no-?)/i)); negated = !negated)
-                stripped = stripped.slice(m[0].length);
-            const colonIdx = stripped.search(/[:=]/);
-            const given = (colonIdx < 0 ? stripped : stripped.slice(0, colonIdx)).trim();
-            const optname = full_optname(given);
-            if (optname !== given)
-                stripped = optname + stripped.slice(given.length);
-            /* opt_set_in_config[]: the option names this file set */
-            (result.set_in_config ||= []).push(optname.toLowerCase());
-            if (colonIdx >= 0) {
-                const key = optname.toLowerCase();
-                const val = trimmed.slice(trimmed.search(/[:=]/) + 1).trim();
-
-                // C ref: options.c optfn_name() -- nmcpy(svp.plname, op, PL_NSIZ)
-                if (key === 'name') result.name = val.slice(0, PL_NSIZ - 1);
-                else if (key === 'role' || key === 'character') {
-                    if (optfn_role(result, negated, val)) result.role = result.flags.initrole;
-                }
-                else if (key === 'race') {
-                    if (optfn_race(result, negated, val)) result.race = result.flags.initrace;
-                }
-                else if (key === 'gender') {
-                    if (optfn_gender(result, negated, val)) result.gender = result.flags.initgend;
-                }
-                else if (key === 'align' || key === 'alignment') {
-                    if (optfn_alignment(result, negated, val)) result.align = result.flags.initalign;
-                }
-                else if (key === 'playmode') optfn_playmode(result, negated, val);
-                else if (key === 'pettype' || key === 'pet') {
-                    result.flags.pettype = val;
-                    if (val === 'none' || val === 'n') result.preferred_pet = 'n';
-                    else if (val === 'dog' || val === 'd') result.preferred_pet = 'd';
-                    else if (val === 'cat' || val === 'c') result.preferred_pet = 'c';
-                }
-                else if (key === 'symset') result.symset = val;
-                else if (key === 'mods') result.mods = negated ? '' : val; /* ext_host.js */
-                /* optfn_boulder(): applied in file order with the SYMBOLS=
-                   lines (both set go.ov_primary_syms[]) */
-                else if (key === 'boulder') (result.symbols ||= []).push({ boulder: val });
-                else if (key === 'autounlock') optfn_autounlock(result, negated, val);
-                else if (key === 'pickup_types') optfn_pickup_types(result, negated, val);
-                else if (key === 'suppress_alert') optfn_suppress_alert(result, negated, val);
-                else if (key === 'disclose') optfn_disclose(result, negated, val);
-                else if (key === 'msg_window') optfn_msg_window(result, negated, val);
-                else if (key === 'statuslines' && !negated && /^[23]$/.test(val)) result.iflags.wc2_statuslines = +val;
-                else if (key === 'perminv_mode') set_perminv_mode(result.iflags, negated, val);
-                else if (key === 'runmode') optfn_runmode(result, negated, val);
-                else if (key === 'pickup_burden') optfn_pickup_burden(result, val);
-                else if (key === 'menustyle') optfn_menustyle(result, negated, val);
-                else if (key === 'number_pad') optfn_number_pad(result, negated, val);
-                else if (match_optname(key, "paranoid_confirmation", 3, false)
-                         || !strcmpi(key, "prayconfirm"))
-                    optfn_paranoid_confirmation(result, negated, key, val);
-                else if (key === 'horsename' || key === 'catname' || key === 'dogname')
-                    petname_optfn(result, key, negated, val);
-                /* optfn_fruit(): go.opt_initial, so it only sets pl_fruit;
-                   the game start-up applies it before initoptions_finish()'s
-                   fruitadd() */
-                else if (key === 'fruit') result.fruit = { negated, opts: stripped };
-                else if (!set_letter_option(result, key, negated, val)) result.flags[key] = val;
-            } else {
-                // Boolean flag
-                const lname = stripped.toLowerCase();
-                const value = !negated;
-
-                if (lname === 'mods') result.mods = '';
-                else if (lname === 'autopickup') result.flags.pickup = value;
-                else if (lname === 'legacy') result.flags.legacy = value;
-                else if (lname === 'tutorial') { result.flags.tutorial = value; result.tutorial_set = true; }
-                else if (lname === 'splash_screen') result.iflags.wc_splash_screen = value;
-                else if (lname === 'pushweapon') result.flags.pushweapon = value;
-                else if (lname === 'showexp') result.flags.showexp = value;
-                else if (lname === 'time') result.flags.time = value;
-                else if (lname === 'verbose') result.flags.verbose = value;
-                /* C ref: optlist.h safe_pet -> flags.safe_dog */
-                else if (lname === 'safe_pet') result.flags.safe_dog = value;
-                else if (lname === 'autoopen') result.flags.autoopen = value;
-                else if (lname === 'mention_walls') result.flags.mention_walls = value;
-                else if (lname === 'autounlock') optfn_autounlock(result, negated, '');
-                else if (lname === 'perminv_mode') set_perminv_mode(result.iflags, negated, '');
-                else if (lname === 'number_pad') optfn_number_pad(result, negated, '');
-                else if (match_optname(lname, "paranoid_confirmation", 3, false)
-                         || !strcmpi(lname, "prayconfirm"))
-                    optfn_paranoid_confirmation(result, negated, lname, '');
-                // C ref: options.c boolean option case opt_female ("female",
-                // alias "male"); go.opt_initial is TRUE while reading the rc
-                else if (lname.length >= 3 && !strncmpi(lname, "female", Math.max(lname.length, 3)))
-                    result.flags.initgend = result.flags.female = negated ? 0 : 1;
-                else if (lname.length >= 3 && !strncmpi(lname, "male", Math.max(lname.length, 3)))
-                    result.flags.initgend = result.flags.female = negated ? 1 : 0;
-                else {
-                    /* optfn_boolean(): *allopt[optidx].addr = !negated,
-                       for the option with this name or alias */
-                    const o = allopt.find(a => a.opttyp === BoolOpt
-                                          && (!strcmpi(lname, a.name)
-                                              || (a.alias && !strcmpi(lname, a.alias))));
-                    if (o && o.addr) {
-                        if (!result[o.addr[0]])
-                            result[o.addr[0]] = {};
-                        result[o.addr[0]][o.addr[1]] = value;
-                        /* After the change */
-                        if (o.name === "pauper") {
-                            /* pauper implies nudist */
-                            if (!result.uroleplay)
-                                result.uroleplay = {};
-                            result.uroleplay.nudist = result.uroleplay.pauper;
-                        }
-                    } else if (!o) {
-                        result.flags[lname] = value;
-                    }
-                }
-            }
-        }
-    }
-    return result;
-}
 
 // C ref: options.c escapes() -- the result string (C fills 'tp'); a
 // result char is a key code 0..255 (\mX sets the meta bit)
@@ -1210,35 +804,69 @@ export function parsebindings(bindings) {
 
     for (let i = 0; i < mousebtn_names.length; i++)
         if (bindings === mousebtn_names[i])
-            throw new Error('parsebindings(): bind_mousebtn() not ported yet');
+            return bind_mousebtn(i, cmd) ? ret : (config_error_add(`Error binding mouse button ${i + 1}`), false);
 
     /* read the key to be bound */
     key = txt2key(bindings);
-    if (!key)
-        throw new Error('parsebindings(): config_error_add() not ported yet');
+    if (!key) {
+        config_error_add(`Unknown key binding key '${bindings}'`);
+        return false;
+    }
 
     /* is it a special key? */
     if (bind_specialkey(key, cmd))
         throw new Error('parsebindings(): Cmd.spkeys[] not ported yet');
 
     /* is it a menu command? */
-    if (default_menu_cmd_names.includes(cmd))
-        throw new Error('parsebindings(): add_menu_cmd_alias() not ported yet');
+    if (Object.hasOwn(menu_commands, cmd)) {
+        if (illegal_menu_cmd_key(key)) {
+            config_error_add(`Bad menu key ${visctrl(key)}:${cmd}`);
+            return false;
+        }
+        add_menu_cmd_alias(key, menu_commands[cmd]);
+        return ret;
+    }
 
     /* extended command? */
-    if (!bind_key(key, cmd, true))
-        throw new Error('parsebindings(): config_error_add() not ported yet');
+    if (!bind_key(key, cmd, true)) {
+        config_error_add(`Unknown key binding command '${cmd}'`);
+        return false;
+    }
     return ret;
 }
 
-/* C ref: options.c default_menu_cmd_info[].name */
-const default_menu_cmd_names = [
-    "menu_next_page", "menu_previous_page", "menu_first_page",
-    "menu_last_page", "menu_select_all", "menu_invert_all",
-    "menu_deselect_all", "menu_select_page", "menu_invert_page",
-    "menu_deselect_page", "menu_search", "menu_shift_right",
-    "menu_shift_left",
-];
+/* C ref: options.c default_menu_cmd_info[] -- each menu command's usual key */
+const menu_commands = {
+    menu_next_page: '>', menu_previous_page: '<', menu_first_page: '^', menu_last_page: '|',
+    menu_select_all: '.', menu_invert_all: '@', menu_deselect_all: '-', menu_select_page: ',',
+    menu_invert_page: '~', menu_deselect_page: '\\', menu_search: ':', menu_shift_right: '}',
+    menu_shift_left: '{',
+};
+
+// C ref: options.c illegal_menu_cmd_key() -- complain about a key that menus
+// need for something else
+function illegal_menu_cmd_key(key) {
+    const ch = String.fromCharCode(key);
+    if (/[\0\r\n\x1b 0-9A-Za-z]/.test(ch))
+        config_error_add(`Reserved menu command key '${visctrl(key)}'`);
+    else if (def_oc_syms.indexOf(ch, 1) > 0)
+        config_error_add(`Menu command key '${visctrl(key)}' is an object class`);
+    else
+        return false;
+    return true;
+}
+
+// C ref: options.c add_menu_cmd_alias() -- the first use of a key counts
+function add_menu_cmd_alias(key, usual_key) {
+    (game.menu_aliases ||= []).push([String.fromCharCode(key), usual_key]);
+}
+// C ref: options.c map_menu_cmd(), get_menu_cmd_key()
+export function map_menu_cmd(ch) {
+    return game.menu_aliases?.find(([alias]) => alias === ch)?.[1] ?? ch;
+}
+export function get_menu_cmd_key(ch) {
+    return game.menu_aliases?.find(([, usual_key]) => usual_key === ch)?.[0] ?? ch;
+}
 
 /* C ref: cmd.c spkeys_binds[].name, bind_specialkey() -- whether the
    command names a special key */
@@ -1505,8 +1133,6 @@ const disco_orders_descr = [
     "alphabetical within each class",
     "alphabetical across all classes",
 ];
-/* C ref: symbols.c known_handling[] */
-const known_handling = ["UNKNOWN", "IBM", "DEC", "CURS", "MAC", "UTF8"];
 /* C ref: options.c wc_options[], wc2_options[], tty_procs.wincap and
    .wincap2 (WC_PERM_INVENT | WC_COLOR | WC_HILITE_PET | WC_INVERSE | WC_EIGHT_BIT_IN;
    WC2_HILITE_STATUS | WC2_HITPOINTBAR | WC2_DARKGRAY | WC2_STATUSLINES
@@ -1574,80 +1200,6 @@ function boolopt_set(o, val) {
     optaddr_struct(o)[o.addr[1]] = val;
 }
 
-// C ref: cfgfiles.c config_error_init() -- push a config error frame
-// (C's static config_error_data list is kept in game.config_error_data)
-function config_error_init(from_file, sourcename, secure) {
-    const tmp = {
-        line_num: 0,
-        num_errors: 0,
-        origline_shown: false,
-        fromfile: from_file,
-        secure,
-        origline: '',
-        source: (sourcename && sourcename[0]) ? sourcename : '',
-        next: game.config_error_data || null,
-    };
-
-    game.config_error_data = tmp;
-    (game.program_state ||= {}).config_error_ready = true;
-}
-
-// C ref: cfgfiles.c config_error_nextline()
-function config_error_nextline(line) {
-    const ced = game.config_error_data;
-
-    if (!ced)
-        return false;
-
-    if (ced.num_errors && ced.secure)
-        return false;
-
-    ced.line_num++;
-    ced.origline_shown = false;
-    ced.origline = (line && line[0]) ? line : '';
-
-    return true;
-}
-
-// C ref: cfgfiles.c config_erradd() (called by pline.c config_error_add())
-function config_erradd(buf) {
-    if (!buf)
-        buf = "Unknown error";
-
-    if (!game.program_state?.config_error_ready)
-        /* either very early, where pline() will use raw_print(), or
-           player gave bad value when prompted by interactive 'O' command:
-           pline("%s%s%s", ...); wait_synch() */
-        throw new Error('config_erradd(): config error without an error frame not ported yet');
-
-    if (game.iflags?.in_lua) {
-        /* C's static config_error_msg list (which the Lua
-           get_config_errors() reads), kept in game.config_error_msg */
-        game.config_error_msg = {
-            next: game.config_error_msg || null,
-            line_num: game.config_error_data.line_num,
-            errormsg: buf,
-        };
-        return;
-    }
-
-    /* config_error_data->num_errors++; pline("\n%s", origline);
-       pline("%s %s%s%s", " *", lineno, buf, punct) */
-    throw new Error('config_erradd(): config error message outside Lua not ported yet');
-}
-
-// C ref: options.c optfn_boulder() -- the do_set case (BACKWARD_COMPAT):
-// boulder:symbol overrides the default boulder symbol; 'op' is the value
-// string_for_opt() returns. go.opt_initial is TRUE while reading the rc,
-// so the showsyms[] update waits for initoptions_finish() (display.js
-// reads the override when it shows a glyph).
-export function optfn_boulder_set(op) {
-    const problem = set_boulder_symbol(op);
-
-    if (problem)
-        config_error_add(problem);
-    return true; /* optn_ok */
-}
 
 /* returns what is wrong with the symbol, or null */
 function set_boulder_symbol(op) {
@@ -1672,141 +1224,10 @@ function set_boulder_symbol(op) {
      * Override the default boulder symbol.
      */
     game.ov_primary_syms[SYM_BOULDER + SYM_OFF_X] = c0;
-    /* go.ov_rogue_syms[]: the Rogue level symset isn't ported */
+    game.ov_rogue_syms[SYM_BOULDER + SYM_OFF_X] = c0;
     return null;
 }
 
-// C ref: pline.c config_error_add() -- vconfig_error_add() formats the
-// message (the callers here pass it formatted) for config_erradd()
-function config_error_add(buf) {
-    config_erradd(buf);
-}
-
-// C ref: cfgfiles.c config_error_done() -- pop the config error frame
-function config_error_done() {
-    const tmp = game.config_error_data;
-
-    if (!tmp)
-        return 0;
-    const n = tmp.num_errors;
-    /* gn.no_sound_notified: no SOUND line gets here */
-    if (n)
-        /* pline("\n%d error%s %s %s.\n", ...); wait_synch() */
-        throw new Error('config_error_done(): config error count message not ported yet');
-    game.config_error_data = tmp.next;
-    game.program_state.config_error_ready = (game.config_error_data !== null);
-    return n;
-}
-
-// C ref: cfgfiles.c parse_conf_str() -- feed each line of 'str' to
-// 'proc' (as nh.parse_config() does with parse_config_line), with
-// parse_conf_buf()'s line handling (line continuation isn't ported)
-export function parse_conf_str(str, proc) {
-    let rv = true;
-
-    /* cnf_parser_init(&parser); free_config_sections() */
-    config_error_init(false, "parse_conf_str", false);
-    while (str) {
-        const nl = str.indexOf('\n');
-        const line = (nl >= 0) ? str.slice(0, nl + 1) : str;
-        str = (nl >= 0) ? str.slice(nl + 1) : '';
-        /* parse_conf_buf(): */
-        let inbuf = line.replace(/\n$/, '');
-        if (inbuf.endsWith('\\'))
-            throw new Error('parse_conf_buf(): line continuation not ported yet');
-        /* trim off spaces at end of line */
-        inbuf = inbuf.replace(/[ \t\r]+$/, '');
-        if (!config_error_nextline(inbuf)) {
-            rv = false;
-            break; /* p->pbreak */
-        }
-        const ep = inbuf.replace(/^[ \t]+/, '');
-        /* ignore empty lines and full-line comment lines */
-        if (!ep || ep[0] === '#')
-            continue;
-        if (!proc(ep))
-            rv = false;
-    }
-    /* cnf_parser_done(&parser); free_config_sections() */
-    config_error_done();
-    return rv;
-}
-
-// C ref: cfgfiles.c parse_config_line() -- only the OPTIONS statement
-// (cnf_line_OPTIONS) is ported; the others stop explicitly
-export function parse_config_line(origbuf) {
-    const buf = mungspaces(origbuf.replace(/^[ \t]+/, ''));
-    /* find the '=' or ':' */
-    const eq = buf.search(/[=:]/);
-    if (eq < 0)
-        throw new Error('parse_config_line(): config_error_add() not ported yet');
-    const name = buf.slice(0, eq).trim();
-    if (name.length >= 4 && !strncmpi(name, "OPTIONS", name.length)) {
-        /* cnf_line_OPTIONS(): parseoptions(bufp, TRUE, TRUE) */
-        return parseoptions_initial(origbuf.slice(origbuf.search(/[=:]/) + 1));
-    }
-    throw new Error(`parse_config_line(): ${name} statement not ported yet`);
-}
-
-// C ref: options.c parseoptions() with tinitial and tfrom_file set (a
-// config file line). Only boolean options are ported on this path; their
-// optfn_boolean() does nothing after setting the value while opt_initial.
-function parseoptions_initial(opts) {
-    let negated = false;
-    let retval = true;
-
-    game.opt_initial = true;
-    game.opt_from_file = true;
-    /* Process elements of comma-separated list in right to left order. */
-    const comma = opts.indexOf(',');
-    if (comma >= 0) {
-        if (!parseoptions_initial(opts.slice(comma + 1)))
-            retval = false;
-        opts = opts.slice(0, comma);
-    }
-    /* strip leading and trailing white space */
-    opts = opts.trim();
-    if (!opts)
-        throw new Error('parseoptions(): config_error_add() not ported yet');
-    while (opts[0] === '!' || !strncmpi(opts, "no", 2)) {
-        opts = opts.slice((opts[0] === '!') ? 1 : (opts[2] !== '-') ? 2 : 3);
-        negated = !negated;
-    }
-    const colon = opts.search(/[:=]/);
-    const optname = (colon >= 0) ? opts.slice(0, colon) : opts;
-    const o = allopt.find(a => !a.pfx && !strcmpi(optname, a.name));
-    if (!o)
-        throw new Error(`parseoptions(): option '${optname}' not ported yet`);
-    if (o.opttyp !== BoolOpt || colon >= 0)
-        throw new Error(`parseoptions(): config option '${optname}' not ported yet`);
-    /* duplicate = duplicate_opt_detection(matchidx) */
-    if ((game.opt_set_in_config_names || []).includes(o.name.toLowerCase()))
-        /* boolean options aren't dupeok */
-        complain_about_duplicate(o, false);
-    /* check for bad negation, so option functions don't have to */
-    if (negated && !o.negateok)
-        throw new Error('parseoptions(): bad_negation() not ported yet');
-    /* optfn_boolean(): */
-    if (o.addr) {
-        if (o.name === "female" || o.name === "perm_invent"
-            || o.name === "idlecheckpoint" || o.name === "pauper"
-            || o.name === "ascii_map" || o.name === "tiled_map"
-            || o.name === "hilite_pet")
-            throw new Error(`parseoptions(): config option '${o.name}' not ported yet`);
-        boolopt_set(o, !negated); /* <==== SET IT HERE */
-    }
-    (game.opt_set_in_config_names ||= []).push(o.name.toLowerCase());
-    return retval;
-}
-
-// C ref: options.c complain_about_duplicate() -- 'using_alias' is passed
-function complain_about_duplicate(o, using_alias) {
-    let buf = '';
-
-    if (using_alias)
-        buf = ` (via alias: ${o.alias})`;
-    config_error_add(`${(o.opttyp === CompOpt) ? "compound" : "boolean"} option specified multiple times: ${o.name}${buf}`);
-}
 
 // C ref: options.c initoptions_init() -- the defaults set before the
 // config file is read: every boolean option's initval, and the compound
@@ -1819,6 +1240,7 @@ export function initoptions_init_defaults() {
         if (o.addr)
             d[o.addr[0]][o.addr[1]] = o.initval;
 
+    d.flags.female = 0; /* also an index of genders[] */
     d.flags.end_own = false;
     d.flags.end_top = 3;
     d.flags.end_around = 2;
@@ -1938,8 +1360,7 @@ function opt_get_val(o, req) {
     case "optfn_glyph":
         return to_be_done;
     case "optfn_hilite_status":
-        /* count_status_hilites(): no status highlight rules */
-        return (req === get_val) ? none : '';
+        return (req !== get_val) ? '' : status_hilite_lines().length ? '(see "status highlight rules" below)' : none;
     case "optfn_menu_headings": {
         const ca_buf = `${clr2colorname(iflags.menu_headings.color)}&${attr2attrname(iflags.menu_headings.attr)}`;
         /* change "no color" to "no-color" or "light blue" to "light-blue" */
@@ -2058,15 +1479,11 @@ function opt_get_val(o, req) {
         return `${Math.floor(fnv / 0x1000000)}.${(fnv >> 16) & 0xff}.${(fnv >> 8) & 0xff}`;
     }
     case "optfn_symset": {
-        /* gs.symset[PRIMARYSET]: the DECgraphics symset is the only one
-           loaded so far (its name and handling from dat/symbols) */
-        const dec = /^decgraphics$/i.test(game.symset_name || '');
-        let opts = dec ? "DECgraphics" : "default";
-        if (dec) /* gc.currentgraphics == PRIMARYSET */
-            opts += ", active";
-        if (dec) /* gs.symset[PRIMARYSET].handling == H_DEC */
-            opts += `, handler=${known_handling[2]}`;
-        return opts;
+        /* gs.symset[PRIMARYSET] */
+        const { symset_name } = game, { handling } = current_symbol_set();
+        return (symset_name ? symset_name : "default")
+            + (symset_name && game.currentgraphics !== ROGUESET ? ", active" : "")
+            + (handling ? `, handler=${handling}` : "");
     }
     case "optfn_versinfo": {
         const vi = flags.versinfo;
@@ -2099,7 +1516,7 @@ function opt_get_val(o, req) {
     case "optfn_o_status_cond":
         return (req === get_val) ? n_currently_set(count_cond()) : null;
     case "optfn_o_status_hilites":
-        return n_currently_set(0); /* count_status_hilites() */
+        return n_currently_set(status_hilite_lines().length);
     case "optfn_boolean":
         return '';
     default:
@@ -2592,43 +2009,25 @@ function doset_add_menu(win, option, fmtstr, idx, indexoffset) {
                  ATR_NONE, clr, buf, MENU_ITEMFLAGS_SKIPINVERT);
 }
 
-/* C ref: dat/symbols -- each symbol set's name, description and
-   restriction, except the H_MAC one, which do_symset() leaves out */
-const symset_list = [
-    ["plain", "same as default symbols, except '+' for corner walls"],
-    ["Blank", "completely blank symbols"],
-    ["IBMgraphics", "special line-drawing characters used for walls"],
-    ["IBMGraphics_1"],
-    ["IBMGraphics_2"],
-    ["RogueIBM", , "rogue"],
-    ["RogueEpyx", "rogue level color symbol set like Epyx Rogue", "rogue"],
-    ["RogueWindows", , "rogue"],
-    ["curses", "approximation of IBMgraphics using DECgraphics", "primary"],
-    ["DECgraphics", "special line-drawing characters used for walls", "primary"],
-    ["Enhanced1", "Enhanced with Unicode glyphs and 24-bit color", "primary"],
-    ["Enhanced2", "Enhanced with more Unicode glyphs and 24-bit color", "primary"],
-    ["AmigaFont", "Amiga hack.font line-drawing and effect characters"],
-];
-
-// C ref: options.c handler_symset(), symbols.c do_symset() -- of the sets'
-// symbols only DECgraphics is ported; a rogue level set is kept by name
+// C ref: options.c handler_symset(), symbols.c do_symset() -- a rogue level
+// set is kept by name; its symbols are not ported
 async function handler_symset(rogueflag) {
     const symset_name = (rogueflag ? game.rogue_symset_name : game.symset_name)
                         || null;
-    const list = symset_list.filter(sl => sl[2] !== (rogueflag ? "primary" : "rogue"));
-    const biggest = Math.max("Default Symbols".length, ...list.map(sl => sl[0].length));
+    const list = symbol_sets.filter(set => set.restriction !== (rogueflag ? "primary" : "rogue"));
+    const biggest = Math.max("Default Symbols".length, ...list.map(set => set.name.length));
     let defindx = !symset_name ? 1 : 0, chosen = 0;
 
     const win = tty_create_nhwindow(NHW_MENU);
     tty_start_menu(win, MENU_BEHAVE_STANDARD);
     tty_add_menu(win, null, 1, 0, 0, ATR_NONE, NO_COLOR, "Default Symbols",
                  defindx === 1 ? MENU_ITEMFLAGS_SELECTED : MENU_ITEMFLAGS_NONE);
-    list.forEach((sl, i) => {
-        if (symset_name && !strcmpi(sl[0], symset_name))
+    list.forEach(({ name, description = "" }, i) => {
+        if (symset_name && !strcmpi(name, symset_name))
             defindx = i + 2;
         tty_add_menu(win, null, i + 2, 0, 0, ATR_NONE, NO_COLOR,
-                     (game.iflags.menu_tab_sep ? `${sl[0]}\t`
-                      : sl[0].padEnd(biggest + 2) + " ") + (sl[1] || ""),
+                     (game.iflags.menu_tab_sep ? `${name}\t`
+                      : name.padEnd(biggest + 2) + " ") + description,
                      i + 2 === defindx ? MENU_ITEMFLAGS_SELECTED
                                        : MENU_ITEMFLAGS_NONE);
     });
@@ -2645,12 +2044,10 @@ async function handler_symset(rogueflag) {
     }
     await tty_destroy_nhwindow(win);
     if (chosen) { /* else nothing_to_do */
-        const name = chosen > 1 ? list[chosen - 2][0] : null;
+        const name = chosen > 1 ? list[chosen - 2].name : null;
 
         if (rogueflag)
             game.rogue_symset_name = name;
-        else if (name && name !== "DECgraphics")
-            throw new Error(`do_symset(): symset ${name} not ported yet`);
         else
             game.symset_name = name;
     }
@@ -2992,7 +2389,7 @@ async function handler_autopickup_exception() {
             if (apebuf[0] === '\x1b')
                 return true;
             if (apebuf)
-                await add_autopickup_exception(`"${apebuf}"`);
+                add_autopickup_exception(`"${apebuf}"`);
             continue;
         }
         const apes = [];
@@ -3010,28 +2407,6 @@ async function handler_autopickup_exception() {
     }
 }
 
-// C ref: options.c add_autopickup_exception()
-async function add_autopickup_exception(mapping) {
-    /* a quoted pattern, perhaps with a comment after it */
-    const quoted = /^"(?:([<>])(?=[^"]))?([^"]+)"\s*(#|$)/.exec(mapping);
-
-    if (!quoted) {
-        await config_error_add_interactive("syntax error in AUTOPICKUP_EXCEPTION");
-        return;
-    }
-    const [, prefix, pattern] = quoted;
-    if (await test_regex_pattern(pattern, "regex error in AUTOPICKUP_EXCEPTION"))
-        game.apelist = { pattern, grab: prefix === '<', next: game.apelist ?? null };
-}
-
-// C ref: options.c test_regex_pattern()
-async function test_regex_pattern(str, errmsg) {
-    const { error } = regex_compile(str);
-
-    if (error)
-        await config_error_add_interactive(`${errmsg}: ${error}`);
-    return !error;
-}
 
 // C ref: options.c handler_menu_colors()
 async function handler_menu_colors() {
@@ -3046,7 +2421,7 @@ async function handler_menu_colors() {
             let color, attr;
             if (mcbuf[0] === '\x1b')
                 return optn_ok;
-            if (mcbuf && await test_regex_pattern(mcbuf, "MENUCOLORS regex")
+            if (mcbuf && test_regex_pattern(mcbuf, "MENUCOLORS regex")
                 && (color = await query_color(null, NO_COLOR)) !== -1
                 && (attr = await query_attr(null, ATR_NONE)) !== -1)
                 add_menu_coloring_parsed(mcbuf, color, attr);
@@ -3083,7 +2458,7 @@ async function handler_msgtype() {
             const pattern = await tty_getlin("What new message pattern?");
             if (pattern[0] === '\x1b')
                 return true;
-            if (pattern && await test_regex_pattern(pattern, "MSGTYPE regex")) {
+            if (pattern && test_regex_pattern(pattern, "MSGTYPE regex")) {
                 /* query_msgtype() */
                 const msgtype = await handler_choice(
                     "How to show the message", 0,
@@ -3169,131 +2544,6 @@ async function optfn_do_handler(o) {
     }
 }
 
-// C ref: options.c (*allopt[k].optfn)(allopt[k].idx, do_set, ...) -- a
-// value typed at the menus' "Set foo to what?" prompt, for the compound
-// options that parseoptions() has no other function for
-async function optfn_do_set(o, negated, opts, op) {
-    const flags = game.flags, iflags = game.iflags;
-    const number = parseInt(op, 10) || 0; /* atoi() */
-
-    if (!op && o.optfn === "optfn_pile_limit") {
-        flags.pile_limit = PILE_LIMIT_DFLT;
-        return optn_ok;
-    }
-    if (!op && o.optfn !== "optfn_statushilites"
-        && o.optfn !== "optfn_menuinvertmode") {
-        /* string_for_opt() */
-        await config_error_add_interactive(`Missing parameter for '${opts}'`);
-        return optn_err;
-    }
-    switch (o.optfn) {
-    case "optfn_boulder": {
-        const problem = set_boulder_symbol(op);
-        if (problem)
-            await config_error_add_interactive(problem);
-        else
-            game.opt_need_redraw = true;
-        return optn_ok;
-    }
-    case "optfn_crash_email":
-        game.crash_email = op;
-        return optn_ok;
-    case "optfn_crash_name":
-        game.crash_name = op;
-        return optn_ok;
-    case "optfn_crash_urlmax":
-        game.crash_urlmax = number;
-        return optn_ok;
-    case "optfn_menuinvertmode":
-        if (op) {
-            if (number < 0 || number > 2) {
-                await config_error_add_interactive(`Illegal ${o.name} parameter '${op}'`);
-                return optn_err;
-            }
-            iflags.menuinvertmode = number;
-        }
-        return optn_ok;
-    case "optfn_packorder":
-        return await change_inv_order(op) ? optn_ok : optn_err;
-    case "optfn_pile_limit":
-        flags.pile_limit = (number < 0) ? PILE_LIMIT_DFLT : number;
-        return optn_ok;
-    case "optfn_scores":
-        return await optfn_scores(o, op);
-    case "optfn_statushilites":
-        iflags.hilite_delta = !op ? 3 : (number < 0) ? 1 : number;
-        return optn_ok;
-    default:
-        throw new Error(`${o.optfn}(): do_set not ported yet`);
-    }
-}
-
-// C ref: options.c optfn_scores() do_set -- 5t[op] 5a[round] o[wn]
-async function optfn_scores(o, op) {
-    const flags = game.flags;
-
-    flags.end_top = flags.end_around = 0, flags.end_own = false;
-    while (op) {
-        const [prefix, not, digits, letters] =
-            /^(!|no-?)?([0-9]*) *([A-Za-z]*) *\/?/i.exec(op);
-        const inum = not ? 0 : digits ? +digits : 1;
-
-        switch (letters[0]?.toLowerCase()) {
-        case 't':
-            flags.end_top = inum;
-            break;
-        case 'a':
-            flags.end_around = inum;
-            break;
-        case 'o':
-            flags.end_own = !!inum;
-            break;
-        case 'n': /* none */
-            flags.end_top = flags.end_around = 0, flags.end_own = false;
-            break;
-        default: {
-            const rest = op.replace(/^(!|no-?)?[0-9]* */i, "");
-            await config_error_add_interactive(/^-[0-9]/.test(rest)
-                ? `Values for ${o.name}:top and ${o.name}:around must not be negative`
-                : `Unknown ${o.name} parameter '${rest}'`);
-            return optn_silenterr;
-        }
-        }
-        op = op.slice(prefix.length);
-    }
-    return optn_ok;
-}
-
-// C ref: options.c change_inv_order()
-/* missing characters in the new order are filled in at the end from the
-   current inv_order, except for gold, which is forced to be first if not
-   explicitly present; returns whether all of them are good */
-async function change_inv_order(op) {
-    const old_order = inv_order(), order = op.includes(GOLD_SYM) ? [] : [COIN_CLASS];
-    let retval = true;
-
-    for (let i = 0; i < op.length; i++) {
-        const oc_sym = def_char_to_objclass(op[i]);
-        const problem = (oc_sym === MAXOCLASSES) ? `Not an object class '${op[i]}'`
-                        : !old_order.includes(oc_sym) ? `Object class '${op[i]}' not allowed`
-                          : op.includes(op[i], i + 1) ? `Duplicate object class '${op[i]}'`
-                            : null;
-        if (problem) {
-            await config_error_add_interactive(problem);
-            retval = false;
-        } else {
-            order.push(oc_sym);
-        }
-    }
-    game.flags.inv_order = [...order, ...old_order.filter(oc => !order.includes(oc))];
-    return retval;
-}
-
-// C ref: options.c bad_negation()
-async function bad_negation(optname, with_parameter) {
-    await config_error_add_interactive(`The ${optname} option may not ${
-        with_parameter ? "both have a value and " : ""}be negated.`);
-}
 
 /* C ref: options.c perminv_modes[][] -- name, alias, brief explanation;
    the index is iflags.perminv_mode (enum inv_modes) */
@@ -3304,31 +2554,6 @@ const perminv_modes = {
     8: ["in-use", "inuse-only", "subset: items currently in use"],
 };
 
-// C ref: options.c optfn_statuslines() do_set
-async function optfn_statuslines(iflags, op) {
-    const n = parseInt(op, 10); /* atoi() */
-
-    if (n !== 2 && n !== 3) {
-        /* config_error_add(): for an interactive command it's a pline() */
-        await pline(`'statuslines:${op}' is invalid; must be 2 or 3.`);
-        return false;
-    }
-    iflags.wc2_statuslines = n;
-    game.opt_need_redraw = true;
-    return true;
-}
-
-// C ref: options.c optfn_perminv_mode() do_set, for a config file line
-function set_perminv_mode(iflags, negated, op) {
-    if (!op === !negated)
-        return; /* "!perminv_mode=foo", or no value: config error */
-    /* also accept '0'..'8'; an unknown mode is a config error and "none" */
-    const mode = Object.keys(perminv_modes).find(
-        i => op && (perminv_modes[i].slice(0, 2).some(p => !strncmpi(op, p, op.length))
-                    || op[0] === i)) ?? 0;
-    iflags.perminv_mode = +mode;
-    iflags.perm_invent = +mode !== 0; /* "none" means perm_invent is off */
-}
 
 // C ref: options.c can_set_perm_invent() -- the tty lists the option but
 // draws no window, so perm_invent can always be turned on
@@ -3391,80 +2616,706 @@ async function preference_update(pref) {
     }
 }
 
-// C ref: options.c parseoptions() -- the in-game call from the options
-// menus (tinitial and tfrom_file are FALSE): one option, by its full name
-async function parseoptions(opts, tinitial, tfrom_file) {
-    let negated = false;
-    let matchidx = -1, optresult = optn_err;
 
-    game.opt_initial = tinitial;
-    game.opt_from_file = tfrom_file;
-    if (tinitial)
-        throw new Error('parseoptions(): config file options are read by parseNethackrc()');
+// --- Setting options ---
 
-    /* strip leading and trailing white space */
-    opts = opts.trim();
-    while (opts[0] === '!' || !strncmpi(opts, "no", 2)) {
-        opts = opts.slice((opts[0] === '!') ? 1 : (opts[2] !== '-') ? 2 : 3);
-        negated = !negated;
+/* C ref: optlist.h -- the compound options that may be given twice */
+const may_repeat = new Set(["role", "race", "gender", "alignment", "glyph", "hilite_status",
+    "map_mode", "menucolors", "paranoid_confirmation", "statushilites", "suppress_alert",
+    "windowcolors", "cond_"]);
+
+// C ref: options.c determine_ambiguities() -- how many letters of its name
+// each option needs so that it can't be mistaken for another
+const letters_needed = allopt.map(({ name }) => {
+    let needed = 3;
+    for (const other of allopt) {
+        if (other.name === name)
+            continue;
+        let same = 0;
+        while (same < name.length && same < other.name.length
+               && lowc(name[same]) === lowc(other.name[same]))
+            same++;
+        needed = Math.max(needed, same + 1);
     }
-    const colon = opts.search(/[:=]/);
-    const optname = (colon >= 0) ? opts.slice(0, colon) : opts;
+    return needed > 3 ? Math.min(needed, name.length) : 3;
+});
 
-    /* match_optname() with the full option name */
-    for (let i = 0; i < allopt.length; ++i)
-        if (!allopt[i].pfx && !strcmpi(optname, allopt[i].name)) {
-            matchidx = i;
-            break;
-        }
-    if (matchidx < 0)
-        throw new Error(`parseoptions(): option '${optname}' not ported yet`);
-
-    const o = allopt[matchidx];
-    /* check for bad negation, so option functions don't have to */
-    if (negated && !o.negateok) {
-        await bad_negation(o.name, false);
-        return false;
+// C ref: options.c parseoptions() -- the value of an OPTIONS= line: a list of
+// options, which C sets from last to first
+export function parseoptions_from_file(list) {
+    for (const opts of list.split(',').reverse()) {
+        game.opt_initial = true;
+        set_option(opts);
     }
-
-    /*
-     * Now call the option's associated function via the function
-     * pointer for it in the allopt[] array, specifying a 'do_set' req.
-     */
-    const op = (colon >= 0) ? opts.slice(colon + 1).trim() : null; /* string_for_opt() */
-    if (o.opttyp === BoolOpt)
-        optresult = await optfn_boolean(o, do_set, negated, opts, op);
-    else if (o.optfn === "optfn_pickup_types")
-        optresult = await optfn_pickup_types_set(o, negated, opts, op);
-    else if (o.optfn === "optfn_statuslines")
-        optresult = await optfn_statuslines(game.iflags, op) ? optn_ok : optn_silenterr;
-    else if (o.optfn === "optfn_fruit")
-        optresult = optfn_fruit(o, do_set, negated, opts, op);
-    else
-        optresult = await optfn_do_set(o, negated, opts, op);
-
-    return optresult === optn_ok;
+    game.opt_initial = false;
 }
 
-/* C ref: options.c empty_optstr -- string_for_opt()'s "no value" result */
-const empty_optstr = '';
+// C ref: options.c parseoptions() -- one option, by its full name, from the
+// options menus
+async function parseoptions(opts) {
+    game.opt_initial = false;
+    const { option, negated, text } = split_option(opts.trim());
+    let ok;
+
+    if (option.opttyp === BoolOpt)
+        ok = await optfn_boolean(option, do_set, negated, text, null) === optn_ok;
+    else if (option.name === "pickup_types")
+        ok = await optfn_pickup_types_set(option, negated, text,
+                                          string_for_opt(text, true) || null) === optn_ok;
+    else
+        ok = set_compound_option(option, negated, text) === optn_ok;
+    await show_option_mistakes();
+    return ok;
+}
+
+// C ref: cfgfiles.c config_erradd() -- a mistake typed in the options menus
+export async function show_option_mistakes() {
+    for (const text of game.option_mistakes ?? [])
+        await pline(text);
+    game.option_mistakes = null;
+}
+
+/* take "!", "no" and "no-" off the front, and find the option by its name
+   (or enough of it) or its alias */
+function split_option(opts) {
+    let negated = false, using_alias = false;
+    for (let m; (m = /^(!|no-?)/i.exec(opts)); negated = !negated)
+        opts = opts.slice(m[0].length);
+    let option = allopt.find((o, i) => o.pfx ? str_start_is(opts, o.name, true)
+                                             : match_optname(opts, o.name, letters_needed[i], true));
+    if (!option) {
+        option = allopt.find(o => o.alias && match_optname(opts, o.alias, o.alias.length, true));
+        using_alias = !!option;
+    }
+    return { option, negated, using_alias, text: opts };
+}
+
+/* one option of an options file line */
+function set_option(opts) {
+    opts = opts.trim();
+    if (opts.length > BUFSZ_OPT / 2) {
+        config_error_add(`Option too long, max length is ${BUFSZ_OPT / 2} characters`);
+        return;
+    }
+    if (!opts) {
+        config_error_add("Empty statement");
+        return;
+    }
+    const { option, negated, using_alias, text } = split_option(opts);
+
+    if (!option) {
+        if (game.options_heeded === "mention_decor") {
+            if (text.startsWith("S_") && parsesymbols(text, PRIMARYSET))
+                game.darkroom_sym_reset = true; /* by switch_symbols() */
+            return;
+        }
+        if (/^mods\s*($|[:=])/i.test(text)) /* the extension host's own option */
+            choose_extensions(negated ? '' : string_for_opt(text, true));
+        else if (!(text.startsWith("S_") && parsesymbols(text, PRIMARYSET)))
+            config_error_add(`Unknown option '${text.startsWith("S_") ? first_symbol_name(text) : text}'`);
+        return;
+    }
+    if (game.options_heeded && (option.name === "mention_decor") !== (game.options_heeded === "mention_decor"))
+        return; /* disregarded */
+    const duplicate = game.duplicate_options.has(option.name);
+    if (duplicate && !may_repeat.has(option.name) && !option.name.startsWith("font"))
+        complain_about_duplicate(option, using_alias);
+    game.duplicate_options.add(option.name);
+    if (negated && !option.negateok) {
+        bad_negation(option.name, true);
+        return;
+    }
+    const result = (option.opttyp === BoolOpt) ? set_boolean_option(option, negated, text)
+                                                : set_compound_option(option, negated, text, duplicate);
+    if (result === optn_ok && option.name === "tutorial")
+        game.tutorial_set_in_config = true; /* opt_set_in_config[] */
+    if (option.pfx && result === optn_err)
+        config_error_add(`bad option suffix variation '${text.split(':')[0]}'`);
+}
+
+// C ref: options.c complain_about_duplicate()
+function complain_about_duplicate(o, using_alias) {
+    config_error_add(`${o.opttyp === CompOpt ? "compound" : "boolean"} option specified multiple times: ${
+        o.name}${using_alias ? ` (via alias: ${o.alias})` : ''}`);
+}
+
+// C ref: options.c bad_negation()
+function bad_negation(optname, with_parameter) {
+    config_error_add(`The ${optname} option may not ${
+        with_parameter ? "both have a value and " : ""}be negated.`);
+    return false;
+}
+
+// C ref: options.c optfn_boolean() -- do_set, from the options file
+function set_boolean_option(o, negated, opts) {
+    if (!o.addr)
+        return optn_ok; /* silent retreat */
+    if (o.setwhere === set_wiznofuz)
+        return optn_err;
+    const op = string_for_opt(opts, true);
+    if (op && negated) {
+        config_error_add(`Negated boolean '${o.name}' should not have a parameter`);
+        return optn_silenterr;
+    }
+    if (op) {
+        const word = op.toLowerCase(), number = /^\d/.test(op) ? parseInt(op, 10) : -1;
+        if ("true".startsWith(word) || "yes".startsWith(word) || word === "on" || number === 1) {
+            negated = false;
+        } else if ("false".startsWith(word) || "no".startsWith(word) || word === "off" || number === 0) {
+            negated = true;
+        } else {
+            config_error_add(`'${opts}' is not valid for a boolean`);
+            return optn_silenterr;
+        }
+    }
+    if (o.name === "female") {
+        const female = opts.toLowerCase().startsWith("male") ? negated : !negated;
+        game.flags.initgend = game.flags.female = +female;
+        return optn_ok;
+    }
+    boolopt_set(o, !negated);
+    if (o.name === "pauper") {
+        game.u.uroleplay.nudist = !negated; /* pauper implies nudist */
+    } else if (o.name === "hilite_pet") {
+        if (!negated)
+            game.iflags.wc2_petattr ||= ATR_INVERSE;
+    } else if (o.name === "idlecheckpoint") {
+        game.config_output ??= [];
+        game.config_output.push({ text: "There is no underlying support for 'idlecheckpoint' compiled in." });
+        game.iflags.idlecheckpoint = false;
+    }
+    return optn_ok;
+}
+
+/* options whose value is one of these words; the tty only checks it */
+const word_options = {
+    align_message: ["left", "top", "right", "bottom"],
+    align_status: ["left", "top", "right", "bottom"],
+    map_mode: ["tiles", "ascii4x6", "ascii6x8", "ascii8x8", "ascii16x8", "ascii7x12", "ascii8x12",
+        "ascii16x12", "ascii12x16", "ascii10x18", "fit_to_screen", "ascii_fit_to_screen",
+        "tiles_fit_to_screen"],
+    player_selection: ["dialog", "prompt"],
+};
+
+// C ref: options.c optfn_*() -- do_set for the options that aren't on/off:
+// check the value, and set the option or say what is wrong
+function set_compound_option(o, negated, opts, duplicate = false) {
+    const { flags, iflags } = game, { name } = o;
+    const op = string_for_opt(opts, true), first = lowc(op[0] ?? '');
+    const number = parseInt(op, 10) || 0; /* atoi() */
+    const status = done => done ? optn_ok : optn_silenterr;
+    const unknown = (kind = "Unknown", value = op) => {
+        config_error_add(`${kind} ${name} parameter '${value}'`);
+        return optn_silenterr;
+    };
+    const missing = () => {
+        string_for_opt(opts, false);
+        return optn_silenterr;
+    };
+    const both = () => status(bad_negation(name, true));
+
+    switch (name) {
+    case "name":
+        if (!op)
+            return missing();
+        game.plname = nmcpy(op, PL_NSIZ);
+        return optn_ok;
+    case "role":
+        return op ? status(optfn_role(game, negated, op)) : missing();
+    case "race":
+        return op ? status(optfn_race(game, negated, op)) : missing();
+    case "gender":
+        return op ? status(optfn_gender(game, negated, op)) : missing();
+    case "alignment":
+        return op ? status(optfn_alignment(game, negated, op)) : missing();
+    case "playmode": {
+        const mode = ["normal", "explore", "discovery", "debug", "wizard"]
+            .find(m => !strncmpi(op, m, m === "debug" ? 5 : 6)) ?? (!strcmpi(op, "play") ? "normal" : null);
+        if (duplicate || negated || !op)
+            return optn_silenterr;
+        if (!mode) {
+            config_error_add(`Invalid value for "playmode":${op}`);
+            return optn_silenterr;
+        }
+        flags.debug = mode === "debug" || mode === "wizard";
+        flags.explore = mode === "explore" || mode === "discovery";
+        return optn_ok;
+    }
+    case "catname": case "dogname": case "horsename":
+        if (!op && !negated)
+            return optn_silenterr;
+        game[name] = (negated || op === "none" || op === none) ? '' : sanitize_name(nmcpy(op, PL_PSIZ));
+        return optn_ok;
+    case "pettype": {
+        if (!op && !negated)
+            return missing();
+        const pet = op ? { d: 'd', c: 'c', f: 'c', h: 'h', q: 'h', n: 'n', r: null, '*': null }[first] : 'n';
+        if (pet === undefined) {
+            config_error_add(`Unrecognized pet type '${op}'.`);
+            return optn_silenterr;
+        }
+        game.preferred_pet = pet;
+        return optn_ok;
+    }
+    case "fruit":
+        return optfn_fruit(o, do_set, negated, opts, op);
+    case "autounlock":
+        return status(optfn_autounlock(game, negated, op));
+    case "boulder": {
+        const problem = op ? set_boulder_symbol(op) : missing();
+        if (typeof problem === "string")
+            config_error_add(problem);
+        else
+            game.opt_need_redraw = true;
+        return optn_ok;
+    }
+    case "disclose":
+        return status(optfn_disclose(game, negated, op));
+    case "paranoid_confirmation":
+        return status(optfn_paranoid_confirmation(game, negated, opts, op));
+    case "pickup_types":
+        return status(optfn_pickup_types(game, negated, op));
+    case "packorder":
+        return op ? status(change_inv_order(op)) : optn_silenterr;
+    case "scores":
+        return op ? optfn_scores(negated ? '' : op) : missing();
+    case "number_pad": {
+        if (op && negated)
+            return both();
+        if (op && (number < -1 || number > 4 || (number === 0 && op[0] !== '0')))
+            return unknown("Illegal");
+        iflags.num_pad = op ? number > 0 : !negated;
+        /* 1: German keyboard with y and z swapped, or PC Hack compatibility;
+           2: phone keypad layout */
+        iflags.num_pad_mode = !op ? 0 : { '-1': 1, 2: 1, 3: 2, 4: 3 }[number] ?? 0;
+        reset_commands(false);
+        return optn_ok;
+    }
+    case "msg_window":
+        if (op && negated)
+            return both();
+        if (op && !"scfr".includes(first))
+            return unknown();
+        iflags.prevmsg_window = first || (negated ? 's' : 'f');
+        return optn_ok;
+    case "menustyle": {
+        if (!op && !negated && opts.length > 5)
+            return missing();
+        const style = { n: MENU_TRADITIONAL, t: MENU_TRADITIONAL, c: MENU_COMBINATION, f: MENU_FULL,
+                        p: MENU_PARTIAL }[first || (negated ? 'n' : 'f')];
+        if (style === undefined)
+            return unknown();
+        flags.menu_style = style;
+        return optn_ok;
+    }
+    case "runmode": {
+        const mode = negated ? 0 : ["teleport", "run", "walk", "crawl"].findIndex(
+            m => op && m.startsWith(op.toLowerCase())); /* RUN_TPORT .. RUN_CRAWL */
+        if (mode < 0 && op)
+            return unknown();
+        if (mode < 0) {
+            config_error_add("Value is mandatory for runmode");
+            return optn_silenterr;
+        }
+        flags.runmode = mode;
+        return optn_ok;
+    }
+    case "pickup_burden": {
+        /* Unencumbered, Burdened, streSsed, straiNed, OverTaxed, overLoaded */
+        const burden = { u: 0, b: 1, s: 2, n: 3, o: 4, t: 4, l: 5 }[first];
+        if (!op)
+            return missing();
+        if (burden === undefined)
+            return unknown();
+        flags.pickup_burden = burden;
+        return optn_ok;
+    }
+    case "sortloot":
+        if (!op)
+            return missing();
+        if (!"nlf".includes(first))
+            return unknown();
+        flags.sortloot = first;
+        return optn_ok;
+    case "sortdiscoveries": {
+        if (!op)
+            missing();
+        const how = negated ? 'o' : { 0: 'o', 1: 's', 2: 'c', 3: 'a', o: 'o', s: 's', c: 'c', a: 'a' }[first];
+        if (how === undefined)
+            return op ? unknown() : optn_silenterr;
+        flags.discosort = how;
+        return optn_ok;
+    }
+    case "sortvanquished": {
+        if (!op)
+            missing();
+        const how = negated ? 0 : op ? Math.max("tdaACcnz".indexOf(op[0]), "01234567".indexOf(op[0])) : -1;
+        if (how < 0)
+            return op ? unknown() : optn_silenterr;
+        flags.vanq_sortmode = how;
+        return optn_ok;
+    }
+    case "whatis_coord":
+        if (!op && !negated)
+            return missing();
+        if (!negated && !"ncfms".includes(first))
+            return unknown();
+        iflags.getpos_coords = negated ? 'n' : first;
+        return optn_ok;
+    case "whatis_filter":
+        if (!op && !negated)
+            return missing();
+        if (!negated && !"nva".includes(first))
+            return unknown();
+        iflags.getloc_filter = negated ? 0 : "nva".indexOf(first);
+        return optn_ok;
+    case "pile_limit":
+        if (op && negated)
+            return both();
+        if (!op && !negated)
+            missing();
+        flags.pile_limit = negated ? 0 : (!op || number < 0) ? PILE_LIMIT_DFLT : number;
+        return optn_ok;
+    case "msghistory":
+        if (op && negated)
+            return both();
+        if (!op && !negated)
+            missing();
+        else
+            iflags.msg_history = negated ? 0 : number;
+        return optn_ok;
+    case "menu_headings": {
+        if (op && negated)
+            return both();
+        const style = op ? color_attr_parse_str(op)
+                         : { color: NO_COLOR, attr: negated ? ATR_NONE : ATR_INVERSE };
+        if (!style)
+            return optn_silenterr;
+        iflags.menu_headings = style;
+        return optn_ok;
+    }
+    case "menu_objsyms": {
+        let how = negated ? 0 : /^use_menu_glyphs/.test(opts) ? 2 : 1;
+        if (!negated && /^\d/.test(op)) {
+            if (number >= objsymvals.length)
+                return unknown("Illegal");
+            how = number;
+        } else if (!negated && op) {
+            /* a prefix of the name; "one-or-the-other" is an alternate for 5 */
+            how = Math.max(0, objsymvals.findIndex((nam, i) =>
+                !strncmpi(nam, op, op.length >= 4 ? op.length : nam.length)
+                || (i === 5 && !strncmpi("one-or-the-other", op, 16))));
+        }
+        iflags.menuobjsyms = how;
+        iflags.menu_head_objsym = (how & 1) !== 0;
+        return optn_ok;
+    }
+    case "menuinvertmode":
+        if (op && (number < 0 || number > 2))
+            return unknown("Illegal");
+        if (op)
+            iflags.menuinvertmode = number;
+        return optn_ok;
+    case "petattr": {
+        if (op && negated)
+            return both();
+        if (!op && !negated)
+            missing();
+        const attr = op ? match_str2attr(op, false) : negated ? ATR_NONE : iflags.wc2_petattr;
+        if (attr === -1)
+            return unknown("Unknown", opts);
+        iflags.wc2_petattr = attr;
+        iflags.wc_hilite_pet = attr !== ATR_NONE;
+        game.opt_need_redraw = true;
+        return optn_ok;
+    }
+    case "perminv_mode": {
+        if (op && negated)
+            return both();
+        if (!op && !negated)
+            return missing();
+        /* also accept '0'..'8'; an unknown mode counts as "none" */
+        const mode = op ? Object.keys(perminv_modes).find(
+            i => perminv_modes[i].slice(0, 2).some(p => !strncmpi(op, p, op.length)) || op[0] === i) : 0;
+        if (mode === undefined)
+            unknown();
+        iflags.perminv_mode = +(mode ?? 0);
+        iflags.perm_invent = iflags.perminv_mode !== 0; /* "none" means perm_invent is off */
+        return optn_ok;
+    }
+    case "statushilites":
+        iflags.hilite_delta = negated ? 0 : !op ? 3 : (number < 0) ? 1 : number;
+        return optn_ok;
+    case "hilite_status":
+        if (op && negated) {
+            clear_status_hilites();
+            return optn_ok;
+        }
+        if (!op) {
+            config_error_add("Value is mandatory for hilite_status");
+            return optn_silenterr;
+        }
+        return status(parse_status_hl1(op));
+    case "statuslines": {
+        if (negated)
+            both();
+        else if (!op)
+            missing();
+        const lines = negated ? 2 : number;
+        if (lines !== 2 && lines !== 3) {
+            config_error_add(`'statuslines:${op}' is invalid; must be 2 or 3`);
+            return optn_silenterr;
+        }
+        iflags.wc2_statuslines = lines;
+        game.opt_need_redraw = true;
+        return optn_ok;
+    }
+    case "suppress_alert": {
+        const version = op && get_feature_notice_ver(op);
+        if (!version)
+            return optn_ok;
+        if (version > 0x05000100) { /* this is 5.0.1 */
+            config_error_add(`suppress_alert=${op} Invalid reference to a future version ignored`);
+            return optn_ok;
+        }
+        flags.suppress_alert = version;
+        return optn_ok;
+    }
+    case "versinfo":
+        if (negated)
+            return both();
+        if (!op) {
+            missing();
+            config_error_add("'versinfo' requires a value; defaulting to 1");
+            return optn_silenterr;
+        }
+        if (number < 1 || number > 7) {
+            config_error_add("'versinfo' must be one of 1, 2, 4, or the sum of two or all three of those");
+            return optn_silenterr;
+        }
+        flags.versinfo = number;
+        return optn_ok;
+    case "symset": case "roguesymset": {
+        const field = name === "symset" ? "symset_name" : "rogue_symset_name";
+        if (!op)
+            return optn_silenterr;
+        const known = symbol_sets.some(set => !strcmpi(set.name, op)) || !strncmpi(op, "default", 7);
+        game[field] = known ? op : null;
+        if (!known) {
+            config_error_add(`Unable to load symbol set "${op}" from "symbols"`);
+            return optn_silenterr;
+        }
+        return optn_ok;
+    }
+    case "DECgraphics": case "IBMgraphics": {
+        if (negated)
+            return optn_ok;
+        const rogue_too = name === "IBMgraphics", rogue_set = game.rogue_symset_name;
+        if (rogue_too)
+            game.rogue_symset_name ||= "RogueIBM";
+        if (game.symset_name || (rogue_too && rogue_set)) {
+            config_error_add(`Failure to load symbol set ${rogue_too ? "RogueIBM" : name}`);
+            return optn_silenterr;
+        }
+        game.symset_name = name;
+        return optn_ok;
+    }
+    case "warnings": {
+        if (!op)
+            return missing();
+        const symbols = escapes(op);
+        assign_warnings(Array.from({ length: Math.min(WARNCOUNT, symbols.length) },
+                                   (_, i) => symbols.charCodeAt(i)));
+        return optn_ok;
+    }
+    case "windowtype":
+        if (!op)
+            return missing();
+        if (strcmpi(op, "tty"))
+            config_error_add(`Window type ${op} not recognized.  The only choice is: tty`);
+        return optn_ok;
+    case "soundlib": case "windowcolors":
+        return op ? optn_ok : missing();
+    case "mouse_support":
+        return (op && (number < 0 || number > 2 || (number === 0 && op[0] !== '0')))
+            ? unknown("Illegal") : optn_ok;
+    case "crash_email": case "crash_name":
+        if (!op)
+            return missing();
+        game[name] = op;
+        return optn_ok;
+    case "crash_urlmax":
+        if (!op)
+            return missing();
+        if (number < 75) {
+            config_error_add(`Invalid value ${number} for crash_urlmax.  Minimum value is 75.`);
+            return optn_silenterr;
+        }
+        game.crash_urlmax = number;
+        return optn_ok;
+    case "glyph": /* customizations aren't drawn */
+        return op ? (negated ? both() : optn_ok) : optn_silenterr;
+    case "cond_": {
+        const which = opts.length > 5 ? condtests.findIndex(({ useropt }) =>
+            match_optname(opts.slice(5), useropt, Math.min(4, useropt.length), false)) : -2;
+        if (which < 0) {
+            config_error_add(`Unknown condition option ${opts} (${-which})`);
+            return optn_err;
+        }
+        game.cond_enabled ||= condtests.map(ct => ct.enabled);
+        game.cond_enabled[which] = !negated;
+        return optn_ok;
+    }
+    case "font":
+        config_error_add(`Unknown font parameter '${opts}'`);
+        return optn_err;
+    }
+    if (Object.hasOwn(menu_commands, name)) { /* spcfn_misc_menu_cmd() */
+        if (!op) {
+            missing();
+        } else {
+            const key = txt2key(op);
+            if (illegal_menu_cmd_key(key))
+                return optn_silenterr;
+            add_menu_cmd_alias(key, menu_commands[name]);
+        }
+        return optn_ok;
+    }
+    if (word_options[name] && op && !negated
+        && !word_options[name].some(word => !strncmpi(op, word, word.length)))
+        return unknown();
+    if (/^(align_|map_mode|scroll_|tile_|vary_|font_(?!size))/.test(name)) {
+        if (negated && (op || !/^(scroll|tile|vary)_/.test(name)))
+            return both();
+        if (!op && !negated)
+            missing();
+    }
+    return optn_ok;
+}
+
+// C ref: version.c get_feature_notice_ver() -- "major.minor.patch" as
+// FEATURE_NOTICE_VER(), or 0
+function get_feature_notice_ver(str) {
+    const m = /^(\d*)\.(\d*)\.(.*)$/.exec(str);
+    return m ? (+m[1] * 0x1000000) + (+m[2] << 16) + ((parseInt(m[3], 10) || 0) << 8) : 0;
+}
+
+// C ref: options.c optfn_scores() do_set -- 5t[op] 5a[round] o[wn]
+function optfn_scores(op) {
+    const flags = game.flags;
+
+    flags.end_top = flags.end_around = 0, flags.end_own = false;
+    while (op) {
+        const [prefix, not, digits, letters] =
+            /^(!|no-?)?([0-9]*) *([A-Za-z]*) *\/?/i.exec(op);
+        const inum = not ? 0 : digits ? +digits : 1;
+
+        switch (letters[0]?.toLowerCase()) {
+        case 't':
+            flags.end_top = inum;
+            break;
+        case 'a':
+            flags.end_around = inum;
+            break;
+        case 'o':
+            flags.end_own = !!inum;
+            break;
+        case 'n': /* none */
+            flags.end_top = flags.end_around = 0, flags.end_own = false;
+            break;
+        default: {
+            const rest = op.replace(/^(!|no-?)?[0-9]* */i, "");
+            config_error_add(/^-[0-9]/.test(rest)
+                ? "Values for scores:top and scores:around must not be negative"
+                : `Unknown scores parameter '${rest}'`);
+            return optn_silenterr;
+        }
+        }
+        op = op.slice(prefix.length);
+    }
+    return optn_ok;
+}
+
+// C ref: options.c change_inv_order()
+/* missing characters in the new order are filled in at the end from the
+   current inv_order, except for gold, which is forced to be first if not
+   explicitly present; returns whether all of them are good */
+function change_inv_order(op) {
+    const old_order = inv_order(), order = op.includes(GOLD_SYM) ? [] : [COIN_CLASS];
+    let retval = true;
+
+    for (let i = 0; i < op.length; i++) {
+        const oc_sym = def_char_to_objclass(op[i]);
+        const problem = (oc_sym === MAXOCLASSES) ? `Not an object class '${op[i]}'`
+                        : !old_order.includes(oc_sym) ? `Object class '${op[i]}' not allowed`
+                          : op.includes(op[i], i + 1) ? `Duplicate object class '${op[i]}'`
+                            : null;
+        if (problem) {
+            config_error_add(problem);
+            retval = false;
+        } else {
+            order.push(oc_sym);
+        }
+    }
+    game.flags.inv_order = [...order, ...old_order.filter(oc => !order.includes(oc))];
+    return retval;
+}
+
+// C ref: options.c msgtype_parse_add() -- MSGTYPE=how "pattern"
+export function msgtype_parse_add(str) {
+    const m = /^\s*(\S{1,10})\s+"([^"]{1,255})/.exec(str);
+    if (!m) {
+        config_error_add("Malformed MSGTYPE");
+        return;
+    }
+    const type = msgtype_names.find(([nam]) => nam.startsWith(m[1].toLowerCase()));
+    if (!type)
+        config_error_add(`Unknown message type '${m[1]}'`);
+    else if (test_regex_pattern(m[2], "MSGTYPE regex error"))
+        game.plinemsg_types = [{ msgtype: type[1], pattern: m[2] }, ...(game.plinemsg_types || [])];
+}
+
+// C ref: options.c add_autopickup_exception()
+export function add_autopickup_exception(mapping) {
+    /* a quoted pattern, perhaps with a comment after it */
+    const quoted = /^"(?:([<>])(?=[^"]))?([^"]+)"?\s*(#|$)/.exec(mapping);
+
+    if (!quoted) {
+        config_error_add("syntax error in AUTOPICKUP_EXCEPTION");
+        return;
+    }
+    const [, prefix, pattern] = quoted;
+    if (test_regex_pattern(pattern, "regex error in AUTOPICKUP_EXCEPTION"))
+        game.apelist = { pattern, grab: prefix === '<', next: game.apelist ?? null };
+}
+
+// C ref: options.c test_regex_pattern()
+export function test_regex_pattern(str, errmsg) {
+    const { error } = regex_compile(str);
+
+    if (error)
+        config_error_add(`${errmsg}: ${error}`);
+    return !error;
+}
 
 // C ref: options.c string_for_opt()
-/* the value part of "name:value" or "name=value" (C returns a pointer
-   into 'opts'); empty_optstr if there isn't one */
+/* the value part of "name:value" or "name=value"; '' if there isn't one,
+   which is a mistake unless it's optional */
 function string_for_opt(opts, val_optional) {
-    let colon = opts.indexOf(':');
-    const equals = opts.indexOf('=');
-    if (colon < 0 || (equals >= 0 && equals < colon))
-        colon = equals;
+    const colon = opts.search(/[:=]/);
 
     if (colon < 0 || colon + 1 >= opts.length) {
         if (!val_optional)
-            throw new Error('string_for_opt(): config_error_add() not ported yet');
+            config_error_add(`Missing parameter for '${opts}'`);
         return empty_optstr;
     }
     return opts.slice(colon + 1);
 }
+
+
+/* C ref: options.c empty_optstr -- string_for_opt()'s "no value" result */
+const empty_optstr = '';
+
 
 // C ref: options.c nmcpy()
 /* copy up to maxlen-1 characters; treat comma as alternate end of 'src'
@@ -3480,15 +3331,6 @@ function nmcpy(src, maxlen) {
     return src.slice(0, i);
 }
 
-// C ref: options.c optfn_fruit() -- do_set from the config file
-// (go.opt_initial is TRUE while it is read)
-export function optfn_fruit_initial(negated, opts) {
-    const save_initial = game.opt_initial;
-
-    game.opt_initial = true;
-    optfn_fruit(null, do_set, negated, opts, null);
-    game.opt_initial = save_initial;
-}
 
 // C ref: options.c optfn_fruit()
 function optfn_fruit(o, req, negated, opts, op) {
@@ -3501,7 +3343,8 @@ function optfn_fruit(o, req, negated, opts, op) {
         op = string_for_opt(opts, negated || !game.opt_initial);
         if (negated) {
             if (op !== empty_optstr) {
-                throw new Error('optfn_fruit(): bad_negation() not ported yet');
+                bad_negation("fruit", true);
+                return optn_err;
             }
             op = empty_optstr;
         } else {
@@ -3521,7 +3364,8 @@ function optfn_fruit(o, req, negated, opts, op) {
                         forig = fruit_from_name(game.pl_fruit, false, null);
 
                     if (!forig && fnum.v >= 100) {
-                        throw new Error('optfn_fruit(): config_error_add() not ported yet');
+                        config_error_add("Doing that so many times isn't very fruitful.");
+                        return optn_ok;
                     }
                 }
             }
@@ -3876,7 +3720,7 @@ async function optfn_pickup_types_set(o, negated, opts, op) {
         }
     }
     if (negated)
-        throw new Error('optfn_pickup_types(): bad_negation() not ported yet');
+        return bad_negation(o.name, true);
     op = op.replace(/^ +/, '');
     if (op[0] !== 'a' && op[0] !== 'A') {
         let badopt = false;
@@ -3891,31 +3735,13 @@ async function optfn_pickup_types_set(o, negated, opts, op) {
         }
         if (badopt) {
             /* op has been advanced past the last symbol */
-            await config_error_add_interactive(
-                `Unknown ${o.name} parameter ''`);
+            config_error_add(`Unknown ${o.name} parameter ''`);
             return optn_err;
         }
     }
     return optn_ok;
 }
 
-// C ref: cfgfiles.c config_erradd() -- the !program_state.config_error_ready
-// case, reached when the player gives a bad value when prompted by the
-// interactive 'O' command (pline() then wait_synch(), a no-op for tty
-// with the map window up)
-async function config_error_add_interactive(buf) {
-    if (game.program_state?.config_error_ready) {
-        config_error_add(buf);
-        return;
-    }
-    if (!buf)
-        buf = "Unknown error";
-    /* if buf[] doesn't end in a period, exclamation point, or question
-       mark, we'll include a period (in the message, not appended to buf[]) */
-    const punct = ".!?".includes(buf[buf.length - 1]) ? "" : ".";
-    await pline(`${!game.iflags.window_inited ? "config_error_add: " : ""}${
-        buf}${punct}`);
-}
 
 // C ref: windows.c choose_classes_menu() -- a menu of object class
 // choices (category 1; the monster class menu, category 0, isn't used);

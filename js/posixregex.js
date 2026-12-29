@@ -36,6 +36,7 @@ function bracket_source(s, i) {
 /* returns { re } or { error: what regerror() says } */
 export function regex_compile(s) {
     let src = '', depth = 0;
+    const no_operand = { error: "repetition-operator operand invalid" };
 
     if (!s)
         return { error: "empty (sub)expression" };
@@ -56,6 +57,8 @@ export function regex_compile(s) {
             i += 2;
             continue;
         }
+        if ("*+?".includes(c) && (i === 0 || "(|".includes(s[i - 1]) && s[i - 2] !== '\\'))
+            return no_operand;
         if (c === '(')
             depth++;
         else if (c === ')' && --depth < 0)
@@ -68,7 +71,7 @@ export function regex_compile(s) {
     try {
         return { re: new RegExp(src) };
     } catch {
-        return { error: "repetition-operator operand invalid" };
+        return no_operand;
     }
 }
 

@@ -106,7 +106,8 @@ export function glyph_from_wire(w) {
     case 'nothing': return { ch: ' ', color: NO_COLOR, decgfx: false, nothing: true };
     case 'invisible monster': return { ch: 'I', color: NO_COLOR, decgfx: false, invisible: true };
     case 'warning':
-        return { ...def_warnsyms[w.level], decgfx: false, kind: 'warning' };
+        return { ch: game.warnsyms?.[w.level] ?? def_warnsyms[w.level].ch, color: def_warnsyms[w.level].color,
+                 decgfx: false, kind: 'warning' };
     case 'trap': return trap_to_glyph({ ttyp: trapType.get(w.trap) });
     case 'terrain': {
         const i = mapSymbol.get(w.symbol);

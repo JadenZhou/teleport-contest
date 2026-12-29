@@ -1,6 +1,7 @@
 // display.js — Map rendering and terminal output.
 // C ref: display.c — newsym, show_glyph, docrt, cls, flush_screen.
 
+import { update_status_hilites, field_look, condition_look } from './status_hilites.js';
 import { game } from './gstate.js';
 import { wseg_mon_at, worm_known, see_wsegs } from './worm.js';
 import { money_cnt } from './u_init.js';
@@ -30,7 +31,7 @@ import { HALLUC, Is_waterlevel, isok, IS_STWALL, DB_UNDER, DB_ICE, DB_LAVA, DB_M
          Is_knox_level, M_AP_NOTHING, M_AP_OBJECT, M_AP_MONSTER, M_AP_TYPE,
          PROT_FROM_SHAPE_CHANGERS, MCORPSENM, ACCESSIBLE } from './const.js';
 import { ROGUESET, Is_rogue_level, SYM_BOULDER, SYM_UNEXPLORED } from './const.js';
-import { SYM_OFF_P, SYM_OFF_O, SYM_OFF_M, SYM_OFF_X } from './symbols.js';
+import { SYM_OFF_P, SYM_OFF_O, SYM_OFF_M, SYM_OFF_X, current_symbol_set, chosen_symbol } from './symbols.js';
 import { visible_region_at, show_region } from './region.js';
 import { In_hell } from './dungeon.js';
 import { rn2_on_display_rng } from './rng.js';
@@ -125,6 +126,9 @@ export const def_r_oc_syms = [
 // '%' for stairs, def_r_oc_syms[] for objects, and no color (no
 // H_IBM symset handling)
 function rogue_cell_ch(ch, decgfx, kind, gid) {
+    const override = ov_showsym(kind, gid);
+    if (override)
+        return String.fromCharCode(override);
     if (kind === 'obj' && gid && gid.otyp !== undefined && gid.otyp !== null)
         return def_r_oc_syms[objects[gid.otyp].oc_class];
     if (gid && gid.cmapidx !== undefined && gid.cmapidx !== null) {
@@ -145,9 +149,8 @@ function rogue_cell_ch(ch, decgfx, kind, gid) {
 function terrain_glyph(loc, x, y) {
     const tg = terrain_glyph_dec(loc, x, y);
     if (tg.dec && !dec_symset())
-        /* the default symset doesn't color the branch wall variants */
         return { ch: tg.asc ?? DEF_CMAP_FOR_DEC[tg.ch] ?? tg.ch,
-                 color: tg.wall ? NO_COLOR : tg.color, dec: false,
+                 color: tg.wall && !current_symbol_set().colored_walls ? NO_COLOR : tg.color, dec: false,
                  cmap: tg.cmap, cmapidx: tg.cmapidx, altar: tg.altar };
     return { ch: tg.ch, color: tg.color, dec: tg.dec, cmap: tg.cmap,
              cmapidx: tg.cmapidx, altar: tg.altar };
@@ -225,7 +228,7 @@ export function cmap_to_glyph(sym) {
     }
     if (tg.dec && !dec_symset())
         tg = { ch: tg.asc ?? DEF_CMAP_FOR_DEC[tg.ch] ?? tg.ch,
-               color: tg.wall ? NO_COLOR : tg.color, dec: false };
+               color: tg.wall && !current_symbol_set().colored_walls ? NO_COLOR : tg.color, dec: false };
     return { ch: tg.ch, color: tg.color, decgfx: tg.dec, cmap: CMAP_NAMES[sym],
              cmapidx: sym };
 }
@@ -706,6 +709,7 @@ function wall_angle(lev) {
     return idx;
 }
 
+const S_engroom = 21, S_corr = 22, S_litcorr = 23, S_engrcorr = 24;
 /* C ref: defsym.h S_corr, S_litcorr; display.c map_glyphinfo(): when
    S_litcorr has the same symbol as S_corr (it does in the default and
    DECgraphics symsets) it is shown in CLR_WHITE to tell them apart.
@@ -890,6 +894,10 @@ export function show_glyph_cell(x, y, ch, color = NO_COLOR, decgfx = false, attr
         if (sym) {
             ch = sym_char(sym);
             decgfx = sym_decgfx(sym);
+            /* C ref: reset_glyphmap() -- white only tells lit corridors
+               from others when they look the same */
+            if (gid.cmapidx === S_litcorr && sym !== (chosen_symbol(S_corr) || 0x23))
+                color = CLR_GRAY;
         }
     }
     /* an extension's map description may give the bare terrain here
@@ -938,7 +946,7 @@ const CMAP_DEC = { 1: 'x', 2: 'q', 3: 'l', 4: 'k', 5: 'm', 6: 'j', 7: 'n', 8: 'v
     74: 'x', 75: 'q', 89: 'o', 91: 'x', 92: 'x', 94: 's', 97: 'o', 99: 'x', 101: 'x', 103: 's' };
 // The player's symbol for a cmap index
 function cmap_symbol(i) {
-    const sym = game.ov_primary_syms?.[i + SYM_OFF_P];
+    const sym = chosen_symbol(i + SYM_OFF_P);
     if (sym)
         return { ch: sym_char(sym), decgfx: sym_decgfx(sym) };
     return dec_symset() && CMAP_DEC[i] ? { ch: CMAP_DEC[i], decgfx: true }
@@ -988,24 +996,23 @@ function glyph_symidx(kind, gid) {
 
 // C ref: symbols.c switch_symbols(TRUE) / assign_graphics(PRIMARYSET) --
 // gs.showsyms[i] = go.ov_primary_syms[i] ? go.ov_primary_syms[i]
-// : gp.primary_syms[i]; this is the SYMBOLS= override of the glyph's
-// symbol (an nhsym), or 0 when it has none
+// : gp.primary_syms[i]; this is the glyph's symbol (an nhsym), or 0 when
+// it is the one the glyph comes with
 function ov_showsym(kind, gid) {
-    const ov = game.ov_primary_syms;
-    if (!ov)
-        return 0;
     const i = glyph_symidx(kind, gid);
-    return (i >= 0) ? ov[i] : 0;
+    return (i >= 0) ? chosen_symbol(i) : 0;
 }
 
-// C ref: wintty.c tty_print_glyph()/g_putch() -- with the DECgraphics
-// symset's H_DEC handling a symbol with the high bit set is drawn from the
-// DEC line-drawing set (as its low 7 bits); any other symbol as itself
+// C ref: wintty.c g_putch() -- a symbol with the high bit set is drawn from
+// the DEC line-drawing set, unless the terminal is to take it as it is; the
+// recorder drops the bit either way
 function sym_decgfx(sym) {
-    return !!(sym & 0x80) && dec_symset();
+    const { handling } = current_symbol_set();
+    return !!(sym & 0x80) && handling !== "IBM"
+        && !(game.iflags.wc_eight_bit_input && (handling !== "DEC" || (sym & 0x7f) < 0x60));
 }
 function sym_char(sym) {
-    return String.fromCharCode(sym_decgfx(sym) ? (sym & 0x7f) : sym);
+    return String.fromCharCode(sym & 0x7f);
 }
 
 // C ref: display.c map_glyphinfo(0, 0, glyph, 0U, &glyphinfo) -- the
@@ -1025,7 +1032,7 @@ export function menu_glyphinfo(glyph) {
     }
     /* termcap.c term_start_color(): hilites[] (gray as the default,
        black as dark gray with use_darkgray; nothing without use_color) */
-    return { ttychar: ch, color: tty_color(color) };
+    return { ttychar: ch, color: color === CLR_BLACK && shows_dark_gray() ? CLR_BLACK : tty_color(color) };
 }
 
 /* the glyph identity of two shown glyphs (show_glyph_cell() 'gid') */
@@ -1079,10 +1086,10 @@ function glyph_gid(glyph) {
 function tty_glyph_attr(loc) {
     /* the terminal grid has one number for dark gray and for no color; the
        Phase II screen format tells them apart, so mark dark gray cells */
-    const dark = (loc.disp_color === CLR_BLACK && tty_color(CLR_BLACK) === NO_COLOR
-                  && game.iflags?.wc_color !== false) ? ATTR_DARK_GRAY : 0;
+    const dark = loc.disp_color === CLR_BLACK && shows_dark_gray() ? ATTR_DARK_GRAY : 0;
     return dark | tty_glyph_inverse(loc);
 }
+const shows_dark_gray = () => game.iflags.wc2_darkgray !== false && game.iflags.wc_color !== false;
 export const ATTR_DARK_GRAY = 8; /* above terminal.js's ATR_ bits */
 function tty_glyph_inverse(loc) {
     if (loc.disp_attr)
@@ -1346,7 +1353,7 @@ function display_warning(mon) {
                                    : warning_of(mon);
 
         /* glyph = warning_to_glyph(wl) */
-        show_mon_or_warn(x, y, def_warnsyms[wl].ch, def_warnsyms[wl].color,
+        show_mon_or_warn(x, y, game.warnsyms?.[wl] ?? def_warnsyms[wl].ch, def_warnsyms[wl].color,
                          'warning');
     } else if (MATCH_WARN_OF_MON(mon)) {
         /* glyph = mon_to_glyph(mon, rn2_on_display_rng): what_mon() */
@@ -2045,7 +2052,8 @@ export function map_engraving(ep, show) {
     if (game.level.flags?.hero_memory)
         game.level.at(x, y).remembered_glyph = glyph;
     if (show)
-        show_glyph_cell(x, y, glyph.ch, glyph.color, glyph.decgfx, 0, 'engr');
+        show_glyph_cell(x, y, glyph.ch, glyph.color, glyph.decgfx, 0, 'engr', false,
+                        { cmapidx: glyph.ch === '#' ? S_engrcorr : S_engroom });
 }
 
 // C ref: display.c _map_location()
@@ -2692,7 +2700,8 @@ export function reglyph_darkroom() {
             }
         }
     /* gs.showsyms[S_darkroom] = showsyms[S_room] or the SYM_NOTHING blank:
-       darkroom_glyph() draws S_darkroom spots that way */
+       darkroom_glyph() and chosen_symbol() draw S_darkroom spots that way */
+    game.darkroom_sym_reset = false;
 }
 
 /* a terrain glyph in the remembered-glyph form (lev->glyph) */
@@ -3048,6 +3057,7 @@ function _statusLine1() {
     if (`${name} the ${role}`.length > 30)
         name = name.slice(0, Math.max(30 - ` the ${role}`.length, 16));
     let title = `${name} the ${role}`;
+    game.status_title = title;
     if (game.iflags.wc2_hitpointbar)
         title = hitpointbar_title(title);
     else
@@ -3081,9 +3091,6 @@ function hitpointbar_title(title) {
         : percent && Math.min(Math.max(Math.trunc(30 * percent / 100), 1), 29);
     return `[${bar}]`;
 }
-
-// The attribute of column c of the first status line
-const title_attr = c => (c >= 1 && c <= game.hpbar_length ? ATR_INVERSE : 0);
 
 // timeonly: botl.c stat_update_time() -- only BL_TIME is re-evaluated; the
 // tty status window renders every other field from the values it was given
@@ -3124,7 +3131,9 @@ function _statusLine2(timeonly = false) {
        symset */
     const goldsym = (game.currentgraphics === ROGUESET) ? '*' : '$';
     /* BL_GOLD .. BL_HUNGER: the fields between BL_LEVELDESC and BL_CAP */
-    const midpre = ` ${goldsym}:${Math.min(money_cnt(game.invent), 999999)} HP:${hpval}(${hpmax}) Pw:${u.uen || 0}(${u.uenmax || 0}) AC:${u.uac ?? 10} ${expr}`;
+    const upto = (n, most = 9999) => Math.min(n || 0, most);
+    const midpre = ` ${goldsym}:${upto(money_cnt(game.invent), 999999)} HP:${upto(hpval)}(${upto(hpmax)}) Pw:${
+        upto(u.uen)}(${upto(u.uenmax)}) AC:${u.uac ?? 10} ${expr}`;
     const mid = `${midpre}${tmmv}${hunger}`;
     /* BL_CAP: botl.c sends it to the window port only when its value
        changed since the previous bot(); tty_status_update() then stores
@@ -3137,9 +3146,10 @@ function _statusLine2(timeonly = false) {
         game.tty_enc_shrinklvl = 0;
     }
     const conds = status_conditions();
-    const extra = extra_status(); /* BL_WEAPON, BL_ARMOR, BL_TERRAIN */
+    const extra_fields = extra_status(); /* BL_WEAPON, BL_ARMOR, BL_TERRAIN */
+    const extra = Object.values(extra_fields).map(({ text }) => ` ${text}`).join('');
     const vers = game.flags.showvers ? ` ${status_version()}` : ''; /* BL_VERS */
-    game.tty_st2_fields = { align: align_str(), leveldesc, midpre, hunger, conds, extra, vers };
+    game.tty_st2_fields = { align: align_str(), leveldesc, midpre, hunger, conds, extra, extra_fields, vers };
     if (StatusRows() === 3)
         return threeline_rows(game.tty_st2_fields, tmmv);
     return make_things_fit(leveldesc, mid, game.tty_st2_fields);
@@ -3268,7 +3278,7 @@ const STAT_ENC = ENCVALS[0];
 /* C ref: botl.c conditions[] -- ranking and txt1, txt2, txt3 (the texts
    for cond_shrinklvl 0..2), in bl_* order; condtests[] (botl.js) holds
    the matching enabled flags */
-const STAT_CONDITIONS = [
+export const STAT_CONDITIONS = [
     [20, ["Bare", "Bar", "Bh"]], [10, ["Blind", "Blnd", "Bl"]],
     [20, ["Busy", "Bsy", "By"]], [10, ["Conf", "Cnf", "Cf"]],
     [10, ["Deaf", "Def", "Df"]], [15, ["Iron", "Irn", "Fe"]],
@@ -3335,7 +3345,7 @@ function status_conditions() {
     }
     test[bl_blind] = Blind();
     test[bl_conf] = !!(P(CONFUSION).intrinsic || P(CONFUSION).extrinsic);
-    test[bl_deaf] = !!(P(DEAF).intrinsic || P(DEAF).extrinsic);
+    test[bl_deaf] = Deaf();
     test[bl_fly] = !!((P(FLYING).intrinsic || P(FLYING).extrinsic
                        || (u.usteed && (u.usteed.data.mflags1 & M1_FLY)))
                       && !P(FLYING).blocked);
@@ -3783,9 +3793,12 @@ function render_status(timeonly) {
     if (game.u && game.u.uhp !== -1) {
         const before = game._status_lines?.[0], bar = game.hpbar_length;
         const redraw_all = game.status_shown === false || !!game.disp_botlx;
+        const time_only = timeonly && !!game._status_lines;
         const st1 = (timeonly && game._status_lines) ? game._status_lines[0]
                                                      : _statusLine1();
-        game._status_lines = [st1, ..._statusLine2(timeonly && !!game._status_lines)];
+        game._status_lines = [st1, ..._statusLine2(time_only)];
+        update_status_hilites(time_only ? { time: { value: game.moves } } : status_field_values());
+        game.status_cell_looks = game._status_lines.map(status_cell_looks);
         game.status_shown = true;
         if (display?.grid) {
             const shared = status_shares_row();
@@ -3803,13 +3816,14 @@ function put_changed_fields(display, before, line, redraw_all, redraw_title) {
     const plain = l => l.replace(/\x1b\[(\d+)C/g, (m, n) => ' '.repeat(+n));
     const fields = l => plain(l).split(/(?= (?:St|Dx|Co|In|Wi|Ch):)/);
     const row = display.rows - StatusRows();
-    const old = before ? fields(before) : [];
+    const old = before ? fields(before) : [], looks = game.status_cell_looks[0];
     let x = 0, oldx = 0;
 
     fields(line).forEach((text, i) => {
         const moved = x !== oldx || text.length !== old[i]?.length;
         if (redraw_all || moved || text !== old[i] || (redraw_title && i === 0))
-            [...text].forEach((ch, c) => display.setCell(x + c, row, ch, NO_COLOR, title_attr(x + c)));
+            [...text].forEach((ch, c) => display.setCell(x + c, row, ch, looks[x + c]?.color ?? NO_COLOR,
+                                                         looks[x + c]?.attr ?? 0));
         x += text.length;
         oldx += old[i]?.length ?? 0;
     });
@@ -3818,14 +3832,89 @@ function put_changed_fields(display, before, line, redraw_all, redraw_title) {
             display.setCell(c, row, ' ', NO_COLOR, 0);
 }
 
+// C ref: botl.c bot_via_windowport() -- what the highlight rules look at:
+// the fields that are shown, with their value or text
+function status_field_values() {
+    const { u, flags } = game, Upolyd = (u.umonnum !== u.umonster), number = value => ({ value: value || 0 });
+    const { leveldesc, hunger, extra_fields } = game.tty_st2_fields;
+    const cap = game.tty_enclev;
+
+    return {
+        title: { text: game.status_title }, strength: number(ACURR(A_STR)), dexterity: number(ACURR(A_DEX)),
+        constitution: number(ACURR(A_CON)), intelligence: number(ACURR(A_INT)), wisdom: number(ACURR(A_WIS)),
+        charisma: number(ACURR(A_CHA)), alignment: { text: align_str() },
+        "carrying-capacity": { value: cap, text: cap ? STAT_ENC[cap] : '' },
+        gold: number(money_cnt(game.invent)), power: number(u.uen), "power-max": number(u.uenmax),
+        ...(Upolyd ? { HD: number(mons[u.umonnum].mlevel) } : { "experience-level": number(u.ulevel) }),
+        "armor-class": number(u.uac), ...(flags.time && { time: number(game.moves) }),
+        hunger: { value: u.uhs, text: hunger }, "hitpoints-max": number(Upolyd ? u.mhmax : u.uhpmax),
+        hitpoints: number(Math.max(Upolyd ? u.mh : u.uhp, 0)), "dungeon-level": { text: leveldesc },
+        ...(flags.showexp && !Upolyd && { experience: number(u.uexp) }), ...extra_fields,
+    };
+}
+
+/* what each field looks like in a status line; the ones with a word for a
+   value are found by it */
+const field_patterns = {
+    strength: /St: ?\S+/, dexterity: /Dx:\S+/, constitution: /Co:\S+/, intelligence: /In:\S+/, wisdom: /Wi:\S+/,
+    charisma: /Ch:\S+/, gold: /(?<= )\S:\d+/, hitpoints: /HP:\d+/, "hitpoints-max": /(?<=HP:\d+)\(\d+\)/,
+    power: /Pw:-?\d+/, "power-max": /(?<=Pw:-?\d+)\(-?\d+\)/, "armor-class": /AC:\S+/, HD: /HD:\S+/,
+    "experience-level": /Xp:\d+/, experience: /(?<=Xp:\d+\/)\d+/, time: /T:\d+/,
+};
+
+// C ref: wintty.c render_status() -- the color and attributes of each column
+// of a status line that has any; the blanks between fields have none
+function status_cell_looks(line, row) {
+    const cells = [], text = line.replace(/\x1b\[(\d+)C/g, (m, n) => ' '.repeat(+n));
+    const { leveldesc = '', conds = [], extra_fields } = game.tty_st2_fields;
+    const paint = ({ color, attr }, from, length) => {
+        if (from >= 0 && (color !== NO_COLOR || attr))
+            for (let c = from; c < from + length; c++)
+                cells[c] = { color, attr };
+    };
+    const paint_word = (look, words, from = 0) => {
+        const found = words.map(w => w.trim()).find(w => w && ` ${text} `.indexOf(` ${w} `, from) >= 0);
+        const at = found ? ` ${text} `.indexOf(` ${found} `, from) : -1;
+        paint(look, at, found?.length);
+        return at;
+    };
+
+    if (row === 0) {
+        const { color } = field_look("hitpoints");
+        if (game.iflags.wc2_hitpointbar)
+            paint({ color, attr: ATR_INVERSE }, 1, game.hpbar_length);
+        else
+            paint(field_look("title"), 0, Math.max(game.status_title.length, 30));
+    }
+    for (const [field, pattern] of Object.entries(field_patterns)) {
+        const m = pattern.exec(row ? text : ' '.repeat(30) + text.slice(30));
+        if (m)
+            paint(field_look(field), m.index, m[0].length);
+    }
+    const after_title = row ? 0 : 30;
+    paint_word(field_look("alignment"), [align_str()], after_title);
+    if (row) {
+        paint_word(field_look("dungeon-level"), [leveldesc, leveldesc.replace("Dlvl:", "Dl:")]);
+        paint_word(field_look("hunger"), [game.tty_st2_fields.hunger]);
+        paint_word(field_look("carrying-capacity"), [game.tty_capval]);
+        for (const [field, value] of Object.entries(extra_fields))
+            paint_word(field_look(field), [value.text]);
+        for (const c of conds)
+            paint_word(condition_look(c), STAT_CONDITIONS[c][1]);
+    }
+    return cells;
+}
+
 // Draw the 2 or 3 composed status lines on the bottom rows
 function put_status_lines(display, first = 0) {
     (game._status_lines || ['', '']).forEach((line, r, lines) => {
         if (r < first)
             return;
         const text = line.replace(/\x1b\[(\d+)C/g, (m, n) => ' '.repeat(+n));
+        const looks = game.status_cell_looks?.[r] ?? [];
         for (let c = 0; c < display.cols; c++)
-            display.setCell(c, display.rows - lines.length + r, text[c] ?? ' ', NO_COLOR, r ? 0 : title_attr(c));
+            display.setCell(c, display.rows - lines.length + r, text[c] ?? ' ', looks[c]?.color ?? NO_COLOR,
+                            looks[c]?.attr ?? 0);
     });
 }
 

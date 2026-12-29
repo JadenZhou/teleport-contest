@@ -59,7 +59,7 @@ function observedCell({ ch, color, attr }) {
     if (ch === ' ' && !(attr & VISIBLE_ON_BLANK))
         return { ch, color: 'default', attr: 0 };
     const isDefault = color === NO_COLOR || color < 0 || color > 15;
-    if (attr & ATTR_DARK_GRAY)
+    if (attr & ATTR_DARK_GRAY || color === 0 /* CLR_BLACK */)
         return { ch, color: 8, attr: attr & 7 };
     return { ch, color: isDefault ? 'default' : color, attr: attr & 7 };
 }

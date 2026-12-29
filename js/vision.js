@@ -3,6 +3,7 @@
 // mimics, underwater, blindness, or pit handling.
 // Contestants should port the full vision.c for complete parity.
 
+import { notice_all_mons } from './hack.js';
 import { game } from './gstate.js';
 import { BLINDED, SEE_INVIS, TEMP_LIT, TT_PIT } from './const.js';
 import { do_light_sources } from './light.js';
@@ -1053,6 +1054,7 @@ export function vision_recalc(control = 0) {
 
     game._viz_rmin = next_rmin;
     game._viz_rmax = next_rmax;
+    notice_all_mons();
 }
 
 // C ref: cansee(x, y)

@@ -13,9 +13,8 @@ import { game, resetGame } from './gstate.js';
 import { initRng, enableRngLog, getRngLog } from './rng.js';
 import { pushKey, nhgetch } from './input.js';
 import { early_init, newgame, moveloop_preamble, moveloop_core, maybe_do_tutorial } from './allmain.js';
-import { optfn_boulder_set, optfn_fruit_initial } from './options.js';
-import { parseNethackrc, set_playmode, parsebindings,
-         initoptions_init_defaults, fruitadd } from './options.js';
+import { set_playmode, initoptions_init_defaults, fruitadd } from './options.js';
+import { read_config_file, show_config_output, rcfile_mention_decor } from './cfgfiles.js';
 import { reset_commands, update_rest_on_space } from './cmd.js';
 import { wd_message } from './sys.js';
 import { plnamesuffix } from './role.js';
@@ -27,9 +26,8 @@ import { dorecover } from './restore.js';
 import { GameDisplay } from './game_display.js';
 import { InMemoryStorage } from './storage.js';
 import { objects, OBJ_NAME, SLIME_MOLD } from './objects.js';
-import { LAST_PROP, PRIMARYSET } from './const.js';
-import { init_ov_primary_symbols, parsesymbols } from './symbols.js';
-import { rcfile_mention_decor } from './allmain.js';
+import { LAST_PROP, ROLE_NONE, PL_NSIZ } from './const.js';
+import { init_ov_primary_symbols } from './symbols.js';
 import { init_extensions, list_modules, load_extensions } from './ext_host.js';
 
 // ── NethackGame ──
@@ -90,6 +88,21 @@ function captureScreen(term) {
     for (const cell of marked)
         cell.ch = ' ';
     return marked.length ? out.replaceAll(ROW_END, ' ') : out;
+}
+
+// The game is started as "nethack -u <name>" with the first name in an
+// OPTIONS line of the options file; the command line is read after the file,
+// so NAME= and later names lose to it.
+function name_on_command_line(nethackrc) {
+    for (const line of nethackrc.split(/\r?\n/)) {
+        const [, list = ''] = /^\s*OPTIONS ?=(.*)$/i.exec(line) ?? [];
+        for (const item of list.split(',')) {
+            const [, name] = /^\s*name:(.*)$/i.exec(item) ?? [];
+            if (name !== undefined)
+                return name.trim().slice(0, PL_NSIZ - 1);
+        }
+    }
+    return '';
 }
 
 export class NethackGame {
@@ -189,95 +202,6 @@ export class NethackGame {
         if (this._storage)
             g.mockStorage = this._storage;
 
-        // Parse nethackrc (sets flags.initrole, initrace, initgend,
-        // initalign and female as options.c does)
-        const opts = parseNethackrc(this._nethackrc);
-        init_extensions(this._modules, opts.mods);
-        /* whoami(): the JS port has no login name to fall back on, so a
-           game without OPTIONS=name asks "Who are you?" */
-        g.plname = opts.name || '';
-        /* C ref: options.c initoptions_init() -- every boolean option's
-           default (optlist.h) and the other option defaults, then what
-           the config file set */
-        const dflt = initoptions_init_defaults();
-        g.flags = { ...dflt.flags, verbose: true, legacy: true, acoustics: true,
-                    tutorial: true, safe_dog: true, autoopen: true,
-                    pickup_thrown: true, ...opts.flags };
-        g.iflags = { ...dflt.iflags, ...opts.iflags };
-        /* C ref: options.c initoptions_finish() --
-           disregard_this_option(opt_mention_decor): defer this */
-        g.rc_mention_decor = opts.flags?.mention_decor;
-        g.flags.mention_decor = dflt.flags.mention_decor;
-        g.a11y = { ...dflt.a11y, ...opts.a11y };
-        /* petname_optfn(): gc.catname, gd.dogname, gh.horsename */
-        if (opts.horsename !== undefined) g.horsename = opts.horsename;
-        if (opts.catname !== undefined) g.catname = opts.catname;
-        if (opts.dogname !== undefined) g.dogname = opts.dogname;
-        g.pl_character = opts.pl_character || '';
-        /* the fixed clock calendar.c getlt() reads */
-        g.datetime = this._datetime;
-        g.tzOffset = this._tzOffset;
-        /* symset option (options.c optfn_symset); the default is the
-           plain ASCII symbol set */
-        g.symset_name = opts.symset || null;
-        g.pl_race = opts.pl_race || '';
-        if (opts.preferred_pet) g.preferred_pet = opts.preferred_pet;
-        if (opts.tutorial_set) g.tutorial_set_in_config = true;
-        /* opt_set_in_config[]: for duplicate_opt_detection() */
-        g.opt_set_in_config_names = (opts.set_in_config || [])
-            .filter(n => n !== 'mention_decor'); /* (deferred) */
-        /* C ref: options.c initoptions_init() -- set up the command
-           parsing; then the config file's BIND= lines (parsebindings()) */
-        reset_commands(true); /* init */
-        for (const b of opts.bindings || []) {
-            if (typeof b === 'string') {
-                parsebindings(b);
-            } else { /* optfn_number_pad(): reset_commands(FALSE) */
-                g.iflags.num_pad = b.num_pad;
-                g.iflags.num_pad_mode = b.num_pad_mode;
-                reset_commands(false);
-            }
-        }
-        /* C ref: options.c initoptions_init() -- init_ov_primary_symbols(),
-           then the config file's SYMBOLS= lines: cfgfiles.c
-           cnf_line_SYMBOLS() -- parsesymbols(bufp, PRIMARYSET), then
-           switch_symbols(TRUE) (display.js reads the overrides when it
-           shows a glyph) */
-        init_ov_primary_symbols();
-        for (const s of opts.symbols || []) {
-            if (typeof s === 'object') { /* OPTIONS=boulder:c */
-                optfn_boulder_set(s.boulder);
-                continue;
-            }
-            if (!parsesymbols(s, PRIMARYSET))
-                throw new Error("cnf_line_SYMBOLS(): config_error_add(\"Error in SYMBOLS definition '%s'\") not ported yet");
-        }
-        /* C ref: options.c initoptions_finish() -- update_rest_on_space()
-           after the key bindings */
-        update_rest_on_space();
-        /* C ref: files.c configfile -- the options file's pathname */
-        g.configfile = this._configfile;
-
-        // Initialize hero struct (zeroed again by u_init_misc()); C's u is a
-        // zeroed static, so the property table reads as all zero until then
-        g.u = { ux: 0, uy: 0, ux0: 0, uy0: 0, uz: { dnum: 0, dlevel: 0 },
-                uprops: Array.from({ length: LAST_PROP + 1 },
-                                   () => ({ extrinsic: 0, intrinsic: 0, blocked: 0 })),
-                uroleplay: { ...dflt.uroleplay, ...opts.uroleplay } };
-        g.context = { move: 0 };
-        /* C ref: decl.c -- hero_seq starts at 1L << 3 (moves*8 + n, moves 1) */
-        g.hero_seq = 1 << 3;
-        g.program_state = {};
-        /* C ref: options.c initoptions_init() -- default fruit name;
-           initoptions_finish() -- fruitadd(pl_fruit) */
-        g.pl_fruit = "slime mold";
-        g.ffruit = null;
-        /* the config file's fruit option (optfn_fruit() with opt_initial) */
-        if (opts.fruit)
-            optfn_fruit_initial(opts.fruit.negated, opts.fruit.opts);
-        fruitadd(g.pl_fruit, null);
-        g.moves = 0; /* C: svm.moves stays 0 until u_init_role() sets it to 1 */
-
         // Initialize PRNG
         initRng(this._seed);
         enableRngLog();
@@ -290,6 +214,49 @@ export class NethackGame {
 
         // Install capture hook
         this._installCaptureHook();
+
+        /* the fixed clock calendar.c getlt() reads */
+        g.datetime = this._datetime;
+        g.tzOffset = this._tzOffset;
+
+        // Initialize hero struct (zeroed again by u_init_misc()); C's u is a
+        // zeroed static, so the property table reads as all zero until then
+        const dflt = initoptions_init_defaults();
+        g.u = { ux: 0, uy: 0, ux0: 0, uy0: 0, uz: { dnum: 0, dlevel: 0 },
+                uprops: Array.from({ length: LAST_PROP + 1 },
+                                   () => ({ extrinsic: 0, intrinsic: 0, blocked: 0 })),
+                uroleplay: dflt.uroleplay };
+        g.context = { move: 0 };
+        /* C ref: decl.c -- hero_seq starts at 1L << 3 (moves*8 + n, moves 1) */
+        g.hero_seq = 1 << 3;
+        g.program_state = {};
+        g.moves = 0; /* C: svm.moves stays 0 until u_init_role() sets it to 1 */
+
+        /* C ref: options.c initoptions_init() -- the defaults */
+        g.flags = { initrole: ROLE_NONE, initrace: ROLE_NONE, initgend: ROLE_NONE, initalign: ROLE_NONE,
+                    ...dflt.flags };
+        g.iflags = dflt.iflags;
+        g.a11y = dflt.a11y;
+        /* whoami(): the JS port has no login name to fall back on, so a
+           game without OPTIONS=name asks "Who are you?" */
+        g.plname = g.pl_character = g.pl_race = '';
+        g.symset_name = null;
+        g.pl_fruit = "slime mold";
+        g.ffruit = null;
+        init_ov_primary_symbols();
+        reset_commands(true); /* init */
+        /* C ref: files.c configfile -- the options file's pathname */
+        g.configfile = this._configfile;
+        init_extensions(this._modules);
+        g.config_text = this._nethackrc;
+        g.options_heeded = "not mention_decor"; /* until the tutorial is over */
+        read_config_file();
+        g.options_heeded = null;
+        g.plname = name_on_command_line(this._nethackrc);
+        /* C ref: options.c initoptions_finish() */
+        fruitadd(g.pl_fruit, null);
+        update_rest_on_space();
+        await show_config_output();
 
         /* now we can set up window system */
         tty_init_nhwindows();
@@ -356,7 +323,7 @@ export class NethackGame {
         if (!resuming)
             await maybe_do_tutorial();
         /* process one deferred option post-tutorial */
-        rcfile_mention_decor();
+        await rcfile_mention_decor();
     }
 
     _installCaptureHook() {

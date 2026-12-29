@@ -11,9 +11,10 @@
 // the contest Terminal (game.nhDisplay) cell by cell; termcap
 // (term_start_attr() &c) is reduced to the inverse-video attribute.
 
+import { map_menu_cmd } from './options.js';
 import { game } from './gstate.js';
 import { nhgetch } from './input.js';
-import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD } from './terminal.js';
+import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD, CLR_BLACK } from './terminal.js';
 import {
     NHW_MESSAGE, NHW_STATUS, NHW_MAP, NHW_MENU, NHW_TEXT, NHW_BASE, WIN_ERR,
     PICK_NONE, PICK_ONE, PICK_ANY, MENU_ITEMFLAGS_SELECTED,
@@ -27,7 +28,7 @@ import { row_refresh, bot, flush_screen, pline, docrt, dec_cell_char,
     StatusRows, hidden_by_msgtype,
          decode_mixed, a11y_msg_prefix, flush_deferred_plines } from './display.js';
 import { vision_recalc } from './vision.js';
-import { extcmds_match, readchar as core_readchar, key2txt } from './cmd.js';
+import { extcmds_match, readchar as core_readchar, key2txt, extcmd_via_menu } from './cmd.js';
 import { extcmdlist, ECM_NOFLAGS, ECM_IGNOREAC, ECM_EXACTMATCH } from './func_tab.js';
 import { nh_terminate } from './save.js';
 import { select_extensions } from './ext_host.js';
@@ -90,7 +91,7 @@ function term_end_attr(/*attr*/) { tty().attrs = ATR_NONE; }
 // C ref: termcap.c term_start_color(), term_end_color()
 /* hilites[CLR_GRAY] and hilites[NO_COLOR] are the empty string */
 function term_start_color(color) {
-    tty().color = (color === CLR_GRAY) ? NO_COLOR : color;
+    tty().color = (color === CLR_GRAY || (color === CLR_BLACK && !game.iflags.wc2_darkgray)) ? NO_COLOR : color;
 }
 function term_end_color() { tty().color = NO_COLOR; }
 
@@ -174,6 +175,7 @@ export function tty_init_nhwindows() {
     g.ttyDisplay = { rows: 24, cols: 80, curx: 0, cury: 0, toplin: TOPLINE_EMPTY,
                      inread: 0, inmore: 0, dismiss_more: 0, attrs: ATR_NONE, lastwin: WIN_ERR };
     g.tty_wins = [];
+    g.iflags.msg_history = Math.min(Math.max(g.iflags.msg_history, 20), 60); /* tty_create_nhwindow() */
 
     /* set up the default windows */
     g.BASE_WINDOW = tty_create_nhwindow(NHW_BASE);
@@ -1671,7 +1673,8 @@ function ext_cmd_getlin_hook(base) {
  * stop when we have found enough characters to make a unique command.
  */
 export async function tty_get_ext_cmd() {
-    /* iflags.extmenu is off by default */
+    if (game.iflags.extmenu)
+        return await extcmd_via_menu();
     game.suppress_history = true;
     const extcmd_char = '#'; /* extcmd_initiator() */
     let buf = await hooked_tty_getlin(extcmd_char,
@@ -2130,6 +2133,15 @@ async function xwaitforspace(s) {
     }
 }
 
+// C ref: wintty.c tty_wait_synch(), getret() -- before there are windows: the
+// lines that were printed stay until return dismisses them
+export async function early_wait_synch() {
+    let c;
+    do /* iflags.cbreak isn't set yet: only return will do */
+        c = await nhgetch();
+    while (c !== 10 && c !== 13);
+}
+
 // C ref: wintty.c dmore()
 async function dmore(cw, s) {
     const prompt = cw.morestr ? cw.morestr : defmorestr;
@@ -2400,11 +2412,8 @@ async function process_menu_window(window, cw) {
             /* explicit menu selection; don't override it if it also
                happens to match a mapped menu command */
             explicit = true;
-        /* map_menu_cmd(): no menu command remapping is configured */
-
-        if (explicit) {
-            morc = really_morc;
-        }
+        if (!explicit && morc)
+            morc = map_menu_cmd(morc);
         if (!explicit && morc >= '0' && morc <= '9' && morc.length === 1) {
             /* special case: '0' is also the default ball class;
                some menus use digits as potential group accelerators

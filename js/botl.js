@@ -141,8 +141,7 @@ export function max_rank_sz() {
 }
 
 /* C ref: botl.c condtests[CONDITION_COUNT] -- useropt, opt_in or out,
-   enabled; the default value for enabled is !opt_in (status condition
-   option changes aren't ported, so this keeps the defaults) */
+   enabled; the default value for enabled is !opt_in */
 const opt_in = 1, opt_out = 0; /* C ref: flag.h */
 export const condtests = [
     { useropt: "barehanded",  opt: opt_in,  enabled: false },
@@ -336,20 +335,20 @@ export function classify_terrain() {
     }
 }
 
-// C ref: botl.c bot_via_windowport() -- the optionally displayed fields,
-// each with the leading blank of its status_fieldfmt " %s"
+// C ref: botl.c bot_via_windowport() -- the optionally displayed fields and
+// their text; a rule sees a change of terrain by its number
 export function extra_status() {
     const { flags, iflags } = game;
-    let buf = '';
+    const shown = {};
 
     if (flags.weaponstatus)
-        buf += ` ${weapon_status()}`;
+        shown.weapon = { text: weapon_status() };
     if (flags.armorstatus)
-        buf += ` ${armor_status()}`;
+        shown.armor = { text: armor_status() };
     if (flags.terrainstatus) {
         if ((iflags.terrain_typ ?? MAX_TYPE) === MAX_TYPE)
             classify_terrain();
-        buf += ` ${terrain_descr[iflags.terrain_typ]}`;
+        shown.terrain = { text: terrain_descr[iflags.terrain_typ] };
     }
-    return buf;
+    return shown;
 }
