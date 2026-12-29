@@ -1507,6 +1507,12 @@ export function parseautocomplete(list) {
     return unknown;
 }
 
+/* the commands that complete, or don't, unlike C's table: for Livesnap */
+export function changed_autocompletions() {
+    return (game.autocomp_adj || []).map(command =>
+        ({ command, enabled: autocompletes(extcmdlist.find(ec => ec.ef_txt === command)) }));
+}
+
 // C ref: cmd.c count_autocompletions()
 export function count_autocompletions() {
     return (game.autocomp_adj || []).length;
@@ -1893,6 +1899,7 @@ export function restore_bindings(bindings) {
     for (const { key, command } of bindings)
         if (!txt2key(key) || !bind_key(txt2key(key), command, true))
             throw new Error(`importLivesnap: can't bind ${key} to ${command}`);
+    update_rest_on_space(); /* as at startup: a bound space isn't counted */
 }
 
 // C ref: cmd.c ext_func_tab_from_func()

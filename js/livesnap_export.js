@@ -21,7 +21,7 @@
 // and the undo history, which a restored game starts anew.
 
 import * as F from './livesnap_fields.js';
-import { changed_bindings } from './cmd.js';
+import { changed_bindings, changed_autocompletions } from './cmd.js';
 import { game } from './gstate.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
 import { getlev } from './restore.js';
@@ -625,8 +625,10 @@ function globalPart(entities, config) {
         rng: { core: generator(g.coreCtx), display: generator(g.dispCtx), lua: generator(unusedLuaRngFromSeed(config.seed)) },
         player: { ...toWire(F.PLAYER, g), alignment: F.align.put(u.ualignbase[1]), gameSeed: String(config.seed),
             preferredPet: { c: 'kitten', d: 'little dog', h: 'pony' }[g.preferred_pet] ?? null },
-        gameplayFlags: { ...toWire(F.GAMEPLAY_FLAGS, g), messageRules: [], commandBindings: changed_bindings(),
-            commandAutocompletions: [], autopickupExceptions: chain(g.apelist, 'next')
+        gameplayFlags: { ...toWire(F.GAMEPLAY_FLAGS, g), commandBindings: changed_bindings(),
+            messageRules: (g.plinemsg_types ?? []).map(r => ({ pattern: r.pattern, action: F.messageAction.put(r.msgtype) })),
+            commandAutocompletions: changed_autocompletions(),
+            autopickupExceptions: chain(g.apelist, 'next')
                 .map(a => ({ pattern: a.pattern, action: a.grab ? 'always pick up' : 'never pick up' })) },
         hero: heroRecord(entities, u, inventory, g.spl_book), tutorial: tutorialState(entities),
         dungeon: dungeonState(), knowledge: knowledge(), progress: progress(),

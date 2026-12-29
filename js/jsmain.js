@@ -256,7 +256,10 @@ export class NethackGame {
         /* C ref: options.c initoptions_finish() */
         fruitadd(g.pl_fruit, null);
         update_rest_on_space();
-        await show_config_output();
+        if (restore) /* Livesnap: the game is past its page of mistakes */
+            g.config_output = null;
+        else
+            await show_config_output();
 
         /* now we can set up window system */
         tty_init_nhwindows();

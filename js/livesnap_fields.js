@@ -26,7 +26,7 @@ import { artilist } from './artifact.js';
 import { extcmdlist } from './func_tab.js';
 import { ROOMOFFSET, SHOPBASE, G_GENOD, G_EXTINCT, MIGR_NOBREAK, MIGR_NOSCATTER, MIGR_TO_SPECIES, MIGR_LEFTOVERS,
     MON_FLOOR, MON_OFFMAP, MON_DETACH, MON_MIGRATING, MON_LIMBO, MON_BUBBLEMOVE, MON_ENDGAME_FREE, MON_ENDGAME_MIGR,
-    MON_OBLITERATE } from './const.js';
+    MON_OBLITERATE, MSGTYP_NORMAL, MSGTYP_NOSHOW, MSGTYP_STOP, MSGTYP_NOREP } from './const.js';
 
 // The keys of two extensions to the format
 export const DESCRIPTIONS = 'ai.mazesofmenace.phase2.map-descriptions.v1';
@@ -786,6 +786,9 @@ export const GAMEPLAY_FLAGS = [
     ['previousMessageDisplay', 'iflags.prevmsg_window', optLetter('scfr', 'single message', 'combination',
         'full history', 'reversed history')],
 ];
+// What a MSGTYPE rule does with the messages that match its pattern.
+export const messageAction = keyed([[MSGTYP_NORMAL, 'show'], [MSGTYP_NOSHOW, 'hide'],
+    [MSGTYP_STOP, 'stop for acknowledgement'], [MSGTYP_NOREP, 'suppress repeats']]);
 // The parts of the presentation that the options menu can change.
 export const MAP_WINDOW = rows(bool, 'highlightPets=wc_hilite_pet highlightObjectPiles=hilite_pile');
 export const DISPLAY_OPTIONS = rows(bool, 'useColor=wc_color useInverse=wc_inverse hitPointBar=wc2_hitpointbar');

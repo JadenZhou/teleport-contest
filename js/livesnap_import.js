@@ -18,6 +18,7 @@
 // The tables of livesnap_fields.js are read with fromWire() here and with
 // toWire() in livesnap_export.js, whose functions these mirror.
 
+import { notice_mon_off, notice_mon_on } from './hack.js';
 import * as F from './livesnap_fields.js';
 import { restore_bindings } from './cmd.js';
 import { get_lua_version } from './mdlib.js';
@@ -655,7 +656,12 @@ async function build_world(G) {
     dungeon_from_wire(G.dungeon);
     knowledge_from_wire(G.knowledge, G.staticOverlays);
     fromWire(F.GAMEPLAY_FLAGS, G.gameplayFlags, g);
-    restore_bindings(G.gameplayFlags.commandBindings ?? []);
+    const { commandBindings, commandAutocompletions, messageRules, autopickupExceptions } = G.gameplayFlags;
+    restore_bindings(commandBindings ?? []);
+    g.autocomp_adj = (commandAutocompletions ?? []).map(c => c.command);
+    g.plinemsg_types = (messageRules ?? []).map(r => ({ pattern: r.pattern, msgtype: F.messageAction.get(r.action) }));
+    g.apelist = (autopickupExceptions ?? []).reduceRight((next, { pattern, action }) =>
+        ({ pattern, grab: action === 'always pick up', next }), null);
     const { callbacks, tutorialTransitionAvailable, questTextLoaded } = G.scriptState.data;
     for (const [field, hook, handler] of CALLBACKS)
         if (callbacks[field]?.length)
@@ -742,7 +748,9 @@ export async function restore_from_record(record) {
     g.program_state.something_worth_saving = g.program_state.in_moveloop = 1;
     g.program_state.beyond_savefile_load = 1;
     rebuild_reflections();
+    notice_mon_off(); // the record says which monsters the hero has noticed
     await redraw(parts.presentation);
+    notice_mon_on();
     g.coreCtx = fromWire(F.GENERATOR, G.rng.core, {});
     g.dispCtx = fromWire(F.GENERATOR, G.rng.display, {});
 }

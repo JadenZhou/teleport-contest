@@ -49,7 +49,7 @@ export function countBeforeUndoKey(keys, numberPad) {
 export class UndoHistory {
     constructor(historyLimit = DEFAULT_HISTORY_LIMIT) {
         this.historyLimit = historyLimit;
-        // Boundaries in order, each { keys, branch, observation, checkpoint }:
+        // Boundaries in order, each { keys, discardedRedo, observation, checkpoint }:
         // the move that led there, what was shown on arrival, and for some of
         // them the state.  boundaries[0] always has a checkpoint.
         this.boundaries = [];
@@ -63,7 +63,7 @@ export class UndoHistory {
     // A completed move: it replaces any moves waiting to be redone.
     addMove(keys, discardedRedo, observation) {
         this.boundaries.length = this.position + 1;
-        this.boundaries.push({ keys, branch: discardedRedo, observation, checkpoint: null });
+        this.boundaries.push({ keys, discardedRedo, observation, checkpoint: null });
         this.position++;
         this.oldestReachable = Math.max(this.oldestReachable, this.position - this.historyLimit);
         this._forgetUnreachable();
