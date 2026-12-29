@@ -1680,8 +1680,12 @@ function ext_cmd_getlin_hook(base) {
  * stop when we have found enough characters to make a unique command.
  */
 export async function tty_get_ext_cmd() {
-    if (game.iflags.extmenu)
-        return await extcmd_via_menu();
+    if (game.iflags.extmenu) {
+        const picked = await extcmd_via_menu();
+        if (picked < 0) /* cancelled, like an empty line below */
+            await game._extcmdHook?.('');
+        return picked;
+    }
     game.suppress_history = true;
     const extcmd_char = '#'; /* extcmd_initiator() */
     let buf = await hooked_tty_getlin(extcmd_char,
