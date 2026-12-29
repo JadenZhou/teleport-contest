@@ -162,8 +162,9 @@ export const history = kind => codec(n => (n ? `${kind}:${n}` : null), id => (id
 // pointers: see Entities (export) and LiveEntities (import).
 const monsterRef = codec((m, refs) => refs.monster(m), (w, refs) => refs.ref(w));
 const objectRef = codec((o, refs) => refs.object(o), (w, refs) => refs.ref(w));
-// An occupation's object: a pointer, and an id in case that was cleared
-const heldObject = codec(([o, id], refs) => refs.object(o) ?? refs.known(id && `object:${id}`),
+// An occupation's object: a pointer, and an id for one left on another level.
+// Null once the object is gone
+const heldObject = codec(([o, id], refs) => refs.known((o?.o_id ?? id) && `object:${o?.o_id ?? id}`),
     (w, refs) => { const o = refs.ref(w); return [o, o?.o_id ?? 0]; });
 // The monster last hit with a polearm, unless it has left the game
 const poleTarget = codec(([m], refs) => refs.known(m && `monster:${m.m_id}`),

@@ -680,7 +680,7 @@ function presentation() {
                          requiresAcknowledgement: tty.toplin === 1 && shown.join('') !== '',
                          stagedMessages: g.toplines ? [g.toplines] : [] },
         mapWindow: toWire(F.MAP_WINDOW, g.iflags),
-        displayOptions: { ...toWire(F.DISPLAY_OPTIONS, g.iflags), primarySymbolSet: g.symset?.[0]?.name ?? null },
+        displayOptions: { ...toWire(F.DISPLAY_OPTIONS, g.iflags), primarySymbolSet: g.symset_name ?? null },
         drawnGlyphs, statusTimeShown: stale ? String(g.status_moves) : null, extensions: {},
     };
 }
@@ -704,9 +704,9 @@ async function load_saved_level(n) {
     g.program_state.restoring = REST_LEVELS;
     g.moves = nhfp.recs.find(([tag]) => tag === 'lev-timestmp')[1];
     await getlev(nhfp, 0, n);
-    // getlev() reverses the lights, reorders timers due at the same time and
-    // makes the engravings new.  The record wants what the file holds, so read
-    // those timers and engravings from it again.
+    // getlev() reverses the lights, reorders timers due at the same time, makes
+    // the engravings new without their leading blanks, and ends gas clouds that
+    // are due.  The record wants what the file holds, so read those from it again.
     const saved = tag => {
         const recs = nhfp.recs.filter(([t]) => t === tag), copy = { ...nhfp, recs, rpos: 0, fixups: [] };
         return recs.map(() => Sfi(copy, tag));
@@ -715,8 +715,12 @@ async function load_saved_level(n) {
     const order = saved('timer').map(t => t.tid);
     g.timer_base = F.link(chain(g.timer_base, 'next').sort((a, b) =>
          order.indexOf(a.tid) - order.indexOf(b.tid)), 'next');
-    const times = chain(saved('engravings')[0], 'nxt_engr').map(e => e.engr_time);
-    chain(g.level.head_engr, 'nxt_engr').forEach((e, i) => { e.engr_time = times[i]; });
+    const engravings = chain(saved('engravings')[0], 'nxt_engr');
+    chain(g.level.head_engr, 'nxt_engr').forEach((e, i) => {
+        const { engr_time, engr_txt } = engravings[i];
+        Object.assign(e, { engr_time, engr_txt, actual_off: 0, remembered_off: 0 });
+    });
+    g.level.regions = saved('regions')[0]?.regions ?? [];
     return g.moves;
 }
 
@@ -761,9 +765,8 @@ export async function export_livesnap(config, historyEnabled) {
     // only modules that are enabled in this game are recorded
     config = { ...config, jsModules: config.jsModules?.filter(m => game.ext.enabled.includes(m.id)) };
     const here = F.ledgerOf(game.u.uz), entities = new Entities();
-    const levels = [levelPart(entities, game.u.uz, game.moves, true)];
+    const levels = [levelPart(entities, game.u.uz, game.moves, true), ...await saved_level_parts(entities, here)];
     const wire = globalPart(entities, config);
-    levels.push(...await saved_level_parts(entities, here));
 
     // The timer and light queues list the current level's first, then those of
     // each other level.

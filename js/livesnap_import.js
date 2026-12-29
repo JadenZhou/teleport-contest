@@ -773,8 +773,10 @@ async function redraw(P) {
     const g = game, walls = wall_set(g.u.uz), { toplines, toplines_move, moves, u: { bc_felt } } = g;
     if (P?.mapWindow)
         fromWire(F.MAP_WINDOW, P.mapWindow, g.iflags);
-    if (P?.displayOptions)
+    if (P?.displayOptions) {
         fromWire(F.DISPLAY_OPTIONS, { useColor: true, useInverse: true, ...P.displayOptions }, g.iflags);
+        g.symset_name = P.displayOptions.primarySymbolSet ?? g.symset_name;
+    }
     // a hallucinating hero's redraw would remember new pictures
     const spots = Array.from({ length: COLNO * ROWNO }, (_, i) => g.level.at(i % COLNO, Math.floor(i / COLNO)));
     const memory = spots.map(loc => loc.remembered_glyph);

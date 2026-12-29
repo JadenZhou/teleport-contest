@@ -107,7 +107,7 @@ import { Amask2align, MELT_ICE_AWAY } from './const.js';
 import { make_engr_at, engr_at, del_engr_at } from './engrave.js';
 import { DUST, ENGRAVE, BURN, MARK, ENGR_BLOOD, Is_waterlevel } from './const.js';
 import {
-    DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, CROSSWALL, IS_ROOM, VWALL, CORR, ICE, MOAT,
+    DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, CROSSWALL, IS_ROOM, VWALL, CORR, ICE, ICED_POOL, ICED_MOAT, MOAT,
     TRAPNUM, NHL_SB_SAFE, LR_DOWNSTAIR, LR_UPSTAIR, LR_PORTAL, LR_BRANCH,
     W_NONDIGGABLE, W_NONPASSWALL, LA_UP, LA_DOWN, In_endgame,
 } from './const.js';
@@ -974,6 +974,8 @@ function sel_set_ter(x, y, terr) {
             levl(x, y).horizontal = true;
     } else if (levl(x, y).typ === HWALL || levl(x, y).typ === IRONBARS) {
         levl(x, y).horizontal = true;
+    } else if (game.splev_init_present && levl(x, y).typ === ICE) {
+        levl(x, y).icedpool = game.icedpools ? ICED_POOL : ICED_MOAT;
     } else if (levl(x, y).typ === CLOUD) {
         del_engr_at(x, y);
     }
