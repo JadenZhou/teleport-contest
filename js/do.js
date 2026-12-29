@@ -195,7 +195,7 @@ import { hliquid, burn_away_slime } from './potion.js';
 import { Fire_resistance } from './youprop.js';
 import { useupf } from './invent.js';
 import { dist2 } from './hacklib.js';
-import { tty_yn_function } from './wintty.js';
+import { remember_topl, tty_yn_function } from './wintty.js';
 import { is_pick, bimanual } from './objects.js';
 import { I_SPECIAL as I_SPECIAL_DO, W_ARTI as W_ARTI_DO } from './const.js';
 import { BLevitation as BLevitation_do } from './youprop.js';
@@ -606,10 +606,10 @@ export async function save_currentstate() {
         nhfp.mode = WRITING;
         savelev(nhfp, ledger_no(game.u.uz));
         close_nhfile(nhfp);
+        /* write out non-level state: savestateinlock()'s lock file isn't
+           modelled, but saving the messages copies the current one */
+        remember_topl();
     }
-
-    /* write out non-level state */
-    /* savestateinlock(): the level 0 lock file isn't modelled */
     game.program_state.in_checkpoint--;
 }
 
@@ -2376,7 +2376,7 @@ export async function polymorph_sink() {
         return;
     const sinklooted = !!loc.looted;
 
-    loc.flags = loc.looted = 0;
+    loc.flags = 0;
     switch (rn2(4)) {
     default:
     case 0:
@@ -2384,7 +2384,7 @@ export async function polymorph_sink() {
         set_levltyp(ux, uy, FOUNTAIN);
         loc.blessedftn = 0;
         if (sinklooted)
-            loc.flags = loc.looted = F_LOOTED;
+            loc.looted = F_LOOTED;
         break;
     case 1:
         into = "opulent throne";

@@ -1014,7 +1014,6 @@ export async function movebubbles() {
         lev.typ = typ;
         lev.seenv = 0;
         lev.flags = 0;
-        lev.wall_info = 0; /* wall_info is flags in C */
         lev.horizontal = false;
         lev.lit = lit;
         lev.waslit = false;

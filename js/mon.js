@@ -233,7 +233,7 @@ import { sticks } from './engrave.js';
 import { unsolid } from './mondata.js';
 import { u_locomotion, mselftouch } from './trap.js';
 import { STATUE, ROCK, GLOB_OF_BLACK_PUDDING } from './objects.js';
-import { obj_nexto } from './mkobj.js';
+import { clear_splitobjs, obj_nexto } from './mkobj.js';
 import { MZ_TINY, PM_STONE_GOLEM, S_GOLEM, MR_STONE } from './monsters.js';
 import { CORPSTAT_HISTORIC } from './const.js';
 import { a_monnam } from './do_name.js';
@@ -2303,7 +2303,7 @@ async function movemon_singlemon(mtmp) {
     /* reset obj bypasses before next monster moves */
     if (game.context.bypasses)
         clear_bypasses();
-    /* clear_splitobjs(): no split-object context is kept */
+    clear_splitobjs();
     if (await minliquid(mtmp))
         return false;
 
@@ -2380,7 +2380,7 @@ export async function movemon() {
     /* reset obj bypasses after last monster has moved */
     if (game.context.bypasses)
         clear_bypasses();
-    /* clear_splitobjs(): no split-object context is kept */
+    clear_splitobjs();
     /* remove dead monsters */
     dmonsfree();
 

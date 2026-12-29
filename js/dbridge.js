@@ -796,9 +796,7 @@ export async function destroy_drawbridge(x, y) {
             await You_hear("a loud *CRASH*!"); /* Deaf-aware */
         const db_ice = (lev1.drawbridgemask & DB_ICE);
         lev1.typ = (db_ice ? ICE : ROOM);
-        /* icedpool is the same field (flags) as drawbridgemask */
         lev1.icedpool = (db_ice ? ICED_MOAT : 0);
-        lev1.flags = lev1.icedpool;
     }
     await wake_nearto(x, y, 500);
     lev2.typ = DOOR;

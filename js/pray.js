@@ -1782,7 +1782,7 @@ export async function dopray() {
            otherwise subsequent ^A would use this answer for "are you sure?"
            and bypass confirmation (gi.in_doagain: ^A isn't ported) */
         if (ParanoidPray()) {
-            ok = (await tty_yn_function(forcesuccess, "yn", 'n') === 'y'); /* YN() */
+            ok = (await tty_yn_function(forcesuccess, "yn", 'n', false) === 'y'); /* YN() */
         } else {
             ok = (await tty_yn_function(forcesuccess, "yn", 'n') === 'y'); /* y_n() */
         }

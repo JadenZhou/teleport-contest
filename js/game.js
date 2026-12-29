@@ -15,7 +15,7 @@ export class Location {
     seenv = 0;          // which angles the hero has seen this wall from
     horizontal = false; // is this a horizontal wall?
     edge = false;       // is this at the edge of the map?
-    wall_info = 0;      // wall flags (W_NONDIGGABLE, etc.)
+    candig = 0;         // may the hero dig down here though it is not allowed?
     disp_ch = ' ';      // current display character
     disp_color = NO_COLOR;
     disp_decgfx = false;
@@ -25,18 +25,18 @@ export class Location {
     glyph_symidx = -1;  // S_* symbol index
     remembered_glyph = undefined;  // { ch, color, decgfx, symidx }
 
-    // Other names of the flags field; not fields of their own, so copying a
-    // cell (undo checkpoints) copies plain data only.
-    // C ref: rm.h #define doormask flags -- door state is the flags field
-    get doormask() { return this.flags; }
-    set doormask(v) { this.flags = v; }
-    // C ref: rm.h #define drawbridgemask flags
-    get drawbridgemask() { return this.flags; }
-    set drawbridgemask(v) { this.flags = v; }
-    // C ref: rm.h #define emptygrave flags -- no corpse in grave
-    get emptygrave() { return this.flags; }
-    set emptygrave(v) { this.flags = v; }
 }
+// C ref: rm.h #define doormask flags, ... -- other names of the same field; not
+// fields of their own, so copying a cell (undo checkpoints) copies plain data.
+const ALIASES = {
+    flags: ['doormask', 'altarmask', 'wall_info', 'ladder', 'drawbridgemask', 'looted', 'icedpool', 'emptygrave'],
+    horizontal: ['blessedftn', 'disturbed'],
+    candig: ['arboreal_sdoor'],
+};
+for (const [field, names] of Object.entries(ALIASES))
+    for (const name of names)
+        Object.defineProperty(Location.prototype, name, {
+            get() { return this[field]; }, set(v) { this[field] = v; } });
 export const makeLocation = () => new Location();
 
 // The dungeon level map. C ref: struct level.

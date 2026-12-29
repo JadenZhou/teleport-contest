@@ -272,6 +272,7 @@ export const GENERATOR = [
 ];
 
 export const ATTRIBUTES = ['strength', 'intelligence', 'wisdom', 'dexterity', 'constitution', 'charisma'];
+export const hungerState = labels('satiated', 'not hungry', 'hungry', 'weak', 'fainting', 'fainted', 'starved');
 const attributeSet = codec(
     s => Object.fromEntries(ATTRIBUTES.map((k, i) => [k, s?.a?.[i] || 0])),
     w => ({ a: ATTRIBUTES.map(k => w[k]) }));
@@ -335,8 +336,7 @@ export const HERO_PARTS = {
         ...rows(attributeSet, 'savedHumanCurrentAttributes=macurr savedHumanMaximumAttributes=mamax'),
         ['savedHumanGender', 'mfemale', gender]],
     visionRanges: rows(int, 'night=nv_range xray=xray_range unblindTelepathy=unblind_telepat_range'),
-    hunger: [['nutrition', 'uhunger', int], ['category', 'uhs',
-        labels('satiated', 'not hungry', 'hungry', 'weak', 'fainting', 'fainted', 'starved')]],
+    hunger: [['nutrition', 'uhunger', int], ['category', 'uhs', hungerState]],
     alignment: [
         ...rows(align, 'type=ualign.type baseOriginal=ualignbase.1 baseCurrent=ualignbase.0'),
         ...rows(int, 'record=ualign.record abuse=ualign.abuse')],
@@ -407,9 +407,10 @@ export const MONSTER = [
         specialCooldown=mspec_used eatingTurns=meating tameness=mtame fleeTurns=mfleetim
         blindTurns=mblinded frozenTurns=mfrozen`),
     ...rows(keyed([[1, 'slowed'], [0, 'normal'], [2, 'fast']]), 'speed=mspeed intrinsicSpeed=permspeed'),
-    ...rows(long, `lastMove=mlstmv strategy=mstrategy trapKnowledge=mtrapseen
+    ...rows(long, `lastMove=mlstmv trapKnowledge=mtrapseen
         intrinsicResistances=mintrinsics extrinsicResistances=mextrinsics
         observedHeroResistances=seen_resistance`),
+    ['strategy', 'mstrategy', codec(v => String((v || 0) >>> 0), v => Number(v ?? 0))],  // unsigned long
     ['weaponPreference', 'weapon_check', fromRegistry('weaponCheck')],
     ['speciesLeftovers', 'migflags', codec(v => (v & MIGR_LEFTOVERS) !== 0, v => (v ? MIGR_LEFTOVERS : 0))],
 ];

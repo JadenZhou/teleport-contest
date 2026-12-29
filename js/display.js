@@ -1804,12 +1804,9 @@ export function magic_map_background(x, y, show) {
     if (!cansee(x, y) && !lev.waslit) {
         /* Floor spaces are dark if unlit.  Corridors are dark if unlit. */
         if (lev.typ === ROOM && glyph.cmap === 'S_room')
-            /* cmap_to_glyph(DARKROOMSYM): JS remembers S_darkroom spots
-               as S_room (see newsym()) */
-            glyph = (game.flags.dark_room !== false
-                     && game.iflags.wc_color !== false)
-                        ? glyph
-                        : GLYPH_NOTHING;
+            glyph = (game.flags.dark_room === false || game.iflags.wc_color === false)
+                        ? GLYPH_NOTHING /* cmap_to_glyph(DARKROOMSYM) otherwise */
+                        : Is_rogue_level(game.u.uz) ? room_cmap_glyph(0) : darkroom_glyph(glyph);
         else if (lev.typ === CORR && glyph.cmap === 'S_litcorr')
             glyph = rememb_glyph(S_corr_g);
     }
@@ -3946,6 +3943,7 @@ export async function pline(msg) {
     if (game.u?.ux)
         await flush_screen(1); /* %% */
     await tty_putstr(game.WIN_MESSAGE, 0, msg);
+    game.prevmsg = msg;
     /* this gets cleared after every pline message */
     if (game.iflags)
         game.iflags.last_msg = 0; /* PLNMSG_UNKNOWN */
@@ -4032,6 +4030,7 @@ export async function urgent_pline(msg) {
     if (game.u?.ux)
         await flush_screen(1); /* %% */
     await tty_putstr(game.WIN_MESSAGE, 16 /* ATR_URGENT */, msg);
+    game.prevmsg = msg;
     /* this gets cleared after every pline message */
     if (game.iflags)
         game.iflags.last_msg = 0; /* PLNMSG_UNKNOWN */

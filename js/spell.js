@@ -736,10 +736,10 @@ export async function study_book(spellbook) {
 
         /* 3.6 tribute */
         if (booktype === SPE_NOVEL) {
-            const idx = { v: spellbook.novelidx ?? -1 };
+            const idx = { v: spellbook.corpsenm ?? -1 };
             const tribtitle = noveltitle(idx);
 
-            spellbook.novelidx = idx.v;
+            spellbook.corpsenm = idx.v;
             const win = tty_create_nhwindow(NHW_MENU);
             await tty_putstr(win, 0, tribute_passage(tribtitle, spellbook.o_id));
             await tty_display_nhwindow(win, false);

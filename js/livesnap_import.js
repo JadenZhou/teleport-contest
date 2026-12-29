@@ -556,6 +556,9 @@ function progress_from_wire(P) {
 function context_from_wire(C, things) {
     const g = game, { warntype } = fromWire(F.CONTEXT, C, g.context, things), attempt = C.lockAttempt;
     fromWire(F.STATICS, C, g);
+    g.saved_hs = !!C.savedMealHungerCategory;
+    if (g.saved_hs)
+        g.save_hs = F.hungerState.get(C.savedMealHungerCategory);
     warntype.species = warntype.speciesidx >= 0 ? mons[warntype.speciesidx] : null;
     if (attempt) {
         const { method, target } = attempt, spot = target?.kind === 'door' ? target.position : attempt.door;
@@ -747,13 +750,13 @@ export async function restore_from_record(record) {
 // set_uasmon() for the hero's present form, keeping what the record says of
 // the properties it would grant.
 function rebuild_form() {
-    const { u, youmonst, context } = game, { umovement } = u, { warntype } = context;
+    const { u, youmonst, context } = game, { umovement, mcham } = u, { warntype } = context;
     const props = u.uprops.map(p => ({ ...p }));
     set_uasmon();
     u.umovement = umovement;
     u.uprops.forEach((p, i) => Object.assign(p, props[i]));
     context.warntype = warntype;
-    youmonst.cham = u.mcham;
+    youmonst.cham = u.mcham = mcham;
 }
 
 // Draws the screen the exporting game showed.  docrt() draws what the hero

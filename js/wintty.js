@@ -574,9 +574,6 @@ export function tty_putstr(window, attr, str) {
             remember_topl();
             /* write to top line without remembering what we're writing */
             show_topl(str);
-            /* pline.c vpline(): gp.prevmsg (update_topl() sets it for the
-               other messages) */
-            game.prevmsg = str;
             cw.flags &= ~WIN_NOSTOP; /* NOSTOP is a one-shot operation */
             return Promise.resolve();
         }
@@ -813,7 +810,7 @@ function show_topl(str) {
 // C ref: topl.c remember_topl() -- used by update_topl(); the message
 // history cw.data[] is a ring of cw.rows messages; cw.maxrow is the slot
 // to fill next and cw.maxcol the one ^P shows next
-function remember_topl() {
+export function remember_topl() {
     const cw = wins()[game.WIN_MESSAGE];
 
     if ((cw.flags & WIN_LOCKHISTORY) || !game.toplines)
@@ -822,6 +819,8 @@ function remember_topl() {
     cw.data[cw.maxrow] = game.toplines;
     /* the move each line was started on (null for a prompt's line) */
     (cw.moves ??= [])[cw.maxrow] = game.toplines_move ?? null;
+    if (game.program_state.in_checkpoint)
+        return;
     game.toplines = '';
     game.toplines_move = null;
     cw.maxcol = cw.maxrow = (cw.maxrow + 1) % cw.rows;
@@ -1051,9 +1050,6 @@ export async function more() {
 async function update_topl(bp) {
     const t = tty();
     const cw = wins()[game.WIN_MESSAGE];
-    /* pline.c vpline(): gp.prevmsg is the last line put to the message
-       window (every message line reaches update_topl() via vpline()) */
-    game.prevmsg = bp;
     const CO = t.cols;
     let skip = (cw.flags & (WIN_STOP | WIN_NOSTOP)) === WIN_STOP;
     let notdied = true;
@@ -1644,6 +1640,7 @@ export async function custompline(line, no_curs_on_u = false, override_msgtype =
     if (game.u?.ux)
         await flush_screen(no_curs_on_u ? 0 : 1); /* %% */
     await tty_putstr(game.WIN_MESSAGE, 32 /* ATR_NOHISTORY */, line);
+    game.prevmsg = line;
     /* this gets cleared after every pline message */
     if (game.iflags)
         game.iflags.last_msg = 0; /* PLNMSG_UNKNOWN */

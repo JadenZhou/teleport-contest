@@ -123,7 +123,7 @@ import { bypass_obj as bypass_obj_gg, bypass_objlist as bypass_objlist_gg,
 import { def_char_to_objclass as def_char_to_objclass_gg } from './drawing.js';
 import { tty_getlin as tty_getlin_gg,
          tty_yn_function as tty_yn_function_gg } from './wintty.js';
-import { unsplitobj as unsplitobj_gg, level_objects_at } from './mkobj.js';
+import { clear_splitobjs, unsplitobj as unsplitobj_gg, level_objects_at } from './mkobj.js';
 import { highc as highc_gg } from './hacklib.js';
 import { ARMOR_CLASS as ARMOR_CLASS_GG, WEAPON_CLASS as WEAPON_CLASS_GG,
          RING_CLASS as RING_CLASS_GG, AMULET_CLASS as AMULET_CLASS_GG,
@@ -2934,7 +2934,7 @@ export function merged(r) {
             && (obj.how_lost || 0) !== LOST_THROWN
             && (otmp.how_lost || 0) !== LOST_THROWN)
             r.learned = true;
-        obj.where = 'OBJ_DELETED'; /* obfree(obj, otmp): free(obj), bill->otmp */
+        obfree(obj, otmp); /* free(obj), bill->otmp */
         return 1;
     }
     return 0;
@@ -3950,10 +3950,8 @@ async function doorganize_core(obj) {
     await prinv(adj_type, obj, 0);
     if (bumped)
         await prinv("Moving:", bumped, 0);
-    if (splitting && game.context?.objsplit) { /* clear_splitobjs() */
-        game.context.objsplit.parent_oid = 0;
-        game.context.objsplit.child_oid = 0;
-    }
+    if (splitting)
+        clear_splitobjs(); /* reset splitobj context */
     /* update_inventory(): no perm_invent */
     return ECMD_OK;
 }

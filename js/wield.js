@@ -35,7 +35,7 @@ import { body_part, empty_handed as empty_handed_wl } from './insight.js';
 import { ACURR } from './attrib.js';
 import { prinv, getobj, hands_obj, splittable, freeinv } from './invent.js';
 import { addinv } from './u_init.js';
-import { splitobj, unsplitobj } from './mkobj.js';
+import { clear_splitobjs, splitobj, unsplitobj } from './mkobj.js';
 import { reset_remarm } from './do_wear.js';
 import { simpleonames } from './iactions.js';
 import { vtense, otense } from './objnam.js';
@@ -399,10 +399,7 @@ export async function dowield() {
        so redundantly. */
 
     /* Prompt for a new weapon */
-    if (game.context?.objsplit) { /* clear_splitobjs() */
-        game.context.objsplit.parent_oid = 0;
-        game.context.objsplit.child_oid = 0;
-    }
+    clear_splitobjs();
     if (!(wep = await getobj("wield", wield_ok, GETOBJ_PROMPT | GETOBJ_ALLOWCNT))) {
         /* Cancelled */
         return ECMD_CANCEL;
@@ -609,10 +606,7 @@ export async function doquiver_core(verb) { /* "ready" or "fire" */
     }
 
     /* forget last splitobj() before calling getobj() with GETOBJ_ALLOWCNT */
-    if (game.context?.objsplit) {
-        game.context.objsplit.parent_oid = 0;
-        game.context.objsplit.child_oid = 0;
-    }
+    clear_splitobjs();
     /* Prompt for a new quiver: "What do you want to {ready|fire}?" */
     let newquiver = await getobj(verb, ready_ok, GETOBJ_PROMPT | GETOBJ_ALLOWCNT);
 

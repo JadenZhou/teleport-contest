@@ -2144,7 +2144,7 @@ export function put_saddle_on_mon(saddle, mtmp) {
     mpickobj(mtmp, saddle);
     mtmp.misc_worn_check = (mtmp.misc_worn_check || 0) | W_SADDLE;
     saddle.owornmask = W_SADDLE;
-    saddle.leashmon = mtmp.m_id;
+    saddle.corpsenm = mtmp.m_id; /* C calls it leashmon */
 }
 
 // C ref: makemon.c grow_up()

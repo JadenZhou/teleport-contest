@@ -1,12 +1,8 @@
 // livesnap_map.js -- one map square's terrain state (FIELDS.md 8.2, 9.8).
 //
-// C keeps every terrain's own state in one five-bit word, rm.flags; the port
-// spreads that word over a few fields.  Livesnap names the bits that mean
-// something for the current terrain and keeps the rest as a residue.
-//
-// So a square is written in two steps: rm_flags() puts the word together from
-// the port's fields, flags_to_wire() names its bits.  Reading goes the other
-// way, with flags_from_wire() and set_rm_flags().
+// The engine keeps every terrain's own state in one five-bit word, rm.flags.
+// Livesnap names the bits that mean something for the current terrain and
+// keeps the rest as a residue.
 
 import * as F from './livesnap_fields.js';
 import { STONE, DBWALL, TREE, SDOOR, SCORR, IRONBARS, DOOR, DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, SINK, FOUNTAIN,
@@ -65,31 +61,19 @@ function flags_from_wire(typ, at) {
     return word;
 }
 
-// Which of the port's fields holds the word for each terrain.
-const HOLDER = new Map([[ALTAR, 'altarmask'], [LADDER, 'ladder'], [STAIRS, 'ladder'], [ICE, 'icedpool'],
-    [SINK, 'looted'], [FOUNTAIN, 'looted'], [THRONE, 'looted'], [TREE, 'looted']]);
-const isWallLike = typ => typ <= DBWALL || typ === SDOOR || typ === SCORR || typ === TREE || typ === IRONBARS;
-
-// C's rm.flags for a square
-function rm_flags(loc) {
-    const own = loc[HOLDER.get(loc.typ)]; // C has one field: a door's state replaced what was there
-    if (loc.typ === DOOR) return own ?? (loc.flags | 0);
-    return (loc.typ === SDOOR ? loc.flags & 24 : loc.flags | 0) | (loc.wall_info | 0) | (own | 0);
-}
-
 // roomno: none, or a square shared by rooms; higher numbers name one room
 const NO_ROOM = 0, SHARED = 1, SHARED_PLUS = 2;
 export function cell_to_wire(loc) {
     const typ = loc.typ;
-    const w = flags_to_wire(typ, rm_flags(loc), { terrain: F.terrain.put(typ) });
+    const w = flags_to_wire(typ, loc.flags & 31, { terrain: F.terrain.put(typ) });
     // `horizontal` has other names on fountains and graves
-    if (typ === FOUNTAIN) w.fountainBlessed = !!(loc.blessedftn ?? loc.horizontal);
-    else if (typ === GRAVE) w.graveDisturbed = !!(loc.disturbed ?? loc.horizontal);
+    if (typ === FOUNTAIN) w.fountainBlessed = !!loc.horizontal;
+    else if (typ === GRAVE) w.graveDisturbed = !!loc.horizontal;
     else if (loc.horizontal) w.orientation = 'horizontal';
     else if ((typ >= 1 && typ <= DBWALL) || typ === SDOOR || typ === DOOR || typ === IRONBARS
              || typ === DRAWBRIDGE_UP || typ === DRAWBRIDGE_DOWN) w.orientation = 'vertical';
     w.digDownAllowed = !!loc.candig && typ !== SDOOR;
-    w.arborealSecretDoor = typ === SDOOR && !!(loc.arboreal_sdoor || loc.candig);
+    w.arborealSecretDoor = typ === SDOOR && !!loc.candig;
     w.lit = !!loc.lit;
     w.wasLit = !!loc.waslit;
     w.roomEdge = !!loc.edge;
@@ -103,12 +87,9 @@ export function cell_to_wire(loc) {
 // `at(field)` reads this square's entry of a map column, or undefined.
 export function cell_from_wire(at, loc) {
     const typ = loc.typ = F.terrain.get(at('terrain') ?? 'stone');
-    set_rm_flags(loc, flags_from_wire(typ, at));
-    loc.horizontal = at('orientation') === 'horizontal' ? 1 : 0;
-    if (typ === FOUNTAIN) loc.blessedftn = at('fountainBlessed') ? 1 : 0;
-    if (typ === GRAVE) loc.disturbed = at('graveDisturbed') ? 1 : 0;
-    if (at('digDownAllowed')) loc.candig = 1;
-    if (at('arborealSecretDoor')) loc.arboreal_sdoor = 1;
+    loc.flags = flags_from_wire(typ, at);
+    loc.horizontal = at('orientation') === 'horizontal' || at('fountainBlessed') || at('graveDisturbed') ? 1 : 0;
+    loc.candig = at('digDownAllowed') || at('arborealSecretDoor') ? 1 : 0;
     loc.lit = !!at('lit');
     loc.waslit = !!at('wasLit');
     loc.edge = at('roomEdge') ? 1 : 0;
@@ -117,18 +98,6 @@ export function cell_from_wire(at, loc) {
     loc.roomno = room ? F.biasedRoom.get(room)
         : search === 'diagonal neighbors' ? SHARED : search ? SHARED_PLUS : NO_ROOM;
 }
-function set_rm_flags(loc, word) {
-    loc.flags = 0;
-    loc.wall_info = 0;
-    if (loc.typ === SDOOR) { // a wall's mode beside a door's state
-        loc.wall_info = word & 7;
-        loc.flags = word & ~7;
-    } else if (loc.typ === TREE) { // what fell from it beside a wall's protection
-        loc.looted = word & 3;
-        loc.wall_info = word & ~3;
-    } else loc[HOLDER.get(loc.typ) ?? (isWallLike(loc.typ) ? 'wall_info' : 'flags')] = word;
-}
-
 // A square as remembered elsewhere: [terrain, flags word]
 const remembered = {
     put: ([typ, word]) => flags_to_wire(typ, word || 0, { terrain: F.terrain.put(typ) }),
@@ -140,12 +109,5 @@ const remembered = {
 // What the shopkeepers of a level will repair
 export const shopDamage = F.linked([...F.rows(F.long, 'createdMove=when repairCost=cost'),
     ['position', 'place', F.point], ['originalTerrain', 'typ,flags', remembered]]);
-// What was where a vault guard has dug a corridor.  Its flags word is spread
-// over two fields, like a square's.
-export const FAKE_CORRIDOR = [['position', 'fx,fy', F.xy], ['state', 'ftyp,flags', {
-    put: ([typ, flags]) => remembered.put([typ, typeof flags === 'object' ? flags.doormask | flags.wall_info : flags]),
-    get: w => {
-        const [typ, word] = remembered.get(w);
-        return [typ, { doormask: word, wall_info: word }];
-    },
-}]];
+// What was where a vault guard has dug a corridor
+export const FAKE_CORRIDOR = [['position', 'fx,fy', F.xy], ['state', 'ftyp,flags', remembered]];

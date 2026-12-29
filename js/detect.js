@@ -578,7 +578,6 @@ export function premap_detect() {
             if (lev.typ === SDOOR) {
                 /* see rm.h for explanation: wall_info and doormask are
                    the same field (flags) in C */
-                lev.wall_info = 0;
                 lev.flags = 0;
             }
             map_background(x, y, 1);

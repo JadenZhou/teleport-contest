@@ -124,7 +124,7 @@ export async function reveal(x1, y1, x2, y2) {
         if (!cansee(x, y))
             loc.waslit = true;
         if (loc.typ === SDOOR)
-            loc.wall_info = loc.flags = 0;
+            loc.flags = 0;
         map_background(x, y, 1);
         const boulder = sobj_at(BOULDER, x, y);
         if (boulder)
@@ -219,7 +219,6 @@ export async function set_structure(x, y, kind) {
         return false;
     set_levltyp(x, y, typ);
     loc.flags = mask;
-    loc.wall_info = 0;
     const walled = (wx, wy) => isok(wx, wy) && IS_WALL(game.level.at(wx, wy).typ);
     loc.horizontal = typ === HWALL || (typ === DOOR || typ === SDOOR
         ? (walled(x - 1, y) || walled(x + 1, y)) && !(walled(x, y - 1) && walled(x, y + 1))
@@ -245,7 +244,7 @@ export async function set_terrain(x, y, kind) {
     if (![STONE, ROOM, CORR, POOL, MOAT, VWALL, HWALL].includes(loc.typ) || loc.typ === typ)
         return false;
     set_levltyp(x, y, typ);
-    loc.flags = loc.wall_info = 0;
+    loc.flags = 0;
     loc.horizontal = false;
     recalc_block_point(x, y);
     game.vision_full_recalc = 1;

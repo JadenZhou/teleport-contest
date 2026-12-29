@@ -1218,7 +1218,7 @@ async function domonnoise(mtmp) {
         /* 3.6 tribute */
         if (ptr === mons[PM_DEATH] && !tribute.Deathnotice
             && (book = carrying(SPE_NOVEL))) {
-            const tribtitle = noveltitle({ v: book.novelidx ?? -1 });
+            const tribtitle = noveltitle({ v: book.corpsenm ?? -1 });
             if (tribtitle)
                 verbl_msg = `Ah, so you have a copy of /${tribtitle}/.${
                     /* no Death featured in these two, so exclude them */

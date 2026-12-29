@@ -3106,7 +3106,8 @@ export function mktrap(num, mktrapflags, croom, tm) {
         makemon(mons[PM_GIANT_SPIDER], m.x, m.y, NO_MM_FLAGS);
     if (t && (mktrapflags & MKTRAP_SEEN))
         t.tseen = true;
-    /* MAGIC_PORTAL with u.ucamefrom: not generated randomly */
+    if (kind === MAGIC_PORTAL && (game.u.ucamefrom.dnum || game.u.ucamefrom.dlevel))
+        t.dst = { ...game.u.ucamefrom };
 
     /* The hero isn't the only person who's entered the dungeon in
        search of treasure. On the very shallowest levels, there's a

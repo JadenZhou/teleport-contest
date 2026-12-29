@@ -1508,7 +1508,6 @@ function* wizterrainwish(d) {
             lev.typ = ICE;
             /* icedpool overloads flags; specifies what ice will melt into */
             lev.icedpool = (oldtyp === ROOM) ? ICED_POOL : ICED_MOAT;
-            lev.flags = lev.icedpool;
         } else {
             /* drawbridgemask overloads flags */
             lev.drawbridgemask &= ~DB_UNDER;
@@ -1595,7 +1594,6 @@ function* wizterrainwish(d) {
             /* set the new terrain type */
             lev.typ = secret ? SDOOR : DOOR;
             lev.wall_info = 0; /* overlays 'flags' */
-            lev.flags = 0;
             /* lev->horizontal stays as-is */
             if (Is_rogue_level(u.uz)) {
                 /* all doors on the rogue level are doorless; locking magic
@@ -1734,8 +1732,6 @@ function* wizterrainwish(d) {
             if (!IS_FOUNTAIN(lev.typ) && !IS_GRAVE(lev.typ)
                 && !IS_DOOR(lev.typ) && lev.typ !== SDOOR) {
                 lev.horizontal = false; /* also clears blessedftn, disturbed */
-                lev.blessedftn = 0;
-                lev.disturbed = 0;
             }
         }
         /* note: lev->lit and lev->nondiggable retain their values even

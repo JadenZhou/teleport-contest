@@ -652,6 +652,12 @@ function copy_oextra(obj2, obj1) {
  * has its wornmask cleared and is positioned just following the original
  * in the nobj chain (and nexthere chain when on the floor).
  */
+// C ref: mkobj.c clear_splitobjs()
+/* reset splitobj()/unsplitobj() context */
+export function clear_splitobjs() {
+    game.context.objsplit = { parent_oid: 0, child_oid: 0 };
+}
+
 // C ref: mkobj.c unsplitobj()
 /* try to find the stack obj was split from, then merge them back together;
    returns the combined object if unsplit is successful, null otherwise */
@@ -1657,16 +1663,19 @@ function mkbox_cnts(box) {
             if (otmp.oclass === O.COIN_CLASS) {
                 /* 2.5 x level's usual amount; weight adjusted below */
                 otmp.quan = rnd(level_difficulty() + 2) * rnd(75);
+                otmp.owt = weight(otmp);
             } else
                 while (otmp.otyp === O.ROCK) {
                     otmp.otyp = rnd_class(O.DILITHIUM_CRYSTAL, O.LOADSTONE);
                     if (otmp.quan > 2)
                         otmp.quan = 1;
+                    otmp.owt = weight(otmp);
                 }
             if (box.otyp === O.BAG_OF_HOLDING) {
                 if (Is_mbag(otmp)) {
                     otmp.otyp = O.SACK;
                     otmp.spe = 0;
+                    otmp.owt = weight(otmp);
                 } else
                     while (otmp.otyp === O.WAN_CANCELLATION)
                         otmp.otyp = rnd_class(O.WAN_LIGHT, O.WAN_LIGHTNING);
@@ -2093,10 +2102,9 @@ export function mksobj(otyp, init, artif) {
         otmp.leashmon = 0; /* overloads corpsenm, which was set to NON_PM */
         break;
     case O.SPE_NOVEL: {
-        otmp.novelidx = -1; /* "none of the above"; will be changed */
-        const novidx = { v: otmp.novelidx };
+        const novidx = { v: -1 }; /* "none of the above"; will be changed */
         const title = noveltitle(novidx);
-        otmp.novelidx = novidx.v;
+        otmp.corpsenm = novidx.v; /* C calls it novelidx */
         /* oname(otmp, title, ONAME_NO_FLAGS): a novel is never an artifact,
            so that is only new_oname() + Strcpy(ONAME(otmp), title) */
         otmp.oextra = { ...otmp.oextra, oname: title };
@@ -2629,7 +2637,7 @@ export async function pudding_merge_message(otmp, otmp2) {
 /* convert a novel, whose type has already been changed to blank paper,
    into a blank spellbook */
 export function blank_novel(obj) {
-    obj.novelidx = 0;
+    obj.corpsenm = 0; /* novelidx */
     if (obj.oextra)
         obj.oextra.oname = null; /* get rid of [former] novel's title */
     /* a blank spellbook weighs more than a novel; update obj's weight and

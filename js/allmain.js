@@ -5,6 +5,7 @@
 // movemon() (mon.c/monmove.c), the once-per-turn and the
 // once-per-hero-took-time blocks are real.
 
+import { clear_splitobjs } from './mkobj.js';
 import { ugenocided, udeadinside } from './polyself.js';
 import { cmdq_clear_both } from './cmdq.js';
 import { game } from './gstate.js';
@@ -781,7 +782,7 @@ async function moveloop_core() {
 
     /* once-per-player-input things go here */
 
-    /* clear_splitobjs(): no split-object context is kept */
+    clear_splitobjs();
 
     /* the Amulet of Yendor gives a wish when initially picked up */
     if (u.uhave.amulet && !u.uevent.amulet_wish) {

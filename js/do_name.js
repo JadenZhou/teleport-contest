@@ -599,8 +599,8 @@ export function lookup_novel(lookname, novel) {
     const k = sir_Terry_novels.findIndex(title => same(name, title));
 
     if (k >= 0)
-        novel.novelidx = k;
-    return sir_Terry_novels[novel.novelidx] ?? null;
+        novel.corpsenm = k;
+    return sir_Terry_novels[novel.corpsenm] ?? null;
 }
 
 // C ref: do_name.c noveltitle()

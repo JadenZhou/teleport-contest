@@ -429,9 +429,9 @@ function dungeonState() {
     const generated = {};
     for (let n = 1; n < (g.level_info?.length ?? 0); n++) {
         const flags = g.level_info[n]?.flags || 0;
-        if (!(flags & 7))
-            continue;
         const seen = chain(g.mapseenchn, 'next').find(m => F.ledgerOf(m.lev) === n);
+        if (!(flags & 7) && !seen)
+            continue;
         generated[`level:${n}`] = { level: `level:${n}`, address: levelAddress(F.levelAt(n)),
             visited: !!(flags & VISITED),
             partExists: g.levelfiles?.has?.(n) || n === F.ledgerOf(g.u.uz) || !!(flags & LFILE_EXISTS),
@@ -525,8 +525,7 @@ function lockAttempt(entities) {
         box: entities.object(x.box), door,
         method: x.picktyp > 1 ? { kind: 'picking', tool: PICK_TOOLS.find(k => F.objectType.get(k) === x.picktyp) }
             : { kind: 'forcing', force: x.picktyp ? 'blade' : 'blunt' },
-        target: x.box ? { kind: 'box', object: entities.object(x.box) }
-            : door ? { kind: 'door', position: door } : null };
+    };
 }
 // The engine points at the door's square; the record gives its position, or
 // null when it is not on this level.
@@ -543,14 +542,15 @@ function doorSpot(loc) {
 // The state of the turn and of commands in progress.  This comes after the
 // inventories, since occupations keep pointers that may be out of date.
 function commandContext(entities) {
-    const g = game, cacheLevel = g.align_shift_lev;
+    const g = game, cacheLevel = g.align_shift_lev, w = toWire(F.CONTEXT, g.context, entities);
+    w.novel.passageIndices.length = w.novel.passageCount;
     return {
-        ...toWire(F.CONTEXT, g.context, entities), ...toWire(F.STATICS, g),
+        ...w, ...toWire(F.STATICS, g),
         lockAttempt: lockAttempt(entities),
         rememberedTravelTarget: g.iflags.travelcc?.x > 0 ? F.point.put(g.iflags.travelcc) : null,
         monsterAlignmentCacheMove: String(g.align_shift_oldmoves || 0),
         monsterAlignmentCacheSpecialLevel: cacheLevel ? F.level.put(cacheLevel.dlevel ?? cacheLevel) : null,
-        savedMealHungerCategory: null, extensions: {},
+        savedMealHungerCategory: g.saved_hs ? F.hungerState.put(g.save_hs) : null, extensions: {},
     };
 }
 
