@@ -120,7 +120,7 @@ import { x_monnam, YMonnam, m_monnam, mon_nam, ARTICLE_NONE, ARTICLE_THE,
          ARTICLE_YOUR, SUPPRESS_SADDLE } from './do_name.js';
 import { curr_mon_load } from './dogmove.js';
 import { bad_rock, passes_bars, minliquid, DEADMONSTER } from './mon.js';
-import { engr_at, wipe_engr_at, can_reach_floor } from './engrave.js';
+import { engr_at, sticks, wipe_engr_at, can_reach_floor } from './engrave.js';
 import { an, xname, The } from './objnam.js';
 import { the } from './iactions.js';
 import { obj_extract_self, place_object, level_objects_at } from './mkobj.js';
@@ -128,7 +128,7 @@ import { a_monnam, y_monnam } from './do_name.js';
 import { set_ustuck, stumble_onto_mimic } from './uhitm.js';
 import { CONFLICT, HVY_ENCUMBER } from './const.js';
 import { gethungry } from './eat.js';
-import { AT_ENGL, AT_HUGS, AD_STCK, AD_RUST, AD_CORR, M1_METALLIVORE } from './monsters.js';
+import { AD_RUST, AD_CORR, M1_METALLIVORE } from './monsters.js';
 import { WT_SQUEEZABLE_INV, A_STR, LANDMINE, SPIKED_PIT, PIT, HOLE, TRAPDOOR,
          LEVEL_TELEP, TELEP_TRAP, ROLLING_BOULDER_TRAP } from './const.js';
 import { CORPSE } from './objects.js';
@@ -3185,12 +3185,6 @@ async function moverock_core(sx, sy) {
     return 0;
 }
 
-/* C ref: mondata.c sticks() */
-function hero_sticks(ptr) {
-    return (ptr.mattk || []).some(a => a.aatyp === AT_ENGL || a.aatyp === AT_HUGS
-                                       || a.adtyp === AD_STCK);
-}
-
 // C ref: hack.c escape_from_sticky_mon() -- try to pull free from
 // sticking monster, or you release a monster you're sticking to.
 // returns TRUE if you lose your movement.
@@ -3202,7 +3196,7 @@ async function escape_from_sticky_mon(x, y) {
         if (!(Math.abs(u.ustuck.mx - u.ux) <= 1 && Math.abs(u.ustuck.my - u.uy) <= 1)) {
             /* perhaps it fled (or was teleported or ... ) */
             set_ustuck(null);
-        } else if (hero_sticks(game.youmonst.data)) {
+        } else if (sticks(game.youmonst.data)) {
             /* When polymorphed into a sticking monster,
              * u.ustuck means it's stuck to you, not you to it.
              */
@@ -3619,8 +3613,7 @@ async function domove_fight_empty(x, y) {
     const unknown_obstacle = "an unknown obstacle";
     const u = game.u;
     const off_edge = !isok(x, y);
-    const glyph_invis = !off_edge
-                        && glyph_is_invisible(game.level.at(x, y).remembered_glyph);
+    const glyph_invis = !off_edge && glyph_is_invisible(glyph_at(x, y));
 
     if (off_edge)
         x = 0, y = 1; /* for forcefight against the edge of the map; make

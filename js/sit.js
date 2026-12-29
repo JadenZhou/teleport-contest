@@ -1,6 +1,49 @@
 // sit.js — the #sit command (M-s).
+// C ref: sit.c lay_an_egg()
+/* hero lays an egg */
+async function lay_an_egg() {
+    const g = game, ptr = g.youmonst.data;
+
+    if (!g.flags.female) {
+        await pline(`${Hallucination()
+            ? "You may think you are a platypus, but a male still"
+            : "Males"} can't lay eggs!`);
+        return ECMD_OK;
+    } else if (g.u.uhunger < objects[EGG].oc_nutrition) {
+        await You("don't have enough energy to lay an egg.");
+        return ECMD_OK;
+    } else if (eggs_in_water(ptr)) {
+        if (!(Underwater() || Is_waterlevel(g.u.uz))) {
+            await pline("A splash tetra you are not.");
+            return ECMD_OK;
+        }
+        if (Upolyd()
+            && (ptr === mons[PM_GIANT_EEL] || ptr === mons[PM_ELECTRIC_EEL])) {
+            await You("yearn for the Sargasso Sea.");
+            return ECMD_OK;
+        }
+    }
+    const uegg = mksobj(EGG, false, false);
+    uegg.spe = 1;
+    uegg.quan = 1;
+    uegg.owt = weight(uegg);
+    /* this sets hatch timers if appropriate */
+    set_corpsenm(uegg, egg_type_from_parent(g.u.umonnum, false));
+    uegg.known = 1;
+    observe_object(uegg);
+    await You(`${eggs_in_water(ptr) ? "spawn" : "lay"} an egg.`);
+    await dropy(uegg);
+    stackobj(uegg);
+    await morehungry(objects[EGG].oc_nutrition);
+    return ECMD_TIME;
+}
+
 // C ref: sit.c dosit()
 
+import { egg_type_from_parent } from './polyself.js';
+import { observe_object } from './o_init.js';
+import { dropy } from './do.js';
+import { morehungry } from './eat.js';
 import { game } from './gstate.js';
 import { pline, You, There, Your, You_cant, pline_The, vobj_at } from './display.js';
 import { mon_nam, Monnam } from './do_name.js';
@@ -19,10 +62,10 @@ import { OBJ_AT, IS_SINK, IS_ALTAR, IS_GRAVE, IS_THRONE, Is_waterlevel,
          STAIRS, LADDER, FOUNTAIN, DRAWBRIDGE_DOWN, TT_LAVA, VIASITTING,
          LEVITATION, FLYING, COLD_RES, ECMD_OK, ECMD_TIME } from './const.js';
 import { objects, CLOTH, COIN_CLASS, LARGE_BOX, CHEST, TOWEL, CORPSE,
-         CREAM_PIE, Is_box, u_wield_art } from './objects.js';
+         CREAM_PIE, Is_box, u_wield_art, EGG } from './objects.js';
 import { mons, S_DRAGON, S_EEL, M1_HIDE, M1_HUMANOID, M1_SLITHY, M1_AMORPHOUS,
-         M1_OVIPAROUS, M1_SWIM, PM_TRAPPER, PM_GREMLIN } from './monsters.js';
-import { curse_async, unbless } from './mkobj.js';
+         M1_OVIPAROUS, M1_SWIM, PM_TRAPPER, PM_GREMLIN, PM_GIANT_EEL, PM_ELECTRIC_EEL } from './monsters.js';
+import { curse_async, unbless, mksobj, weight, set_corpsenm } from './mkobj.js';
 import { spec_ability, SPFX_INTEL } from './artifact.js';
 import { ART_MAGICBANE } from './artilist.js';
 import { Tobjnam, Yobjnam2 } from './objnam.js';
@@ -37,7 +80,7 @@ import {
     Cold_resistance, Antimagic, Blind, Hallucination, Levitation, Flying, Half_spell_damage
 } from './youprop.js';
 import { money_cnt } from './u_init.js';
-import { useupf } from './invent.js';
+import { useupf, stackobj } from './invent.js';
 import { hliquid, split_mon } from './potion.js';
 import { dryup } from './fountain.js';
 import { water_damage } from './trap.js';
@@ -223,7 +266,7 @@ export async function dosit() {
         await You(sit_message("opulent throne")); /* defsyms[S_throne].explanation */
         await throne_sit_effect();
     } else if (lays_eggs(youmonst.data)) {
-        throw new Error('dosit(): lay_an_egg() not ported yet');
+        return await lay_an_egg();
     } else {
         await pline(`Having fun sitting on the ${surface(u.ux, u.uy)}?`);
     }

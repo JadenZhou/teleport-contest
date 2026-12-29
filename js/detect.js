@@ -61,7 +61,6 @@ import { mons as mons_dt, NUMMONS as NUMMONS_DT, PM_LONG_WORM as PM_LONG_WORM_DT
     PM_LONG_WORM_TAIL, DEF_MIMIC_DEF, DEF_MIMIC, MAXMCLASSES,
          S_WORM_TAIL as S_WORM_TAIL_DT } from './monsters.js';
 import { def_monsyms as def_monsyms_dt } from './drawing.js';
-import { CLR_WHITE as CLR_WHITE_DT } from './terminal.js';
 import { DETECT_MONSTERS as DETECT_MONSTERS_DT,
          I_SPECIAL as I_SPECIAL_DT } from './const.js';
 import { magic_map_background, flash_glyph_at, mon_to_glyph, GLYPH_INVISIBLE,
@@ -1490,15 +1489,15 @@ export async function monster_detect(otmp, /* detecting object (if any) */
                 woken = true;
             }
         }
-        if (!swallowed) /* display_self() */
-            show_glyph_cell_dt(u.ux, u.uy, '@', CLR_WHITE_DT, false, 0, 'mon');
+        if (!swallowed)
+            display_self_dt();
         await pline("You sense the presence of monsters.");
         if (woken)
             await pline("Monsters sense the presence of you.");
 
         if ((otmp && otmp.blessed) && !unconstrained) {
             /* persistent detection--just show updated map */
-            throw new Error('monster_detect(): display_nhwindow(WIN_MAP, TRUE) not ported yet');
+            await tty_display_map_nhwindow_dt(true); /* display_nhwindow(WIN_MAP, TRUE) */
         } else {
             /* one-shot detection--allow player to move cursor around and
                get autodescribe feedback */
