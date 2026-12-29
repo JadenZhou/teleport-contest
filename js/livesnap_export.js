@@ -705,8 +705,9 @@ async function load_saved_level(n) {
     g.moves = nhfp.recs.find(([tag]) => tag === 'lev-timestmp')[1];
     await getlev(nhfp, 0, n);
     // getlev() reverses the lights, reorders timers due at the same time, makes
-    // the engravings new without their leading blanks, and ends gas clouds that
-    // are due.  The record wants what the file holds, so read those from it again.
+    // the engravings new without their leading blanks, ends gas clouds that are
+    // due, and forgets doors that belong to no room.  The record wants what the
+    // file holds, so read those from it again.
     const saved = tag => {
         const recs = nhfp.recs.filter(([t]) => t === tag), copy = { ...nhfp, recs, rpos: 0, fixups: [] };
         return recs.map(() => Sfi(copy, tag));
@@ -721,6 +722,7 @@ async function load_saved_level(n) {
         Object.assign(e, { engr_time, engr_txt, actual_off: 0, remembered_off: 0 });
     });
     g.level.regions = saved('regions')[0]?.regions ?? [];
+    g.level.doorindex = saved('lev-doorindex')[0];
     return g.moves;
 }
 
