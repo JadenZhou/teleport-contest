@@ -64,10 +64,17 @@ function observedCell({ ch, color, attr }) {
     return { ch, color: isDefault ? 'default' : color, attr: attr & 7 };
 }
 
-// The terminal as the judge compares it.
-function observedScreen(display) {
+// The terminal as the judge compares it.  History keeps many screens, so equal
+// cells are one object: `seen` holds each different one.
+function observedScreen(display, seen) {
+    const shared = cell => {
+        const key = cell.ch + cell.color + ' ' + cell.attr;
+        if (!seen.has(key))
+            seen.set(key, observedCell(cell));
+        return seen.get(key);
+    };
     return {
-        cells: display.grid.map(row => row.map(observedCell)),
+        cells: display.grid.map(row => row.map(shared)),
         cursor: {
             row: Math.min(Math.max(display.cursorRow, 0), 23),
             col: Math.min(Math.max(display.cursorCol, 0), 79),
@@ -87,6 +94,7 @@ class InteractiveGame extends NethackGame {
         super({ ...config, storage });
         this.display = new GameDisplay(null);
         this._pendingDisplay = this.display;
+        this._cells = new Map();    // see observedScreen()
         this._frames = [];
         this._rngSeen = 0;          // PRNG calls already reported
         this._commandsSeen = 0;     // game.commands_read at the last boundary
@@ -97,7 +105,7 @@ class InteractiveGame extends NethackGame {
 
     // C ref: nh_delay_output() -- one animation frame
     async animationFrame() {
-        this._frames.push(observedScreen(this.display));
+        this._frames.push(observedScreen(this.display, this._cells));
     }
 
     // nhgetch() awaits the first hook before each key it reads: the game stays
@@ -137,7 +145,7 @@ class InteractiveGame extends NethackGame {
         this._resolve({
             phase,
             turn: game.moves || 0,
-            screen: observedScreen(this.display),
+            screen: observedScreen(this.display, this._cells),
             rng: log.slice(this._rngSeen).map(call => call.replace(/ @ .*$/, '')),
             animationFrames: this._frames,
         });

@@ -214,29 +214,45 @@ function remember_screen() {
 
 // --- Loading ---
 
-// Load a module tree from memory: each file becomes a data: URL, with its
-// relative imports replaced by the URLs of the files they name.
-function import_from_strings(id, files, entry) {
-    const urls = new Map(), pending = new Set();
-    const url_of = path => {
-        if (urls.has(path))
-            return urls.get(path);
-        if (!Object.hasOwn(files, path) || pending.has(path))
+// The modules made from strings so far.  They are code, not game state:
+// importing one URL again gives the same module.
+const loaded_modules = globalThis.nethackExtensionModules = [];
+
+const js_url = source => `data:text/javascript,${encodeURIComponent(source)}`;
+
+// A one-line module that exports again what a loaded module exports.
+function stub_url(module) {
+    let n = loaded_modules.indexOf(module);
+    if (n < 0)
+        n = loaded_modules.push(module) - 1;
+    return js_url(`const m = nethackExtensionModules[${n}];`
+        + Object.keys(module).map(name => name === 'default' ? 'export default m.default;'
+            : `export const ${name} = m.${name};`).join(''));
+}
+
+// Load a module tree from memory, each file after the files it imports.  A
+// file becomes a data: URL, where paths mean nothing, so its relative imports
+// are pointed at stubs of the files they name.  (Putting those files' own
+// URLs there would copy a file into every URL that needs it, 100 MB in all.)
+async function import_from_strings(id, files, entry) {
+    const stubs = new Map();            // path -> URL of the stub, null while loading
+    const load = async path => {
+        if (!Object.hasOwn(files, path) || stubs.has(path))
             refuse(id, `cannot import '${path}'`);
-        pending.add(path);
-        const source = files[path].replace(
-            /(^|[\s;}])((?:import|export)\b[^'";]*?|import\s*\(\s*)(['"])(\.\.?\/[^'"\n]+)\3/g,
-            (all, before, head, quote, target) => {
-                const url = new URL(target, `file:///${path}`);
-                return `${before}${head}${quote}${url_of(url.pathname.slice(1))}${quote}`;
-            });
-        let bytes = '';
-        for (const byte of new TextEncoder().encode(source))
-            bytes += String.fromCharCode(byte);
-        urls.set(path, `data:text/javascript;base64,${btoa(bytes)}`);
-        return urls.get(path);
+        stubs.set(path, null);
+        const parts = files[path].split(
+            /((?:^|[\s;}])(?:import|export)\b[^'";]*?['"]|\bimport\s*\(\s*['"])(\.\.?\/[^'"\n]+)(?=['"])/);
+        for (let i = 2; i < parts.length; i += 3) {
+            const target = new URL(parts[i], `file:///${path}`).pathname.slice(1);
+            if (!stubs.get(target))
+                await load(target);
+            parts[i] = stubs.get(target);
+        }
+        const module = await import(js_url(parts.join('')));
+        stubs.set(path, stub_url(module));
+        return module;
     };
-    return import(url_of(entry));
+    return load(entry);
 }
 
 const STATE_KEY = v => typeof v === 'string' && /^[a-z][a-z0-9_]{1,31}$/.test(v);
