@@ -1290,6 +1290,7 @@ export function adjalign(n) {
 export function adj_erinys(abuse) {
     const pm = mons[PM_ERINYS];
 
+    pm.mattk = pm.mattk.map(attack => ({ ...attack })); // checkpoint.js keeps the old one
     if (abuse > 5) {
         pm.mflags1 |= M1_SEE_INVIS;
     }

@@ -22,6 +22,10 @@ import { vision_tables } from './vision.js';
 // lines of sight).
 const LIVE_TABLES = [mons, objects, obj_descr, vision_tables];
 
+// Fields of a monster type whose value is replaced whole or never changes, so
+// that the reference is enough: its attacks and its names.
+const FIXED_FIELDS = new Set(['mattk', 'pmnames']);
+
 // Functions are not copied: they hold no state of the game's.
 const isObject = v => v !== null && typeof v === 'object';
 
@@ -90,7 +94,8 @@ export function takeCheckpoint() {
         else if (Array.isArray(o) || o instanceof Set)
             for (const v of contents) visit(v);
         else
-            for (const k in contents) visit(contents[k]);
+            for (const k in contents)
+                if (!FIXED_FIELDS.has(k)) visit(contents[k]);
     }
     return saved;
 }

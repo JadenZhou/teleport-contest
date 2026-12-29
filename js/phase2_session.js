@@ -97,6 +97,7 @@ class InteractiveGame extends NethackGame {
         this._cells = new Map();    // see observedScreen()
         this._frames = [];
         this._rngSeen = 0;          // PRNG calls already reported
+        this.replaying = false;     // undo is typing old moves again
         this._commandsSeen = 0;     // game.commands_read at the last boundary
         this.stopError = null;      // unported C or a panic: the game is stuck
         this.historyRequest = null; // #undo or #redo was entered
@@ -105,7 +106,8 @@ class InteractiveGame extends NethackGame {
 
     // C ref: nh_delay_output() -- one animation frame
     async animationFrame() {
-        this._frames.push(observedScreen(this.display, this._cells));
+        if (!this.replaying)
+            this._frames.push(observedScreen(this.display, this._cells));
     }
 
     // nhgetch() awaits the first hook before each key it reads: the game stays
@@ -141,6 +143,8 @@ class InteractiveGame extends NethackGame {
     // Report the state the game stopped in to whoever is awaiting it.  The
     // PRNG log's notes on who rolled (" @ ...") are for development only.
     _giveObservation(phase) {
+        if (this.replaying)         // nobody looks
+            return this._resolve(null);
         const log = getRngLog();
         this._resolve({
             phase,
@@ -152,6 +156,8 @@ class InteractiveGame extends NethackGame {
         this._rngSeen = log.length;
         this._frames = [];
     }
+
+    ignoreRngSoFar() { this._rngSeen = getRngLog().length; }
 
     _nextObservation() {
         return new Promise(resolve => { this._resolve = resolve; });
@@ -182,7 +188,7 @@ class InteractiveGame extends NethackGame {
     _continueAtCommand() {
         this.historyRequest = null;
         this._commandsSeen = -1;    // so that this wait counts as a boundary
-        this._rngSeen = getRngLog().length;
+        this.ignoreRngSoFar();
         this._frames = [];
         return resume_at_command();
     }
@@ -348,6 +354,7 @@ class Session {
         const { checkpoint, moves } = this.undoHistory.replayPlan();
         restoreCheckpoint(checkpoint.state);
         writeStorage(this.storage, checkpoint.files);
+        this.engine.replaying = true;
         await this.engine.resume();
         for (const { keys, discardedRedo } of moves) {
             if (discardedRedo)
@@ -355,6 +362,8 @@ class Session {
             for (const key of keys)
                 await this.engine.feed(key);
         }
+        this.engine.replaying = false;
+        this.engine.ignoreRngSoFar();
         this.checkpointDue = moves.length > 0;
     }
 
