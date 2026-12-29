@@ -11,31 +11,32 @@
 // the contest Terminal (game.nhDisplay) cell by cell; termcap
 // (term_start_attr() &c) is reduced to the inverse-video attribute.
 
-import { nh_terminate } from './save.js';
-import { select_extensions } from './ext_host.js';
-import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { game } from './gstate.js';
 import { nhgetch } from './input.js';
-import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD, ATR_UNDERLINE } from './terminal.js';
-import { get_menu_coloring } from './coloratt.js';
+import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD } from './terminal.js';
 import {
     NHW_MESSAGE, NHW_STATUS, NHW_MAP, NHW_MENU, NHW_TEXT, NHW_BASE, WIN_ERR,
-    PICK_NONE, PICK_ONE, PICK_ANY, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE,
-    MENU_BEHAVE_STANDARD,
-    MENU_ITEMFLAGS_SKIPINVERT, MENU_ITEMFLAGS_SKIPMENUCOLORS, MENU_FIRST_PAGE, MENU_LAST_PAGE,
-    MENU_NEXT_PAGE, MENU_PREVIOUS_PAGE, MENU_SELECT_ALL, MENU_UNSELECT_ALL,
-    MENU_INVERT_ALL, MENU_SELECT_PAGE, MENU_UNSELECT_PAGE, MENU_INVERT_PAGE,
-    MENU_SEARCH, COPYRIGHT_BANNER_A, COPYRIGHT_BANNER_B, COPYRIGHT_BANNER_D,
-    COPYRIGHT_BANNER_C, PL_NSIZ, ROWNO, COLNO,
+    PICK_NONE, PICK_ONE, PICK_ANY, MENU_ITEMFLAGS_SELECTED,
+    MENU_ITEMFLAGS_SKIPINVERT, MENU_FIRST_PAGE,             COPYRIGHT_BANNER_A, COPYRIGHT_BANNER_B, COPYRIGHT_BANNER_D,
+    PL_NSIZ, ROWNO, COLNO,
 } from './const.js';
 import { genl_player_setup } from './role.js';
 import { lowc, tabexpand, pmatchi } from './hacklib.js';
 import { help_files } from './help_files.js';
-import { StatusRows, row_refresh, bot, flush_screen, pline, docrt, dec_cell_char,
-         decode_mixed, a11y_msg_prefix, flush_deferred_plines, hidden_by_msgtype } from './display.js';
+import { row_refresh, bot, flush_screen, pline, docrt, dec_cell_char,
+    StatusRows, hidden_by_msgtype,
+         decode_mixed, a11y_msg_prefix, flush_deferred_plines } from './display.js';
 import { vision_recalc } from './vision.js';
 import { extcmds_match, readchar as core_readchar, key2txt } from './cmd.js';
 import { extcmdlist, ECM_NOFLAGS, ECM_IGNOREAC, ECM_EXACTMATCH } from './func_tab.js';
+import { nh_terminate } from './save.js';
+import { select_extensions } from './ext_host.js';
+import { cmdq_pop, cmdq_remember } from './cmdq.js';
+import { ATR_UNDERLINE } from './terminal.js';
+import { get_menu_coloring } from './coloratt.js';
+import { MENU_ITEMFLAGS_NONE, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SKIPMENUCOLORS, MENU_LAST_PAGE, MENU_NEXT_PAGE,
+    MENU_PREVIOUS_PAGE, MENU_SELECT_ALL, MENU_UNSELECT_ALL, MENU_INVERT_ALL, MENU_SELECT_PAGE, MENU_UNSELECT_PAGE,
+    MENU_INVERT_PAGE, MENU_SEARCH, COPYRIGHT_BANNER_C } from './const.js';
 
 // C ref: wintty.h TOPLINE_* states
 const TOPLINE_EMPTY = 0;          /* empty */

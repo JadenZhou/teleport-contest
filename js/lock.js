@@ -16,7 +16,8 @@ import { impossible, is_door_mappear } from './hack.js';
 import { touch_artifact, is_magic_key } from './artifact.js';
 import { game } from './gstate.js';
 import { rn2, rnl } from './rng.js';
-import { same_glyph, pline, newsym, You, You_cant, pline_The, canseemon, verbalize,
+import { pline, newsym, You, You_cant, pline_The, canseemon, verbalize,
+    same_glyph,
          You_hear } from './display.js';
 import { tty_yn_function } from './wintty.js';
 import { get_adjacent_loc } from './cmd.js';
@@ -31,18 +32,17 @@ import { ART_ORB_OF_DETECTION, ART_MASTER_KEY_OF_THIEVERY } from './artilist.js'
 import { is_quest_artifact } from './questpgr.js';
 import { CHEST, carried, greatest_erosion, is_blade, is_pick, Is_box,
          is_weptool } from './objects.js';
-import { D_LOCKED, M_AP_OBJECT, A_WIS } from './const.js';
+import { D_LOCKED, M_AP_OBJECT } from './const.js';
 import { recalc_block_point } from './vision.js';
 import { unblock_point as unblock_point_lk } from './vision.js';
 import { m_at as m_at_lk } from './makemon.js';
 import { canseemon as canseemon_lk } from './display.js';
 import { mb_trapped as mb_trapped_lk } from './monmove.js';
-import { D_NODOOR as D_NODOOR_LK } from "./const.js";
-import { dist2 as dist2_lk } from "./hacklib.js";
 import { ACURR, acurrstr, exercise } from './attrib.js';
 import { m_at, closed_door } from './makemon.js';
 import { stumble_onto_mimic } from './uhitm.js';
 import { A_STR, A_DEX, A_CON, IS_DOOR, D_CLOSED, D_BROKEN, D_NODOOR,
+    A_WIS,
          D_ISOPEN, D_TRAPPED, DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, M_AP_FURNITURE,
          TT_PIT, CONFUSION, STUNNED, PROT_FROM_SHAPE_CHANGERS } from './const.js';
 import { SKELETON_KEY, LOCK_PICK, CREDIT_CARD } from './objects.js';
@@ -93,9 +93,10 @@ import { WAN_POLYMORPH as WAN_POLYMORPH_LK, SPE_POLYMORPH as SPE_POLYMORPH_LK } 
 import {
     Stunned, Confusion, Blind, Deaf, Passes_walls, Protection_from_shape_changers, Unaware
 } from './youprop.js';
-import {
-    door_says, ext_admits, ext_object_used, object_view,
-} from './ext_events.js';
+import { door_says, ext_admits, ext_object_used, object_view } from './ext_events.js';
+import { D_NODOOR as D_NODOOR_LK } from "./const.js";
+import { dist2 as dist2_lk } from "./hacklib.js";
+/* boxlock() */
 
 /* C ref: flag.h AUTOUNLOCK_* */
 export const AUTOUNLOCK_UNTRAP = 1;

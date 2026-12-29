@@ -21,6 +21,7 @@ import { rn2, rnd, rnl, rn2_on_display_rng, ROLL_FROM } from './rng.js';
 import { distmin, dist2, s_suffix, strncmpi } from './hacklib.js';
 import { cansee, couldsee } from './vision.js';
 import { pline, You, Your, pline_The, newsym, canseemon, canspotmon, tmp_at,
+    nh_delay_output,
          obj_to_glyph, DISP_FLASH, DISP_TETHER, DISP_END,
          You_hear } from './display.js';
 import { BOLT_LIM, MON_POLE_DIST, NEED_WEAPON, NEED_RANGED_WEAPON,
@@ -86,8 +87,8 @@ import { m_seenres } from './muse.js';
 import { spec_abon, artifact_hit } from './artifact.js';
 import {
     Sleep_resistance, Acid_resistance, Stone_resistance, Stunned, Confusion, BlindedTimeout,
-    Blind, Stoned, Hallucination, Deaf, Fumbling, Underwater, Hate_silver,
-    Unaware } from './youprop.js';
+    Blind, Stoned, Hallucination, Deaf, Fumbling, Underwater, Hate_silver
+} from './youprop.js';
 import { Role_if, u_at, MIGR_NOWHERE } from './const.js';
 import { munstone } from './muse.js';
 import { hero_breaks, breaks } from './dothrow.js';
@@ -97,7 +98,8 @@ import { WT_IRON_BALL_INCR } from './const.js';
 import { BACKTRACK } from './const.js';
 import { snuff_candle } from './apply.js';
 import { obj_sheds_light } from './light.js';
-import { set_msg_xy, pline_mon, nh_delay_output } from './display.js';
+import { set_msg_xy, pline_mon } from './display.js';
+import { Unaware } from './youprop.js';
 import { ext_attack } from './ext_events.js';
 
 /* C ref: youprop.h -- (H* || E*) && !B* */

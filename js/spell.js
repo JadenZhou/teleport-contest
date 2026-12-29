@@ -7,6 +7,86 @@
 // spelleffects(), dospellmenu(), spellsortmenu(), sortspells(),
 // percent_success() and spellretention().
 
+import { check_unpaid } from './zap.js';
+import { impossible } from './hack.js';
+import { game } from './gstate.js';
+import {
+    NO_SPELL, STUNNED, STRANGLED, MENU_TRADITIONAL,
+    MENU_ITEMFLAGS_NONE, MENU_ITEMFLAGS_SELECTED, MENU_BEHAVE_STANDARD,
+    PICK_ONE, PICK_NONE, NHW_MENU, ECMD_OK, ECMD_FAIL,
+    P_NONE, P_UNSKILLED, P_BASIC, P_SKILLED, P_EXPERT, P_MASTER,
+    P_GRAND_MASTER, P_ATTACK_SPELL, P_HEALING_SPELL, P_DIVINATION_SPELL,
+    P_ENCHANTMENT_SPELL, P_CLERIC_SPELL, P_ESCAPE_SPELL, P_MATTER_SPELL,
+} from './const.js';
+import { nothing_happens } from './const.js';
+import {
+    MAXSPELL, objects, OBJ_NAME, SPBOOK_CLASS, ROBE, QUARTERSTAFF,
+    SMALL_SHIELD, SPE_HEALING, SPE_EXTRA_HEALING, SPE_CURE_BLINDNESS,
+    SPE_CURE_SICKNESS, SPE_RESTORE_ABILITY, SPE_REMOVE_CURSE, is_metallic,
+} from './objects.js';
+import { NO_COLOR, ATR_NONE } from './terminal.js';
+import { PM_KNIGHT, PM_WIZARD, MS_SILENT, MS_BUZZ, MS_BURBLE,
+    AD_ELEC, PM_MASTER_LICH, PM_NALFESHNEE,
+         M1_NOHEAD } from './monsters.js';
+import { pline } from './display.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
+    tty_clear_nhwindow, tty_putstr,
+         tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
+import { add_menu_heading } from './invent.js';
+import { ACURR } from './attrib.js';
+import { weight } from './mkobj.js';
+import { strcmpi, isqrt } from './hacklib.js';
+import { P_SKILL } from './weapon.js';
+import { discover_object } from './o_init.js';
+import { freehand } from './wield.js';
+import { Blind as Blind_sp } from './youprop.js';
+import { Role_if } from './const.js';
+import { uhim, enfolds } from './mhitu.js';
+import { rn2, rnd, rn1, rnl } from './rng.js';
+import * as O from './objects.js';
+import { SPE_BOOK_OF_THE_DEAD, SPE_BLANK_PAPER, SPE_NOVEL, SPE_DETECT_FOOD,
+    COIN_CLASS, SPE_TELEPORT_AWAY, SPE_DIG,
+         LENSES, NODIR } from './objects.js';
+import { You, Your, You_feel, pline_The } from './display.js';
+import { tele } from './teleport.js';
+import { aggravate, make_blinded, make_confused, make_stunned, trycall,
+         peffects, healup, make_slimed } from './potion.js';
+import { erode_obj, losehp, Maybe_Half_Phys } from './trap.js';
+import { poison_strdmg, exercise } from './attrib.js';
+import { body_part } from './insight.js';
+import { tty_display_nhwindow, tty_yn_function } from './wintty.js';
+import { useup, obfree } from './invent.js';
+import { Tobjnam, makeplural } from './objnam.js';
+import { set_occupation, stop_occupation } from './allmain.js';
+import { nomul, check_capacity } from './hack.js';
+import { objdescr_is } from './o_init.js';
+import { fall_asleep } from './timeout.js';
+import { haseyes, eyecount, is_whirly, is_animal } from './mondata.js';
+import { mons as mons_sp, PM_CYCLOPS, PM_FLOATING_EYE } from './monsters.js';
+import { morehungry } from './eat.js';
+import { mksobj } from './mkobj.js';
+import { use_skill } from './weapon.js';
+import { getdir } from './cmd.js';
+import { zapyourself, weffects } from './zap.js';
+import { seffects } from './read.js';
+import { jump } from './apply.js';
+import { BLINDED, CONFUSION, TIMEOUT, POISON_RES, ANTIMAGIC, SLEEP_RES,
+    HEAD, EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, DISP_END, DISP_BEAM, u_at, ZAP_POS, DOOR, D_ISOPEN, Is_waterlevel,
+    SPACE_POS, POOL, MOAT, DRAWBRIDGE_UP, LAVAPOOL, D_CLOSED, D_LOCKED, xdir, ydir, DISP_CHANGE, XKILL_GIVEMSG, SPINE,
+    ACH_INVK, NO_MINVENT, LL_CONDUCT, ACH_NOVL,
+         SICK, SLIMED, ERODE_CORRODE, EF_GREASE, EF_VERBOSE, KILLED_BY_AN,
+         NO_KILLER_PREFIX, FACE, EYE, A_WIS, A_INT, A_STR, MAX_SPELL_STUDY,
+         UNKNOWN_SPELL, ECMD_TIME } from './const.js';
+import { hcolor as hcolor_sp } from './do_name.js';
+import { hliquid as hliquid_sp } from './potion.js';
+import { an as an_sp } from './objnam.js';
+import { find_ac as find_ac_sp } from './u_init.js';
+import { CLOUD as CLOUD_SP, IS_TREE as IS_TREE_SP, IS_STWALL as IS_STWALL_SP } from './const.js';
+import { S_VORTEX as S_VORTEX_SP, PM_AIR_ELEMENTAL as PM_AIR_ELEMENTAL_SP,
+         PM_FOG_CLOUD as PM_FOG_CLOUD_SP,
+         M1_ANIMAL as M1_ANIMAL_SP } from './monsters.js';
+import { rndcurse } from './sit.js';
+import { shieldeff } from './display.js';
 import { tribute_passage } from './tribute.js';
 import { more_experienced, newexplevel } from './exper.js';
 import { monflee } from './monmove.js';
@@ -22,81 +102,17 @@ import { DEADMONSTER, xkilled, wakeup } from './mon.js';
 import { remove_worn_item } from './steal.js';
 import { BClairvoyant, Hallucination, Blind } from './youprop.js';
 import { do_vicinity_map } from './detect.js';
-import { HEAD, EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, DISP_END, DISP_BEAM, u_at, ZAP_POS, DOOR, D_ISOPEN, Is_waterlevel, SPACE_POS, POOL, MOAT, DRAWBRIDGE_UP, LAVAPOOL, D_CLOSED, D_LOCKED, xdir, ydir, DISP_CHANGE, XKILL_GIVEMSG, SPINE, ACH_INVK, NO_MINVENT, LL_CONDUCT, ACH_NOVL } from './const.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
-import { check_unpaid, exclam, spell_damage_bonus, zhitm, unturn_dead } from './zap.js';
-import { impossible } from './hack.js';
-import { game } from './gstate.js';
-import {
-    NO_SPELL, STUNNED, STRANGLED, MENU_TRADITIONAL,
-    MENU_ITEMFLAGS_NONE, MENU_ITEMFLAGS_SELECTED, MENU_BEHAVE_STANDARD,
-    PICK_ONE, PICK_NONE, NHW_MENU, ECMD_OK, ECMD_FAIL,
-    P_NONE, P_UNSKILLED, P_BASIC, P_SKILLED, P_EXPERT, P_MASTER,
-    P_GRAND_MASTER, P_ATTACK_SPELL, P_HEALING_SPELL, P_DIVINATION_SPELL,
-    P_ENCHANTMENT_SPELL, P_CLERIC_SPELL, P_ESCAPE_SPELL, P_MATTER_SPELL,
-} from './const.js';
-import { nothing_happens } from './const.js';
-import {
-    MAXSPELL, objects, OBJ_NAME, SPBOOK_CLASS, ROBE, QUARTERSTAFF,
-    SMALL_SHIELD, SPE_HEALING, SPE_EXTRA_HEALING, SPE_CURE_BLINDNESS,
-    SPE_CURE_SICKNESS, SPE_RESTORE_ABILITY, SPE_REMOVE_CURSE, is_metallic, COIN_CLASS, SPE_TELEPORT_AWAY, SPE_DIG } from './objects.js';
-import { NO_COLOR, ATR_NONE } from './terminal.js';
-import { PM_KNIGHT, PM_WIZARD, MS_SILENT, MS_BUZZ, MS_BURBLE,
-         M1_NOHEAD, AD_ELEC, PM_MASTER_LICH, PM_NALFESHNEE } from './monsters.js';
-import { pline, tmp_at, canspotmon, zapdir_to_glyph, nh_delay_output, canseemon, map_invisible, You_hear, livelog_printf, cmap_to_glyph } from './display.js';
-import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
-         tty_select_menu, tty_destroy_nhwindow, tty_clear_nhwindow, tty_putstr } from './wintty.js';
-import { add_menu_heading, delobj } from './invent.js';
-import { ACURR } from './attrib.js';
-import { weight } from './mkobj.js';
-import { strcmpi, isqrt, distmin, sgn, mdistu } from './hacklib.js';
-import { P_SKILL } from './weapon.js';
-import { discover_object, observe_object } from './o_init.js';
-import { freehand } from './wield.js';
-import { Blind as Blind_sp } from './youprop.js';
-import { Role_if } from './const.js';
-import { uhim, enfolds } from './mhitu.js';
-import { rn2, rnd, rn1, rnl, rn2_on_display_rng, d } from './rng.js';
-import * as O from './objects.js';
-import { SPE_BOOK_OF_THE_DEAD, SPE_BLANK_PAPER, SPE_NOVEL, SPE_DETECT_FOOD,
-         LENSES, NODIR } from './objects.js';
-import { You, Your, You_feel, pline_The } from './display.js';
-import { tele } from './teleport.js';
-import { aggravate, make_blinded, make_confused, make_stunned, trycall,
-         peffects, healup, make_slimed } from './potion.js';
-import { erode_obj, losehp, Maybe_Half_Phys } from './trap.js';
-import { poison_strdmg, exercise } from './attrib.js';
-import { body_part, record_achievement } from './insight.js';
-import { tty_display_nhwindow, tty_yn_function } from './wintty.js';
-import { useup, obfree } from './invent.js';
-import { Tobjnam, makeplural } from './objnam.js';
-import { set_occupation, stop_occupation } from './allmain.js';
-import { nomul, check_capacity } from './hack.js';
-import { objdescr_is } from './o_init.js';
-import { fall_asleep } from './timeout.js';
-import { haseyes, eyecount, is_whirly, is_animal, resists_elec, defended, is_undead, is_vampshifter } from './mondata.js';
-import { mons as mons_sp, PM_CYCLOPS, PM_FLOATING_EYE } from './monsters.js';
-import { morehungry } from './eat.js';
-import { mksobj } from './mkobj.js';
-import { use_skill } from './weapon.js';
-import { getdir } from './cmd.js';
-import { zapyourself, weffects } from './zap.js';
-import { seffects } from './read.js';
-import { jump } from './apply.js';
-import { BLINDED, CONFUSION, TIMEOUT, POISON_RES, ANTIMAGIC, SLEEP_RES,
-         SICK, SLIMED, ERODE_CORRODE, EF_GREASE, EF_VERBOSE, KILLED_BY_AN,
-         NO_KILLER_PREFIX, FACE, EYE, A_WIS, A_INT, A_STR, MAX_SPELL_STUDY,
-         UNKNOWN_SPELL, ECMD_TIME } from './const.js';
-import { hcolor as hcolor_sp, mon_nam, Monnam, noveltitle } from './do_name.js';
-import { hliquid as hliquid_sp } from './potion.js';
-import { an as an_sp } from './objnam.js';
-import { find_ac as find_ac_sp } from './u_init.js';
-import { CLOUD as CLOUD_SP, IS_TREE as IS_TREE_SP, IS_STWALL as IS_STWALL_SP } from './const.js';
-import { S_VORTEX as S_VORTEX_SP, PM_AIR_ELEMENTAL as PM_AIR_ELEMENTAL_SP,
-         PM_FOG_CLOUD as PM_FOG_CLOUD_SP,
-         M1_ANIMAL as M1_ANIMAL_SP } from './monsters.js';
-import { rndcurse } from './sit.js';
-import { shieldeff } from './display.js';
+import { exclam, spell_damage_bonus, zhitm, unturn_dead } from './zap.js';
+import { tmp_at, canspotmon, zapdir_to_glyph, nh_delay_output, canseemon, map_invisible, You_hear, livelog_printf,
+    cmap_to_glyph } from './display.js';
+import { delobj } from './invent.js';
+import { distmin, sgn, mdistu } from './hacklib.js';
+import { observe_object } from './o_init.js';
+import { rn2_on_display_rng, d } from './rng.js';
+import { record_achievement } from './insight.js';
+import { resists_elec, defended, is_undead, is_vampshifter } from './mondata.js';
+import { mon_nam, Monnam, noveltitle } from './do_name.js';
 
 const KEEN = 20000; /* C ref: spell.c */
 

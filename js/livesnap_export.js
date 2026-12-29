@@ -20,21 +20,21 @@
 // moon's phase, the table of ranks...: "derived state" in livesnap_import.js),
 // and the undo history, which a restored game starts anew.
 
+import * as F from './livesnap_fields.js';
 import { changed_bindings } from './cmd.js';
 import { game } from './gstate.js';
 import { takeCheckpoint, restoreCheckpoint } from './checkpoint.js';
 import { getlev } from './restore.js';
 import { Sfi } from './sfbase.js';
 import { open_levelfile } from './files.js';
-import { REST_LEVELS, NHCORE_ENTER_TUTORIAL, COLNO, ROWNO, MAXNROFROOMS, I_SPECIAL, REG_HERO_INSIDE,
-         REG_NOT_HEROS, MV_KNOWS_EGG, MIGR_NOBREAK, TIMER_OBJECT, VISITED, LFILE_EXISTS, M_AP_TYPMASK, M_AP_F_DKNOWN,
-         MON_DETACH, MON_LIMBO, MON_MIGRATING, MON_OFFMAP } from './const.js';
+import { REST_LEVELS, NHCORE_ENTER_TUTORIAL, COLNO, ROWNO, MAXNROFROOMS, I_SPECIAL, REG_HERO_INSIDE, REG_NOT_HEROS,
+    MV_KNOWS_EGG, MIGR_NOBREAK, TIMER_OBJECT, VISITED, LFILE_EXISTS, M_AP_TYPMASK, M_AP_F_DKNOWN, MON_DETACH,
+    MON_LIMBO, MON_MIGRATING, MON_OFFMAP } from './const.js';
 import { objects, obj_descr, STATUE, CORPSE, TIN, EGG, FIGURINE, SLIME_MOLD, SADDLE, LEASH } from './objects.js';
 import { level_objects_at } from './mkobj.js';
 import { MODULES, check_bundle, requirements, record_config } from './livesnap_schema.js';
 import { level_key } from './ext_events.js';
 import { mons } from './monsters.js';
-import * as F from './livesnap_fields.js';
 import { chain, toWire } from './livesnap_fields.js';
 import { state_to_wire } from './livesnap_objects.js';
 import { cell_to_wire, shopDamage, FAKE_CORRIDOR } from './livesnap_map.js';

@@ -12,8 +12,7 @@
 import { game, resetGame } from './gstate.js';
 import { initRng, enableRngLog, getRngLog } from './rng.js';
 import { pushKey, nhgetch } from './input.js';
-import { early_init, newgame, moveloop_preamble, moveloop_core, maybe_do_tutorial,
-    rcfile_mention_decor } from './allmain.js';
+import { early_init, newgame, moveloop_preamble, moveloop_core, maybe_do_tutorial } from './allmain.js';
 import { optfn_boulder_set, optfn_fruit_initial } from './options.js';
 import { parseNethackrc, set_playmode, parsebindings,
          initoptions_init_defaults, fruitadd } from './options.js';
@@ -27,10 +26,11 @@ import { getlock, restore_saved_game, delete_savefile } from './files.js';
 import { dorecover } from './restore.js';
 import { GameDisplay } from './game_display.js';
 import { InMemoryStorage } from './storage.js';
-import { init_extensions, list_modules, load_extensions } from './ext_host.js';
-import { objects } from './objects.js';
+import { objects, OBJ_NAME, SLIME_MOLD } from './objects.js';
 import { LAST_PROP, PRIMARYSET } from './const.js';
 import { init_ov_primary_symbols, parsesymbols } from './symbols.js';
+import { rcfile_mention_decor } from './allmain.js';
+import { init_extensions, list_modules, load_extensions } from './ext_host.js';
 
 // ── NethackGame ──
 // Wraps a single game session with replay infrastructure.

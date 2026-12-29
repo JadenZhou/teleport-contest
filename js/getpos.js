@@ -8,18 +8,15 @@
 // spots with tmp_at()), '#', '@', 'm'/'M' &c gathering, the menu and
 // filter toggles, and the dungeon-feature symbol search.
 
-import { ATR_NONE, NO_COLOR } from './terminal.js';
-import { an } from './objnam.js';
-import { same_glyph, You } from './display.js';
-import { cmdq_pop } from './cmdq.js';
 import { is_cmap_drawbridge } from './pager.js';
 import { game } from './gstate.js';
 import { pline, newsym, newsym_force, flush_screen, glyph_at, glyph_kind,
+    same_glyph, You, map_screen_row, cliparound,
          back_to_glyph } from './display.js';
 import { invocation_pos } from './mklev.js';
 import { t_at } from './trap.js';
-import { VIBRATING_SQUARE, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_DOOR } from './const.js';
-import { tty_putstr, tty_clear_nhwindow, custompline, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu } from './wintty.js';
+import { VIBRATING_SQUARE } from './const.js';
+import { tty_putstr, tty_clear_nhwindow, custompline } from './wintty.js';
 import { visctrl, sgn } from './hacklib.js';
 import { handle_tip, is_valid_travelpt } from './hack.js';
 import { movecmd_mode, MV_WALK, MV_RUSH, MV_RUN, cmd_from_func,
@@ -28,11 +25,16 @@ import { do_screen_description, coord_desc } from './pager.js';
 import { COLNO, ROWNO, TIP_GETPOS, TOPLINE_NEED_MORE, TOPLINE_NON_EMPTY } from './const.js';
 import { tty_create_nhwindow, tty_display_nhwindow, tty_destroy_nhwindow } from './wintty.js';
 import { NHW_MENU, TER_MON, TER_OBJ, TER_MAP, TER_DETECT, isok, u_at } from './const.js';
-import { docrt_flags, docrtRefresh, map_screen_row, cliparound } from './display.js';
+import { docrt_flags, docrtRefresh } from './display.js';
 import { cansee } from './vision.js';
 import { PM_LONG_WORM_TAIL } from './monsters.js';
 import { BOULDER, ROCK } from './objects.js';
 import { xytodir as xytodir_gp, directionname as directionname_gp } from './hack.js';
+import { ATR_NONE, NO_COLOR } from './terminal.js';
+import { an } from './objnam.js';
+import { cmdq_pop } from './cmdq.js';
+import { MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_DOOR } from './const.js';
+import { tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu } from './wintty.js';
 
 /* C ref: getpos.c getpos_hilitefunc, getpos_getvalid (static) */
 /* C ref: getpos.c enum getposHiliteState */

@@ -9,10 +9,10 @@ import { is_golem, nonliving, weirdnonliving } from './makemon.js';
 import { is_pool_or_lava, rounddiv } from './hack.js';
 import { new_light_source, del_light_source } from './light.js';
 import { monst_to_any } from './timeout.js';
-import { LS_MONSTER, NECK } from './const.js';
+import { LS_MONSTER } from './const.js';
 import { game } from './gstate.js';
 import { livelog_printf, urgent_pline } from './display.js';
-import { LL_CONDUCT, LL_MINORAC } from './const.js';
+import { LL_CONDUCT } from './const.js';
 import {
     NON_PM, FROMFORM, I_SPECIAL, TT_PIT, FIRE_RES, COLD_RES, SLEEP_RES,
     DISINT_RES, SHOCK_RES, POISON_RES, ACID_RES, STONE_RES, DRAIN_RES,
@@ -85,7 +85,7 @@ import { expels } from './mhitu.js';
 import { can_ride, dismount_steed } from './steed.js';
 import { end_burn } from './timeout.js';
 import { getdir } from './cmd.js';
-import { ubuzz, ubreatheu } from './zap.js';
+import { ubuzz } from './zap.js';
 import { ECMD_CANCEL, ECMD_TIME } from './const.js';
 import { AT_BREA, AD_ANY, AT_SPIT, AD_DRST, AD_ACID } from './monsters.js';
 import { throwit } from './dothrow.js';
@@ -97,15 +97,16 @@ import { find_ac } from './u_init.js';
 import { set_ustuck } from './uhitm.js';
 import { spoteffects, nomul } from './hack.js';
 import { encumber_msg } from './pickup.js';
-import { retouch_equipment, artifact_light, sting_done } from './artifact.js';
+import { retouch_equipment, artifact_light } from './artifact.js';
 import { character_race } from './role.js';
 import { dropx, canletgo } from './do.js';
 import { donning, cancel_don, Armor_gone, Cloak_off, Helmet_off,
-         Gloves_off, Shield_off, Boots_off, Blindf_off, can_be_strangled_you } from './do_wear.js';
+    can_be_strangled_you,
+         Gloves_off, Shield_off, Boots_off, Blindf_off } from './do_wear.js';
 import { useup } from './invent.js';
 import { setworn, racial_exception, WrappingAllowed } from './worn.js';
 import { uwepgone, uswapwepgone, untwoweapon } from './wield.js';
-import { weapon_descr, body_part } from './insight.js';
+import { weapon_descr } from './insight.js';
 import { sticks } from './engrave.js';
 import {
     Punished, Stunned, Blind, Stoned, Strangled, Slimed, Flying, Polymorph_control, Unchanging,
@@ -117,11 +118,12 @@ import { killer as killer_ps } from './topten.js';
 import { DIED as DIED_PS } from './const.js';
 import { NO_KILLER_PREFIX as NO_KILLER_PREFIX_PS, KILLED_BY as KILLED_BY_PS } from './const.js';
 import { otense as otense_ps } from './objnam.js';
-import { observe_object as observe_object_ps, makeknown as makeknown_ps, makeknown } from './o_init.js';
+import { observe_object as observe_object_ps, makeknown as makeknown_ps } from './o_init.js';
 import { Hallucination as Hallucination_ps } from './youprop.js';
 import { arti_light_radius } from './light.js';
 import { is_clinger as is_clinger_ps, digests as digests_ps } from './mondata.js';
 import { ECMD_OK as ECMD_OK_PS, IS_FOUNTAIN as IS_FOUNTAIN_PS,
+    NECK, LL_MINORAC,
          Is_airlevel as Is_airlevel_ps,
          Is_waterlevel as Is_waterlevel_ps } from './const.js';
 import { There as There_ps } from './display.js';
@@ -165,6 +167,10 @@ import { tty_yn_function as tty_yn_function_ps } from './wintty.js';
 import { is_flimsy, is_sword } from './objects.js';
 import { name_to_monclass as name_to_monclass_ps } from './mondata.js';
 import { mkclass_poly as mkclass_poly_ps } from './makemon.js';
+import { ubreatheu } from './zap.js';
+import { sting_done } from './artifact.js';
+import { body_part } from './insight.js';
+import { makeknown } from './o_init.js';
 
 // C ref: mon.c valid_vampshiftform()
 function valid_vampshiftform(base, form) {

@@ -4,8 +4,7 @@
 //        item_reading_classification(), ia_addmenu(),
 //        itemactions_pushkeys(), itemactions()
 
-import { shk_your, shop_keeper, inhishop } from './shk.js';
-import { in_rooms } from './hack.js';
+import { shk_your } from './shk.js';
 import { cmdq_add_ec, cmdq_add_key } from './cmd.js';
 import { is_plural } from './wield.js';
 import { ia_checkfile } from './pager.js';
@@ -22,7 +21,8 @@ import {
     P_DAGGER, P_SABER, P_BOW, P_CROSSBOW, IS_ALTAR, IS_GRAVE, IS_FOUNTAIN,
     IS_WALL, IS_DOOR, IS_ROOM, SDOOR, STAIRS, LADDER, CORR,
     DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, CLOUD, IS_AIR, Is_waterlevel,
-    Is_earthlevel, HAND, FM_FMON, SHOPBASE, W_RINGL, W_RINGR } from './const.js';
+    Is_earthlevel, HAND,
+} from './const.js';
 import { db_under_typ, stairway_at } from './display.js';
 import { is_pool, is_lava } from './makemon.js';
 import { is_ice } from './dig.js';
@@ -41,8 +41,12 @@ import { ART_EYES_OF_THE_OVERWORLD } from './artilist.js';
 import { artiname, artifact_name, undiscovered_artifact } from './artifact.js';
 import { strncmpi, lowc, strstri } from './hacklib.js';
 import { CapitalMon } from './rumors.js';
-import { cantwield, could_twoweap, metallivorous, vegan, digests } from './mondata.js';
+import { cantwield, could_twoweap, metallivorous, vegan } from './mondata.js';
 import { body_part } from './insight.js';
+import { shop_keeper, inhishop } from './shk.js';
+import { in_rooms } from './hack.js';
+import { FM_FMON, SHOPBASE, W_RINGL, W_RINGR } from './const.js';
+import { digests } from './mondata.js';
 import { some_mon_nam } from './do_name.js';
 import { find_mid } from './light.js';
 

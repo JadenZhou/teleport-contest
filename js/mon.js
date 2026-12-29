@@ -4,30 +4,30 @@
 // Ported so far: mcalcmove(), mcalcdistress(), movemon(), mfndpos(),
 // monnear(), mon_allowflags().
 
-import { tty_display_nhwindow } from './wintty.js';
-import { fill_pit } from './muse.js';
 import { may_dig } from './dig.js';
 import { monhaskey, m_can_break_boulder } from './monmove.js';
 import { online2, sgn, plur, NODIAG, ordin } from './hacklib.js';
 import { game } from './gstate.js';
 import { LL_KILLEDPET, LL_UMONST, LL_ACHIEVE, ACH_MEDU,
+    NO_MM_FLAGS, SUPPRESS_HALLUCINATION, SUPPRESS_INVISIBLE, SUPPRESS_IT, TERRAIN_FALLOUT_MASK, W_ARMG, IS_FOUNTAIN,
+    nonflyer_vs_liquid, candrown_vs_liquid,
          has_mgivenname, MGIVENNAME, Is_stronghold,
-         In_endgame, NO_MM_FLAGS, SUPPRESS_HALLUCINATION, SUPPRESS_INVISIBLE, SUPPRESS_IT } from './const.js';
-import { EXACT_NAME, Mgender, Amonnam } from './do_name.js';
+         In_endgame } from './const.js';
+import { EXACT_NAME, Mgender } from './do_name.js';
 import { record_achievement } from './insight.js';
 import { shtypes } from './shknam.js';
 import { PM_MEDUSA, PM_HIGH_CLERIC } from './monsters.js';
-import { livelog_printf, verbalize, You_hear, You_feel, pline_The } from './display.js';
+import { livelog_printf, verbalize, You_hear, You_feel } from './display.js';
 import { LL_CONDUCT } from './const.js';
 import { remove_worm, wormgone, worm_known, worm_cross, count_wsegs, get_wormno,
          initworm, place_worm_tail_randomly } from './worm.js';
 import { healup_nocure, hliquid } from './potion.js';
 import { mcureblindness, mon_has_special } from './muse.js';
-import { clear_bypasses, bypass_obj, mon_set_minvis } from './worn.js';
+import { clear_bypasses, bypass_obj } from './worn.js';
 import { rn2, rn1 } from './rng.js';
 import * as MM from './monsters.js';
 import { SPECIAL_PM, NUMMONS } from './monsters.js';
-import { pick_nasty, wizdeadorgone, stairway_find_type_dir } from './wizard.js';
+import { pick_nasty } from './wizard.js';
 import { tt_doppel } from './topten.js';
 import { were_change, new_were } from './were.js';
 import {
@@ -40,19 +40,21 @@ import {
     NOTONL, OPENDOOR, UNLOCKDOOR, BUSTDOOR, NOGARLIC,
     M_AP_MONSTER, MON_DETACH, MON_MIGRATING, MON_OFFMAP, W_AMUL, NON_PM, NATTK, Is_rogue_level,
     G_GENOD, STRAT_WAITMASK, STRAT_WAITFORU, BOLT_LIM, W_ARM,
-    TERRAIN_FALLOUT_MASK, W_ARMG, IS_FOUNTAIN, nonflyer_vs_liquid, candrown_vs_liquid } from './const.js';
+} from './const.js';
 import { dist2 } from './hacklib.js';
 import { vision_recalc, cansee } from './vision.js';
 import { newsym, pline, glyph_is_invisible, unmap_object, shieldeff } from './display.js';
 import { m_at, sobj_at, is_pool, is_lava, may_passwall, accessible, nonliving,
+    makemon,
          is_golem, closed_door, hideunder, mbirth_limit, newmonhp,
-         pm_to_cham, makemon } from './makemon.js';
+         pm_to_cham } from './makemon.js';
 import { is_male, is_female, is_neuter, pm_invisible, humanoid, is_animal,
+    poly_when_stoned, resists_ston,
          throws_rocks, verysmall, bigmonst, slithy, amorphous, is_whirly,
          unique_corpstat, always_hostile, is_clinger, polyok, notake, has_head,
          tunnels, needspick, is_unicorn, is_vampire, is_rider, flesh_petrifies,
          is_mplayer, is_placeholder, resist_conflict, is_watch,
-         breathless, poly_when_stoned, resists_ston } from './mondata.js';
+         breathless } from './mondata.js';
 import { set_mon_data, emits_light } from './mondata.js';
 import { new_light_source, del_light_source, any_light_source } from './light.js';
 import { LS_MONSTER } from './const.js';
@@ -66,6 +68,7 @@ import {
     PM_LEATHER_GOLEM, PM_STEAM_VORTEX, S_KOP,
 } from './monsters.js';
 import { t_at, TRAPNUM, fixed_tele_trap, m_harmless_trap, fire_damage_chain,
+    mselftouch,
          water_damage_chain as water_damage_chain_mn } from './trap.js';
 import { hastrack } from './track.js';
 import { mon_knows_traps } from './mondata.js';
@@ -84,6 +87,7 @@ import {
     PM_FLESH_GOLEM, G_UNIQ,
 } from './monsters.js';
 import { BOULDER, CLOVE_OF_GARLIC, CREDIT_CARD, SKELETON_KEY, LOCK_PICK, EGG,
+    SCR_MAIL,
          CORPSE, AMULET_OF_LIFE_SAVING, GRAY_DRAGON_SCALES,
          YELLOW_DRAGON_SCALES, GRAY_DRAGON_SCALE_MAIL,
          YELLOW_DRAGON_SCALE_MAIL, TIN, GLOB_OF_GREEN_SLIME, CARROT, ICE_BOX,
@@ -97,17 +101,17 @@ import { corpse_intrinsic, should_givit } from './eat.js';
 import { delobj } from './invent.js';
 import { unpunish } from './read.js';
 import { grow_up, goodpos, place_monster } from './makemon.js';
-import { enexto, rloc_to_core, rloc_to, noteleport_level } from './teleport.js';
+import { enexto, rloc_to_core } from './teleport.js';
 import { PICK_AXE, DWARVISH_MATTOCK, AXE, BATTLE_AXE, WEAPON_CLASS,
          TOOL_CLASS } from './objects.js';
 import { NO_WEAPON_WANTED, W_ARMS, SHOPBASE, P_AXE, P_PICK_AXE, WT_TOOMUCH_DIAGONAL } from './const.js';
-import { curr_mon_load, finish_meating, quickmimic } from './dogmove.js';
+import { curr_mon_load, finish_meating } from './dogmove.js';
 import { can_hide_under_obj, set_mimic_sym, hideunder_async } from './makemon.js';
 import { vobj_at } from './display.js';
 import { ceiling_hider } from './engrave.js';
 import { has_ceiling } from './insight.js';
 import { M_AP_FURNITURE, M_AP_OBJECT, ROOM } from './const.js';
-import { dead_species, pudding_merge_message, obj_meld } from './mkobj.js';
+import { dead_species } from './mkobj.js';
 import { kill_egg, peek_timer, stop_timer, start_timer, obj_to_any,
          monst_to_any } from './timeout.js';
 import { ZOMBIFY_MON, TIMER_OBJECT } from './const.js';
@@ -119,7 +123,7 @@ import { tele_restrict, rloc } from './teleport.js';
 import { can_teleport, resists_fire } from './mondata.js';
 import { on_fire } from './uhitm.js';
 import { m_in_air, can_fog } from './monmove.js';
-import { FOUNTAIN, RLOC_MSG, RLOC_NOMSG } from './const.js';
+import { FOUNTAIN, FLYING, LEVITATION, RLOC_MSG, RLOC_NOMSG } from './const.js';
 import { canseemon, sensemon } from './display.js';
 import { UNICORN_HORN, WORM_TOOTH, IRON_CHAIN, FIRST_GLASS_GEM, NUM_GLASS_GEMS,
          QUARTERSTAFF, SMALL_SHIELD, CLUB, ELVEN_SPEAR, BOOMERANG, LEASH,
@@ -128,6 +132,7 @@ import { UNICORN_HORN, WORM_TOOTH, IRON_CHAIN, FIRST_GLASS_GEM, NUM_GLASS_GEMS,
 import { CORPSTAT_NONE, CORPSTAT_BURIED, CORPSTAT_INIT, CORPSTAT_FEMALE,
          CORPSTAT_MALE, TAINT_AGE, ONAME_NO_FLAGS, BLINDED } from './const.js';
 import { mksobj_at, mkcorpstat, undead_to_corpse,
+    pudding_merge_message, obj_meld, clear_splitobjs,
          clear_dknown, mkgold } from './mkobj.js';
 import { stackobj } from './invent.js';
 import { oname, free_mgivenname } from './do_name.js';
@@ -141,9 +146,10 @@ import { G_GENOD as G_GENOD_VR, NO_NC_FLAGS as NO_NC_FLAGS_VR, NON_PM as NON_PM_
 import { noncorporeal as noncorporeal_vr, amorphous as amorphous_vr } from './mondata.js';
 import { Unaware as Unaware_vr } from './youprop.js';
 import { SUPPRESS_INVISIBLE as SUPPRESS_INVISIBLE_VR, AUGMENT_IT as AUGMENT_IT_VR,
+    Amonnam,
          SUPPRESS_NAME as SUPPRESS_NAME_VR, SUPPRESS_IT as SUPPRESS_IT_VR,
          ARTICLE_A as ARTICLE_A_VR, Monnam as Monnam_vr } from './do_name.js';
-import { expels as expels_vr, expels } from './mhitu.js';
+import { expels as expels_vr } from './mhitu.js';
 import { uunstick as uunstick_vr } from './polyself.js';
 import { upstart as upstart_vr } from './hacklib.js';
 import { closed_door as closed_door_vr } from './makemon.js';
@@ -167,7 +173,7 @@ import { quest_info } from './questpgr.js';
 import { is_lightblocker_mappear, does_block, unblock_point,
          couldsee } from './vision.js';
 import { M1_HUMANOID } from './monsters.js';
-import { vtense, The, distant_name, xname, makeplural } from './objnam.js';
+import { vtense, The, distant_name, xname } from './objnam.js';
 import { removed_from_icebox } from './pickup.js';
 import { mpickobj } from './steal.js';
 import { surface } from './iactions.js';
@@ -183,7 +189,7 @@ import { stinky_nemesis } from './questpgr.js';
 import { Hallucination, Conflict, Deaf } from './youprop.js';
 import { m_next2u } from './const.js';
 import { uhis, unstuck } from './mhitu.js';
-import { ledger_no as ledger_no_mn, On_W_tower_level, In_W_tower } from './dungeon.js';
+import { ledger_no as ledger_no_mn } from './dungeon.js';
 import { migrate_to_level as migrate_to_level_mn, mon_has_amulet as mon_has_amulet_mn } from './dog.js';
 import { is_home_elemental as is_home_elemental_mn } from './makemon.js';
 import { MIGR_APPROX_XY as MIGR_APPROX_XY_MN, MIGR_RANDOM as MIGR_RANDOM_MN,
@@ -194,11 +200,11 @@ import { m_unleash, leashable } from './apply.js';
 import { obj_extract_self } from './mkobj.js';
 import { possibly_unwield } from './weapon.js';
 import { split_mon } from './potion.js';
-import { hot_pursuit, replshk } from './shk.js';
+import { hot_pursuit } from './shk.js';
 import { safe_oname } from './do_name.js';
-import { artifact_exists, defer_async } from './artifact.js';
+import { artifact_exists } from './artifact.js';
 import { DISMOUNT_GENERIC, EXPL_FIERY } from './const.js';
-import { dismount_steed, poly_steed } from './steed.js';
+import { dismount_steed } from './steed.js';
 import { bury_an_obj } from './dig.js';
 import { dryup } from './fountain.js';
 import { explode } from './explode.js';
@@ -231,22 +237,37 @@ import { digests } from './mondata.js';
 import { You, swallowed } from './display.js';
 import { sticks } from './engrave.js';
 import { unsolid } from './mondata.js';
-import { u_locomotion, mselftouch } from './trap.js';
+import { u_locomotion } from './trap.js';
 import { STATUE, ROCK, GLOB_OF_BLACK_PUDDING } from './objects.js';
-import { clear_splitobjs, obj_nexto } from './mkobj.js';
+import { obj_nexto } from './mkobj.js';
 import { MZ_TINY, PM_STONE_GOLEM, S_GOLEM, MR_STONE } from './monsters.js';
 import { CORPSTAT_HISTORIC } from './const.js';
 import { a_monnam } from './do_name.js';
 import { an } from './objnam.js';
 import { impossible } from './hack.js';
-import { POTION_CLASS, SCR_MAIL } from './objects.js';
+import { POTION_CLASS } from './objects.js';
 import { pline_mon, set_msg_xy } from './display.js';
 /* see_monster_closeup() */
-import { Blind, Blind_telepat, Flying, Levitation } from './youprop.js';
+import { Blind, Blind_telepat } from './youprop.js';
 import { M_AP_TYPE, Role_if } from './const.js';
 import { PM_LONG_WORM, PM_LONG_WORM_TAIL, PM_TOURIST } from './monsters.js';
+import { tty_display_nhwindow } from './wintty.js';
+import { fill_pit } from './muse.js';
+import { pline_The } from './display.js';
+import { mon_set_minvis } from './worn.js';
+import { wizdeadorgone, stairway_find_type_dir } from './wizard.js';
+import { rloc_to, noteleport_level } from './teleport.js';
+import { quickmimic } from './dogmove.js';
+import { expels } from './mhitu.js';
+import { makeplural } from './objnam.js';
+import { On_W_tower_level, In_W_tower } from './dungeon.js';
+import { replshk } from './shk.js';
+import { defer_async } from './artifact.js';
+import { poly_steed } from './steed.js';
+import { Flying, Levitation } from './youprop.js';
 import { cant_drown } from './do_wear.js';
 import { ext_takes, ext_notify, monster_view } from './ext_events.js';
+/* see_monster_closeup() */
 
 /* monster inventory: makemon.js keeps mon->minvent as an array in pickup
    order; C prepends, so walk it newest first */

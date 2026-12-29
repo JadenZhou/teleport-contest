@@ -10,7 +10,6 @@
 // Not ported yet: the player-side engrave commands, reading and sensing
 // engravings.
 
-import { wand_explode } from './read.js';
 import { altar_wrath as altar_wrath_eg } from './pray.js';
 import { is_art } from './artifact.js';
 import { game } from './gstate.js';
@@ -18,11 +17,11 @@ import { livelog_printf } from './display.js';
 import { LL_CONDUCT, is_hole, is_pit } from './const.js';
 import { P_SKILL, dry_a_towel } from './weapon.js';
 import { P_RIDING, P_BASIC } from './const.js';
-import { rn2, rnd, rn2_fnptr, ROLL_FROM } from './rng.js';
+import { rn2, rnd, rn2_fnptr } from './rng.js';
 import { DUST, BURN, ENGR_BLOOD, HEADSTONE, N_ENGRAVE, ICE, ROOM, GRAVE } from './const.js';
 import { getrumor, get_rnd_text, ENGRAVEFILE, EPITAPHFILE, MD_PAD_RUMORS } from './rumors.js';
 import { t_at } from './trap.js';
-import { TT_PIT, Is_airlevel, Is_waterlevel } from './const.js';
+import { LEVITATION, FLYING, TT_PIT, Is_airlevel, Is_waterlevel } from './const.js';
 import { ENGRAVE, MARK, BLINDED, IS_AIR, DRAWBRIDGE_DOWN,
          IS_ALTAR, IS_GRAVE, IS_FOUNTAIN } from './const.js';
 import { pline } from './display.js';
@@ -77,7 +76,10 @@ import { splitobj, obj_extract_self } from './mkobj.js';
 import { hold_another_object } from './wizcmds.js';
 import { rn1 } from './rng.js';
 import { ART_FIRE_BRAND } from './artilist.js';
-import { Stunned, Confusion, Blind, Hallucination, Deaf, Levitation, Flying } from './youprop.js';
+import { Stunned, Confusion, Blind, Hallucination, Deaf } from './youprop.js';
+import { wand_explode } from './read.js';
+import { ROLL_FROM } from './rng.js';
+import { Levitation, Flying } from './youprop.js';
 
 /* C ref: potion.c vision_clears[] */
 const vision_clears = "vision quickly clears.";

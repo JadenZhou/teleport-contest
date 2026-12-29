@@ -5,22 +5,21 @@
 // Not ported yet: teleds, safe_teleds, tele, rloc and the rest of
 // teleport.c.
 
-import { surface } from './iactions.js';
-import { ATR_NONE, NO_COLOR } from './terminal.js';
-import { In_W_tower } from './dungeon.js';
-import { makeknown } from './o_init.js';
-import { WAN_TELEPORTATION } from './objects.js';
 import { is_demon, is_covetous, is_rider, is_dlord,
-         is_dprince, is_silent } from './mondata.js';
+    is_silent,
+         is_dprince } from './mondata.js';
 import { game } from './gstate.js';
 import { make_blinded } from './potion.js';
 import { remove_worm, place_worm_tail_randomly } from './worm.js';
 import { rn2, rnl } from './rng.js';
-import { pline, pline_mon, verbalize, docrt } from './display.js';
-import { tty_getlin, tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
+import { pline, pline_mon, verbalize } from './display.js';
+import { tty_getlin } from './wintty.js';
 import { In_endgame, In_quest, In_mines, TELEPORT_CONTROL, STUNNED, CONFUSION,
-         is_hole, is_pit, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE, PICK_ONE, I_SPECIAL, FORCETRAP, u_at, SHOPBASE } from './const.js';
+    NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE, PICK_ONE, I_SPECIAL, FORCETRAP,
+    u_at, SHOPBASE,
+         is_hole, is_pit } from './const.js';
 import { dunlevs_in_dungeon, In_hell, depth, get_level, on_level, find_hell,
+    In_W_tower, find_level_substr,
          print_dungeon, ledger_no, single_level_branch } from './dungeon.js';
 import { schedule_goto, UTOTYPE_NONE, UTOTYPE_ATSTAIRS, UTOTYPE_PORTAL } from './do.js';
 import {
@@ -29,6 +28,7 @@ import {
     CC_SKIP_INACCS, RLOC_NOMSG,
 } from './const.js';
 import { mons, M2_LORD, M2_PRINCE, M2_DEMON, M3_COVETOUS, PM_DEATH,
+    S_ELEMENTAL,
          PM_PESTILENCE, PM_FAMINE, S_MIMIC } from './monsters.js';
 import { set_mon_data, passes_walls, control_teleport } from './mondata.js';
 import { goodpos, m_at, place_monster, is_pool, is_lava, sobj_at } from './makemon.js';
@@ -37,7 +37,7 @@ import { newsym, canseemon, canspotmon, sensemon, see_monsters } from './display
 import { couldsee, vision_recalc } from './vision.js';
 import { u_on_newpos, somexyspace } from './mklev.js';
 import { search_special } from './sounds.js';
-import { nomul, spoteffects, switch_terrain, invocation_message, check_special_room, in_rooms } from './hack.js';
+import { nomul, spoteffects, switch_terrain } from './hack.js';
 import { VIBRATING_SQUARE, deltrap, unconscious } from './trap.js';
 import { PASSES_WALLS, ANTIMAGIC } from './const.js';
 import { M1_FLY } from './monsters.js';
@@ -50,7 +50,7 @@ import { set_apparxy, mon_track_clear, dochugw, onscary, mon_offmap } from './mo
 import { mintrap, seetrap, t_at, HOLE, TRAPDOOR, TELEP_TRAP,
          LEVEL_TELEP, MAGIC_PORTAL, NO_TRAP, Trap_Effect_Finished,
          Trap_Moved_Mon, clamp_hole_destination } from './trap.js';
-import { migrate_to_level, mon_has_amulet } from './dog.js';
+import { migrate_to_level } from './dog.js';
 import { MIGR_RANDOM, MIGR_PORTAL, is_xport } from './const.js';
 import { within_bounded_area } from './rect.js';
 import { obj_extract_self, place_object } from './mkobj.js';
@@ -74,9 +74,9 @@ import { docrt as docrt_tp } from './display.js';
 import { getpos } from './getpos.js';
 import { u_locomotion } from './trap.js';
 import { can_teleport } from './mondata.js';
-import { known_spell, spe_Fresh, spe_Unknown, tport_spell } from './spell.js';
+import { known_spell, spe_Fresh, spe_Unknown } from './spell.js';
 import { objects, SPE_TELEPORT_AWAY } from './objects.js';
-import { PM_WIZARD, PM_GRID_BUG, S_ELEMENTAL } from './monsters.js';
+import { PM_WIZARD, PM_GRID_BUG } from './monsters.js';
 import { ACURR } from './attrib.js';
 import { check_capacity } from './hack.js';
 import { morehungry } from './eat.js';
@@ -86,7 +86,7 @@ import { Punished, Hallucination as Hallucination_tp } from './youprop.js';
 import { VIASITTING as VIASITTING_TP, FORCETRAP as FORCETRAP_TP,
          TIMEOUT as TIMEOUT_TP } from './const.js';
 import { make_confused as make_confused_tp, make_stunned } from './potion.js';
-import { lev_by_name as lev_by_name_tp, find_level_substr } from './dungeon.js';
+import { lev_by_name as lev_by_name_tp } from './dungeon.js';
 import { killer as killer_lt } from './topten.js';
 import { done as done_lt } from './end.js';
 import { NO_KILLER_PREFIX as NO_KILLER_PREFIX_LT, DIED as DIED_LT } from './const.js';
@@ -96,13 +96,14 @@ import { shieldeff } from './display.js';
 import { tty_yn_function as tty_yn_function_tp } from './wintty.js';
 import { On_W_tower_level as On_W_tower_level_tp } from './dungeon.js';
 import { inhishop, make_angry_shk, costly_spot, find_objowner,
-         onshopbill, costly_adjacent, subfrombill, addtobill } from './shk.js';
+    costly_adjacent, subfrombill, addtobill,
+         onshopbill } from './shk.js';
 import { inhistemple } from './priest.js';
 import { in_rooms as in_rooms_utm } from './hack.js';
 import { vault_occupied, findgd, uleftvault } from './vault.js';
-import { unstuck as unstuck_utm, unstuck } from './mhitu.js';
+import { unstuck as unstuck_utm } from './mhitu.js';
 import { TEMPLE as TEMPLE_UTM, engulfing_u as engulfing_u_utm } from './const.js';
-import { hideunder, is_home_elemental } from './makemon.js';
+import { hideunder } from './makemon.js';
 import { buried_ball_to_punishment } from './dig.js';
 import { M_AP_NOTHING } from './const.js';
 import { spelleffects } from './spell.js';
@@ -114,6 +115,18 @@ import { get_iter_mons, yelp } from './sounds.js';
 import { mleashed_next2u, get_mleash, m_unleash } from './apply.js';
 import { impossible } from './hack.js';
 import { Your } from './display.js';
+import { surface } from './iactions.js';
+import { ATR_NONE, NO_COLOR } from './terminal.js';
+import { makeknown } from './o_init.js';
+import { WAN_TELEPORTATION } from './objects.js';
+import { docrt } from './display.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
+    tty_destroy_nhwindow } from './wintty.js';
+import { invocation_message, check_special_room, in_rooms } from './hack.js';
+import { mon_has_amulet } from './dog.js';
+import { tport_spell } from './spell.js';
+import { unstuck } from './mhitu.js';
+import { is_home_elemental } from './makemon.js';
 
 
 // C ref: teleport.c enexto()

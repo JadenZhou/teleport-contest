@@ -12,9 +12,7 @@
 // containers (mkbox_cnts, add_to_container), egg/tin/figurine monster
 // types, mk_artifact, candy wrappers, timers, novels, weight().
 
-import { ART_GRIMTOOTH } from './artilist.js';
-import { simpleonames } from './iactions.js';
-import { impossible, in_rooms } from './hack.js';
+import { impossible } from './hack.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1, rne, rnz } from './rng.js';
 import { ROLL_FROM } from './rng.js';
@@ -23,7 +21,8 @@ import * as O from './objects.js';
 import { objects, is_weptool, Is_mbag, Is_container, bimanual, is_rustprone,
          is_crackable, is_corrodeable } from './objects.js';
 import { P_NONE, P_SHURIKEN, P_BOW, FIRE_RES, G_GONE, G_GENOD,
-         Is_rogue_level, SHOPBASE, COST_UNCURS, COST_UNBLSS, has_oname, ONAME } from './const.js';
+    SHOPBASE, COST_UNCURS, COST_UNBLSS, has_oname, ONAME,
+         Is_rogue_level } from './const.js';
 import { rndmonst_adj } from './makemon.js';
 import { monsndx, little_to_big, big_to_little, is_human, verysmall, is_male,
          is_female, is_neuter, is_rider } from './mondata.js';
@@ -45,7 +44,7 @@ import { merged, freeinv, mergable } from './invent.js';
 import { isok } from './hacklib.js';
 import { obj_no_longer_held } from './do.js';
 import { block_point, recalc_block_point } from './vision.js';
-import { vobj_at, You, Your, You_hear, verbalize } from './display.js';
+import { vobj_at } from './display.js';
 import { g_at } from './vault.js';
 import { attach_egg_hatch_timeout, attach_fig_transform_timeout, start_timer, stop_timer, obj_stop_timers, obj_split_timers, obj_to_any } from './timeout.js';
 import { ROT_CORPSE, REVIVE_MON, ZOMBIFY_MON, HATCH_EGG, SHRINK_GLOB, FIG_TRANSFORM, TIMER_OBJECT, LS_OBJECT } from './const.js';
@@ -66,15 +65,16 @@ import { obj_sheds_light, obj_split_light_source, del_light_source } from './lig
 import { nartifact_exist, mk_artifact } from './artifact.js';
 import { A_NONE } from './const.js';
 import { splitbill, get_obj_location, unpaid_cost, subfrombill, shop_keeper,
+    costly_adjacent, find_objowner, globby_bill_fixup, billable, stolen_value,
          addtobill, alter_cost, oid_price_adjustment,
-         costly_spot, costly_adjacent, find_objowner, globby_bill_fixup, billable, stolen_value } from './shk.js';
+         costly_spot } from './shk.js';
 import { COST_SINGLEOBJ } from './const.js';
 import { CONTAINED_TOO, MAX_OIL_IN_FLASK } from './const.js';
 import { arti_light_radius, obj_adjust_light_radius } from './light.js';
-import { Blind, Hallucination } from './youprop.js';
+import { Blind } from './youprop.js';
 import { PLNMSG_OBJ_GLOWS } from './const.js';
 import { cansee } from './vision.js';
-import { Yname2, otense, makeplural, obj_typename } from './objnam.js';
+import { Yname2, otense } from './objnam.js';
 import { pline } from './display.js';
 import { newsym } from './display.js';
 import { BURIED_TOO } from './const.js';
@@ -86,6 +86,12 @@ import { stop_occupation } from './allmain.js';
 import { useupall, obfree } from './invent.js';
 import { setmnotwielded } from './weapon.js';
 import { maybe_unhide_at } from './mon.js';
+import { ART_GRIMTOOTH } from './artilist.js';
+import { simpleonames } from './iactions.js';
+import { in_rooms } from './hack.js';
+import { You, Your, You_hear, verbalize } from './display.js';
+import { Hallucination } from './youprop.js';
+import { makeplural, obj_typename } from './objnam.js';
 
 const NON_PM = -1;
 

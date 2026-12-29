@@ -9,23 +9,28 @@
 // grep0() conditionals). xcrypt() is omitted: it preserves line lengths and
 // get_rnd_line() decrypts again, so offsets and results are unchanged.
 
-import { tty_create_nhwindow, tty_putstr, tty_display_nhwindow, tty_destroy_nhwindow, tty_yn_function } from './wintty.js';
+import { game } from './gstate.js';
+import { rn2, rn2_fnptr } from './rng.js';
+import { RUMORS_TRU, RUMORS_FAL, ENGRAVE_TXT, EPITAPH_TXT,
+         BOGUSMON_TXT } from './rumors_data.js';
+import { A_WIS, BY_ORACLE, BY_COOKIE, BY_PAPER, BLINDED, FAINTED } from './const.js';
+import { exercise } from './attrib.js';
+import { pline } from './display.js';
+import { mons, LOW_PM, NUMMONS, G_UNIQ } from './monsters.js';
+import { MALE, NUM_MGENDERS } from './const.js';
+import { the_unique_pm } from './objnam.js';
+import { bogon_codes, bogon_is_pname } from './do_name.js';
+import { tty_create_nhwindow, tty_putstr, tty_display_nhwindow, tty_destroy_nhwindow,
+    tty_yn_function } from './wintty.js';
 import { money_cnt } from './u_init.js';
 import { ynq } from './lock.js';
 import { currency, record_achievement } from './insight.js';
 import { more_experienced, newexplevel } from './exper.js';
-import { game } from './gstate.js';
-import { rn2, rn2_fnptr, rnd } from './rng.js';
-import { RUMORS_TRU, RUMORS_FAL, ENGRAVE_TXT, EPITAPH_TXT,
-         BOGUSMON_TXT } from './rumors_data.js';
+import { rnd } from './rng.js';
 import { ORACLES } from './oracles_data.js';
-import { A_WIS, BY_ORACLE, BY_COOKIE, BY_PAPER, BLINDED, FAINTED, NHW_TEXT, ECMD_OK, ACH_ORCL, ECMD_TIME } from './const.js';
-import { exercise } from './attrib.js';
-import { pline, verbalize, There, You } from './display.js';
-import { mons, LOW_PM, NUMMONS, G_UNIQ } from './monsters.js';
-import { MALE, NUM_MGENDERS } from './const.js';
-import { the_unique_pm } from './objnam.js';
-import { bogon_codes, bogon_is_pname, Monnam } from './do_name.js';
+import { NHW_TEXT, ECMD_OK, ACH_ORCL, ECMD_TIME } from './const.js';
+import { verbalize, There, You } from './display.js';
+import { Monnam } from './do_name.js';
 import { says, money2mon } from './shk.js';
 
 const BUFSZ = 256;

@@ -6,34 +6,28 @@
 // still in display.js.
 
 import { game } from './gstate.js';
-import { condition_ranking } from './display.js';
+import { roles } from './role.js';
+import { str_start_is } from './hacklib.js';
+import { NON_PM, In_endgame } from './const.js';
+import { depth, dunlev, on_level, endgamelevelname } from './dungeon.js';
+import { condition_ranking, db_under_typ } from './display.js';
 import { add_menu_heading } from './invent.js';
 import { NO_COLOR, ATR_NONE } from './terminal.js';
-import {
-    NHW_MENU, PICK_ANY, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE,
-    MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_SKIPINVERT,
-} from './const.js';
-import {
-    tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
-    tty_select_menu, tty_destroy_nhwindow,
-} from './wintty.js';
-import { roles } from './role.js';
-import { str_start_is, upstart, strcmpi } from './hacklib.js';
+import { NHW_MENU, PICK_ANY, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, MENU_ITEMFLAGS_SELECTED,
+    MENU_ITEMFLAGS_SKIPINVERT, STONE, TREE, CORR, ROOM, DOOR, MOAT, WATER, DRAWBRIDGE_UP, MAX_TYPE, D_ISOPEN,
+    D_CLOSED, D_LOCKED, D_TRAPPED, Is_earthlevel, Is_medusa_level, Is_juiblex_level, Is_waterlevel, P_LANCE,
+    P_QUARTERSTAFF, P_MORNING_STAR, P_POLEARMS, P_UNICORN_HORN } from './const.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
+    tty_destroy_nhwindow } from './wintty.js';
+import { upstart, strcmpi } from './hacklib.js';
 import { humanoid } from './mondata.js';
 import { Underwater } from './youprop.js';
 import { weapon_type } from './weapon.js';
 import { weapon_descr } from './insight.js';
 import { helm_simple_name } from './objnam.js';
-import { db_under_typ } from './display.js';
 import { ART_MITRE_OF_HOLINESS, ART_TSURUGI_OF_MURAMASA } from './artilist.js';
-import { is_sword, is_weptool, bimanual, WEAPON_CLASS, AKLYS, CREAM_PIE,
-         RIN_PROTECTION, AMULET_OF_GUARDING, CLOAK_OF_PROTECTION } from './objects.js';
-import { STONE, TREE, CORR, ROOM, DOOR, MOAT, WATER, DRAWBRIDGE_UP, MAX_TYPE,
-         D_ISOPEN, D_CLOSED, D_LOCKED, D_TRAPPED, Is_earthlevel,
-         Is_medusa_level, Is_juiblex_level, Is_waterlevel, P_LANCE,
-         P_QUARTERSTAFF, P_MORNING_STAR, P_POLEARMS, P_UNICORN_HORN } from './const.js';
-import { NON_PM, In_endgame } from './const.js';
-import { depth, dunlev, on_level, endgamelevelname } from './dungeon.js';
+import { is_sword, is_weptool, bimanual, WEAPON_CLASS, AKLYS, CREAM_PIE, RIN_PROTECTION, AMULET_OF_GUARDING,
+    CLOAK_OF_PROTECTION } from './objects.js';
 import { dungeon_display_name } from './ext_events.js';
 
 // C ref: botl.c xlev_to_rank()

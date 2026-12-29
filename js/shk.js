@@ -4,42 +4,41 @@
 //
 // Paths no session reaches yet throw a 'not ported yet' error.
 
-import * as O from './objects.js';
-import { migrate_to_level } from './dog.js';
-import { upstart } from './hacklib.js';
 import { helpless } from './monmove.js';
 import { online2, plur, distu, mdistu, onlineu, strncmpi } from './hacklib.js';
 import { game } from './gstate.js';
 import { obj_stop_timers } from './timeout.js';
-import { arti_cost, sting_done } from './artifact.js';
-import { rn2, rn2_on_display_rng } from './rng.js';
+import { arti_cost } from './artifact.js';
+import { rn2 } from './rng.js';
 import {
     SHOPBASE, NO_ROOM, ROOMOFFSET, IS_ROOM, PL_NSIZ, EYE, HAND, BOLT_LIM,
     REPAIR_DELAY, INVIS, DISPLACED, CONFLICT, DEAF, FAST, PASSES_WALLS,
     BLINDED, TELEPAT, DETECT_MONSTERS, M_AP_NOTHING, M_AP_MONSTER, u_at,
-    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, MIGR_APPROX_XY, A_WIS, ARM } from './const.js';
+} from './const.js';
 import { ANY_SHOP } from './const.js';
 import { IS_DOOR, SVALL, ROWNO, COLNO, RLOC_NOMSG, RLOC_MSG, NECK } from './const.js';
 import { ROLL_FROM } from './rng.js';
 import { mnexto } from './teleport.js';
 import { mnearto } from './mon.js';
 import { yelp, growl } from './sounds.js';
-import { tty_yn_function, tty_putstr, tty_display_nhwindow } from './wintty.js';
+import { tty_yn_function } from './wintty.js';
 import { body_part, record_achievement } from './insight.js';
 import { poly_gender } from './polyself.js';
 import { is_demon, type_is_pname, resist_conflict,
-         nolimbs, haseyes } from './mondata.js';
+    haseyes,
+         nolimbs } from './mondata.js';
 import { search_special } from './sounds.js';
 import { mons, PM_GRID_BUG, PM_ROGUE, MS_ANIMAL, M1_HUMANOID, S_DOG,
          S_FELINE, S_RODENT, S_YETI } from './monsters.js';
-import { PICK_AXE, DWARVISH_MATTOCK, is_pick } from './objects.js';
+import { PICK_AXE, DWARVISH_MATTOCK } from './objects.js';
 import { pline, You, Your, pline_The, canseemon, canspotmon, sensemon,
+    map_invisible, nh_delay_output, menu_glyphinfo, obj_to_glyph,
          verbalize, You_hear } from './display.js';
 import { dist2, s_suffix } from './hacklib.js';
-import { in_rooms, check_special_room, in_town } from './hack.js';
-import { on_level, assign_level, ledger_no } from './dungeon.js';
+import { in_rooms, check_special_room } from './hack.js';
+import { on_level, assign_level } from './dungeon.js';
 import { m_at, sobj_at } from './makemon.js';
-import { carrying, xprname } from './invent.js';
+import { carrying } from './invent.js';
 import { mattacku } from './mhitu.js';
 import { dochug, m_canseeu } from './monmove.js';
 import { move_special } from './priest.js';
@@ -48,7 +47,7 @@ import { Hello, genders } from './role.js';
 import { Shknam, shkname, shtypes } from './shknam.js';
 import { y_monnam, pronoun_gender, PRONOUN_NO_IT,
          PRONOUN_HALLU } from './do_name.js';
-import { adjalign, ACURR, exercise } from './attrib.js';
+import { adjalign, ACURR } from './attrib.js';
 import { ACH_SHOP } from './const.js';
 import { discover_object, makeknown } from './o_init.js';
 import { t_at } from './trap.js';
@@ -67,11 +66,11 @@ import { mongone } from './mon.js';
 import { angry_guards } from './mon.js';
 import { ismnum } from './const.js';
 import { M2_PNAME } from './monsters.js';
-import { the_unique_pm, doname, obj_typename } from './objnam.js';
+import { the_unique_pm } from './objnam.js';
 import { S_KOP, PM_WATCHMAN, PM_WATCH_CAPTAIN, PM_TOURIST, PM_ELF,
          G_UNIQ } from './monsters.js';
 import {
-    objects, AMULET_CLASS, RING_CLASS, COIN_CLASS, GEM_CLASS, FOOD_CLASS, WAND_CLASS, POTION_CLASS,
+    objects, COIN_CLASS, GEM_CLASS, FOOD_CLASS, WAND_CLASS, POTION_CLASS,
     ARMOR_CLASS, WEAPON_CLASS, TOOL_CLASS, GLASS, GEMSTONE, DUNCE_CAP,
     FIRST_GLASS_GEM, FIRST_REAL_GEM, DIAMOND, OPAL, SAPPHIRE, AQUAMARINE,
     RUBY, JASPER, AMBER, TOPAZ, JACINTH, AGATE, CITRINE, CHRYSOBERYL,
@@ -79,14 +78,15 @@ import {
     EGG, CORPSE, POT_WATER, LARGE_BOX,
 } from './objects.js';
 import { splitobj, obj_extract_self, add_to_minv, weight,
-         Is_candle, next_ident, bill_dummy_object } from './mkobj.js';
+    next_ident, bill_dummy_object,
+         Is_candle } from './mkobj.js';
 import { freeinv, addinv, merge_choice, count_unpaid } from './invent.js';
 import { inv_cnt } from './hack.js';
 import { dropy } from './do.js';
 import { hidden_gold, currency, mbodypart } from './insight.js';
 import { getpos } from './getpos.js';
 import { cansee } from './vision.js';
-import { There, You_cant, map_invisible, nh_delay_output } from './display.js';
+import { There, You_cant } from './display.js';
 import { newsym } from './display.js';
 import { Monnam, x_monnam, ARTICLE_THE } from './do_name.js';
 import { money_cnt } from './u_init.js';
@@ -95,20 +95,22 @@ import { The, xname } from './objnam.js';
 import { is_vampire, is_elf, is_human } from './mondata.js';
 import { intrinsic_possible } from './eat.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
+    tty_putstr, tty_display_nhwindow,
          tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
 import { add_menu_heading } from './invent.js';
 import { PICK_ANY, MENU_FULL, MENU_TRADITIONAL, NHW_MENU,
+    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, MIGR_APPROX_XY, A_WIS, ARM,
          MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE } from './const.js';
 import { ATR_NONE, NO_COLOR } from './terminal.js';
 import { M1_NOLIMBS } from './monsters.js';
 import { observe_object } from './o_init.js';
-import { bot, menu_glyphinfo, obj_to_glyph } from './display.js';
+import { bot } from './display.js';
 import { highc } from './hacklib.js';
 import { SCROLL_CLASS, SPBOOK_CLASS, MIRROR } from './objects.js';
 import { saleable } from './shknam.js';
 import { paydoname } from './objnam.js';
 import { simpleonames, thesimpleoname } from './iactions.js';
-import { safe_qbuf, Doname2 } from './pickup.js';
+import { safe_qbuf } from './pickup.js';
 import { count_contents } from './invent.js';
 import { doname as doname_sk } from './objnam.js';
 import { SELL_NORMAL, SELL_DONTSELL, CANDLESHOP } from './const.js';
@@ -122,18 +124,19 @@ import { noit_mhis, noit_mhe, noit_mhim } from './mhitu.js';
 import { D_BROKEN as D_BROKEN_SK, D_CLOSED as D_CLOSED_SK,
          IS_WALL as IS_WALL_SK, ZAP_POS } from './const.js';
 import { BOULDER as BOULDER_SK, ROCK as ROCK_SK, LAND_MINE as LAND_MINE_SK,
+    is_pick, AMULET_CLASS, RING_CLASS,
          BEARTRAP as BEARTRAP_SK } from './objects.js';
 import { LANDMINE as LANDMINE_SK, BEAR_TRAP as BEAR_TRAP_SK, HOLE as HOLE_SK,
          PIT as PIT_SK, SPIKED_PIT as SPIKED_PIT_SK } from './const.js';
 import { unplacebc, placebc } from './ball.js';
-import { obfree, getobj } from './invent.js';
+import { obfree } from './invent.js';
 import { place_object, mksobj, level_objects_at } from './mkobj.js';
 import { closed_door } from './makemon.js';
 import { picking_at } from './lock.js';
 import { block_point } from './vision.js';
 import { del_engr_at } from './engrave.js';
 import { deltrap, trapname } from './trap.js';
-import { mpickobj, findgold, mdrop_special_objs } from './steal.js';
+import { mpickobj, findgold } from './steal.js';
 import { ansimpleoname } from './iactions.js';
 import { Norep as Norep_sk, You_feel as You_feel_sk } from './display.js';
 import { stop_occupation as stop_occupation_sk } from './allmain.js';
@@ -160,6 +163,18 @@ import { depth } from './dungeon.js';
 import { livelog_printf } from './display.js';
 import { sgn } from './hacklib.js';
 import { choose_stairs } from './wizard.js';
+import * as O from './objects.js';
+import { migrate_to_level } from './dog.js';
+import { upstart } from './hacklib.js';
+import { sting_done } from './artifact.js';
+import { rn2_on_display_rng } from './rng.js';
+import { in_town } from './hack.js';
+import { ledger_no } from './dungeon.js';
+import { xprname, getobj } from './invent.js';
+import { exercise } from './attrib.js';
+import { doname, obj_typename } from './objnam.js';
+import { Doname2 } from './pickup.js';
+import { mdrop_special_objs } from './steal.js';
 
 // ── small helpers (C ref: youprop.h / monst.h / shk.c macros) ──
 

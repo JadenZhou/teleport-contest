@@ -5,34 +5,29 @@
 // stucksteed(); poly_steed() and the less common dismount cases stop
 // with "not ported yet".
 
-import { surface } from './iactions.js';
-import { cant_drown } from './do_wear.js';
-import { objdescr_is } from './o_init.js';
-import { remove_worn_item } from './steal.js';
-import { freeinv } from './invent.js';
-import { humanoid, verysmall, bigmonst, slithy, touch_petrifies, poly_when_stoned, likes_lava } from './mondata.js';
-import { a_monnam, y_monnam } from './do_name.js';
-import { Lev_at_will, Underwater } from './youprop.js';
-import { is_metallic, greatest_erosion } from './objects.js';
-import { Your, canspotmon } from './display.js';
 import { sokoban_guilt } from './trap.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1 } from './rng.js';
 import { pline, You, You_cant } from './display.js';
 import { m_at, MON_AT, can_saddle, accessible, sobj_at,
-         place_monster, is_pool, is_lava, put_saddle_on_mon } from './makemon.js';
+    put_saddle_on_mon,
+         place_monster, is_pool, is_lava } from './makemon.js';
 import { isok, dist2 } from './hacklib.js';
 import { near_capacity, test_move, end_running, xytodir } from './hack.js';
 import { losehp, t_at, u_locomotion, set_wounded_legs, heal_legs, mintrap,
          float_down } from './trap.js'; /* C ref: hack.c losehp() */
 import { getdir } from './cmd.js';
 import { mon_nam, Monnam, YMonnam, x_monnam, ARTICLE_A, SUPPRESS_IT,
+    a_monnam, y_monnam,
          SUPPRESS_INVISIBLE, SUPPRESS_HALLUCINATION } from './do_name.js';
 import { SLT_ENCUMBER, M_AP_FURNITURE, M_AP_OBJECT, TEST_MOVE, W_SADDLE,
+    Never_mind, A_WIS, A_DEX, A_CHA, P_BASIC, P_SKILLED, P_EXPERT, ARTICLE_YOUR, SUPPRESS_SADDLE, RLOC_ERR,
+    RLOC_NOMSG,
          HALLUC, WOUNDED_LEGS, BLINDED, TELEPAT, CONFUSION, FUMBLING, GLIB,
-         LEVITATION, HALF_PHDAM, MAXULEV, STONE_RES, Never_mind, A_WIS, A_DEX, A_CHA, P_BASIC, P_SKILLED, P_EXPERT, ARTICLE_YOUR, SUPPRESS_SADDLE, RLOC_ERR, RLOC_NOMSG } from './const.js';
+         LEVITATION, HALF_PHDAM, MAXULEV, STONE_RES } from './const.js';
 import { mons, PM_LONG_WORM, PM_KNIGHT, M1_HUMANOID, MZ_SMALL, MZ_LARGE,
-         PM_COCKATRICE, PM_CHICKATRICE, PM_STONE_GOLEM, PM_AMOROUS_DEMON, PM_BAT, PM_GHOST } from './monsters.js';
+    PM_STONE_GOLEM, PM_AMOROUS_DEMON, PM_BAT, PM_GHOST,
+         PM_COCKATRICE, PM_CHICKATRICE } from './monsters.js';
 import { is_swimmer, is_flyer, is_floater, throws_rocks } from './mondata.js';
 
 import { ECMD_OK, ECMD_TIME, ECMD_CANCEL } from './const.js';
@@ -44,10 +39,10 @@ import { DISMOUNT_BYCHOICE, DISMOUNT_THROWN, DISMOUNT_KNOCKED, DISMOUNT_FELL,
          has_mgivenname } from './const.js';
 import { BOULDER, is_pole } from './objects.js';
 import { PM_GRID_BUG, M1_CLING, M2_ROCKTHROW } from './monsters.js';
-import { teleds, enexto, rloc_to, rloc } from './teleport.js';
-import { steed_vs_stealth, polymon } from './polyself.js';
-import { use_skill, P_SKILL } from './weapon.js';
-import { encumber_msg, u_handsy } from './pickup.js';
+import { teleds, enexto, rloc_to } from './teleport.js';
+import { steed_vs_stealth } from './polyself.js';
+import { use_skill } from './weapon.js';
+import { encumber_msg } from './pickup.js';
 import { an } from './objnam.js';
 import { instapetrify } from './trap.js';
 import { pmname, Mgender } from './do_name.js';
@@ -65,7 +60,7 @@ import { mhe } from './mhitu.js';
 import { hliquid } from './potion.js';
 import { killed, monkilled } from './mon.js';
 import { AD_PHYS } from './monsters.js';
-import { adjalign, exercise, ACURR } from './attrib.js';
+import { adjalign } from './attrib.js';
 import { finish_meating } from './dogmove.js';
 import { helpless } from './monmove.js';
 import { highc } from './hacklib.js';
@@ -73,6 +68,21 @@ import { monverbself } from './do_name.js';
 import { newsym } from './display.js';
 import { m_unleash } from './apply.js';
 import { which_armor } from './worn.js';
+import { surface } from './iactions.js';
+import { cant_drown } from './do_wear.js';
+import { objdescr_is } from './o_init.js';
+import { remove_worn_item } from './steal.js';
+import { freeinv } from './invent.js';
+import { humanoid, verysmall, bigmonst, slithy, touch_petrifies, poly_when_stoned, likes_lava } from './mondata.js';
+import { Lev_at_will, Underwater } from './youprop.js';
+import { is_metallic, greatest_erosion } from './objects.js';
+import { Your, canspotmon } from './display.js';
+import { rloc } from './teleport.js';
+import { polymon } from './polyself.js';
+import { P_SKILL } from './weapon.js';
+import { u_handsy } from './pickup.js';
+import { exercise, ACURR } from './attrib.js';
+
 
 // C ref: cmd.c dirtocoord()
 export function dirtocoord(cc, dd) {

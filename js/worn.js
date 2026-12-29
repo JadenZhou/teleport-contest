@@ -11,7 +11,6 @@
 // synchronous ones (run_msgs_sync()) run the same body, where no message
 // can come up.
 
-import { see_wsegs } from './worm.js';
 import { has_horns } from './polyself.js';
 import { impossible } from './hack.js';
 import { is_art, artifact_light } from './artifact.js';
@@ -72,6 +71,7 @@ import { Yname2, otense } from './objnam.js';
 import { simpleonames } from './iactions.js';
 import { hcolor } from './do_name.js';
 import { discover_object } from './o_init.js';
+import { see_wsegs } from './worm.js';
 
 /* print each message a worn.c generator yields, in order; a yielded
    { newcham_async: () => promise, what } asks the driver to await an

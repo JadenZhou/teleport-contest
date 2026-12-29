@@ -6,16 +6,14 @@
 // prompt.  Throwing itself (throwit()), autoquiver and doquiver_core()
 // are not ported yet.
 
-import { align_gname } from './pray.js';
-import { finish_quest } from './quest.js';
-import { tele_restrict, rloc } from './teleport.js';
 import { use_pole, could_pole_mon, use_whip, snuff_candle } from './apply.js';
 import { end_burn } from './timeout.js';
-import { get_obj_location, inside_shop, make_angry_shk } from './shk.js';
+import { get_obj_location, inside_shop } from './shk.js';
 import { shop_keeper, costly_spot, stolen_value, subfrombill, is_unpaid,
+    make_angry_shk, shkcatch,
          contained_gold, donate_gold } from './shk.js';
-import { in_rooms, test_move, inv_weight, weight_cap } from './hack.js';
-import { SHOPBASE, Has_contents, has_oname, RLOC_MSG, A_ORIGINAL, TEST_MOVE, WT_TOOMUCH_DIAGONAL } from './const.js';
+import { in_rooms } from './hack.js';
+import { SHOPBASE, Has_contents } from './const.js';
 import { Shk_Your } from './shk.js';
 import { container_impact_dmg } from './dokick.js';
 import { explode, explode_oil } from './explode.js';
@@ -23,13 +21,13 @@ import { d } from './rng.js';
 import { EXPL_FIERY, NO_TRAP_FLAGS } from './const.js';
 import { hits_bars } from './mthrowu.js';
 import { glyph_at, glyph_is_warning, You_hear as
-         You_hear_br, You_feel, verbalize, You_hear } from './display.js';
+         You_hear_br, You_feel } from './display.js';
 import { noit_mhim } from './mhitu.js';
-import { shade_miss, check_caitiff } from './uhitm.js';
+import { shade_miss } from './uhitm.js';
 import { switch_terrain } from './hack.js';
 import { dotrap, trapname, is_waterwall } from './trap.js';
 import { cmdq_add_ec, cmdq_add_key } from './cmd.js';
-import { is_art, sting_done } from './artifact.js';
+import { is_art } from './artifact.js';
 import { game } from './gstate.js';
 import { tamedog } from './dog.js';
 import { drag_ball, move_bc, drop_ball } from './ball.js';
@@ -39,22 +37,25 @@ import { getdir } from './cmd.js';
 import { doquiver_core } from './wield.js';
 import { ECMD_OK, ECMD_TIME, ECMD_CANCEL, W_WEP, W_SWAPWEP, Race_if } from './const.js';
 import { BULLWHIP, BOOMERANG, AKLYS, WAN_PROBING, WAN_OPENING, WAN_LOCKING,
+    GEMSTONE, AMULET_OF_YENDOR,
          WAN_STRIKING, is_pick, is_spear, is_blade, is_sword, greatest_erosion,
          is_axe, is_weptool, matching_launcher, is_missile, is_wet_towel,
-         is_ammo, is_pole, ammo_and_launcher, GEMSTONE, AMULET_OF_YENDOR } from './objects.js';
+         is_ammo, is_pole, ammo_and_launcher } from './objects.js';
 import { zap_map, bhitpile, boomhit } from './zap.js';
 import { M1_NOHANDS, M1_NOTAKE, S_COCKATRICE, PM_CHICKATRICE, PM_COCKATRICE,
-         PM_MEDUSA, MZ_MEDIUM, mons, S_EEL } from './monsters.js';
+    S_EEL,
+         PM_MEDUSA, MZ_MEDIUM, mons } from './monsters.js';
 import { pline, newsym, flush_screen, canspotmon, canseemon } from './display.js';
 import { vision_recalc } from './vision.js';
 import { u_on_newpos } from './mklev.js';
 import { check_special_room } from './hack.js';
 import { m_at, may_passwall, closed_door, sobj_at, is_pool, is_lava } from './makemon.js';
-import { bad_rock, wake_nearto, wakeup, setmangry, monnear } from './mon.js';
+import { bad_rock, wake_nearto, wakeup, setmangry } from './mon.js';
 import { t_at, VIBRATING_SQUARE, WEB, losehp, Maybe_Half_Phys } from './trap.js';
-import { x_monnam, ARTICLE_A, SUPPRESS_SADDLE, AUGMENT_IT, Some_Monnam } from './do_name.js';
+import { x_monnam, ARTICLE_A, SUPPRESS_SADDLE, AUGMENT_IT } from './do_name.js';
 import { BOULDER } from './objects.js';
 import { isok, IS_DOOR, IS_OBSTRUCTED, D_ISOPEN, IRONBARS, PASSES_WALLS,
+    has_oname, RLOC_MSG, A_ORIGINAL, TEST_MOVE, WT_TOOMUCH_DIAGONAL,
          LEVITATION, FLYING, MAGIC_PORTAL, FIRE_TRAP, STRAT_WAITMASK } from './const.js';
 import { rn2, rnd, rn2_on_display_rng } from './rng.js';
 import { CONFUSION, STUNNED, FUMBLING, BLINDED, HALLUC, HALLUC_RES, STONE_RES, DEAF,
@@ -78,7 +79,7 @@ import { PM_CAVE_DWELLER, PM_MONK, PM_RANGER, PM_ROGUE, PM_NINJA, PM_SAMURAI,
          M2_ROCKTHROW } from './monsters.js';
 import { ART_MJOLLNIR } from './artilist.js';
 import { welded, weldmsg } from './wield.js';
-import { getobj, freeinv, stackobj, prinv, fully_identify_obj, addinv } from './invent.js';
+import { getobj, freeinv, stackobj, prinv } from './invent.js';
 import { addinv_before } from './invent.js';
 import { dry_a_towel } from './weapon.js';
 import { setuwep, setuqwep, set_twoweap, setuswapwep } from './wield.js';
@@ -100,11 +101,11 @@ import { s_suffix } from './hacklib.js';
 import { pline_The } from './display.js';
 import { Is_waterlevel as Is_waterlevel_tg } from './const.js';
 import { AT_ENGL, AD_DGST } from './monsters.js';
-import { sellobj, shkcatch } from './shk.js';
+import { sellobj } from './shk.js';
 import { ghitm } from './dokick.js';
 import { weapon_descr, skill_name, body_part } from './insight.js';
-import { xname, an, singular, The, Tobjnam, yname, distant_name } from './objnam.js';
-import { the, surface, simpleonames } from './iactions.js';
+import { xname, an, singular, The, Tobjnam } from './objnam.js';
+import { the, surface } from './iactions.js';
 import { doname, otense } from './objnam.js';
 import { Yname2 as Yname2_bh } from './objnam.js';
 import { dropy, dropz, doaltarobj } from './do.js';
@@ -114,6 +115,7 @@ import { BRK_FROM_INV, BRK_KNOWN2BREAK, BRK_KNOWN2NOTBREAK, BRK_KNOWN_OUTCOME } 
 import { cansee } from './vision.js';
 import { obj_resists } from './dogmove.js';
 import { map_invisible, unmap_object, glyph_is_invisible, tmp_at, obj_to_glyph,
+    verbalize, You_hear, cmap_to_glyph, nh_delay_output,
          DISP_FLASH, DISP_TETHER, DISP_END } from './display.js';
 import { in_out_region } from './region.js';
 import { show_transient_light, transient_light_cleanup } from './light.js';
@@ -143,6 +145,7 @@ import { mintrap as mintrap_hu, t_at as t_at_hu,
          Trap_Moved_Mon as Trap_Moved_Mon_HU } from './trap.js';
 import { a_monnam as a_monnam_hu, Some_Monnam as Some_Monnam_hu } from './do_name.js';
 import { wakeup as wakeup_hu, seemimic as seemimic_hu,
+    monnear,
          minliquid as minliquid_hu } from './mon.js';
 import { which_armor as which_armor_hu } from './worn.js';
 import { stop_occupation as stop_occupation_hu } from './allmain.js';
@@ -164,8 +167,9 @@ import { hot_pursuit as hot_pursuit_dt, inside_shop as inside_shop_sk } from './
 import { in_rooms as in_rooms_dt } from './hack.js';
 import { distmin as distmin_dt } from './hacklib.js';
 import { your_race as your_race_dt, is_orc as is_orc_dt, is_elf as is_elf_dt,
+    bigmonst,
          nohands, throws_rocks, notake, touch_petrifies, digests,
-         is_unicorn, is_whirly, is_animal, bigmonst } from './mondata.js';
+         is_unicorn, is_whirly, is_animal } from './mondata.js';
 import { is_quest_artifact as is_quest_artifact_dt } from './questpgr.js';
 import { is_domestic as is_domestic_dt } from './makemon.js';
 import { Monnam as Monnam_dt } from './do_name.js';
@@ -230,7 +234,7 @@ import { make_blinded } from './potion.js';
 import { BlindedTimeout, Hate_silver } from './youprop.js';
 import { harmless_missile } from './mthrowu.js';
 import { SILVER, stone_missile } from './objects.js';
-import { hard_helmet, cant_drown } from './do_wear.js';
+import { hard_helmet } from './do_wear.js';
 import { passes_rocks } from './trap.js';
 import { dmgval } from './weapon.js';
 import { rn1 } from './rng.js';
@@ -247,9 +251,20 @@ import { corpse_xname } from './objnam.js';
 import { pmname, ARTICLE_YOUR, EXACT_NAME, SUPPRESS_NAME } from './do_name.js';
 import { CXN_PFX_THE, NEUTRAL } from './const.js';
 import { INVIS_BEAM, FLASHED_LIGHT } from './const.js';
-import { DISP_BEAM, cmap_to_glyph, nh_delay_output } from './display.js';
+import { DISP_BEAM } from './display.js';
 import { flash_hits_mon } from './uhitm.js';
 import { perceives } from './mondata.js';
+import { align_gname } from './pray.js';
+import { finish_quest } from './quest.js';
+import { tele_restrict, rloc } from './teleport.js';
+import { test_move, inv_weight, weight_cap } from './hack.js';
+import { check_caitiff } from './uhitm.js';
+import { sting_done } from './artifact.js';
+import { Some_Monnam } from './do_name.js';
+import { fully_identify_obj, addinv } from './invent.js';
+import { yname, distant_name } from './objnam.js';
+import { simpleonames } from './iactions.js';
+import { cant_drown } from './do_wear.js';
 import { water_support_at, ext_attack } from './ext_events.js';
 
 /* C ref: weight.h WT_SPLASH_THRESHOLD -- weight needed to make splash in

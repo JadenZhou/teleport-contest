@@ -16,48 +16,46 @@
 // display.c set_mimic_blocking(), see_objects(), see_traps(); eat.c
 // eatmupdate()).  Dipping into water (H2Opotion_dip()) is not ported yet.
 
-import { explode, explode_oil } from './explode.js';
-import { rider_cant_reach } from './steed.js';
-import { is_plural } from './wield.js';
-import { thesimpleoname } from './iactions.js';
-import { impossible } from './hack.js';
-import { ECMD_FAIL, M_AP_OBJECT, COST_UNCURS, COST_UNBLSS, ER_NOTHING, PLNMSG_enum, EXPL_FIERY, ERODE_CORRODE, EF_GREASE, nothing_happens, LL_CONDUCT, nothing_seems_to_happen } from './const.js';
 import { DEADMONSTER } from './mon.js';
 import { resists_poison, breathless, is_silent, has_head, is_human, likes_fire,
          resists_acid, eyecount } from './mondata.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1, rnl, d, ROLL_FROM, rn2_on_display_rng } from './rng.js';
-import { swallowed, verbalize, see_objects, see_traps, livelog_printf } from './display.js';
+import { swallowed, verbalize, see_objects, see_traps } from './display.js';
 import { pline, You, Your, You_feel, pline_The, newsym, see_monsters,
+    livelog_printf,
          canseemon, canspotmon, map_invisible, flush_screen,
          glyph_at, glyph_is_invisible, unmap_object, tmp_at, DISP_ALWAYS,
          DISP_END } from './display.js';
-import { getobj, useup, obfree, hands_obj, prinv } from './invent.js';
+import { getobj, useup, obfree, hands_obj } from './invent.js';
 /* potion_dip() */
 import { body_part as body_part_pd } from './insight.js';
 import { HAND as HAND_PD } from './const.js';
 import { POT_WATER as POT_WATER_PD, POT_POLYMORPH as POT_POLYMORPH_PD,
+    ORANGE, GOLD_PIECE, WEAPON_CLASS, is_weptool, OIL_LAMP, MAGIC_LAMP, is_rustprone, is_corrodeable, is_ammo,
+    STRANGE_OBJECT,
          POT_ACID as POT_ACID_PD, POT_SICKNESS as POT_SICKNESS_PD,
          POT_HEALING as POT_HEALING_PD, POT_EXTRA_HEALING as POT_EXTRA_HEALING_PD,
          POT_FULL_HEALING as POT_FULL_HEALING_PD, POT_OIL as POT_OIL_PD,
          CORPSE as CORPSE_PD, UNICORN_HORN as UNICORN_HORN_PD,
-         AMETHYST as AMETHYST_PD, POTION_CLASS as POTION_CLASS_PD, ORANGE, GOLD_PIECE, WEAPON_CLASS, is_weptool, OIL_LAMP, MAGIC_LAMP, is_rustprone, is_corrodeable, is_ammo, STRANGE_OBJECT } from './objects.js';
+         AMETHYST as AMETHYST_PD, POTION_CLASS as POTION_CLASS_PD } from './objects.js';
 import { PM_LICHEN as PM_LICHEN_PD } from './monsters.js';
-import { The as The_pd, cxname as cxname_pd, otense as otense_pd, Yname2, otense, Yobjnam2, aobjnam } from './objnam.js';
+import { The as The_pd, cxname as cxname_pd, otense as otense_pd } from './objnam.js';
 import { the as the_pd } from './iactions.js';
-import { hcolor as hcolor_pd, hcolor } from './do_name.js';
+import { hcolor as hcolor_pd } from './do_name.js';
 import { is_poisonable as is_poisonable_pd,
-         permapoisoned as permapoisoned_pd, uncurse, bless, unbless, curse, costly_alteration } from './mkobj.js';
-/* C ref: color.h NH_RED, NH_ORANGE (hcolor() color names) */
-const NH_RED_PD = "red", NH_ORANGE_PD = "orange";
+    uncurse, bless, unbless, curse, costly_alteration,
+         permapoisoned as permapoisoned_pd } from './mkobj.js';
 import { ART_EYES_OF_THE_OVERWORLD } from './artilist.js';
 import { undiscovered_artifact } from './artifact.js';
 import { can_reach_floor } from './engrave.js';
 import { GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_EXCLUDE_NONINVENT,
+    ECMD_FAIL, M_AP_OBJECT, COST_UNCURS, COST_UNBLSS, ER_NOTHING, PLNMSG_enum, EXPL_FIERY, ERODE_CORRODE, EF_GREASE,
+    nothing_happens, LL_CONDUCT, nothing_seems_to_happen,
          GETOBJ_NOFLAGS, ECMD_OK, ECMD_CANCEL, ECMD_TIME, STRANGLED,
          IS_FOUNTAIN, IS_SINK, GETOBJ_DOWNPLAY, GETOBJ_EXCLUDE_INACCESS,
          GETOBJ_PROMPT, GLIB } from './const.js';
-import { inaccessible_equipment, inaccessible_equipment_msg, fingers_or_gloves } from './do_wear.js';
+import { inaccessible_equipment } from './do_wear.js';
 import { is_pool } from './makemon.js';
 import * as O from './objects.js';
 import { objects, POTION_CLASS, COIN_CLASS, SPBOOK_CLASS } from './objects.js';
@@ -82,28 +80,29 @@ import { mons, PM_GHOST, PM_DJINNI, PM_PESTILENCE, PM_GREMLIN,
          PM_IRON_GOLEM, PM_HEALER, AD_DISE, AD_PEST, AD_ACID } from './monsters.js';
 import { exercise, adjattrib, ACURR, poisontell } from './attrib.js';
 import { pluslvl, more_experienced, newuexp } from './exper.js';
-import { newuhs, fix_petrification } from './eat.js';
-import { losehp, Maybe_Half_Phys, heal_legs, sleep_monst, fire_damage, erode_obj } from './trap.js';
+import { newuhs } from './eat.js';
+import { losehp, Maybe_Half_Phys, heal_legs, sleep_monst } from './trap.js';
 import { bcsign, splitobj } from './mkobj.js';
 import { remove_worn_item } from './steal.js';
-import { objdescr_is, discover_object, makeknown, undiscover_object } from './o_init.js';
+import { objdescr_is, discover_object, makeknown } from './o_init.js';
 import { body_part, enlightenment } from './insight.js';
 import { nomul, in_rooms } from './hack.js';
 import { fall_asleep } from './timeout.js';
 import { monstseesu, monstunseesu, stagger } from './uhitm.js';
 import { makemon } from './makemon.js';
 import { Tobjnam, makeplural, makesingular, vtense, an, xname,
+    Yname2, otense, Yobjnam2, aobjnam,
          doname } from './objnam.js';
 import { mon_nam, Monnam, x_monnam, rndmonnam } from './do_name.js';
-import { s_suffix, dist2, mungspaces, distu, upstart } from './hacklib.js';
-import { cansee, is_lightblocker_mappear, block_point, unblock_point } from './vision.js';
+import { s_suffix, dist2, mungspaces, distu } from './hacklib.js';
+import { cansee } from './vision.js';
 import { healmon, wakeup, wake_nearto, killed, monkilled, mongone } from './mon.js';
 import { makewish } from './wizcmds.js';
 import { which_armor, mon_set_minvis, mon_adjust_speed } from './worn.js';
-import { bhitm, resist, do_enlightenment_effect, check_unpaid, obj_unpolyable, poly_obj } from './zap.js';
+import { bhitm, resist, do_enlightenment_effect } from './zap.js';
 import { mcureblindness } from './muse.js';
 import { paralyze_monst, slept_monst } from './mhitm.js';
-import { shop_keeper, subfrombill, stolen_value, alter_cost } from './shk.js';
+import { shop_keeper, subfrombill, stolen_value } from './shk.js';
 import { tty_getlin } from './wintty.js';
 import { safe_qbuf } from './pickup.js';
 import { surface } from './iactions.js';
@@ -126,7 +125,8 @@ import {
     Acid_resistance, Sick_resistance, Stunned, Confusion, PermaBlind, Blindfolded, Blind, Sick,
     Stoned, Strangled, Vomiting, Glib, Slimed, Halluc_resistance, Hallucination, Deaf,
     Wounded_legs, See_invisible, Detect_monsters, BInvis, Invis, Invisible, Levitation,
-    Underwater, Unchanging, Fast, Very_fast, Free_action, Fixed_abil, Unaware, Half_gas_damage, Blindfolded_only } from './youprop.js';
+    Underwater, Unchanging, Fast, Very_fast, Free_action, Fixed_abil, Unaware, Half_gas_damage
+} from './youprop.js';
 import { Upolyd, Role_if } from './const.js';
 import { uprop } from './youprop.js';
 import { yname } from './objnam.js';
@@ -149,14 +149,36 @@ import { BLevitation as BLevitation_po } from './youprop.js';
 import { float_up as float_up_po } from './trap.js';
 import { I_SPECIAL as I_SPECIAL_PO } from './const.js';
 import { stairway_at as stairway_at_po } from './display.js';
-import { doup as doup_po, goto_level } from './do.js';
+import { doup as doup_po } from './do.js';
 import { has_ceiling as has_ceiling_po } from './insight.js';
-import { ceiling as ceiling_po, ledger_no, Can_rise_up, assign_level, get_level, depth, on_level, ceiling } from './dungeon.js';
+import { ceiling as ceiling_po } from './dungeon.js';
 import { In_W_tower } from './dungeon.js';
 import { hard_helmet as hard_helmet_po } from './do_wear.js';
 import { spoteffects as spoteffects_po } from './hack.js';
-import { cloneu, uhis } from './mhitu.js';
+import { cloneu } from './mhitu.js';
+import { explode, explode_oil } from './explode.js';
+import { rider_cant_reach } from './steed.js';
+import { is_plural } from './wield.js';
+import { thesimpleoname } from './iactions.js';
+import { impossible } from './hack.js';
+import { prinv } from './invent.js';
+import { hcolor } from './do_name.js';
+import { inaccessible_equipment_msg, fingers_or_gloves } from './do_wear.js';
+import { fix_petrification } from './eat.js';
+import { fire_damage, erode_obj } from './trap.js';
+import { undiscover_object } from './o_init.js';
+import { upstart } from './hacklib.js';
+import { is_lightblocker_mappear, block_point, unblock_point } from './vision.js';
+import { check_unpaid, obj_unpolyable, poly_obj } from './zap.js';
+import { alter_cost } from './shk.js';
+import { Blindfolded_only } from './youprop.js';
+import { goto_level } from './do.js';
+import { ledger_no, Can_rise_up, assign_level, get_level, depth, on_level, ceiling } from './dungeon.js';
+import { uhis } from './mhitu.js';
 import { ext_object_used } from './ext_events.js';
+/* potion_dip() */
+/* C ref: color.h NH_RED, NH_ORANGE (hcolor() color names) */
+const NH_RED_PD = "red", NH_ORANGE_PD = "orange";
 
 /* C ref: monst.h ismnum() */
 function ismnum(x) { return x >= LOW_PM && x < M.NUMMONS; }

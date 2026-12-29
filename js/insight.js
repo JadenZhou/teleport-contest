@@ -48,13 +48,15 @@ import {
     REGENERATION, SLOW_DIGESTION, HALF_PHDAM, HALF_SPDAM, PROTECTION,
     PROT_FROM_SHAPE_CHANGERS, POLYMORPH, POLYMORPH_CONTROL, UNCHANGING, FAST,
     REFLECTING, FREE_ACTION, LIFESAVED, INTRINSIC, NO_SPELL, MALE, FEMALE,
-    NEUTRAL, ismnum, Is_rogue_level, Is_knox_level, TT_BURIEDBALL } from './const.js';
+    NEUTRAL, ismnum, Is_rogue_level, Is_knox_level,
+} from './const.js';
 import {
     tty_create_nhwindow, tty_start_menu, add_menu_str, tty_end_menu,
     tty_select_menu, tty_destroy_nhwindow, tty_yn_function, tty_putstr_sync,
     tty_display_nhwindow, tty_putstr,
 } from './wintty.js';
 import { VANQ_MLVL_MNDX, VANQ_MSTR_MNDX, VANQ_ALPHA_SEP, VANQ_ALPHA_MIX,
+    TT_BURIEDBALL,
          VANQ_MCLS_HTOL, VANQ_MCLS_LTOH, VANQ_COUNT_H_L,
          VANQ_COUNT_L_H } from './const.js';
 import { tty_add_menu } from './wintty.js';
@@ -63,19 +65,19 @@ import { NO_COLOR, ATR_NONE, ATR_INVERSE } from './terminal.js';
 import { def_monsyms_explain } from './drawing.js';
 import { upstart } from './hacklib.js';
 import { objects, OBJ_NAME, WEAPON_CLASS, GEM_CLASS,
+    DAGGER, KNIFE, AXE, PICK_AXE, SHORT_SWORD, BROADSWORD, LONG_SWORD, TWO_HANDED_SWORD, CLUB, MACE, MORNING_STAR,
+    FLAIL, QUARTERSTAFF, SPEAR, TRIDENT, LANCE, BOW, SLING, CROSSBOW, DART, SHURIKEN, BOOMERANG, UNICORN_HORN,
+    RIN_SUSTAIN_ABILITY,
          GAUNTLETS_OF_POWER, DUNCE_CAP, SHIELD_OF_REFLECTION, TOWEL, CORPSE,
          TIN, EGG, STATUE, BOULDER, TIN_OPENER, ROCK, GRAPPLING_HOOK,
-         DWARVISH_MATTOCK, LUCKSTONE, LOADSTONE, FLINT, TOUCHSTONE, DAGGER,
-         KNIFE, AXE, PICK_AXE, SHORT_SWORD, BROADSWORD, LONG_SWORD,
-         TWO_HANDED_SWORD, CLUB, MACE, MORNING_STAR, FLAIL, QUARTERSTAFF,
-         SPEAR, TRIDENT, LANCE, BOW, SLING, CROSSBOW, DART, SHURIKEN,
-         BOOMERANG, UNICORN_HORN, RIN_ADORNMENT, RIN_PROTECTION,
+         DWARVISH_MATTOCK, LUCKSTONE, LOADSTONE, FLINT, TOUCHSTONE,                                     RIN_ADORNMENT, RIN_PROTECTION,
          AMULET_OF_GUARDING, ROBE, is_metallic, is_ammo, is_wet_towel,
-         is_graystone, u_wield_art, RIN_SUSTAIN_ABILITY } from './objects.js';
+         is_graystone, u_wield_art } from './objects.js';
 import * as M from './monsters.js';
 import { rank_of, rank_to_xlev } from './botl.js';
 import { an, just_an, makeplural, makesingular,
-         shield_simple_name, suit_simple_name } from './objnam.js';
+    suit_simple_name,
+         shield_simple_name } from './objnam.js';
 import { strstri, highc, lowc, mungspaces } from './hacklib.js';
 import { align_gname, u_gname, can_pray } from './pray.js';
 import { genders } from './role.js';
@@ -165,10 +167,10 @@ import { ROLL_FROM as ROLL_FROM_is } from './rng.js';
 import { digests, is_animal } from './mondata.js';
 import { enfolds } from './mhitu.js';
 import { sticks } from './engrave.js';
-import { fingers_or_gloves, stuck_ring } from './do_wear.js';
-import {
-    dungeon_display_name, sokoban_name, sokoban_rules_name, kept_module_conducts,
-} from './ext_events.js';
+import { fingers_or_gloves } from './do_wear.js';
+import { stuck_ring } from './do_wear.js';
+import { dungeon_display_name, sokoban_name, sokoban_rules_name, kept_module_conducts } from './ext_events.js';
+/* mstatusline()/ustatusline() u.ustuck and Sick text */
 
 // C ref: insight.c align_str()
 export function align_str(alignment) {

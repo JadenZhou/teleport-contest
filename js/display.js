@@ -1,34 +1,30 @@
 // display.js — Map rendering and terminal output.
 // C ref: display.c — newsym, show_glyph, docrt, cls, flush_screen.
 
-import { critically_low_hp } from './pray.js';
-import { status_version } from './options.js';
-import { is_ice } from './dig.js';
-import { Sting_effects } from './artifact.js';
 import { game } from './gstate.js';
 import { wseg_mon_at, worm_known, see_wsegs } from './worm.js';
 import { money_cnt } from './u_init.js';
 import { cansee, couldsee, vision_recalc } from './vision.js';
 import { tty_putstr, tty_display_nhwindow } from './wintty.js';
-import { regex_match } from './posixregex.js';
-import { MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP, u_at, IN_SIGHT, COULD_SEE } from './const.js';
-import { rank, cond_enabled, describe_level, extra_status } from './botl.js';
-import { near_capacity, is_pool_or_lava } from './hack.js';
+import { rank, condtests, describe_level } from './botl.js';
+import { near_capacity } from './hack.js';
 import { NOT_HUNGRY, UNENCUMBERED, SICK, SICK_VOMITABLE, SICK_NONVOMITABLE, TT_LAVA,
+    MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP, u_at, IN_SIGHT, COULD_SEE, WOUNDED_LEGS, STONE, ROOM,
+    CORR, DOOR, STAIRS, LADDER, IRONBARS, TREE, POOL, FOUNTAIN, SINK, ALTAR, GRAVE, THRONE, LAVAPOOL, LAVAWALL, ICE,
+    AIR, CLOUD, WATER, DBWALL, DRAWBRIDGE_DOWN, HWALL, VWALL, TLCORNER, TRCORNER, BLCORNER, BRCORNER, CROSSWALL,
+    TUWALL, TDWALL, TLWALL, TRWALL, PARKEDMONSTER, CORPSTAT_GENDER, CORPSTAT_FEMALE,
          TT_BURIEDBALL, CONFUSION, DEAF, FLYING, HALLUC_RES, LEVITATION, SLIMED,
-         STONED, STRANGLED, STUNNED, GLIB, WOUNDED_LEGS } from './const.js';
+         STONED, STRANGLED, STUNNED, GLIB } from './const.js';
 import { ACURR } from './attrib.js';
 import { mapxy_valid } from './getpos.js';
 import {
-    COLNO, ROWNO, STONE, ROOM, CORR, DOOR, STAIRS, LADDER, SDOOR, SCORR,
-    IRONBARS, TREE, POOL, MOAT, FOUNTAIN, SINK, ALTAR, GRAVE, THRONE,
-    LAVAPOOL, LAVAWALL, ICE, AIR, CLOUD, WATER, DBWALL, DRAWBRIDGE_UP,
-    DRAWBRIDGE_DOWN, D_BROKEN, LA_DOWN,
-    HWALL, VWALL, TLCORNER, TRCORNER, BLCORNER, BRCORNER,
-    CROSSWALL, TUWALL, TDWALL, TLWALL, TRWALL,
-    D_NODOOR, D_ISOPEN, D_CLOSED, D_LOCKED, SEE_INVIS, INVIS,
+    COLNO, ROWNO, SDOOR, SCORR,
+    MOAT,     DRAWBRIDGE_UP,
+    D_BROKEN, LA_DOWN,
+            D_NODOOR, D_ISOPEN, D_CLOSED, D_LOCKED, SEE_INVIS, INVIS,
     BLINDED, INFRAVISION, TELEPAT, WARN_OF_MON, DETECT_MONSTERS, WARNING,
-    NO_TRAP, BEAR_TRAP, PIT, SPIKED_PIT, WEB, PARKEDMONSTER } from './const.js';
+    NO_TRAP, BEAR_TRAP, PIT, SPIKED_PIT, WEB,
+} from './const.js';
 import { HALLUC, Is_waterlevel, isok, IS_STWALL, DB_UNDER, DB_ICE, DB_LAVA, DB_MOAT, DB_FLOOR,
          M_AP_FURNITURE, WARNCOUNT, def_warnsyms, In_mines, In_sokoban,
          Is_knox_level, M_AP_NOTHING, M_AP_OBJECT, M_AP_MONSTER, M_AP_TYPE,
@@ -38,7 +34,7 @@ import { SYM_OFF_P, SYM_OFF_O, SYM_OFF_M, SYM_OFF_X } from './symbols.js';
 import { visible_region_at, show_region } from './region.js';
 import { In_hell } from './dungeon.js';
 import { rn2_on_display_rng } from './rng.js';
-import { sgn, distu } from './hacklib.js';
+import { sgn } from './hacklib.js';
 import { BACKTRACK, xdir, ydir, GPCOORDS_NONE, GPCOORDS_COMFULL } from './const.js';
 import { coord_desc } from './pager.js';
 import {
@@ -56,16 +52,23 @@ import { IS_OBSTRUCTED, IS_DOOR, IS_ROOM, IS_POOL } from './const.js';
 import { t_at } from './trap.js';
 import { engr_at, sticks, can_reach_floor } from './engrave.js';
 import { ENGRAVE, BURN, HEADSTONE } from './const.js';
-import { CORPSTAT_GENDER, CORPSTAT_FEMALE } from './const.js';
 import { AM_MASK, AM_SANCTUM, AM_LAWFUL, AM_NEUTRAL, AM_CHAOTIC } from './const.js';
 import {
     Blind, Hallucination, See_invisible, Unblind_telepat, Warning, Warn_of_mon, Infravision,
     Detect_monsters, Invisible, Protection_from_shape_changers, Unaware, Deaf
 } from './youprop.js';
-import { NO_COLOR, CLR_GRAY, CLR_BROWN, CLR_WHITE, CLR_YELLOW, CLR_GREEN, CLR_CYAN,
-         CLR_BLUE, CLR_BRIGHT_BLUE, CLR_RED, CLR_ORANGE, CLR_BLACK, CLR_MAGENTA,
-         CLR_BRIGHT_MAGENTA, CLR_BRIGHT_GREEN, DEC_TO_UNICODE, ATR_INVERSE } from './terminal.js';
+import { NO_COLOR, CLR_GRAY, CLR_YELLOW, CLR_CYAN,
+    CLR_BROWN, CLR_WHITE, CLR_GREEN, CLR_BLUE, CLR_BRIGHT_BLUE, CLR_ORANGE, CLR_BLACK, CLR_MAGENTA,
+         CLR_RED,          CLR_BRIGHT_MAGENTA, CLR_BRIGHT_GREEN, DEC_TO_UNICODE, ATR_INVERSE } from './terminal.js';
 import { NHW_MENU as NHW_MENU_D, NHW_TEXT as NHW_TEXT_D } from './const.js';
+import { critically_low_hp } from './pray.js';
+import { status_version } from './options.js';
+import { is_ice } from './dig.js';
+import { Sting_effects } from './artifact.js';
+import { regex_match } from './posixregex.js';
+import { cond_enabled, extra_status } from './botl.js';
+import { is_pool_or_lava } from './hack.js';
+import { distu } from './hacklib.js';
 import { paint_reflections, color_by_name } from './ext_map.js';
 import { door_words, ext_description } from './ext_events.js';
 import { cmap_index } from './symbols.js';

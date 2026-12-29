@@ -2,20 +2,16 @@
 // C ref: invent.c assigninvlet(), reorder_invent(), obj_to_let(), prinv(),
 //        xprname()
 
-import { hliquid } from './potion.js';
-import { is_drawbridge_wall } from './dbridge.js';
-import { is_ice } from './dig.js';
-import { readchar } from './cmd.js';
-import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { fingers_or_gloves } from './do_wear.js';
 import { addtobill, stolen_value, get_obj_location,
+    unpaid_cost,
          picked_container } from './shk.js';
-import { in_rooms, impossible, is_pool_or_lava } from './hack.js';
+import { in_rooms, impossible } from './hack.js';
 import { hideunder_async } from './makemon.js';
 import { get_count, GC_SAVEHIST } from './cmd.js';
-import { LARGEST_INT, PLNMSG_ONE_ITEM_HERE, BY_NEXTHERE } from './const.js';
+import { LARGEST_INT } from './const.js';
 import { game } from './gstate.js';
-import { pline, You, pline_The, newsym, There, impossible_async } from './display.js';
+import { pline, You, pline_The, newsym, There } from './display.js';
 import { obj_resists } from './dogmove.js';
 import { maybe_unhide_at } from './mon.js';
 import { doname, doname_with_price, makeplural } from './objnam.js';
@@ -24,14 +20,16 @@ import { ing_suffix, visctrl, letter } from './hacklib.js';
 import { def_oc_syms } from './drawing.js';
 import { body_part, hidden_gold, currency, empty_handed } from './insight.js';
 import { money_cnt } from './u_init.js';
-import { welded, is_plural, pair_of } from './wield.js';
+import { welded } from './wield.js';
 import { stairway_at, obj_to_glyph, menu_glyphinfo, db_under_typ as db_under_typ_iv } from './display.js';
-import { an, vtense, doname_with_cgender, doname_with_price_and_cgender } from './objnam.js';
+import { an, vtense } from './objnam.js';
 import { t_at, trapname } from './trap.js';
 import { visible_region_at, reg_damg } from './region.js';
 import { is_pool, is_lava } from './makemon.js';
 import { engr_at, read_engr_at } from './engrave.js';
 import { IS_DOOR, IS_FOUNTAIN, IS_THRONE, IS_SINK, IS_ALTAR, IS_GRAVE,
+    PLNMSG_ONE_ITEM_HERE, BY_NEXTHERE, ismnum, CORPSTAT_MALE, CORPSTAT_FEMALE, COST_NOCONTENTS, GC_ECHOFIRST,
+    GC_CONDHIST, SORTLOOT_LOOT, SORTLOOT_PACK,
          D_NODOOR, D_ISOPEN, D_BROKEN, ICE, DRAWBRIDGE_DOWN, DBWALL, TREE,
          IRONBARS, ECMD_OK } from './const.js';
 import * as O from './objects.js';
@@ -45,21 +43,22 @@ import {
     GETOBJ_EXCLUDE_SELECTABLE, GETOBJ_EXCLUDE_NONINVENT, GETOBJ_ALLOWCNT,
     GETOBJ_PROMPT, Never_mind, FINGERTIP, HAND, W_ARMOR, W_ACCESSORY,
     W_SADDLE, W_WEAPONS, W_TOOL,
-    ismnum, CORPSTAT_MALE, CORPSTAT_FEMALE } from './const.js';
+} from './const.js';
 import { objects, Is_container, is_ammo } from './objects.js';
 import * as M from './monsters.js';
 import { mons, PM_COCKATRICE, PM_CHICKATRICE } from './monsters.js';
 import { STONE_RES, BUC_BLESSED, BUC_CURSED, BUC_UNCURSED,
          BUC_UNKNOWN } from './const.js';
 import { weight, erosion_matters, Is_candle, obj_extract_self, splitobj,
+    clear_splitobjs,
          dead_species, curse, dealloc_obj } from './mkobj.js';
-import { itemactions, simpleonames } from './iactions.js';
+import { itemactions } from './iactions.js';
 import { NON_PM, Is_knox_level,
          Is_earthlevel, Is_airlevel, Is_firelevel, Is_waterlevel } from './const.js';
 import { dunlev, depth } from './dungeon.js';
 import { is_quest_artifact } from './questpgr.js';
 import { artitouch } from './quest.js';
-import { set_artifact_intrinsic, set_artifact_intrinsic_sync, defer_async } from './artifact.js';
+import { set_artifact_intrinsic, set_artifact_intrinsic_sync } from './artifact.js';
 import { record_achievement } from './insight.js';
 import { align_str } from './insight.js';
 import { a_gname } from './pray.js';
@@ -85,14 +84,8 @@ import {
     tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
     tty_select_menu, tty_message_menu, tty_yn_function, tty_display_nhwindow,
     tty_putstr, tty_destroy_nhwindow, add_menu_str,
-    tty_putmsghistory, tty_clear_nhwindow,
 } from './wintty.js';
-import { Blind, Hallucination, Underwater } from './youprop.js';
-import { def_char_to_objclass } from './drawing.js';
-import { unpaid_cost } from './shk.js';
-import { xname, distant_name } from './objnam.js';
-import { s_suffix } from './hacklib.js';
-import { COST_NOCONTENTS, GC_ECHOFIRST, GC_CONDHIST } from './const.js';
+import { Blind, Hallucination } from './youprop.js';
 /* display_minventory() */
 import { MINV_ALL as MINV_ALL_IV, MINV_PICKMASK as MINV_PICKMASK_IV,
          INCLUDE_HERO as INCLUDE_HERO_IV, engulfing_u as engulfing_u_iv } from './const.js';
@@ -100,10 +93,11 @@ import { s_suffix as s_suffix_iv } from './hacklib.js';
 import { noit_Monnam as noit_Monnam_iv, mon_nam } from './do_name.js';
 import { mbodypart } from './insight.js';
 import { STOMACH } from './const.js';
-import { allow_all as allow_all_iv, query_objlist } from './pickup.js';
+import { allow_all as allow_all_iv } from './pickup.js';
 import { mons as mons_iv } from './monsters.js';
 import { discover_object as discover_object_iv,
-         observe_object as observe_object_iv, observe_object } from './o_init.js';
+    observe_object,
+         observe_object as observe_object_iv } from './o_init.js';
 import { discover_artifact } from './artifact.js';
 import { ice_descr as ice_descr_iv } from './pager.js';
 import { yname as yname_iv } from './objnam.js';
@@ -114,6 +108,7 @@ import { query_objlist as query_objlist_iv } from './pickup.js';
 import { sortloot as sortloot_pk } from './pickup.js';
 /* ggetobj(), askchain() */
 import { allow_category as allow_category_gg,
+    query_objlist,
          add_valid_menu_class as add_valid_menu_class_gg,
          menu_class_present as menu_class_present_gg,
          count_justpicked as count_justpicked_gg, safe_qbuf as safe_qbuf_gg,
@@ -122,17 +117,17 @@ import { bypass_obj as bypass_obj_gg, bypass_objlist as bypass_objlist_gg,
          clear_bypasses as clear_bypasses_gg } from './worn.js';
 import { def_char_to_objclass as def_char_to_objclass_gg } from './drawing.js';
 import { tty_getlin as tty_getlin_gg,
+    tty_putmsghistory, tty_clear_nhwindow,
          tty_yn_function as tty_yn_function_gg } from './wintty.js';
-import { clear_splitobjs, unsplitobj as unsplitobj_gg, level_objects_at } from './mkobj.js';
+import { unsplitobj as unsplitobj_gg, level_objects_at } from './mkobj.js';
 import { highc as highc_gg } from './hacklib.js';
-import { ARMOR_CLASS as ARMOR_CLASS_GG, WEAPON_CLASS as WEAPON_CLASS_GG,
-         RING_CLASS as RING_CLASS_GG, AMULET_CLASS as AMULET_CLASS_GG,
-         TOOL_CLASS as TOOL_CLASS_GG, COIN_CLASS as COIN_CLASS_GG,
+import { ARMOR_CLASS as ARMOR_CLASS_GG,                   TOOL_CLASS as TOOL_CLASS_GG, COIN_CLASS as COIN_CLASS_GG,
+    WEAPON_CLASS as WEAPON_CLASS_GG, RING_CLASS as RING_CLASS_GG, AMULET_CLASS as AMULET_CLASS_GG,
          MAXOCLASSES as MAXOCLASSES_GG } from './objects.js';
 import { SORTLOOT_INVLET as SORTLOOT_INVLET_GG, ALL_FINISHED as ALL_FINISHED_GG,
          BUC_BLESSED as BUC_BLESSED_GG, BUC_UNCURSED as BUC_UNCURSED_GG,
          BUC_CURSED as BUC_CURSED_GG, BUC_UNKNOWN as BUC_UNKNOWN_GG } from './const.js';
-import { SORTLOOT_INUSE, SORTLOOT_LOOT, SORTLOOT_PACK } from './const.js';
+import { SORTLOOT_INUSE } from './const.js';
 import { touch_petrifies } from './mondata.js';
 import { SIGNAL_NOMENU, SIGNAL_ESCAPE, USE_INVLET,
          INVORDER_SORT, PICK_ANY, thats_enough_tries,
@@ -165,7 +160,24 @@ import { killer_xname } from './mthrowu.js';
 import { instapetrify } from './trap.js';
 import { poly_when_stoned } from './mondata.js';
 import { CXN_PFX_THE, CXN_ARTICLE as CXN_ARTICLE_IV } from './const.js';
+import { hliquid } from './potion.js';
+import { is_drawbridge_wall } from './dbridge.js';
+import { is_ice } from './dig.js';
+import { readchar } from './cmd.js';
+import { cmdq_pop, cmdq_remember } from './cmdq.js';
+import { is_pool_or_lava } from './hack.js';
+import { impossible_async } from './display.js';
+import { is_plural, pair_of } from './wield.js';
+import { doname_with_cgender, doname_with_price_and_cgender, xname, distant_name } from './objnam.js';
+import { simpleonames } from './iactions.js';
+import { defer_async } from './artifact.js';
+import { Underwater } from './youprop.js';
+import { def_char_to_objclass } from './drawing.js';
+import { s_suffix } from './hacklib.js';
 import { dungeon_display_name } from './ext_events.js';
+/* display_minventory() */
+/* ggetobj(), askchain() */
+/* feel_cockatrice() */
 
 const invlet_basic = 52;
 const GOLD_SYM = '$';

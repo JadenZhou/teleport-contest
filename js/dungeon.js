@@ -27,11 +27,10 @@ import { impossible } from './hack.js';
 import { game } from './gstate.js';
 import { rn2, rn1 } from './rng.js';
 import {
-    TRUE, FALSE, MAXDUNGEON, MAXLEVEL, LEV_LIMIT, BRANCH_LIMIT, NHL_SB_SAFE,
-    TBR_STAIR, TBR_NO_UP, TBR_NO_DOWN, TBR_PORTAL,
-    BR_STAIR, BR_NO_END1, BR_NO_END2, BR_PORTAL,
-    TOWN, HELLISH, MAZELIKE, ROGUELIKE, UNCONNECTED, D_ALIGN_MASK,
-    D_ALIGN_NONE, D_ALIGN_CHAOTIC, D_ALIGN_NEUTRAL, D_ALIGN_LAWFUL, Align2amask,
+    TRUE, MAXDUNGEON, MAXLEVEL, LEV_LIMIT, BRANCH_LIMIT, NHL_SB_SAFE,
+    TBR_STAIR,     BR_STAIR, BR_NO_END1, BR_NO_END2, BR_PORTAL,
+    TOWN, D_ALIGN_MASK,
+    Align2amask,
     In_endgame, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE,
     Is_knox_level,
 } from './const.js';
@@ -55,6 +54,8 @@ import { within_bounded_area } from './rect.js';
 import { stairway_find_special_dir } from './mklev.js';
 import { in_rooms } from './hack.js';
 import { In_sokoban, In_quest, Is_waterlevel, Is_firelevel, Is_earthlevel,
+    FALSE, TBR_NO_UP, TBR_NO_DOWN, TBR_PORTAL, HELLISH, MAZELIKE, ROGUELIKE, UNCONNECTED, D_ALIGN_NONE,
+    D_ALIGN_CHAOTIC, D_ALIGN_NEUTRAL, D_ALIGN_LAWFUL,
          IS_AIR, IS_ROOM, IS_WALL, IS_DOOR, SDOOR, VAULT, TEMPLE,
          SHOPBASE } from './const.js';
 import { AM_MASK, LEVITATION, MAXNROFROOMS, TREE, FOUNTAIN, THRONE, SINK,
@@ -78,10 +79,11 @@ import { formatkiller } from './topten.js';
 import { describe_level } from './botl.js';
 import { highc, trimspaces } from './hacklib.js';
 import { add_menu_str, tty_clear_mapwindow } from './wintty.js';
-import { Blind, Levitation, EAggravate_monster } from './youprop.js';
+import { Blind, Levitation } from './youprop.js';
 import { strstri as strstri_dg } from './hacklib.js';
 import { In_V_tower as In_V_tower_dg, VISITED as VISITED_DG } from './const.js';
 import { level_info as level_info_dg } from './files.js';
+import { EAggravate_monster } from './youprop.js';
 import { dungeon_display_name, ext_level, branch_state } from './ext_events.js';
 
 // C's panic() (end.c) and impossible() (pline.c) are not ported yet.

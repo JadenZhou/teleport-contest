@@ -16,32 +16,26 @@
 // No state lives in this file: a module's own is in game.ext.state[id], a
 // pending transfer in game.ext.transfer.
 
+import * as MAP from './ext_map.js';
 import { game } from './gstate.js';
-import {
-    ACCESSIBLE, isok, LR_UPTELE, NO_MINVENT, MM_NOMSG, MM_ANGRY, GP_AVOID_MONPOS,
-    TELEDS_NO_FLAGS, UTOTYPE_NONE, MIGR_RANDOM, MIGR_NOBREAK, MIGR_EXACT_XY,
-    ONAME_LEVEL_DEF, ONAME_KNOW_ARTI, NHW_MENU, A_DEX, A_CHA, IS_DOOR,
-    In_sokoban, In_endgame, Is_sanctum, ACH_SOKO, W_WEP, W_QUIVER, W_SWAPWEP,
-} from './const.js';
+import { ACCESSIBLE, isok, LR_UPTELE, NO_MINVENT, MM_NOMSG, MM_ANGRY, GP_AVOID_MONPOS, TELEDS_NO_FLAGS, UTOTYPE_NONE,
+    MIGR_RANDOM, MIGR_NOBREAK, MIGR_EXACT_XY, ONAME_LEVEL_DEF, ONAME_KNOW_ARTI, NHW_MENU, A_DEX, A_CHA, IS_DOOR,
+    In_sokoban, In_endgame, Is_sanctum, ACH_SOKO, W_WEP, W_QUIVER, W_SWAPWEP } from './const.js';
 import { mons } from './monsters.js';
-import {
-    objects, BOULDER, BAG_OF_TRICKS,
-    Is_box, Is_container, obj_descr, POTION_CLASS,
-    SCROLL_CLASS, RING_CLASS, WAND_CLASS, SPBOOK_CLASS,
-} from './objects.js';
+import { objects, BOULDER, BAG_OF_TRICKS, Is_box, Is_container, obj_descr, POTION_CLASS, SCROLL_CLASS, RING_CLASS,
+    WAND_CLASS, SPBOOK_CLASS } from './objects.js';
 import { rn2, rn2_on_display_rng } from './rng.js';
 import { Blind, Hallucination } from './youprop.js';
 import { ACURR } from './attrib.js';
 import { dist2 } from './hacklib.js';
 import { canspotmon, impossible_async, newsym, pline } from './display.js';
 import { ledger_no, In_W_tower, on_level } from './dungeon.js';
-import { des_object, des_monster, des_at_runtime, l_register_des,
-         cvt_to_abscoord } from './sp_lev.js';
+import { des_object, des_monster, des_at_runtime, l_register_des, cvt_to_abscoord } from './sp_lev.js';
 import { l_selection_register } from './selvar.js';
 import { tty_create_nhwindow, tty_putstr, tty_display_nhwindow, tty_destroy_nhwindow,
-         tty_yn_function } from './wintty.js';
-import { mksobj, obj_extract_self, place_object, weight, bless, curse, uncurse,
-         add_to_container, add_to_migration, splitobj } from './mkobj.js';
+    tty_yn_function } from './wintty.js';
+import { mksobj, obj_extract_self, place_object, weight, bless, curse, uncurse, add_to_container, add_to_migration,
+    splitobj } from './mkobj.js';
 import { useup, useupf, obfree, freeinv } from './invent.js';
 import { hold_another_object } from './wizcmds.js';
 import { aobjnam, The } from './objnam.js';
@@ -57,9 +51,8 @@ import { place_lregion, u_on_newpos } from './mklev.js';
 import { hurtle } from './dothrow.js';
 import { schedule_goto } from './do.js';
 import { vision_recalc } from './vision.js';
-import * as MAP from './ext_map.js';
 import { object_view, monster_view, ext_level_id, ext_level, ext_find_level,
-         water_support_at } from './ext_events.js';
+    water_support_at } from './ext_events.js';
 
 // --- Finding things by id ---
 

@@ -28,7 +28,7 @@ import { ROCK, BOULDER, CORPSE, LEASH, POT_OIL, POTION_CLASS, is_organic,
 import { obj_resists } from './dogmove.js';
 import { DIGTYP_UNDIGGABLE, DIGTYP_ROCK, DIGTYP_STATUE, DIGTYP_BOULDER,
          DIGTYP_DOOR, DIGTYP_TREE, IS_OBSTRUCTED, IS_WALL, TREE, TT_PIT,
-         P_AXE, is_pit } from './const.js';
+         FLYING, P_AXE, is_pit } from './const.js';
 import { objects, STATUE, PICK_AXE, DWARVISH_MATTOCK, WEAPON_CLASS,
          TOOL_CLASS } from './objects.js';
 import { closed_door, sobj_at } from './makemon.js';
@@ -38,7 +38,7 @@ import { SDOOR, DOOR, CORR, ROOM, FOUNTAIN, SHOPBASE, W_NONDIGGABLE, D_NODOOR,
          IS_STWALL, IS_TREE, Is_earthlevel } from './const.js';
 import { in_rooms } from './hack.js';
 import { cansee, recalc_block_point, unblock_point } from './vision.js';
-import { pline_The, tmp_at, DISP_BEAM, DISP_END, cmap_to_glyph, nh_delay_output } from './display.js';
+import { pline_The, tmp_at, DISP_BEAM, DISP_END } from './display.js';
 import { COLNO, TT_BURIEDBALL, SHOP_DOOR_COST, SHOP_WALL_COST } from './const.js';
 import { add_damage, pay_for_damage } from './shk.js';
 import { S_VORTEX as S_VORTEX_ZD, PM_AIR_ELEMENTAL as PM_AIR_ELEMENTAL_ZD,
@@ -166,6 +166,7 @@ import { b_trapped } from './trap.js';
 import { NO_PART } from './const.js';
 import { cnv_trap_obj } from './trap.js';
 import { LAND_MINE, BEARTRAP } from './objects.js';
+import { cmap_to_glyph, nh_delay_output } from './display.js';
 import { door_says } from './ext_events.js';
 
 /* C ref: invent.c update_inventory() -- no perm_invent window */

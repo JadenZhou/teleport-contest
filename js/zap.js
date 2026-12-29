@@ -8,28 +8,24 @@
 // yet).  For enlightenment: adtyp_to_prop(), u_adtyp_resistance_obj(),
 // item_what().
 
-import { setuwep, set_twoweap, setuswapwep, setuqwep } from './wield.js';
-import { sting_done } from './artifact.js';
-import { ceiling, update_mapseen_for } from './dungeon.js';
-import { ok_to_quest } from './quest.js';
-import { same_glyph } from './display.js';
-import { rndmonnam, YMonnam, mon_pmname, Amonnam } from './do_name.js';
+import { rndmonnam } from './do_name.js';
 import { adjalign } from './attrib.js';
-import { PM_ARCHEOLOGIST, PM_HEALER, PM_FLESH_GOLEM, G_NOCORPSE, G_UNIQ, PM_MONK, PM_STONE_GOLEM } from './monsters.js';
-import { obj_extract_self, place_object, level_objects_at, fixup_oil, get_mtraits, mksobj_at, blank_novel } from './mkobj.js';
-import { sokoban_guilt, animate_statue, undestroyable_trap, deltrap, openholdingtrap, openfallingtrap, closeholdingtrap, dotrap } from './trap.js';
+import { PM_ARCHEOLOGIST } from './monsters.js';
+import { obj_extract_self, place_object, level_objects_at, fixup_oil } from './mkobj.js';
+import { sokoban_guilt } from './trap.js';
 import { breakobj } from './dothrow.js';
 import { shkname } from './shknam.js';
-import { SHOPBASE, Role_if, CORPSTAT_HISTORIC, ANIMATE_SPELL, NO_MINVENT, is_magical_trap, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN, HEAD, FACE, FOOT, TRAPDOOR, HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX, W_SWAPWEP, W_QUIVER } from './const.js';
+import { SHOPBASE, Role_if, CORPSTAT_HISTORIC } from './const.js';
 import { in_rooms } from './hack.js';
-import { billable, get_obj_location, shk_your, Shk_Your, check_unpaid_usage } from './shk.js';
+import { billable, get_obj_location } from './shk.js';
 import { impossible } from './hack.js';
 import { game } from './gstate.js';
 import { livelog_printf, urgent_pline, You_hear as You_hear_zp,
+    same_glyph, nh_delay_output,
          You_hear } from './display.js';
 import { LL_CONDUCT } from './const.js';
 import { You, Your, pline, pline_The, pline_dir, pline_mon } from './display.js';
-import { getobj, useupall, display_cinventory, set_cknown_lknown, useup, display_binventory, stackobj, merged, freeinv_core, addinv_core1, addinv_core2 } from './invent.js';
+import { getobj, useupall } from './invent.js';
 import { check_capacity } from './hack.js';
 import { xytodir } from './hack.js';
 import { rn2, rnd, rn1, d } from './rng.js';
@@ -39,40 +35,47 @@ import { losehp, Maybe_Half_Phys } from './trap.js';
 import { more_experienced } from './exper.js';
 import { observe_object, discover_object } from './o_init.js';
 import { The, xname, Tobjnam, vtense, cloak_simple_name, suit_simple_name,
+    cxname_singular, corpse_xname,
          helm_simple_name, gloves_simple_name, boots_simple_name,
          shirt_simple_name, shield_simple_name,
-         simple_typename, cxname_singular, corpse_xname } from './objnam.js';
-import { mon_nam, noit_mon_nam } from './do_name.js';
+         simple_typename } from './objnam.js';
+import { mon_nam } from './do_name.js';
 import { resists_blnd, resists_blnd_by_arti, nohands, is_mplayer, is_whirly,
+    type_is_pname, carnivorous, hides_under,
          mindless, digests, is_rider, eyecount,
-         breathless, type_is_pname, carnivorous, hides_under } from './mondata.js';
+         breathless } from './mondata.js';
 import { make_blinded } from './potion.js';
 import { body_part } from './insight.js';
 import { ARM, POLY_NOFLAGS } from './const.js';
-import { polyself, polymon } from './polyself.js';
-import { fall_asleep, obj_stop_timers } from './timeout.js';
+import { polyself } from './polyself.js';
+import { fall_asleep } from './timeout.js';
 import { monstseesu, monstunseesu } from './uhitm.js';
 import { bhit } from './dothrow.js';
 import { GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, ECMD_OK,
+    ANIMATE_SPELL, NO_MINVENT, is_magical_trap, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN,
+    HEAD, FACE, FOOT, TRAPDOOR, HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX, W_SWAPWEP, W_QUIVER,
          ECMD_CANCEL, ECMD_TIME, WAND_BACKFIRE_CHANCE, WAND_WREST_CHANCE,
          A_STR, A_WIS, KILLED_BY_AN, SLEEP_RES, M_SEEN_SLEEP,
          ZAPPED_WAND } from './const.js';
-import {
-    objects, WAND_CLASS, SPBOOK_CLASS, DWARVISH_CLOAK,
-    NODIR, IMMEDIATE, WAN_SLEEP, SPE_SLEEP,
-    WAN_NOTHING, WAN_OPENING, WAN_LOCKING, WAN_MAKE_INVISIBLE, WAN_STASIS,
-    WAN_CREATE_MONSTER, WAN_WISHING, WAN_ENLIGHTENMENT, WAN_LIGHT,
-    WAN_SECRET_DOOR_DETECTION, WAN_DIGGING, SPE_DIG, WAN_MAGIC_MISSILE,
-    WAN_LIGHTNING, SPE_MAGIC_MISSILE, SPE_FINGER_OF_DEATH, SPE_FORCE_BOLT,
-    WAN_STRIKING, BOULDER, WAN_CANCELLATION, SPE_CANCELLATION,
-    SPE_KNOCK, SPE_WIZARD_LOCK, WAN_PROBING, SchroedingersBox,
-    Is_box, Is_container as Is_container_bm, is_weptool as is_weptool_ci, is_weptool as is_weptool_di,
-    is_rustprone, is_crackable, is_corrodeable, OBJ_NAME, SPE_DRAIN_LIFE, WAN_UNDEAD_TURNING, SPE_TURN_UNDEAD, SPE_STONE_TO_FLESH, ENORMOUS_MEATBALL, MEATBALL, MEAT_RING, MEAT_STICK, carried, WAN_TELEPORTATION, SPE_TELEPORT_AWAY, bimanual, TRAP_EXPLODE } from './objects.js';
+import { objects, WAND_CLASS, SPBOOK_CLASS, DWARVISH_CLOAK, NODIR, IMMEDIATE,
+    WAN_MAKE_INVISIBLE, OBJ_NAME, SPE_DRAIN_LIFE, WAN_UNDEAD_TURNING, SPE_TURN_UNDEAD, SPE_STONE_TO_FLESH,
+    ENORMOUS_MEATBALL, MEATBALL, MEAT_RING, MEAT_STICK, carried, WAN_TELEPORTATION, SPE_TELEPORT_AWAY, bimanual,
+    TRAP_EXPLODE, WEAPON_CLASS, SCR_MAIL,
+         WAN_SLEEP, SPE_SLEEP, WAN_NOTHING, WAN_OPENING, WAN_LOCKING,
+         WAN_STASIS, WAN_CREATE_MONSTER, WAN_WISHING, WAN_ENLIGHTENMENT,
+         WAN_LIGHT, WAN_SECRET_DOOR_DETECTION, WAN_DIGGING, SPE_DIG,
+         WAN_MAGIC_MISSILE, WAN_LIGHTNING, SPE_MAGIC_MISSILE,
+         SPE_FINGER_OF_DEATH, SPE_FORCE_BOLT, WAN_STRIKING, BOULDER,
+         WAN_CANCELLATION, SPE_CANCELLATION, SPE_KNOCK, SPE_WIZARD_LOCK,
+         WAN_PROBING, SchroedingersBox, Is_box,
+         Is_container as Is_container_bm, is_weptool as is_weptool_ci,
+         is_weptool as is_weptool_di, is_rustprone, is_crackable,
+         is_corrodeable } from './objects.js';
 import { PIT, SPIKED_PIT, STATUE_TRAP, HEADSTONE, DOOR, DBWALL,
          DB_DIR, DB_NORTH, DB_SOUTH, DB_EAST, DB_WEST, IS_DRAWBRIDGE,
          isok } from './const.js';
 import { t_at, activate_statue_trap, trap_ice_effects } from './trap.js';
-import { sobj_at, is_pool, is_lava, nonliving, is_golem, hideunder } from './makemon.js';
+import { sobj_at, is_pool, is_lava } from './makemon.js';
 import { delobj } from './invent.js';
 import { addtobill, stolen_value } from './shk.js';
 import { makemon } from './makemon.js';
@@ -83,10 +86,11 @@ import { MM_NOMSG, G_GENOD } from './const.js';
 import * as M from './monsters.js';
 import { mons } from './monsters.js';
 import { mkobj, splitobj, weight, rnd_class, erosion_matters, is_flammable,
+    get_mtraits, mksobj_at, blank_novel, rider_revival_time,
          is_rottable, is_damageable, is_poisonable } from './mkobj.js';
 import { obj_resists } from './dogmove.js';
 import { cansee, does_block, block_point, unblock_point } from './vision.js';
-import { newsym, shieldeff, nh_delay_output } from './display.js';
+import { newsym, shieldeff } from './display.js';
 import { costly_spot, shop_keeper, contained_cost, inhishop, make_angry_shk, hot_pursuit } from './shk.js';
 import { Shknam } from './shknam.js';
 import { Norep } from './display.js';
@@ -96,7 +100,7 @@ import { LARGEST_INT, MAX_SPELL_STUDY, Has_contents } from './const.js';
 import { STRANGE_OBJECT, WAN_POLYMORPH, SPE_POLYMORPH, POT_POLYMORPH,
          AMULET_OF_UNCHANGING, LARGE_BOX, CHEST, WAN_SLOW_MONSTER,
          SPE_SLOW_MONSTER, WAN_SPEED_MONSTER, SPE_HEALING, SPE_EXTRA_HEALING,
-         WEAPON_CLASS, ARMOR_CLASS, TOOL_CLASS, POTION_CLASS, GEM_CLASS,
+         ARMOR_CLASS, TOOL_CLASS, POTION_CLASS, GEM_CLASS,
          UNICORN_HORN, EGG, CORPSE, LOW_BOOTS, LEASH, MAGIC_LAMP, OIL_LAMP,
          MAGIC_MARKER, POT_GAIN_ABILITY, POT_WATER, POT_OIL, SPE_BLANK_PAPER,
          SPE_NOVEL, ROCK, MINERAL } from './objects.js';
@@ -109,9 +113,9 @@ import { enlightenment } from './insight.js';
 import { tty_display_nhwindow } from './wintty.js';
 import { MAGICENLIGHTENMENT, ENL_GAMEINPROGRESS } from './const.js';
 import { canspotmon, map_invisible, unmap_invisible } from './display.js';
-import { find_mac, bypass_obj, wearslot, setworn } from './worn.js';
+import { find_mac } from './worn.js';
 import { tmp_at, DISP_BEAM, DISP_CHANGE, DISP_END } from './display.js';
-import { zap_dig, bury_objs, is_ice } from './dig.js';
+import { zap_dig, bury_objs } from './dig.js';
 import { couldsee } from './vision.js';
 import { SCROLL_CLASS, FOOD_CLASS, GLOB_OF_GREEN_SLIME, SCR_FIRE, SPE_FIREBALL,
          BRASS_LANTERN, CANDELABRUM_OF_INVOCATION, TALLOW_CANDLE,
@@ -122,16 +126,17 @@ import { wakeup, monkilled, killed, shieldeff_mon, normal_shape } from './mon.js
 import { AD_RBRE } from './monsters.js';
 import { STONE, LAVAWALL, IRONBARS, FOUNTAIN, ICE, STRAT_WAITMASK, WEB,
          IS_ROOM, IS_WALL, In_mines, Is_airlevel, ZAP_POS, SDOOR } from './const.js';
-import { engr_at, wipe_engr_at, del_engr, random_engraving, make_engr_at, rloc_engr, SURFACE_AT } from './engrave.js';
+import { engr_at, wipe_engr_at } from './engrave.js';
 import { M1_NOHANDS, M1_CONCEAL, AD_COLD, AD_FIRE, AD_ELEC, AD_ACID,
+    PM_HEALER, PM_FLESH_GOLEM, G_NOCORPSE, G_UNIQ, PM_MONK, PM_STONE_GOLEM,
          AD_DISN, AD_MAGM } from './monsters.js';
 import {
     COLD_RES, FIRE_RES, SHOCK_RES, ACID_RES, DISINT_RES, W_ARMOR, W_ACCESSORY,
     W_WEP, W_ART, W_ARMC, W_ARM, W_ARMU, W_ARMH, W_ARMG, W_ARMF, W_ARMS,
     W_AMUL, W_TOOL, W_RING, W_RINGL,
 } from './const.js';
-import { simpleonames, surface, wearmask_to_obj } from './iactions.js';
-import { Sleep_resistance, Antimagic, Blind, Hallucination, Deaf, Reflecting, Stoned, Teleport_control, Stunned, Underwater, Levitation } from './youprop.js';
+import { simpleonames } from './iactions.js';
+import { Sleep_resistance, Antimagic, Blind, Hallucination, Deaf, Reflecting } from './youprop.js';
 import { Hallucination as Hallucination_ci } from './youprop.js';
 import { Luck } from './const.js';
 import { breaks as breaks_zb, hero_breaks as hero_breaks_zb } from './dothrow.js';
@@ -183,15 +188,18 @@ import { resists_magm as resists_magm_zp, defended as defended_zp,
          is_demon as is_demon_zp, is_vampshifter as is_vampshifter_zp,
          is_undead as is_undead_zp, haseyes as haseyes_zp } from './mondata.js';
 import { burnarmor as burnarmor_zp, ignite_items as ignite_items_zp,
+    animate_statue, undestroyable_trap, deltrap, openholdingtrap, openfallingtrap, closeholdingtrap, dotrap,
          acid_damage as acid_damage_zp,
          sleep_monst as sleep_monst_zp } from './trap.js';
 import { healmon as healmon_zp, mlifesaver as mlifesaver_zp, xkilled,
+    maybe_set_terrain_effects,
          completelyburns } from './mon.js';
 import { PM_DEATH as PM_DEATH_ZP, PM_FAMINE as PM_FAMINE_ZP,
          PM_PESTILENCE as PM_PESTILENCE_ZP, PM_CYCLOPS as PM_CYCLOPS_ZP,
          PM_FLOATING_EYE as PM_FLOATING_EYE_ZP, PM_KNIGHT as PM_KNIGHT_ZP,
          AD_DRST as AD_DRST_ZP, M1_BREATHLESS as M1_BREATHLESS_ZP } from './monsters.js';
 import { which_armor as which_armor_zp, setnotworn as setnotworn_zp,
+    bypass_obj, wearslot, setworn,
          bypass_objlist as bypass_objlist_zp,
          nxt_unbypassed_obj as nxt_unbypassed_obj_zp } from './worn.js';
 import { m_useup, rnd_hallublast } from './mthrowu.js';
@@ -203,10 +211,10 @@ import { burn_away_slime as burn_away_slime_zp,
          self_invis_message as self_invis_message_zp,
          speed_up as speed_up_zp } from './potion.js';
 import { poisoned as poisoned_zp } from './attrib.js';
-import { disintegrate_arm as disintegrate_arm_zp, hard_helmet, set_wear } from './do_wear.js';
+import { disintegrate_arm as disintegrate_arm_zp } from './do_wear.js';
 import { death_inflicted_by as death_inflicted_by_zp, ureflects } from './mcastu.js';
 import { is_quest_artifact as is_quest_artifact_zp } from './questpgr.js';
-import { extract_from_minvent as extract_from_minvent_zp, remove_worn_item } from './steal.js';
+import { extract_from_minvent as extract_from_minvent_zp } from './steal.js';
 import { obfree as obfree_zp, useup as useup_zp } from './invent.js';
 import { SPE_BOOK_OF_THE_DEAD as SPE_BOOK_OF_THE_DEAD_ZP,
          RIN_SHOCK_RESISTANCE as RIN_SHOCK_RESISTANCE_ZP,
@@ -215,13 +223,13 @@ import { hcolor as hcolor_zp, Monnam } from './do_name.js';
 import { recharge as recharge_zp } from './read.js';
 import { Yname2 as Yname2_zp, yname as yname_zp, makeplural,
          distant_name } from './objnam.js';
-import { s_suffix, upstart, distu } from './hacklib.js';
+import { s_suffix, upstart } from './hacklib.js';
 import { mon_reflects } from './muse.js';
 import { slept_monst } from './mhitm.js';
 import { canseemon, sensemon as sensemon_zp, zapdir_to_glyph } from './display.js';
 import { explode } from './explode.js';
 import { losexp as losexp_zp } from './exper.js';
-import { tele as tele_zp, tele } from './teleport.js';
+import { tele as tele_zp } from './teleport.js';
 import { LOW_PM as LOW_PM_ZP } from './monsters.js';
 import { Norep as Norep_zp } from './display.js';
 import { delfloortrap as delfloortrap_zp } from './trap.js';
@@ -235,7 +243,8 @@ import { cvt_sdoor_to_door as cvt_sdoor_to_door_zp } from './detect.js';
 import { recalc_block_point as recalc_block_point_zp } from './vision.js';
 import { in_rooms as in_rooms_zp } from './hack.js';
 import { picking_at as picking_at_zp, reset_pick as reset_pick_zp,
-         boxlock as boxlock_zy, boxlock } from './lock.js';
+    boxlock,
+         boxlock as boxlock_zy } from './lock.js';
 import { unpunish as unpunish_zy } from './read.js';
 import { display_minventory as display_minventory_bm } from './invent.js';
 import { PICK_NONE as PICK_NONE_BM } from './const.js';
@@ -264,6 +273,7 @@ import { minliquid as minliquid_zp } from './mon.js';
 import { spoteffects as spoteffects_zp } from './hack.js';
 import { is_moat as is_moat_zp } from './makemon.js';
 import { start_timer as start_timer_zp, long_to_any as long_to_any_zp,
+    obj_stop_timers,
          spot_time_left as spot_time_left_zp, spot_stop_timers as spot_stop_timers_zp } from './timeout.js';
 import { TIMER_LEVEL as TIMER_LEVEL_ZP } from './const.js';
 import { obj_ice_effects as obj_ice_effects_zp } from './mkobj.js';
@@ -292,9 +302,10 @@ import { enexto as enexto_rv, rloc as rloc_rv } from './teleport.js';
 import { corpse_xname as corpse_xname_rv, xname as xname_rv, an as an_rv,
          yname as yname_rv, The as The_rv } from './objnam.js';
 import { Amonnam as Amonnam_rv, Adjmonnam as Adjmonnam_rv,
+    YMonnam, mon_pmname, Amonnam, noit_mon_nam,
          mon_nam as mon_nam_rv, christen_monst as christen_monst_rv } from './do_name.js';
 import { cant_revive as cant_revive_rv } from './read.js';
-import { cant_finish_meal as cant_finish_meal_rv, eaten_stat as eaten_stat_rv, vegetarian } from './eat.js';
+import { cant_finish_meal as cant_finish_meal_rv, eaten_stat as eaten_stat_rv } from './eat.js';
 import { set_corpsenm as set_corpsenm_rv, obj_extract_self as obj_extract_self_rv } from './mkobj.js';
 import { delobj_core as delobj_core_rv } from './invent.js';
 import { newcham as newcham_rv, seemimic as seemimic_rv, zombie_form as zombie_form_rv } from './mon.js';
@@ -378,6 +389,7 @@ import { u_teleport_mon, rloco } from './teleport.js';
 import { closeholdingtrap as closeholdingtrap_bm, openholdingtrap as openholdingtrap_bm,
          openfallingtrap as openfallingtrap_bm } from './trap.js';
 import { See_invisible as See_invisible_bm, Detect_monsters as Detect_monsters_bm,
+    Stoned, Teleport_control, Stunned, Underwater, Levitation,
          HTelepat as HTelepat_bm } from './youprop.js';
 import { S_MIMIC as S_MIMIC_BM, S_LIGHT as S_LIGHT_BM, MZ_HUMAN as MZ_HUMAN_BM,
          PM_HEALER as PM_HEALER_BM, PM_STONE_GOLEM as PM_STONE_GOLEM_BM,
@@ -413,11 +425,11 @@ import { set_uinwater } from './trap.js';
 import { docrt } from './display.js';
 import { ustatusline } from './insight.js';
 import { unearth_objs } from './dig.js';
-import { mksobj, set_corpsenm, rider_revival_time } from './mkobj.js';
-import { STATUE, FIGURINE, SCR_MAIL } from './objects.js';
+import { mksobj, set_corpsenm } from './mkobj.js';
+import { STATUE, FIGURINE } from './objects.js';
 import { W_ARTI, BURIED_TOO, CONTAINED_TOO } from './const.js';
-import { force_decor, encumber_msg } from './pickup.js';
-import { is_db_wall, open_drawbridge, close_drawbridge, destroy_drawbridge, is_drawbridge_wall } from './dbridge.js';
+import { force_decor } from './pickup.js';
+import { is_db_wall, open_drawbridge, close_drawbridge, destroy_drawbridge } from './dbridge.js';
 import { set_msg_xy } from './display.js';
 import { o_unleash } from './apply.js';
 import { cmap_to_glyph } from './display.js';
@@ -426,8 +438,27 @@ import { Fumbling } from './youprop.js';
 import { dmgval } from './weapon.js';
 import { thitu } from './mthrowu.js';
 import { endmultishot } from './end.js';
-import { wake_nearto, maybe_set_terrain_effects } from './mon.js';
+import { wake_nearto } from './mon.js';
 import { throwit_mon_hit } from './dothrow.js';
+import { setuwep, set_twoweap, setuswapwep, setuqwep } from './wield.js';
+import { sting_done } from './artifact.js';
+import { ceiling, update_mapseen_for } from './dungeon.js';
+import { ok_to_quest } from './quest.js';
+import { shk_your, Shk_Your, check_unpaid_usage } from './shk.js';
+import { display_cinventory, set_cknown_lknown, useup, display_binventory, stackobj, merged, freeinv_core,
+    addinv_core1, addinv_core2 } from './invent.js';
+import { polymon } from './polyself.js';
+import { nonliving, is_golem, hideunder } from './makemon.js';
+import { is_ice } from './dig.js';
+import { del_engr, random_engraving, make_engr_at, rloc_engr, SURFACE_AT } from './engrave.js';
+import { surface, wearmask_to_obj } from './iactions.js';
+import { hard_helmet, set_wear } from './do_wear.js';
+import { remove_worn_item } from './steal.js';
+import { distu } from './hacklib.js';
+import { tele } from './teleport.js';
+import { vegetarian } from './eat.js';
+import { encumber_msg } from './pickup.js';
+import { is_drawbridge_wall } from './dbridge.js';
 import { door_says, ext_attack } from './ext_events.js';
 
 /* C ref: defsym.h S_boomleft, S_boomright (showsym[] indexes) */

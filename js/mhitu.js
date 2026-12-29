@@ -4,15 +4,12 @@
 // C ref: mhitu.c.  Paths that aren't ported yet throw a 'not ported yet'
 // error instead of skipping their rolls.
 
-import { Role_if } from './const.js';
-import { is_quest_artifact } from './questpgr.js';
-import { mon_hates_blessings } from './mondata.js';
 import { Ring_gone } from './do_wear.js';
 import { is_hider as is_hider_mu, likes_gold as likes_gold_mu } from './mondata.js';
 import { ceiling as ceiling_mu } from './dungeon.js';
 import { remove_monster_at as remove_monster_at_mu, worm_move as worm_move_mu } from './worm.js';
 import { enexto as enexto_mu, teleds as teleds_mu } from './teleport.js';
-import { m_at as m_at_mu, is_home_elemental } from './makemon.js';
+import { m_at as m_at_mu } from './makemon.js';
 import { set_apparxy as set_apparxy_mu } from './monmove.js';
 import { which_armor as which_armor_mu, find_mac as find_mac_mu } from './worn.js';
 import { hard_helmet as hard_helmet_mu } from './do_wear.js';
@@ -23,6 +20,7 @@ import { impossible as impossible_mu } from './hack.js';
 import { unmul as unmul_mu } from './allmain.js';
 import { mimic_obj_name } from './objnam.js';
 import { TELEDS_ALLOW_DRAG as TELEDS_ALLOW_DRAG_MU, WORN_HELMET as WORN_HELMET_MU,
+    Role_if,
          M_AP_OBJECT as M_AP_OBJECT_MU, M_AP_NOTHING } from './const.js';
 import { sticks } from './engrave.js';
 import { Your } from './display.js';
@@ -30,7 +28,7 @@ import { some_mon_nam as some_mon_nam_fg } from './do_name.js';
 import { split_mon } from './potion.js';
 import { You, verbalize, You_hear } from './display.js';
 import { DEADMONSTER } from './mon.js';
-import { is_art, sting_done } from './artifact.js';
+import { is_art } from './artifact.js';
 import { poly_gender, rehumanize, polymon } from './polyself.js';
 import { done } from './end.js';
 import { STONING } from './const.js';
@@ -50,6 +48,7 @@ import { canseemon, canspotmon, map_invisible } from './display.js';
 import { find_offensive, use_offensive } from './muse.js';
 import { mhitm_adtyping, mhitm_knockback } from './uhitm.js';
 import { is_undead, is_vampshifter, is_demon, is_were, is_swimmer, perceives,
+    mon_hates_blessings,
          is_orc, dmgtype, is_neuter, is_animal, unsolid, hides_under,
          is_whirly, thick_skinned, nolimbs, touch_petrifies, digests, flaming,
          resists_ston, dmgtype_fromattack, attacktype,
@@ -95,7 +94,7 @@ import { FEMALE, A_CHA, A_INT, A_CON, A_WIS, A_DEX, A_STR, HAND, HAIR,
 import { unresponsive, remove_worn_item, mpickobj } from './steal.js';
 import { stop_donning, Ring_on } from './do_wear.js';
 import { welded } from './wield.js';
-import { ACURR, adjattrib, exercise, adjalign, minuhpmax } from './attrib.js';
+import { ACURR, adjattrib, exercise, adjalign } from './attrib.js';
 import { safe_qbuf } from './pickup.js';
 import { tty_yn_function } from './wintty.js';
 import { yname, cloak_simple_name, suit_simple_name,
@@ -204,7 +203,12 @@ import { christen_monst } from './do_name.js';
 import { initedog } from './dog.js';
 import { monsndx as monsndx_cu } from './mondata.js';
 import { NO_MINVENT, MM_EDOG, MM_NOMSG as MM_NOMSG_CU, G_EXTINCT as G_EXTINCT_CU } from './const.js';
+import { is_quest_artifact } from './questpgr.js';
+import { is_home_elemental } from './makemon.js';
+import { sting_done } from './artifact.js';
+import { minuhpmax } from './attrib.js';
 import { ext_admits, monster_view } from './ext_events.js';
+
 
 /* C ref: global.h LARGEST_INT */
 const LARGEST_INT = 32767;

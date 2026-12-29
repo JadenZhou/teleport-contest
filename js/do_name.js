@@ -3,18 +3,11 @@
 // Ported so far: christen_monst(), rndghostname(), noveltitle(), the x_monnam()
 // family.
 
-import { untwoweapon } from './wield.js';
-import { alter_cost } from './shk.js';
-import { rename_disco } from './o_init.js';
-import { glyph_is_object, object_from_map } from './pager.js';
-import { roguename } from './extralev.js';
-import { The } from './objnam.js';
-import { cmdq_pop } from './cmdq.js';
 import { docall } from './potion.js';
-import { set_artifact_intrinsic_sync, artilist, defer_async } from './artifact.js';
-import { livelog_printf, vobj_at, glyph_at, There } from './display.js';
-import { LL_CONDUCT, LL_ARTIFACT, has_mgivenname, Upolyd, GETOBJ_EXCLUDE } from './const.js';
-import { ansimpleoname, bare_artifactname, ysimple_name } from './iactions.js';
+import { set_artifact_intrinsic_sync } from './artifact.js';
+import { livelog_printf } from './display.js';
+import { LL_CONDUCT, LL_ARTIFACT, has_mgivenname } from './const.js';
+import { ansimpleoname, bare_artifactname } from './iactions.js';
 import { W_WEP } from './const.js';
 import { game } from './gstate.js';
 import { rn2, rn1, ROLL_FROM, rn2_on_display_rng } from './rng.js';
@@ -23,10 +16,12 @@ import { highc, s_suffix, dist2, upstart } from './hacklib.js';
 import { just_an, vtense, makeplural } from './objnam.js';
 import { genders } from './role.js';
 import { is_neuter, type_is_pname, humanoid, is_animal, mindless,
-         is_mplayer, hides_under } from './mondata.js';
+    hides_under,
+         is_mplayer } from './mondata.js';
 import { M1_HUMANOID, M1_ANIMAL, M1_MINDLESS, G_NOGEN, LOW_PM, SPECIAL_PM,
          PM_SHOPKEEPER, PM_ALIGNED_CLERIC, PM_HIGH_CLERIC } from './monsters.js';
 import { MALE, FEMALE, NEUTRAL, NUM_MGENDERS, M_AP_MONSTER, W_SADDLE,
+    Upolyd, GETOBJ_EXCLUDE,
          HALLUC, HALLUC_RES, BLINDED, In_endgame, Is_astralevel,
          engulfing_u } from './const.js';
 import { mons, M2_PNAME, G_UNIQ, PM_GHOST, PM_WIZARD_OF_YENDOR,
@@ -36,7 +31,7 @@ import { shkname } from './shknam.js';
 import { halu_gname } from './pray.js';
 import { rank_of } from './botl.js';
 
-import { getobj, fully_identify_obj } from './invent.js';
+import { getobj } from './invent.js';
 import { name_ok, call_ok } from './iactions.js';
 import { xname } from './objnam.js';
 import { You } from './display.js';
@@ -48,6 +43,7 @@ import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { Blind, Hallucination } from './youprop.js';
 import { m_next2u, CLR_MAX } from './const.js';
 import { exist_artifact, artifact_exists, artifact_name,
+    artilist, defer_async,
          restrict_name } from './artifact.js';
 import { donamelevel } from './dungeon.js';
 import { ONAME_VIA_NAMING, ONAME_SKIP_INVUPD, ONAME_KNOW_ARTI, QBUFSZ, BUFSZ,
@@ -60,7 +56,7 @@ import { wipeout_text } from './engrave.js';
 import { rnd_on_display_rng } from './rng.js';
 import { pline } from './display.js';
 import { body_part } from './insight.js';
-import { SPE_NOVEL, STRANGE_OBJECT, OBJ_NAME, objects } from './objects.js';
+import { SPE_NOVEL } from './objects.js';
 import { HALLUC as HALLUC_DN, HALLUC_RES as HALLUC_RES_DN } from './const.js';
 import { mon_aligntyp } from './priest.js';
 
@@ -76,6 +72,19 @@ import { u_at, isok, has_ebones, M_AP_FURNITURE, M_AP_OBJECT } from './const.js'
 import { PM_JUIBLEX, MS_ANIMAL } from './monsters.js';
 import { See_invisible, Deaf } from './youprop.js';
 import { beautiful } from './apply.js';
+import { untwoweapon } from './wield.js';
+import { alter_cost } from './shk.js';
+import { rename_disco } from './o_init.js';
+import { glyph_is_object, object_from_map } from './pager.js';
+import { roguename } from './extralev.js';
+import { The } from './objnam.js';
+import { cmdq_pop } from './cmdq.js';
+import { vobj_at, glyph_at, There } from './display.js';
+import { ysimple_name } from './iactions.js';
+import { fully_identify_obj } from './invent.js';
+import { STRANGE_OBJECT, OBJ_NAME, objects } from './objects.js';
+
+
 
 const PL_PSIZ = 63; /* global.h */
 

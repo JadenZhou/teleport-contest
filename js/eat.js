@@ -9,30 +9,26 @@
 // start_tin(), opentin(), consume_tin().  Non-food and edibility prompts
 // are not ported yet.
 
-import { dismount_steed } from './steed.js';
-import { o_unleash } from './apply.js';
-import { unpunish } from './read.js';
-import { ART_ORB_OF_DETECTION } from './artilist.js';
-import { thesimpleoname } from './iactions.js';
 import { altar_wrath as altar_wrath_et } from './pray.js';
-import { selftouch, float_up } from './trap.js';
-import { Levitation, Deaf, Invis, See_invisible } from './youprop.js';
-import { melt_ice, ubreatheu } from './zap.js';
+import { selftouch } from './trap.js';
+import { Levitation, Deaf } from './youprop.js';
+import { melt_ice } from './zap.js';
 import { were_beastie, you_unwere, set_ulycn } from './were.js';
-import { polyself, change_sex } from './polyself.js';
-import { POLY_NOFLAGS, EXPL_FIERY, Is_astralevel, GETOBJ_DOWNPLAY, M_AP_NOTHING, DISMOUNT_FELL, M_AP_OBJECT, SEE_INVIS, GD_EATGOLD, A_CHA, NOSE, LEVITATION, SLEEPY } from './const.js';
+import { polyself } from './polyself.js';
+import { POLY_NOFLAGS, EXPL_FIERY } from './const.js';
 import { attrcurse } from './sit.js';
-import { yobjnam, obj_is_pname, Tobjnam } from './objnam.js';
+import { yobjnam } from './objnam.js';
 import { explode } from './explode.js';
 import { fall_asleep } from './timeout.js';
 import { olfaction, type_is_pname, humanoid, noncorporeal, carnivorous,
+    perceives,
          herbivorous, metallivorous, is_giant, acidic, vegan, flesh_petrifies,
          slimeproof, poly_when_stoned, attacktype, cantvomit,
-         is_rider, perceives } from './mondata.js';
+         is_rider } from './mondata.js';
 import { rounddiv } from './hack.js';
 import { game } from './gstate.js';
 import { obj_stop_timers } from './timeout.js';
-import { livelog_printf, verbalize, You_feel, You_hear, newsym, flush_screen } from './display.js';
+import { livelog_printf, verbalize, You_feel, You_hear } from './display.js';
 import { LL_CONDUCT } from './const.js';
 import { rn2 } from './rng.js';
 import { pline } from './display.js';
@@ -43,21 +39,30 @@ import {
     W_RINGR,
 } from './const.js';
 import { M1_CARNIVORE, M1_HERBIVORE, M1_METALLIVORE, PM_WIZARD, PM_VALKYRIE,
-         PM_ELF, PM_MONK } from './monsters.js';
+    PM_MONK,
+         PM_ELF } from './monsters.js';
 import { objects, RIN_SLOW_DIGESTION, MEAT_RING, RIN_PROTECTION,
-         FAKE_AMULET_OF_YENDOR, carried, AMULET_CLASS, AMULET_OF_YENDOR, ORANGE, GOLD_PIECE, PAPER, SCR_MAIL, SCR_SCARE_MONSTER, SCROLL_CLASS, POTION_CLASS, RING_CLASS, LEASH, TRIDENT, FLINT, BALL_CLASS, CHAIN_CLASS, LEATHER, BONE, DRAGON_HIDE, WAX, WEAPON_CLASS, is_metallic, RIN_SEE_INVISIBLE, RIN_INVISIBILITY, RIN_PROTECTION_FROM_SHAPE_CHAN, RIN_LEVITATION, RIN_ADORNMENT, RIN_GAIN_STRENGTH, RIN_GAIN_CONSTITUTION, RIN_INCREASE_ACCURACY, RIN_INCREASE_DAMAGE, AMULET_OF_GUARDING, RIN_FREE_ACTION, AMULET_OF_CHANGE, AMULET_OF_UNCHANGING, AMULET_OF_RESTFUL_SLEEP, RIN_SUSTAIN_ABILITY, AMULET_OF_LIFE_SAVING, AMULET_OF_FLYING, AMULET_OF_REFLECTION, GLOB_OF_GREEN_SLIME } from './objects.js';
+    AMULET_CLASS, AMULET_OF_YENDOR, ORANGE, GOLD_PIECE, PAPER, SCR_MAIL, SCR_SCARE_MONSTER, SCROLL_CLASS,
+    POTION_CLASS, RING_CLASS, LEASH, TRIDENT, FLINT, BALL_CLASS, CHAIN_CLASS, LEATHER, BONE, DRAGON_HIDE, WAX,
+    WEAPON_CLASS, is_metallic, RIN_SEE_INVISIBLE, RIN_INVISIBILITY, RIN_PROTECTION_FROM_SHAPE_CHAN, RIN_LEVITATION,
+    RIN_ADORNMENT, RIN_GAIN_STRENGTH, RIN_GAIN_CONSTITUTION, RIN_INCREASE_ACCURACY, RIN_INCREASE_DAMAGE,
+    AMULET_OF_GUARDING, RIN_FREE_ACTION, AMULET_OF_CHANGE, AMULET_OF_UNCHANGING, AMULET_OF_RESTFUL_SLEEP,
+    RIN_SUSTAIN_ABILITY, AMULET_OF_LIFE_SAVING, AMULET_OF_FLYING, AMULET_OF_REFLECTION, GLOB_OF_GREEN_SLIME,
+         FAKE_AMULET_OF_YENDOR, carried } from './objects.js';
 import { near_capacity, end_running } from './hack.js';
 import { ACURR } from './attrib.js';
 import * as M from './monsters.js';
 import { ALTAR as ALTAR_TYP, ICE as ICE_TYP } from './const.js';
 import { mons } from './monsters.js';
-import { polyfood, rescham } from './mon.js';
+import { polyfood } from './mon.js';
 import { SPINACH_TIN, ROTTEN_TIN, HOMEMADE_TIN, NON_PM, NEUTRAL } from './const.js';
 import { FIRE_RES, COLD_RES, SLEEP_RES, DISINT_RES, SHOCK_RES, POISON_RES,
+    Is_astralevel, GETOBJ_DOWNPLAY, M_AP_NOTHING, DISMOUNT_FELL, M_AP_OBJECT, SEE_INVIS, GD_EATGOLD, A_CHA, NOSE,
+    LEVITATION, SLEEPY,
          ACID_RES, STONE_RES, TELEPORT, TELEPORT_CONTROL, TELEPAT,
          LAST_PROP, DISPLACED } from './const.js';
 import { can_teleport, control_teleport, telepathic, attacktype_fordmg } from './mondata.js';
-import { getobj, useupall } from './invent.js';
+import { getobj } from './invent.js';
 import { is_edible, surface } from './iactions.js';
 import { Is_airlevel, Is_waterlevel } from './const.js';
 import { can_reach_floor } from './engrave.js';
@@ -85,16 +90,18 @@ import { CORPSE, TIN, EGG, FOOD_RATION, TRIPE_RATION, LEMBAS_WAFER,
 import { is_undead, is_were, is_elf, is_orc, is_dwarf, your_race, dmgtype,
          defended } from './mondata.js';
 import { corpse_xname, singular, xname, doname, otense, the_unique_pm,
+    obj_is_pname, Tobjnam,
          CXN_SINGULAR, CXN_PFX_THE } from './objnam.js';
 import { the } from './iactions.js';
 import { strncmpi, dist2 } from './hacklib.js';
 import { splitobj, weight, costly_alteration, is_rottable,
          bcsign } from './mkobj.js';
 import { freeinv, addinv_nomerge, useup, useupf, will_feel_cockatrice, feel_cockatrice,
+    useupall,
          hands_obj, carrying } from './invent.js';
 import { ECMD_CANCEL } from './const.js';
 import { inv_cnt, nomul } from './hack.js';
-import { dropy, dropx } from './do.js';
+import { dropy } from './do.js';
 import { set_occupation, stop_occupation, unmul } from './allmain.js';
 import { exercise, adjalign, change_luck, adjattrib, ABASE, ATTRMAX,
          poison_strdmg } from './attrib.js';
@@ -104,13 +111,14 @@ import { body_part } from './insight.js';
 import { monflee } from './monmove.js';
 import { outrumor } from './rumors.js';
 import { make_confused, make_stunned, make_vomiting, make_blinded, make_deaf,
+    set_itimeout, self_invis_message, dopotion, trycall, set_mimic_blocking,
          incr_itimeout, make_slimed, make_hallucinated, make_glib, make_sick,
-         make_stoned, delayed_killer, set_itimeout, self_invis_message, dopotion, trycall, set_mimic_blocking } from './potion.js';
+         make_stoned, delayed_killer } from './potion.js';
 import { CXN_NORMAL, an } from './objnam.js';
-import { fingers_or_gloves, toggle_displacement, Ring_gone } from './do_wear.js';
+import { fingers_or_gloves, toggle_displacement } from './do_wear.js';
 import { SICK_VOMITABLE, SICK_ALL } from './const.js';
 import { paranoid_query, donull } from './cmd.js';
-import { tty_yn_function, tty_display_map_nhwindow } from './wintty.js';
+import { tty_yn_function } from './wintty.js';
 import { safe_qbuf, encumber_msg, sellobj_state } from './pickup.js';
 import { t_at, deltrap, reset_utrap } from './trap.js';
 import { mksobj, obj_extract_self } from './mkobj.js';
@@ -118,24 +126,25 @@ import { BEARTRAP } from './objects.js';
 import { BEAR_TRAP, TT_BEARTRAP, IRONBARS, W_NONDIGGABLE, u_at } from './const.js';
 import { digging_ctx } from './dig.js';
 import { on_level } from './dungeon.js';
-import { g_at, vault_gd_watching } from './vault.js';
+import { g_at } from './vault.js';
 import { Wwalking, Flying } from './youprop.js';
 import { is_clinger } from './mondata.js';
 import { still_chewing } from './hack.js';
 import { HStun, Displaced } from './youprop.js';
-import { welded, uwepgone, uqwepgone, uswapwepgone } from './wield.js';
+import { welded } from './wield.js';
 import { W_RING } from './const.js';
 import { remove_worn_item } from './steal.js';
 import { stackobj } from './invent.js';
 import { SELL_NORMAL, SELL_DONTSELL } from './const.js';
 import { touch_artifact, retouch_equipment,
-         retouch_object, sting_done } from './artifact.js';
+    sting_done,
+         retouch_object } from './artifact.js';
 import { wield_tool } from './wield.js';
 
 import { COST_OPEN, GLIB, A_DEX } from './const.js';
 import { TIN_OPENER, DAGGER, SILVER_DAGGER, ELVEN_DAGGER, ORCISH_DAGGER,
          ATHAME, KNIFE, STILETTO, CRYSKNIFE, PICK_AXE, AXE } from './objects.js';
-import { observe_object, makeknown, objdescr_is } from './o_init.js';
+import { observe_object } from './o_init.js';
 import { makeplural } from './objnam.js';
 import { acurrstr } from './attrib.js';
 import {
@@ -166,6 +175,24 @@ import { hcolor } from './do_name.js';
 import { Fixed_abil } from './youprop.js';
 import { Lifesaved } from './youprop.js';
 import { costly_spot } from './shk.js';
+import { dismount_steed } from './steed.js';
+import { o_unleash } from './apply.js';
+import { unpunish } from './read.js';
+import { ART_ORB_OF_DETECTION } from './artilist.js';
+import { thesimpleoname } from './iactions.js';
+import { float_up } from './trap.js';
+import { Invis, See_invisible } from './youprop.js';
+import { ubreatheu } from './zap.js';
+import { change_sex } from './polyself.js';
+import { newsym, flush_screen } from './display.js';
+import { rescham } from './mon.js';
+import { dropx } from './do.js';
+import { Ring_gone } from './do_wear.js';
+import { tty_display_map_nhwindow } from './wintty.js';
+import { vault_gd_watching } from './vault.js';
+import { uwepgone, uqwepgone, uswapwepgone } from './wield.js';
+import { makeknown, objdescr_is } from './o_init.js';
+
 
 const invlet_basic = 52; /* C ref: invent.c */
 const MAX_EGG_HATCH_TIME = 200; /* C ref: obj.h */

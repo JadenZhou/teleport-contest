@@ -5,21 +5,12 @@
 // Branches that need code no session reaches yet throw a
 // 'not ported yet' error instead of skipping their rolls.
 
-import { unpaid_cost } from './shk.js';
-import { currency } from './insight.js';
-import { lose_guardian_angel } from './minion.js';
-import { tty_display_map_nhwindow } from './wintty.js';
-import { dismount_steed } from './steed.js';
-import { DISMOUNT_THROWN, COST_DEGRD, M_AP_MONSTER, M_AP_FURNITURE, M_AP_OBJECT, PROT_FROM_SHAPE_CHANGERS, DISMOUNT_POLY, COST_CONTENTS } from './const.js';
-import { beg } from './sounds.js';
-import { y_monnam, pmname, Mgender } from './do_name.js';
-import { stop_occupation } from './allmain.js';
 import { polyfood } from './mon.js';
 import { is_organic, is_metallic, is_rustprone } from './objects.js';
-import { helpless, find_pmmonst, bee_eat_jelly } from './monmove.js';
+import { helpless } from './monmove.js';
 import { may_dig } from './dig.js';
 import { minv } from './mon.js';
-import { poisonous, stale_egg } from './eat.js';
+import { poisonous } from './eat.js';
 import { touch_artifact_mon } from './artifact.js';
 import { game } from './gstate.js';
 import { eaten_stat, peek_at_iced_corpse_age } from './eat.js';
@@ -27,7 +18,7 @@ import { mon_wield_item } from './weapon.js';
 import { rn2, rnd } from './rng.js';
 import { mattacku, mhis } from './mhitu.js';
 import { m_unleash } from './apply.js';
-import { dist2, distmin, distu, upstart } from './hacklib.js';
+import { dist2, distmin, distu } from './hacklib.js';
 import { cansee, couldsee, clear_path, do_clear_area } from './vision.js';
 import {
     m_at, MON_AT, place_monster, is_pool, is_lava, sobj_at, may_passwall
@@ -38,28 +29,32 @@ import { mfndpos, monnear, mon_allowflags, check_gear_next_turn,
          m_consume_obj, mondied } from './mon.js';
 import { gettrack } from './track.js';
 import { onscary, should_displace, m_avoid_kicked_loc, m_avoid_soko_push_loc, mon_track_add,
+    find_pmmonst, bee_eat_jelly,
          m_digweapon_check, is_mines_prize, is_soko_prize } from './monmove.js';
 import { monsndx, is_swimmer, passes_walls, haseyes, perceives, is_undead,
+    slimeproof,
          is_elf, is_vampshifter, mon_hates_silver, is_flyer, is_floater,
          same_race, is_animal, mindless, throws_rocks, humanoid, carnivorous,
          herbivorous, tunnels, metallivorous, acidic, strongmonst, likes_lava,
          likes_fire, is_rider, vegan, attacktype,
-         resist_conflict, slimeproof } from './mondata.js';
+         resist_conflict } from './mondata.js';
 import * as M from './monsters.js';
 import { mons } from './monsters.js';
 import * as O from './objects.js';
 import { objects } from './objects.js';
-import { splitobj, obj_extract_self, costly_alteration,
-    level_objects_at } from './mkobj.js';
+import { splitobj, obj_extract_self } from './mkobj.js';
 import { mpickobj, relobj } from './steal.js';
 import { m_in_out_region } from './region.js';
-import { distant_name, doname, an, xname } from './objnam.js';
+import { distant_name, doname } from './objnam.js';
 import {
-    newsym, pline, canseemon, mon_visible, canspotmon, glyph_kind, vobj_at, glyph_at, Your, same_glyph, You } from './display.js';
+    newsym, pline, canseemon, mon_visible, canspotmon, glyph_kind, vobj_at
+} from './display.js';
 import { vtense } from './objnam.js';
 import { locomotion } from './trap.js';
-import { Monnam, noit_Monnam, noit_or_your_mon_nam } from './do_name.js';
+import { Monnam, noit_Monnam } from './do_name.js';
 import { MMOVE_NOTHING, MMOVE_MOVED, MMOVE_DIED, MMOVE_DONE, MTSZ, M_ATTK_MISS,
+    DISMOUNT_THROWN, COST_DEGRD, M_AP_MONSTER, M_AP_FURNITURE, M_AP_OBJECT, PROT_FROM_SHAPE_CHANGERS, DISMOUNT_POLY,
+    COST_CONTENTS,
          M_ATTK_HIT, M_ATTK_DEF_DIED, M_ATTK_AGR_DIED, ALLOW_U, ALLOW_M,
          ALLOW_MDISP, ALLOW_TRAPS, COLNO, ROWNO, DOGFOOD, CADAVER, ACCFOOD,
          MANFOOD, APPORT, POISON, UNDEF, TABU, IS_ROOM, IS_DOOR, IS_OBSTRUCTED,
@@ -82,6 +77,19 @@ import { xytodir } from './hack.js';
 import { dirtocoord } from './steed.js';
 import { set_apparxy } from './monmove.js';
 import { N_DIRS as N_DIRS_DM } from './const.js';
+import { unpaid_cost } from './shk.js';
+import { currency } from './insight.js';
+import { lose_guardian_angel } from './minion.js';
+import { tty_display_map_nhwindow } from './wintty.js';
+import { dismount_steed } from './steed.js';
+import { beg } from './sounds.js';
+import { y_monnam, pmname, Mgender, noit_or_your_mon_nam } from './do_name.js';
+import { stop_occupation } from './allmain.js';
+import { stale_egg } from './eat.js';
+import { upstart } from './hacklib.js';
+import { costly_alteration, level_objects_at } from './mkobj.js';
+import { an, xname } from './objnam.js';
+import { glyph_at, Your, same_glyph, You } from './display.js';
 
 const DOG_HUNGRY = 300;
 const DOG_WEAK = 500;

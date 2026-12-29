@@ -7,36 +7,29 @@
 // check_special_room() (its shop and special room messages aren't ported
 // yet).
 
-import { maybe_adjust_hero_bubble } from './mkmaze.js';
-import { same_glyph } from './display.js';
-import { random_teleport_level, rloco } from './teleport.js';
-import { depth, get_level } from './dungeon.js';
-import { stolen_value, addtobill, onbill, subfrombill, find_objowner } from './shk.js';
-import { add_to_migration } from './mkobj.js';
-import { seetrap, float_down } from './trap.js';
-import { MIGR_RANDOM, MOD_ENCUMBER, P_RIDING, P_BASIC, FOOT } from './const.js';
-import { W_ARMF } from './const.js';
-import { Boots_on } from './do_wear.js';
 import { feeltrap } from './trap.js';
-import { just_an, makeplural } from './objnam.js';
+import { just_an } from './objnam.js';
 import { mintrap, Trap_Effect_Finished, Trap_Caught_Mon, Trap_Killed_Mon,
+    seetrap, float_down,
          Trap_Moved_Mon } from './trap.js';
 import { NO_TRAP_FLAGS, LL_CONDUCT, ParanoidTrap, ParanoidSwim,
+    MIGR_RANDOM, MOD_ENCUMBER, P_RIDING, P_BASIC, FOOT, W_ARMF, M_AP_NOTHING, RUN_CRAWL,
          ParanoidConfirm, is_pit } from './const.js';
 import { abuse_dog } from './dog.js';
 import { adjalign } from './attrib.js';
 import { livelog_printf, You_feel, verbalize, You_hear } from './display.js';
 import { experience, more_experienced, newexplevel } from './exper.js';
 import { monsndx, throws_rocks, amorphous, verysmall, bigmonst, hides_under,
+    attacktype_fordmg, likes_lava,
          is_whirly, slithy, noncorporeal, is_clinger, strongmonst, tunnels,
-         needspick, is_hider, noattacks, attacktype_fordmg } from './mondata.js';
+         needspick, is_hider, noattacks } from './mondata.js';
 import { breaktest } from './dothrow.js';
 import { splitobj } from './mkobj.js';
 import { setuwep } from './wield.js';
 import { freeinv } from './invent.js';
 import { AIR } from './const.js';
 import { loot_mon } from './pickup.js';
-import { dismount_steed, rider_cant_reach } from './steed.js';
+import { dismount_steed } from './steed.js';
 import { DISMOUNT_FELL, DISMOUNT_GENERIC, BRK_BY_HERO, BRK_FROM_INV, BRK_MELEE,
          BRK_KNOWN2BREAK, BRK_KNOWN2NOTBREAK } from './const.js';
 import { hit_bars } from './mthrowu.js';
@@ -44,11 +37,10 @@ import { ansimpleoname } from './iactions.js';
 import { helpless } from './monmove.js';
 import { game } from './gstate.js';
 import { rn2, rnd, d } from './rng.js';
-import { S_PIERCER, AD_ANY } from './monsters.js';
+import { S_PIERCER } from './monsters.js';
 import { Amonnam } from './do_name.js';
 import { ceiling } from './dungeon.js';
 import { hard_helmet } from './do_wear.js';
-import { reset_occupations } from './do.js';
 import { helm_simple_name } from './objnam.js';
 import { ARTICLE_A, RLOC_NOMSG } from './const.js';
 import { Half_physical_damage } from './youprop.js';
@@ -59,8 +51,8 @@ import {
     A_CON, WT_WEIGHTCAP_STRCON, WT_WEIGHTCAP_SPARE, MAX_CARR_CAP, WT_HUMAN,
     WT_WOUNDEDLEG_REDUCT, UNENCUMBERED, OVERLOADED, LEVITATION,
     FLYING, WOUNDED_LEGS, LEFT_SIDE, RIGHT_SIDE, I_SPECIAL, Is_airlevel,
-    isok, HALLUC, STONED, SLIMED, STRANGLED, SICK, M_AP_FURNITURE, M_AP_OBJECT, M_AP_NOTHING,
-    CONFUSION, STUNNED, BLINDED, STONE, ROOM, CORR, ICE, LAVAWALL,
+    isok, HALLUC, STONED, SLIMED, STRANGLED, SICK, M_AP_FURNITURE, M_AP_OBJECT,
+    CONFUSION, STUNNED, BLINDED, WWALKING, STONE, ROOM, CORR, ICE, LAVAWALL,
     IS_OBSTRUCTED, IS_AIR, IS_WATERWALL,
     FUMBLING, PASSES_WALLS, DBWALL, IRONBARS, SHOPBASE, SLT_ENCUMBER, A_DEX,
     Is_waterlevel, HEADSTONE, GP_ALLOW_U, PROT_FROM_SHAPE_CHANGERS,
@@ -71,10 +63,11 @@ import {
     BARRACKS, DELPHI, THRONE, STEALTH, WT_ELF, WATER, POOL, LAVAPOOL, FIRE_RES,
 } from './const.js';
 import { waterbody_name } from './pager.js';
-import { has_ceiling, record_achievement, body_part } from './insight.js';
+import { has_ceiling, record_achievement } from './insight.js';
 import { ing_suffix, visctrl, upstart, NODIAG, s_suffix } from './hacklib.js';
 import { cmd_from_func } from './cmd.js';
 import { S_NYMPH, M2_STRONG, M2_ROCKTHROW, MZ_HUMAN, AT_BOOM, M1_HIDE,
+    AD_ANY,
          PM_GRID_BUG, mons, M1_TUNNEL, M1_NEEDPICK, M1_AMORPHOUS, MZ_SMALL,
          MZ_LARGE, M1_CONCEAL, S_VORTEX, PM_AIR_ELEMENTAL, M1_SLITHY, S_GHOST,
          PM_ORACLE, S_EEL, PM_DISPLACER_BEAST, M2_PNAME, AT_EXPL } from './monsters.js';
@@ -82,6 +75,7 @@ import { m_at, is_pool, is_lava, closed_door, may_passwall, sobj_at, goodpos,
          place_monster, accessible } from './makemon.js';
 import { dig_typ, use_pick_axe2 } from './dig.js';
 import { pline, canspotmon, mon_visible, newsym, sensemon, You, Your,
+    same_glyph, nh_delay_output,
          You_cant, pline_The, There, unmap_invisible, unmap_object, map_invisible,
          glyph_is_invisible, map_object } from './display.js';
 import { vision_recalc, couldsee, cansee } from './vision.js';
@@ -95,7 +89,7 @@ import { ROLL, LAUNCH_KNOWN, IN_SIGHT, W_NONDIGGABLE } from './const.js';
 import { glyph_at, Norep, feel_location, glyph_is_warning, pline_dir, pline_xy,
          pline_mon, set_msg_xy } from './display.js';
 import { carrying } from './invent.js';
-import { WAN_DIGGING, is_pick, CANDELABRUM_OF_INVOCATION } from './objects.js';
+import { WAN_DIGGING, is_pick } from './objects.js';
 import { u_at, Is_rogue_level, Upolyd } from './const.js';
 import { fall_asleep } from './timeout.js';
 import { t_at, VIBRATING_SQUARE, WEB, climb_pit, reset_utrap,
@@ -104,29 +98,29 @@ import { TT_BEARTRAP, TT_PIT, TT_WEB, TT_LAVA, TT_INFLOOR, TT_BURIEDBALL, TT_NON
 import { ART_STING } from './artilist.js';
 import { buried_ball, buried_ball_to_punishment } from './dig.js';
 import { surface } from './iactions.js';
-import { hliquid, incr_itimeout } from './potion.js';
+import { hliquid } from './potion.js';
 import { dist2, distmin } from './hacklib.js';
 import { selection_new, selection_free, selection_getpoint,
          selection_setpoint } from './selvar.js';
 import { onscary, m_postmove_effect, can_fog } from './monmove.js';
 import { COIN_CLASS, BOULDER, PICK_AXE, DWARVISH_MATTOCK, STATUE, WEAPON_CLASS,
+    CANDELABRUM_OF_INVOCATION,
          TOOL_CLASS, objects, WATER_WALKING_BOOTS } from './objects.js';
 import { back_to_cmap, defsyms_explanation } from './pager.js';
-import { u_on_newpos, invocation_pos } from './mklev.js';
+import { u_on_newpos } from './mklev.js';
 import { room_discovered } from './dungeon.js';
 import { inside_room } from './sp_lev.js';
 import { boulder_hits_pool } from './do.js';
 import { ACH_TOWN } from './const.js';
-import { RUN_TPORT, RUN_LEAP, RUN_CRAWL } from './const.js';
-import { classify_terrain } from './botl.js';
-import { flush_screen as flush_screen_hk, nh_delay_output } from './display.js';
+import { RUN_TPORT, RUN_LEAP } from './const.js';
+import { flush_screen as flush_screen_hk } from './display.js';
 import { doopen_indir } from './lock.js';
-import { do_attack, explum } from './uhitm.js';
+import { do_attack } from './uhitm.js';
 import { x_monnam, YMonnam, m_monnam, mon_nam, ARTICLE_NONE, ARTICLE_THE,
          ARTICLE_YOUR, SUPPRESS_SADDLE } from './do_name.js';
-import { curr_mon_load, On_stairs } from './dogmove.js';
-import { bad_rock, passes_bars, minliquid, wake_nearto } from './mon.js';
-import { engr_at, wipe_engr_at, can_reach_floor, uteetering_at_seen_pit } from './engrave.js';
+import { curr_mon_load } from './dogmove.js';
+import { bad_rock, passes_bars, minliquid } from './mon.js';
+import { engr_at, wipe_engr_at, can_reach_floor } from './engrave.js';
 import { an, xname, The } from './objnam.js';
 import { the } from './iactions.js';
 import { obj_extract_self, place_object, level_objects_at } from './mkobj.js';
@@ -138,10 +132,10 @@ import { AT_ENGL, AT_HUGS, AD_STCK, AD_RUST, AD_CORR, M1_METALLIVORE } from './m
 import { WT_SQUEEZABLE_INV, A_STR, LANDMINE, SPIKED_PIT, PIT, HOLE, TRAPDOOR,
          LEVEL_TELEP, TELEP_TRAP, ROLLING_BOULDER_TRAP } from './const.js';
 import { CORPSE } from './objects.js';
-import { is_flyer, is_floater, likes_lava, dmgtype, digests } from './mondata.js';
-import { float_vs_flight, rehumanize } from './polyself.js';
+import { is_flyer, is_floater, dmgtype, digests } from './mondata.js';
+import { float_vs_flight } from './polyself.js';
 import { pickup } from './pickup.js';
-import { shop_keeper, u_left_shop, u_entered_shop, costly_spot, inhishop } from './shk.js';
+import { shop_keeper, u_left_shop, u_entered_shop, costly_spot } from './shk.js';
 import { IS_THRONE, IS_GRAVE, IS_FOUNTAIN, IS_ALTAR, D_ISOPEN, STAIRS,
          ECMD_TIME, ECMD_OK } from './const.js';
 import { dotrap } from './trap.js';
@@ -162,9 +156,9 @@ import { drag_ball, move_bc } from './ball.js';
 import { worm_cross } from './worm.js';
 import {
     Fire_resistance, Cold_resistance, Punished, Stunned, Confusion, Blind, Hallucination,
-    Fumbling, Warning, Stealth, Conflict, Levitation, Flying, Wwalking,
-    Swimming, Amphibious, Breathless, Underwater, Passes_walls, Protection_from_shape_changers,
-    Invis } from './youprop.js';
+    Fumbling, Warning, Stealth, Conflict, Levitation, Flying, HWwalking, EWwalking, Wwalking,
+    Swimming, Amphibious, Breathless, Underwater, Passes_walls, Protection_from_shape_changers
+} from './youprop.js';
 import { l_nhcore_call } from './nhlua.js';
 import { NUM_TIPS, TIP_ENHANCE, TIP_SWIM, TIP_UNTRAP_MON, TIP_GETPOS,
          NHCORE_GETPOS_TIP } from './const.js';
@@ -215,12 +209,12 @@ import { morehungry as morehungry_sc } from './eat.js';
 import { dissolve_bars as dissolve_bars_sc } from './monmove.js';
 import { b_trapped as b_trapped_sc } from './trap.js';
 import { autopick_testobj as autopick_testobj_hk } from './pickup.js';
-import { P_SKILL as P_SKILL_hk, P_SKILL } from './weapon.js';
+import { P_SKILL as P_SKILL_hk } from './weapon.js';
 import { uwep_skill_type as uwep_skill_type_fw, use_skill as use_skill_fw } from './weapon.js';
 import { P_UNSKILLED as P_UNSKILLED_fw } from './const.js';
 import { u_wield_art as u_wield_art_fw, is_blade as is_blade_fw } from './objects.js';
 import { ART_STING as ART_STING_fw } from './artilist.js';
-import { attacks as attacks_fw, sting_done } from './artifact.js';
+import { attacks as attacks_fw } from './artifact.js';
 import { AD_FIRE as AD_FIRE_fw } from './monsters.js';
 import { bare_artifactname as bare_artifactname_fw } from './iactions.js';
 import { weapon_descr as weapon_descr_fw } from './insight.js';
@@ -228,11 +222,30 @@ import { makeplural as makeplural_fw } from './objnam.js';
 import { You_cant as You_cant_fw } from './display.js';
 import { deltrap as deltrap_fw } from './trap.js';
 import { check_leash } from './apply.js';
+import { maybe_adjust_hero_bubble } from './mkmaze.js';
+import { random_teleport_level, rloco } from './teleport.js';
+import { depth, get_level } from './dungeon.js';
+import { stolen_value, addtobill, onbill, subfrombill, find_objowner, inhishop } from './shk.js';
+import { add_to_migration } from './mkobj.js';
+import { Boots_on } from './do_wear.js';
+import { makeplural } from './objnam.js';
+import { rider_cant_reach } from './steed.js';
+import { reset_occupations } from './do.js';
+import { body_part } from './insight.js';
+import { incr_itimeout } from './potion.js';
+import { invocation_pos } from './mklev.js';
+import { classify_terrain } from './botl.js';
+import { explum } from './uhitm.js';
+import { On_stairs } from './dogmove.js';
+import { wake_nearto } from './mon.js';
+import { uteetering_at_seen_pit } from './engrave.js';
+import { rehumanize } from './polyself.js';
+import { Invis } from './youprop.js';
+import { P_SKILL } from './weapon.js';
+import { sting_done } from './artifact.js';
 import { Shknam } from './shknam.js';
-import {
-    ext_admits, ext_notify, has_listeners, step_payload,
-    water_support_at, sokoban_adjective,
-} from './ext_events.js';
+import { ext_admits, ext_notify, has_listeners, step_payload, water_support_at,
+    sokoban_adjective } from './ext_events.js';
 
 // C's impossible() (pline.c) is not ported yet.
 export function impossible(msg) { console.error(`impossible: ${msg}`); }

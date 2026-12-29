@@ -8,20 +8,22 @@
 import { STATUE_TRAP } from './const.js';
 import { t_at, deltrap } from './trap.js';
 import { sobj_at } from './makemon.js';
-import { Tobjnam, an } from './objnam.js';
+import { Tobjnam } from './objnam.js';
 import { fracture_rock, break_statue } from './zap.js';
 import { rehumanize } from './polyself.js';
 import { hideunder_async } from './makemon.js';
-import { DEADMONSTER, is_shapeshifter } from './mon.js';
+import { DEADMONSTER } from './mon.js';
 import { pay_for_damage as pay_for_damage_ex,
          level_objects_top } from './shk.js';
 import { game } from './gstate.js';
 import { pline, You, pline_The, map_invisible, unmap_invisible, canspotmon,
+    flush_screen, show_glyph, cmap_to_glyph, shield_static, nh_delay_output,
          tmp_at, DISP_BEAM, DISP_CHANGE, DISP_END, explosion_to_glyph,
          You_hear } from './display.js';
 import { cansee } from './vision.js';
 import { m_at } from './makemon.js';
 import { isok, u_at, engulfing_u, PHYS_EXPL_TYPE, KILLED_BY_AN,
+    NON_PM,
          KILLED_BY, NO_KILLER_PREFIX, DIED, BURNING, A_STR, ANTIMAGIC,
          FIRE_RES, COLD_RES, DISINT_RES, SHOCK_RES, POISON_RES, ACID_RES,
          INVULNERABLE, DEAF, PLNMSG_CAUGHT_IN_EXPLOSION,
@@ -32,23 +34,26 @@ import { objects, WAND_CLASS, SCROLL_CLASS, RAY, WAN_DIGGING, WAN_SLEEP,
          WAN_MAGIC_MISSILE, POT_OIL, SCR_FIRE, BURNING_OIL, MON_EXPLODE,
          TRAP_EXPLODE } from './objects.js';
 import { AD_PHYS, AD_MAGM, AD_FIRE, AD_COLD, AD_DISN, AD_ELEC, AD_DRST,
+    mons,
          AD_ACID, AD_SPEL, AD_DREN, AD_ENCH, AD_DRDX, AD_DRCO, AD_DISE,
          AD_PEST, AD_SPC2, AD_RBRE, AD_DGST, AT_ENGL, PM_CLERIC, PM_MONK,
          PM_WIZARD, PM_HEALER, PM_KNIGHT } from './monsters.js';
 import { resists_magm, resists_fire, resists_cold, resists_disint,
+    monsndx,
          resists_elec, resists_poison, resists_acid, is_demon, is_vampshifter,
          hides_under, bigmonst, digests } from './mondata.js';
 import { nonliving } from './makemon.js';
 import { Monnam, rndmonnam, pmname } from './do_name.js';
 import { s_suffix, lowc, strstri } from './hacklib.js';
 import { seemimic, xkilled, monkilled, setmangry, wake_nearto, mondead,
+    is_shapeshifter,
          completelyburns, golemeffects } from './mon.js';
 import { destroy_items, zap_over_floor, resist_async } from './zap.js';
 import { burnarmor, Maybe_Half_Phys, ignite_items } from './trap.js';
 import { burn_away_slime } from './potion.js';
 import { ugolemeffects, uhim, uhis } from './mhitu.js';
 import { monstseesu, monstunseesu } from './uhitm.js';
-import { cvt_adtyp_to_mseenres, monsndx } from './mondata.js';
+import { cvt_adtyp_to_mseenres } from './mondata.js';
 import { exercise } from './attrib.js';
 import { killer } from './topten.js';
 import { done } from './end.js';
@@ -61,9 +66,8 @@ import { Upolyd, next2u } from './const.js';
 import { uprop } from './youprop.js';
 import { sticks as sticks_ex } from './engrave.js';
 import { dist2 as dist2_ex } from './hacklib.js';
-import { newsym, flush_screen, show_glyph, cmap_to_glyph, shield_static,
-         nh_delay_output } from './display.js';
-import { M1_CONCEAL, MZ_LARGE, mons } from './monsters.js';
+import { newsym } from './display.js';
+import { M1_CONCEAL, MZ_LARGE } from './monsters.js';
 import { maybe_unhide_at } from './mon.js';
 import { shop_keeper, costly_spot, credit_report, addtobill } from './shk.js';
 import { in_rooms, nomul } from './hack.js';
@@ -79,11 +83,12 @@ import { stackobj } from './invent.js';
 import { rn2, rnd } from './rng.js';
 import { SHOPBASE, LARGEST_INT, MAY_FRACTURE, MAY_DESTROY, MAY_HITMON,
          MAY_HITYOU, VIS_EFFECTS, N_DIRS, xdir, ydir, ZAP_POS, IS_SINK,
-         STONE, NON_PM } from './const.js';
+         STONE } from './const.js';
 import { BOULDER, STATUE, GLASS, EGG, GOLD_PIECE } from './objects.js';
 import { end_burn } from './timeout.js';
 import { LOST_EXPLODING } from './const.js';
 import { impossible } from './hack.js';
+import { an } from './objnam.js';
 import { ext_attack } from './ext_events.js';
 
 /* C ref: mondata.h sticks() */

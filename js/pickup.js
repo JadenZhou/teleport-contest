@@ -5,27 +5,21 @@
 // when there's nothing at the hero's spot.  autopick(), query_objlist(),
 // check_here() and the rest of pickup.c are not ported yet.
 
-import { rider_cant_reach } from './steed.js';
-import { tiphat } from './sounds.js';
-import { scatter } from './explode.js';
-import { makemon_msg } from './makemon.js';
-import { ansimpleoname, simpleonames } from './iactions.js';
-import { short_oname, makesingular } from './objnam.js';
-import { regex_match } from './posixregex.js';
 import { impossible } from './hack.js';
 import { FUMBLING, TIMEOUT, DRAWBRIDGE_UP, ICE, STONE, IS_POOL, IS_LAVA,
-         IS_FURNITURE, PLNMSG_BACK_ON_GROUND, is_pit, MAY_HIT, MAY_DESTROY } from './const.js';
+    MAY_HIT, MAY_DESTROY, ParanoidConfirm,
+         IS_FURNITURE, PLNMSG_BACK_ON_GROUND, is_pit } from './const.js';
 import { db_under_typ, lastseentyp_array } from './display.js';
-import { dfeature_at, useup } from './invent.js';
+import { dfeature_at } from './invent.js';
 import { waterbody_name } from './pager.js';
 import { back_on_ground, unconscious } from './trap.js';
-import { an, doname_with_price_and_cgender } from './objnam.js';
+import { an } from './objnam.js';
 import { game } from './gstate.js';
 import { is_pool, is_lava } from './makemon.js';
 import { engr_at, read_engr_at } from './engrave.js';
 import { near_capacity } from './hack.js';
 import { You, Your, You_cant, pline } from './display.js';
-import { rn2, rn2_on_display_rng, d } from './rng.js';
+import { rn2, rn2_on_display_rng } from './rng.js';
 import { check_capacity, nomul } from './hack.js';
 import { flush_screen, obj_to_glyph, menu_glyphinfo, what_mon } from './display.js';
 import { self_lookat } from './pager.js';
@@ -33,8 +27,7 @@ import { digests } from './mondata.js';
 import { CONTAINED_SYM } from './const.js';
 import { look_here, feel_cockatrice } from './invent.js';
 import { M1_NOTAKE, M1_CONCEAL } from './monsters.js';
-import { get_adjacent_loc, paranoid_ynq, cmdq_add_ec } from './cmd.js';
-import { ParanoidConfirm } from './const.js';
+import { get_adjacent_loc } from './cmd.js';
 import { isok, IS_GRAVE, CONFUSION, STUNNED, ECMD_OK, ECMD_TIME, ECMD_CANCEL, GETOBJ_DOWNPLAY,
          ParanoidAutoAll } from './const.js';
 import { W_QUIVER, W_SWAPWEP, W_WEP,
@@ -46,17 +39,19 @@ import { mon_nam } from './do_name.js';
 import { M1_NOHANDS, M1_NOLIMBS } from './monsters.js';
 import { BLINDED, HAND } from './const.js';
 import { CORPSE, BAG_OF_TRICKS, HORN_OF_PLENTY, WOODEN_FLUTE, MAGIC_FLUTE,
+    GOLD_PIECE, AMULET_CLASS, RING_CLASS, WAND_CLASS, POTION_CLASS, SCROLL_CLASS, SPBOOK_CLASS, GEM_CLASS, FOOD_CLASS,
+    TOOL_CLASS, WEAPON_CLASS, ARMOR_CLASS, ROCK_CLASS, BALL_CLASS, CHAIN_CLASS,
          TOOLED_HORN, FROST_HORN, FIRE_HORN, WOODEN_HARP, MAGIC_HARP, BUGLE,
          LEATHER_DRUM, DRUM_OF_EARTHQUAKE, SLIME_MOLD, TIN, EGG, ROCK,
          POT_WATER, TOWEL, GEMSTONE, GLASS, OBJ_DESCR, ARM_HELM, ARM_GLOVES,
          ARM_BOOTS, ARM_SHIELD, ARM_CLOAK, ARM_SHIRT, ARM_SUIT,
          greatest_erosion, Is_mbag, Is_box, SchroedingersBox, carried, is_pick,
-         Is_container, is_pole, is_wet_towel, GOLD_PIECE } from './objects.js';
+         Is_container, is_pole, is_wet_towel } from './objects.js';
 import { cxname_singular } from './objnam.js';
 import { strcmpi, plur } from './hacklib.js';
 import { unbless } from './mkobj.js';
-import { trycall, hliquid } from './potion.js';
-import { useupf, check_for_puzzling_nonmerge, nobj_chain } from './invent.js';
+import { trycall } from './potion.js';
+import { useupf } from './invent.js';
 import { P_BOW, P_CROSSBOW, P_SPEAR, P_DAGGER, P_KNIFE } from './const.js';
 import { t_at } from './trap.js';
 import { can_reach_floor, cant_reach_floor } from './engrave.js';
@@ -68,7 +63,7 @@ import { the } from './iactions.js';
 import { xname } from './objnam.js';
 import { autokey, AUTOUNLOCK_APPLY_KEY, AUTOUNLOCK_UNTRAP,
          AUTOUNLOCK_FORCE } from './lock.js';
-import { costly_spot, addtobill, stolen_value, check_unpaid_usage, remote_burglary, pick_pick } from './shk.js';
+import { costly_spot, addtobill, stolen_value } from './shk.js';
 import { in_rooms } from './hack.js';
 import { SHOPBASE } from './const.js';
 import { money_cnt } from './u_init.js';
@@ -77,16 +72,14 @@ import { weight, splitobj, obj_extract_self, unsplitobj } from './mkobj.js';
 import { doname, otense } from './objnam.js';
 import { There, newsym, newsym_force } from './display.js';
 import { carrying, merge_choice, addinv, prinv, reset_justpicked,
-         will_feel_cockatrice, inv_order, let_to_name,
+    useup, check_for_puzzling_nonmerge, nobj_chain, inv_order,
+         will_feel_cockatrice, def_inv_order, let_to_name,
          add_menu_heading } from './invent.js';
 import { doname_with_price } from './objnam.js';
 import { def_oc_syms } from './drawing.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
          tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
-import { objects, AMULET_CLASS, RING_CLASS, WAND_CLASS, POTION_CLASS,
-         SCROLL_CLASS, SPBOOK_CLASS, GEM_CLASS, FOOD_CLASS, TOOL_CLASS,
-         WEAPON_CLASS, ARMOR_CLASS, ROCK_CLASS, BALL_CLASS, CHAIN_CLASS,
-         VENOM_CLASS } from './objects.js';
+import { objects,                            VENOM_CLASS } from './objects.js';
 import { BY_NEXTHERE, AUTOSELECT_SINGLE, INVORDER_SORT, FEEL_COCKATRICE,
          USE_INVLET, SIGNAL_NOMENU, SIGNAL_ESCAPE, INCLUDE_HERO,
          INCLUDE_VENOM, PICK_ANY, PICK_NONE, NHW_MENU, MENU_BEHAVE_STANDARD,
@@ -111,7 +104,7 @@ import { add_menu_str } from './wintty.js';
 import { tty_putstr, tty_display_nhwindow } from './wintty.js';
 import { PM_CLERIC } from './monsters.js';
 import { observe_object, makeknown } from './o_init.js';
-import { touch_artifact, sting_done } from './artifact.js';
+import { touch_artifact } from './artifact.js';
 import { tty_yn_function, tty_clear_nhwindow } from './wintty.js';
 import { COIN_CLASS, BOULDER, LOADSTONE, SCR_SCARE_MONSTER,
          BAG_OF_HOLDING } from './objects.js';
@@ -185,7 +178,20 @@ import { PM_STONE_GOLEM } from './monsters.js';
 import { corpse_xname, CXN_SINGULAR, CXN_ARTICLE } from './objnam.js';
 import { killer_xname } from './mthrowu.js';
 import { obj_is_burning } from './light.js';
+import { rider_cant_reach } from './steed.js';
+import { tiphat } from './sounds.js';
+import { scatter } from './explode.js';
+import { makemon_msg } from './makemon.js';
+import { ansimpleoname, simpleonames } from './iactions.js';
+import { short_oname, makesingular, doname_with_price_and_cgender } from './objnam.js';
+import { regex_match } from './posixregex.js';
+import { d } from './rng.js';
+import { paranoid_ynq, cmdq_add_ec } from './cmd.js';
+import { hliquid } from './potion.js';
+import { check_unpaid_usage, remote_burglary, pick_pick } from './shk.js';
+import { sting_done } from './artifact.js';
 import { ext_notify, ext_object_used, object_view } from './ext_events.js';
+/* query_classes(), traditional_loot() */
 
 /* C ref: invent.c invlet_basic */
 const invlet_basic = 52;

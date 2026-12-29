@@ -4,10 +4,6 @@
 // Not ported yet: dog movement/food
 // (dogmove.c), keepdogs/losedogs, tamedog and the rest of dog.c.
 
-import { spell_skilltype } from './spell.js';
-import { ESHK, G_EXTINCT, MAXMONNO, CORPSTAT_GENDER, MM_IGNOREWATER, MM_NOMSG, CORPSTAT_FEMALE, MM_FEMALE, CORPSTAT_MALE, MM_MALE, has_oname, ONAME } from './const.js';
-import { make_happy_shoppers } from './shk.js';
-import { mdrop_special_objs } from './steal.js';
 import { picked_container } from './shk.js';
 import { expels, unstuck } from './mhitu.js';
 import { sticks } from './engrave.js';
@@ -16,10 +12,10 @@ import { restore_cham } from './restore.js';
 import { dismount_steed } from './steed.js';
 import { helpless } from './monmove.js';
 import { set_residency } from './shk.js';
-import { SCROLL_CLASS, SPBOOK_CLASS, CORPSE, SPE_CREATE_FAMILIAR } from './objects.js';
+import { SCROLL_CLASS, SPBOOK_CLASS, CORPSE } from './objects.js';
 import { FULL_MOON, DOGFOOD, ACCFOOD, MANFOOD, NEED_HTH_WEAPON, ismnum } from './const.js';
 import { PM_MEDUSA, M3_WANTSARTI, M3_COVETOUS, S_DOG, AT_WEAP } from './monsters.js';
-import { canspotmon, There, pline_The, You } from './display.js';
+import { canspotmon } from './display.js';
 import { cansee } from './vision.js';
 import { night } from './calendar.js';
 import { dogfood, dog_eat, finish_meating } from './dogmove.js';
@@ -28,13 +24,13 @@ import { xname, Tobjnam } from './objnam.js';
 import { place_object } from './mkobj.js';
 import { make_happy_shk } from './shk.js';
 import { is_human, is_demon, emits_light, attacktype } from './mondata.js';
-import { mon_wield_item, P_SKILL } from './weapon.js';
-import { wake_nearto, minliquid } from './mon.js';
+import { mon_wield_item } from './weapon.js';
+import { wake_nearto } from './mon.js';
 import { rnd } from './rng.js';
 import { Hallucination } from './youprop.js';
 import { Role_if } from './const.js';
 import { uhis } from './mhitu.js';
-import { livelog_printf, impossible_async } from './display.js';
+import { livelog_printf } from './display.js';
 import { LL_CONDUCT } from './const.js';
 import { an } from './objnam.js';
 import { mon_pmname, christen_monst } from './do_name.js';
@@ -43,17 +39,19 @@ import { redraw_worm, count_wsegs, wormgone, get_wormno, initworm,
          MAX_NUM_WORMS } from './worm.js';
 import { rn2 } from './rng.js';
 import { A_CHA, MM_EDOG, NO_MINVENT, NON_PM, STRAT_WAITFORU,
+    ESHK, G_EXTINCT, MAXMONNO, CORPSTAT_GENDER, MM_IGNOREWATER, MM_NOMSG, CORPSTAT_FEMALE, MM_FEMALE, CORPSTAT_MALE,
+    MM_MALE, has_oname, ONAME, TERRAIN_FALLOUT_MASK,
          STRAT_ARRIVE, MON_MIGRATING, MON_LIMBO, MIGR_EXACT_XY, RLOC_NOMSG,
          PROT_FROM_SHAPE_CHANGERS } from './const.js';
 import { mons, PM_LITTLE_DOG, PM_KITTEN, PM_PONY, PM_CAVE_DWELLER,
          PM_SAMURAI, PM_BARBARIAN, PM_RANGER, M2_STALK,
          PM_LONG_WORM } from './monsters.js';
-import { AMULET_OF_YENDOR, EXPENSIVE_CAMERA } from './objects.js';
-import { carrying } from './invent.js';
+import { AMULET_OF_YENDOR } from './objects.js';
 import { makemon, is_domestic, set_malign, put_saddle_on_mon,
-         m_at, pm_to_cham, place_monster, mbirth_limit, rndmonst_adj, is_pool } from './makemon.js';
+    mbirth_limit, rndmonst_adj, is_pool,
+         m_at, pm_to_cham, place_monster } from './makemon.js';
 import { monsndx, regenerates } from './mondata.js';
-import { healmon, see_monster_closeup } from './mon.js';
+import { healmon } from './mon.js';
 import { M1_CARNIVORE, M1_HERBIVORE, S_MIMIC } from './monsters.js';
 import { LARGEST_INT, M_AP_NOTHING, In_endgame } from './const.js';
 import { mon_track_clear } from './monmove.js';
@@ -71,7 +69,7 @@ import { rn1 } from './rng.js';
 import { MIGR_APPROX_XY, MIGR_WITH_HERO, MIGR_STAIRS_UP, MIGR_STAIRS_DOWN,
          MIGR_LADDER_UP, MIGR_LADDER_DOWN, MIGR_SSTAIRS, MIGR_PORTAL,
          MIGR_RANDOM, MIGR_LEFTOVERS, ROOMOFFSET, COLNO, ROWNO,
-    TERRAIN_FALLOUT_MASK } from './const.js';
+         } from './const.js';
 import { vision_recalc } from './vision.js';
 import { PM_FLAMING_SPHERE, PM_SHOCKING_SPHERE, PM_BABY_GOLD_DRAGON,
          PM_FIRE_VORTEX, PM_FIRE_ELEMENTAL, PM_GOLD_DRAGON,
@@ -89,6 +87,14 @@ import { haseyes as haseyes_wd } from './mondata.js';
 import { body_part as body_part_wd } from './insight.js';
 import { EYE as EYE_WD } from './const.js';
 import { pline_mon } from './display.js';
+import { spell_skilltype } from './spell.js';
+import { make_happy_shoppers } from './shk.js';
+import { mdrop_special_objs } from './steal.js';
+import { SPE_CREATE_FAMILIAR, EXPENSIVE_CAMERA } from './objects.js';
+import { There, pline_The, You, impossible_async } from './display.js';
+import { P_SKILL } from './weapon.js';
+import { minliquid, see_monster_closeup } from './mon.js';
+import { carrying } from './invent.js';
 
 const DF_ALL = 0x04; /* hack.h */
 

@@ -7,7 +7,7 @@
 // grddead() (mongone_async()/mondead() of a guard),
 // paygd() (end.js), vault_summon_gd(), vault_gd_watching().
 
-import { an, mimic_obj_name } from './objnam.js';
+import { an } from './objnam.js';
 import { You_see, verbalize, You_hear } from './display.js';
 import { simpleonames } from './iactions.js';
 import { fracture_rock } from './zap.js';
@@ -25,16 +25,17 @@ import {
 import { cansee, couldsee, unblock_point, block_point,
          recalc_block_point } from './vision.js';
 import { isok, ROOM, CORR, STONE, SCORR, DOOR, HWALL, VWALL, TLCORNER,
+    SV1, SV5, TERRAIN_FALLOUT_MASK, GD_DESTROYGOLD, EGD,
          TRCORNER, BLCORNER, BRCORNER, ROOMOFFSET, VAULT, COLNO, ROWNO,
          D_NODOOR, IS_WALL, IS_STWALL, IS_OBSTRUCTED, IS_POOL, IS_ROOM,
          ACCESSIBLE, MM_EGD, MM_NOMSG, RLOC_MSG, RLOC_ERR, RLOC_NOMSG,
-         A_LAWFUL, DEAF, STRANGLED, FCSIZ, SV0, SV1, SV2, SV3,
-         SV4, SV5, SV6, SV7, IN_SIGHT, COULD_SEE, M_AP_OBJECT,
-         GD_EATGOLD, TERRAIN_FALLOUT_MASK, GD_DESTROYGOLD, EGD } from './const.js';
+         A_LAWFUL, DEAF, STRANGLED, FCSIZ, SV0, SV2, SV3,
+         SV4, SV6, SV7, IN_SIGHT, COULD_SEE, M_AP_OBJECT,
+         GD_EATGOLD } from './const.js';
 import { mons, PM_GUARD, PM_CROESUS } from './monsters.js';
 import { GOLD_PIECE, ROCK, BOULDER, TIN_WHISTLE, objects } from './objects.js';
 import { makemon, set_malign, place_monster, sobj_at, m_at, makemon_flush_msg } from './makemon.js';
-import { rloc, mnexto, enexto, tele } from './teleport.js';
+import { rloc, mnexto, enexto } from './teleport.js';
 import { mongone, mongone_async, setmangry, m_into_limbo } from './mon.js';
 import { yelp } from './sounds.js';
 import { deltrap, t_at } from './trap.js';
@@ -47,19 +48,25 @@ import { hidden_gold } from './insight.js';
 import { adjalign } from './attrib.js';
 import { stop_occupation, unmul } from './allmain.js';
 import { tty_getlin } from './wintty.js';
-import { mungspaces, upstart, distu, dist2, mdistu } from './hacklib.js';
+import { mungspaces, upstart, distu, dist2 } from './hacklib.js';
 import { Monnam, noit_Monnam, Some_Monnam, x_monnam, pmname, Mgender,
          noit_mon_nam, ARTICLE_A } from './do_name.js';
 import { sticks } from './engrave.js';
 import { makeplural } from './objnam.js';
 import { mon_wield_item } from './weapon.js';
-import { is_fainted, reset_faint } from './eat.js';
-import { mon_track_clear, m_canseeu } from './monmove.js';
+import { is_fainted } from './eat.js';
+import { mon_track_clear } from './monmove.js';
 import { on_level } from './dungeon.js';
 import { Deaf, Strangled, Blind } from './youprop.js';
 import { u_at, VAULT_GUARD_TIME } from './const.js';
-import { noit_mhis, mhe } from './mhitu.js';
+import { noit_mhis } from './mhitu.js';
 import { m_carrying } from './mthrowu.js';
+import { mimic_obj_name } from './objnam.js';
+import { tele } from './teleport.js';
+import { mdistu } from './hacklib.js';
+import { reset_faint } from './eat.js';
+import { m_canseeu } from './monmove.js';
+import { mhe } from './mhitu.js';
 
 /* C ref: invent.c g_at() */
 export function g_at(x, y) {

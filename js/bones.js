@@ -52,7 +52,8 @@ import { savefruitchn, savelev } from './save.js';
 import { getlev, trickery } from './restore.js';
 import { update_mlstmv } from './dog.js';
 import { exist_artifact, artifact_exists,
-         artifact_light, sting_done } from './artifact.js';
+    sting_done,
+         artifact_light } from './artifact.js';
 import { is_quest_artifact } from './questpgr.js';
 import { cant_revive } from './read.js';
 import { unpunish } from './read.js';

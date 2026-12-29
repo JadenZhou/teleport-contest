@@ -5,18 +5,17 @@
 // prayer_done(), angrygods(), gods_upset(), godvoice(), and pleased() up
 // to its trouble fixing and boons.
 
-import { findpriest, temple_occupied, p_coaligned, angry_priest } from './priest.js';
-import { attacktype_fordmg, is_unicorn, your_race } from './mondata.js';
-import { AT_ENGL, AD_BLND, PM_ACID_BLOB, PM_WRAITH } from './monsters.js';
 import { Inhell } from './mklev.js';
 import { game } from './gstate.js';
 import { you_unwere } from './were.js';
-import { livelog_printf, verbalize, pline_The } from './display.js';
-import { LL_CONDUCT, ParanoidPray, ParanoidConfirm, ESCAPED, ASCENDED, A_CURRENT, A_ORIGINAL, A_CG_CONVERT, Align2amask, AM_CHAOTIC, ROOM, NON_PM, MM_NOMSG, STRAT_APPEARMSG, AM_SANCTUM, CXN_ARTICLE, AGGRAVATE_MONSTER, LUCKMAX } from './const.js';
+import { livelog_printf, verbalize } from './display.js';
+import { LL_CONDUCT, ParanoidPray, ParanoidConfirm } from './const.js';
 import { rn2, rn1, rnl, rnz, ROLL_FROM, rn2_on_display_rng } from './rng.js';
 import { roles, randrole } from './role.js';
 import { HALLUC_RES, LEVITATION, FLYING } from './const.js';
 import { A_NONE, A_LAWFUL, A_NEUTRAL, A_CHAOTIC, IS_ALTAR, Amask2align,
+    ESCAPED, ASCENDED, A_CURRENT, A_ORIGINAL, A_CG_CONVERT, Align2amask, AM_CHAOTIC, ROOM, NON_PM, MM_NOMSG,
+    STRAT_APPEARMSG, AM_SANCTUM, CXN_ARTICLE, AGGRAVATE_MONSTER, LUCKMAX,
          AM_MASK, AM_SHRINE, PASSES_WALLS, STONED, SLIMED, STRANGLED, SICK,
          BLINDED, DEAF, STUNNED, CONFUSION, HALLUC, WOUNDED_LEGS, UNCHANGING,
          TT_LAVA, TT_BURIEDBALL, WEAK, HUNGRY, EXT_ENCUMBER, HVY_ENCUMBER,
@@ -30,44 +29,46 @@ import {
 } from './youprop.js';
 import { Upolyd, Luck } from './const.js';
 import { M1_NOHANDS, M2_ROCKTHROW, S_HUMAN, PM_CLERIC, PM_KNIGHT, S_LICH, S_GHOST,
+    AT_ENGL, AD_BLND, PM_ACID_BLOB, PM_WRAITH,
          S_VAMPIRE, S_WRAITH, S_MUMMY, S_ZOMBIE } from './monsters.js';
 import { known_spell, spelleffects, can_chant } from './spell.js';
 import { BOULDER, LOADSTONE, HELM_OF_OPPOSITE_ALIGNMENT, LEVITATION_BOOTS,
+    carried, AMULET_OF_YENDOR, FAKE_AMULET_OF_YENDOR,
          RIN_LEVITATION, GAUNTLETS_OF_FUMBLING, FUMBLE_BOOTS, SADDLE,
-         POT_WATER, SPE_TURN_UNDEAD, bimanual, carried, AMULET_OF_YENDOR, FAKE_AMULET_OF_YENDOR } from './objects.js';
+         POT_WATER, SPE_TURN_UNDEAD, bimanual } from './objects.js';
 import { pline } from './display.js';
 import { In_hell } from './dungeon.js';
 import { is_demon, is_undead, is_vampshifter, nohands, throws_rocks,
+    attacktype_fordmg, is_unicorn, your_race,
          eyecount } from './mondata.js';
-import { ABASE, AMAX, adjattrib, adjalign, change_luck, exercise, uchangealign } from './attrib.js';
+import { ABASE, AMAX, adjattrib, adjalign, change_luck, exercise } from './attrib.js';
 import { losexp } from './exper.js';
 import { near_capacity, nomul } from './hack.js';
 import { paranoid_query } from './cmd.js';
 import { welded, freehand } from './wield.js';
-import { sobj_at, is_pool, is_lava, m_at, set_malign, makemon } from './makemon.js';
+import { sobj_at, is_pool, is_lava, m_at, set_malign } from './makemon.js';
 import { confers_luck } from './timeout.js';
 import { region_danger } from './region.js';
 import { xlev_to_rank } from './botl.js';
-import { tty_yn_function, tty_display_nhwindow } from './wintty.js';
+import { tty_yn_function } from './wintty.js';
 import { couldsee } from './vision.js';
-import { killed, ALIGNLIM } from './mon.js';
+import { killed } from './mon.js';
 import { monflee } from './monmove.js';
 import { resist, resist_async } from './zap.js';
 import { aggravate } from './potion.js';
-import { GLIB, PLNMSG_OBJ_GLOWS, TELEDS_NO_FLAGS, STOMACH, SICK_ALL, FIXED_ABIL, EYE } from "./const.js";
 import { AMULET_OF_STRANGULATION } from './objects.js';
 import { M1_NOEYES, PM_CYCLOPS, PM_FLOATING_EYE, mons } from './monsters.js';
-import { Yobjnam2, vtense, makeplural, corpse_xname } from './objnam.js';
-import { hcolor, a_monnam } from './do_name.js';
-import { body_part, align_str } from './insight.js';
-import { uncurse, get_mtraits } from './mkobj.js';
+import { Yobjnam2, vtense, makeplural } from './objnam.js';
+import { hcolor } from './do_name.js';
+import { body_part } from './insight.js';
+import { uncurse } from './mkobj.js';
 import { make_stoned, make_slimed, make_sick, make_blinded, make_deaf, make_stunned,
          make_confused, make_hallucinated, set_itimeout } from './potion.js';
 import { Your, You, You_feel } from './display.js';
-import { useup, useupf, feel_cockatrice } from './invent.js';
+import { useup } from './invent.js';
 import { safe_teleds } from './teleport.js';
 import { reset_utrap, heal_legs } from './trap.js';
-import { init_uhunger, peek_at_iced_corpse_age, eaten_stat, floorfood } from './eat.js';
+import { init_uhunger } from './eat.js';
 import { region_safety } from './region.js';
 import { rnd, d } from './rng.js';
 import { setuhpmax } from './attrib.js';
@@ -75,14 +76,14 @@ import { unpunish, punish } from './read.js';
 import { rndcurse, attrcurse } from './sit.js';
 import { An } from './objnam.js';
 import { ANTIMAGIC } from './const.js';
-import { encumber_msg, rider_corpse_revival } from './pickup.js';
-import { summon_minion, dlord } from './minion.js';
+import { encumber_msg } from './pickup.js';
+import { summon_minion } from './minion.js';
 import { mon_nam as mon_nam_pr, Monnam as Monnam_pr } from './do_name.js';
 import { resists_elec as resists_elec_pr, resists_disint as resists_disint_pr } from './mondata.js';
 import { xkilled as xkilled_pr } from './mon.js';
 import { ureflects as ureflects_pr } from './mcastu.js';
 import { monstseesu as monstseesu_pr, monstunseesu as monstunseesu_pr } from './uhitm.js';
-import { disintegrate_arm as disintegrate_arm_pr, Amulet_off } from './do_wear.js';
+import { disintegrate_arm as disintegrate_arm_pr } from './do_wear.js';
 import { unchanger, stuck_ring } from './do_wear.js';
 import { RIN_SUSTAIN_ABILITY, CORPSE, STATUE } from './objects.js';
 import { OMONST, ANIMATE_SPELL } from './const.js';
@@ -100,7 +101,7 @@ import { DISSOLVED } from './const.js';
 import { gloves_simple_name } from './objnam.js';
 import { rehumanize } from './polyself.js';
 import { make_glib } from './potion.js';
-import { mdistu, sgn } from './hacklib.js';
+import { mdistu } from './hacklib.js';
 import { wake_nearby } from './mon.js';
 import { losehp } from './trap.js';
 import { KILLED_BY_AN } from './const.js';
@@ -116,7 +117,7 @@ import { WEAPON_CLASS, SPBOOK_CLASS, STRANGE_OBJECT, LONG_SWORD, RUNESWORD,
 import { PM_WIZARD, PM_MONK } from './monsters.js';
 import { POTION_CLASS } from './objects.js';
 import { ART_EXCALIBUR, ART_STORMBRINGER, ART_VORPAL_BLADE } from './artilist.js';
-import { artiname, exist_artifact, is_art, discover_artifact, nartifact_exist, mk_artifact, artifact_origin } from './artifact.js';
+import { artiname, exist_artifact, is_art, discover_artifact } from './artifact.js';
 import { otense, yname, an, xname } from './objnam.js';
 import { is_human } from './mondata.js';
 import { You_hear, see_monsters, newsym } from './display.js';
@@ -127,7 +128,7 @@ import { force_learn_spell, spell_skilltype, spe_Unknown, spe_Fresh,
 import { P_RESTRICTED, unrestrict_weapon_skill, weapon_type,
          add_weapon_skill } from './weapon.js';
 import { observe_object, makeknown } from './o_init.js';
-import { ansimpleoname, simpleonames, actualoname, bare_artifactname } from './iactions.js';
+import { ansimpleoname, simpleonames, actualoname } from './iactions.js';
 import { upstart, s_suffix } from './hacklib.js';
 import { obfree, carrying } from './invent.js';
 import { mksobj, mkobj, bless, place_object, rnd_class, SPBOOK_no_NOVEL } from './mkobj.js';
@@ -136,6 +137,25 @@ import { oname } from './do_name.js';
 import { uhis } from './mhitu.js';
 import { which_armor } from './worn.js';
 import { shieldeff } from './display.js';
+import { findpriest, temple_occupied, p_coaligned, angry_priest } from './priest.js';
+import { pline_The } from './display.js';
+import { uchangealign } from './attrib.js';
+import { makemon } from './makemon.js';
+import { tty_display_nhwindow } from './wintty.js';
+import { ALIGNLIM } from './mon.js';
+import { corpse_xname } from './objnam.js';
+import { a_monnam } from './do_name.js';
+import { align_str } from './insight.js';
+import { get_mtraits } from './mkobj.js';
+import { useupf, feel_cockatrice } from './invent.js';
+import { peek_at_iced_corpse_age, eaten_stat, floorfood } from './eat.js';
+import { rider_corpse_revival } from './pickup.js';
+import { dlord } from './minion.js';
+import { Amulet_off } from './do_wear.js';
+import { sgn } from './hacklib.js';
+import { nartifact_exist, mk_artifact, artifact_origin } from './artifact.js';
+import { bare_artifactname } from './iactions.js';
+import { GLIB, PLNMSG_OBJ_GLOWS, TELEDS_NO_FLAGS, STOMACH, SICK_ALL, FIXED_ABIL, EYE } from "./const.js";
 /* C ref: defsym.h S_altar (cmap index) */
 const S_altar = 33;
 const NH_BLACK = "black"; /* color.h */

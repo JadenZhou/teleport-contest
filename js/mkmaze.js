@@ -7,15 +7,11 @@
 // Not ported yet: the water/air levels (setup_waterlevel, movebubbles),
 // baalz_fixup, stolen_booty (orc-town loot), fumaroles. (mklev.js has place_lregion and put_lregion_here.)
 
-import { unplacebc_and_covet_placebc, lift_covet_and_placebc } from './ball.js';
-import { remove_worm } from './worm.js';
-import { stackobj } from './invent.js';
-import { is_ice } from './dig.js';
 import { pm_resistance } from './makemon.js';
 import { game } from './gstate.js';
 import { spot_stop_timers } from './timeout.js';
-import { MELT_ICE_AWAY, MON_BUBBLEMOVE, u_at, WATER } from './const.js';
-import { obj_ice_effects, level_objects_at, obj_extract_self, place_object } from './mkobj.js';
+import { MELT_ICE_AWAY } from './const.js';
+import { obj_ice_effects } from './mkobj.js';
 import { rn2, rnd, rn1 } from './rng.js';
 import {
     STONE, MAX_TYPE, SDOOR, AIR, LADDER, STAIRS, ICE, isok, IS_LAVA,
@@ -30,22 +26,25 @@ import { Is_special, dunlevs_in_dungeon, dunlev, Is_branchlev, on_level,
 import { load_special } from './sp_lev.js';
 import {
     place_lregion, mkstairs, wallification, mktrap, Invocation_lev, place_branch,
-    somex, somey, stairway_find_dir, occupied, count_level_features, u_on_newpos } from './mklev.js';
+    somex, somey, stairway_find_dir, occupied, count_level_features,
+} from './mklev.js';
 import { distmin, upstart } from './hacklib.js';
-import { maketrap, t_at } from './trap.js';
+import { maketrap } from './trap.js';
 import { mkobj_at, mksobj_at, mkgold, mk_tt_object, mkcorpstat, set_corpsenm,
+    level_objects_at, obj_extract_self, place_object,
          rndmonnum } from './mkobj.js';
 import { makemon, goodpos } from './makemon.js';
 import { poly_when_stoned } from './mondata.js';
 import { mons, PM_MINOTAUR, PM_CLERIC, MR_STONE } from './monsters.js';
 import { GEM_CLASS, RANDOM_CLASS, BOULDER, STATUE } from './objects.js';
-import { dmonsfree, mnearto, elemental_clog } from './mon.js';
+import { dmonsfree } from './mon.js';
 import { bughack } from './mklev.js';
 import { COLNO, ROWNO, W_NONDIGGABLE, POOL, IRONBARS, TLWALL, TRWALL, TUWALL,
+    MON_BUBBLEMOVE, u_at, WATER,
          TDWALL, BRCORNER, BLCORNER, TRCORNER, TLCORNER, RLOC_ERR,
          RLOC_NOMSG } from './const.js';
 import { m_at } from './makemon.js';
-import { rloc_mklev, mnexto } from './teleport.js';
+import { rloc_mklev } from './teleport.js';
 import { ROLL_FROM } from './rng.js';
 import { MIGR_LEFTOVERS, MIGR_RANDOM, MM_NONAME, has_mgivenname } from './const.js';
 import { depth, get_level, ledger_no } from './dungeon.js';
@@ -67,7 +66,7 @@ import { Is_firelevel as Is_firelevel_fm, LAVAPOOL as LAVAPOOL_FM,
 import { create_gas_cloud as create_gas_cloud_fm,
          clear_heros_fault as clear_heros_fault_fm } from './region.js';
 import { dist2 as dist2_fm } from './hacklib.js';
-import { Norep as Norep_fm, newsym } from './display.js';
+import { Norep as Norep_fm } from './display.js';
 import { Is_airlevel as Is_airlevel_wl, Is_waterlevel as Is_waterlevel_wl,
          AIR as AIR_WL, CLOUD as CLOUD_WL, WATER as WATER_WL, STONE as STONE_WL,
          MAGIC_PORTAL as MAGIC_PORTAL_WL, COLNO as COLNO_WL,
@@ -78,6 +77,15 @@ import { vision_recalc as vision_recalc_wl, block_point as block_point_wl,
 import { waterlevel_glyph as waterlevel_glyph_wl } from './display.js';
 import { update_file as update_file_wl, release_data as release_data_wl } from './save.js';
 import { Sfo as Sfo_wl, Sfi as Sfi_wl } from './sfbase.js';
+import { unplacebc_and_covet_placebc, lift_covet_and_placebc } from './ball.js';
+import { remove_worm } from './worm.js';
+import { stackobj } from './invent.js';
+import { is_ice } from './dig.js';
+import { u_on_newpos } from './mklev.js';
+import { t_at } from './trap.js';
+import { mnearto, elemental_clog } from './mon.js';
+import { mnexto } from './teleport.js';
+import { newsym } from './display.js';
 
 // C ref: mkmaze.c baalz_fixup()
 /* wallification of the baalz level's "insect" leaves wall stubs which

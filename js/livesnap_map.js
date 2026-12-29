@@ -5,8 +5,8 @@
 // keeps the rest as a residue.
 
 import * as F from './livesnap_fields.js';
-import { STONE, DBWALL, TREE, SDOOR, SCORR, IRONBARS, DOOR, DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, SINK, FOUNTAIN,
-         THRONE, GRAVE, LADDER, STAIRS, ALTAR, ICE } from './const.js';
+import { STONE, DBWALL, TREE, SDOOR, IRONBARS, DOOR, DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, SINK, FOUNTAIN, THRONE, GRAVE,
+    LADDER, ALTAR, ICE } from './const.js';
 
 const DOOR_STATES = [[0, 'doorway'], [1, 'broken'], [2, 'open'], [4, 'closed'], [8, 'locked']];
 const doorState = F.keyed(DOOR_STATES);

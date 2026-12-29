@@ -15,37 +15,38 @@
 // and wield.c chwepon().  do_class_genocide()/do_genocide() and
 // wand_explode() are not ported yet.
 
-import { encumber_msg } from './pickup.js';
-import { snuff_lit } from './apply.js';
-import { obj_resists } from './dogmove.js';
-import { end_burn } from './timeout.js';
-import { alter_cost } from './shk.js';
 import { sokoban_guilt } from './trap.js';
 import { shk_your } from './shk.js';
 import { DEADMONSTER } from './mon.js';
-import { is_art, artifact_light } from './artifact.js';
+import { is_art } from './artifact.js';
 import { rn2, rnd, rn1, d } from './rng.js';
-import { livelog_printf, You_hear, vobj_at, flash_mon } from './display.js';
-import { LL_CONDUCT, Luck, POLY_REVERT, W_ARM, STOMACH, NO_KILLER_PREFIX, PLNMSG_TOWER_OF_FLAME } from './const.js';
+import { livelog_printf, You_hear } from './display.js';
+import { LL_CONDUCT, Luck, POLY_REVERT } from './const.js';
 import { CANDY_BAR, Is_dragon_scales, is_shield, greatest_erosion,
-         is_weptool, NODIR } from './objects.js';
+    NODIR,
+         is_weptool } from './objects.js';
 import { game } from './gstate.js';
 import {
     NEUTRAL, MALE, FEMALE, MM_FEMALE, MM_MALE, MM_MINVIS, MM_NOEXCLAM,
     NO_MM_FLAGS, NON_PM, ROWNO, COLNO, ismnum,
 } from './const.js';
 import { mons, G_UNIQ, PM_GUARD, PM_SHOPKEEPER, PM_HIGH_CLERIC,
+    S_MIMIC, S_EEL, PM_PYROLISK, PM_HELL_HOUND, PM_IMP, PM_LARGE_MIMIC, PM_LEOCROTTA, PM_SCORPION, PM_XAN,
+    PM_GIANT_BAT, PM_WATER_MOCCASIN, PM_FLESH_GOLEM, PM_BARBED_DEVIL, PM_MARILITH, PM_PIRANHA,
          PM_ALIGNED_CLERIC, PM_ANGEL, PM_LONG_WORM_TAIL, PM_LONG_WORM,
-         PM_HUMAN_ZOMBIE, PM_DOPPELGANGER, S_MIMIC, S_EEL } from './monsters.js';
+         PM_HUMAN_ZOMBIE, PM_DOPPELGANGER } from './monsters.js';
 import { pline } from './display.js';
 import { tty_getlin, tty_yn_function } from './wintty.js';
 import { mungspaces, strstri, strncmpi, sgn, upstart,
-         distu, s_suffix } from './hacklib.js';
+    s_suffix,
+         distu } from './hacklib.js';
 import { name_to_mon, amorphous, noncorporeal, unsolid, unique_corpstat,
-         passes_walls, is_male, is_female, is_whirly, digests, is_hider, hides_under } from './mondata.js';
-import { makemon, makemon_flush_msg, is_pool } from './makemon.js';
+    digests, is_hider, hides_under,
+         passes_walls, is_male, is_female, is_whirly } from './mondata.js';
+import { makemon, makemon_flush_msg } from './makemon.js';
 import { SCROLL_CLASS, SPBOOK_CLASS } from './objects.js';
 import { GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT,
+    W_ARM, STOMACH, NO_KILLER_PREFIX, PLNMSG_TOWER_OF_FLAME,
          ECMD_OK, ECMD_CANCEL } from './const.js';
 import { check_capacity } from './hack.js';
 import { getobj } from './invent.js';
@@ -69,28 +70,31 @@ import {
 import { useup, useupall, prinv, identify_pack, stackobj, obfree,
          silly_thing } from './invent.js';
 import { strange_feeling, trycall, make_confused, make_stunned,
-         burn_away_slime, hliquid, H2Opotion_dip } from './potion.js';
+    H2Opotion_dip,
+         burn_away_slime, hliquid } from './potion.js';
 import { exercise, ACURR } from './attrib.js';
 import { more_experienced } from './exper.js';
 import { discover_object, makeknown } from './o_init.js';
 import { study_book, can_chant, losespells } from './spell.js';
 import { outrumor } from './rumors.js';
 import { bcsign, curse, bless, uncurse, blessorcurse, costly_alteration,
-         weight, mksobj, mkobj, erosion_matters, maybe_adjust_light } from './mkobj.js';
+    maybe_adjust_light,
+         weight, mksobj, mkobj, erosion_matters } from './mkobj.js';
 import { some_armor, adj_abon, destroy_arm, disintegrate_arm, count_worn_armor,
          any_worn_armor_ok, hard_helmet } from './do_wear.js';
 import { remove_worn_item } from './steal.js';
 import { Yobjnam2, Yname2, otense, an, xname, doname, makeplural,
-         suit_simple_name, vtense, singular, Tobjnam } from './objnam.js';
+    Tobjnam,
+         suit_simple_name, vtense, singular } from './objnam.js';
 import { hcolor, Monnam, mon_nam, pmname } from './do_name.js';
-import { simpleonames, ansimpleoname, bare_artifactname } from './iactions.js';
+import { simpleonames } from './iactions.js';
 import { level_tele, scrolltele, enexto } from './teleport.js';
 import { resist } from './zap.js';
 import { monflee } from './monmove.js';
 import { setmangry, killed, mondied, wakeup, wake_nearto } from './mon.js';
 import { m_at, closed_door } from './makemon.js';
 import { initedog, tamedog } from './dog.js';
-import { body_part, has_ceiling, mbodypart } from './insight.js';
+import { body_part, has_ceiling } from './insight.js';
 import { which_armor, setworn, is_elven_armor } from './worn.js';
 import { create_gas_cloud } from './region.js';
 import { getpos, getpos_sethilite } from './getpos.js';
@@ -103,24 +107,20 @@ import { wipeout_text } from './engrave.js';
 import { ART_ORB_OF_FATE, ART_SUNSWORD, ART_MAGICBANE } from './artilist.js';
 import { PM_TOURIST, PM_WIZARD, PM_ACID_BLOB, PM_BLACK_LIGHT,
          PM_YELLOW_LIGHT, PM_GIANT_EEL, PM_GREMLIN, PM_FIRE_ANT,
-         PM_PYROLISK, PM_HELL_HOUND, PM_IMP, PM_LARGE_MIMIC, PM_LEOCROTTA,
-         PM_SCORPION, PM_XAN, PM_GIANT_BAT, PM_WATER_MOCCASIN,
-         PM_FLESH_GOLEM, PM_BARBED_DEVIL, PM_MARILITH, PM_PIRANHA,
-         S_HUMAN, M1_AMORPHOUS, M1_WALLWALK, M1_UNSOLID, S_GHOST, S_VORTEX, PM_AIR_ELEMENTAL } from './monsters.js';
+                                    S_HUMAN, M1_AMORPHOUS, M1_WALLWALK, M1_UNSOLID, S_GHOST, S_VORTEX, PM_AIR_ELEMENTAL } from './monsters.js';
 import { placebc, set_bc } from './ball.js';
 import {
     Fire_resistance, Punished, HStun, HConfusion, Confusion, Blind, Hallucination, Deaf,
     Invisible, Underwater, Passes_walls
 } from './youprop.js';
 import { Role_if, u_at } from './const.js';
-import { snuff_light_source, arti_light_radius } from './light.js';
+import { snuff_light_source } from './light.js';
 import { drain_weapon_skill } from './weapon.js';
 import { explode as explode_rd } from './explode.js';
 import { EXPL_FIERY as EXPL_FIERY_RD } from './const.js';
 import { gold_detect, food_detect, trap_detect, do_mapping,
          cvt_sdoor_to_door } from './detect.js';
 import { unblock_point } from './vision.js';
-import { is_pool as is_pool_rd, is_lava as is_lava_rd } from "./makemon.js";
 import { place_object as place_object_rd } from './mkobj.js';
 import { delobj as delobj_rd } from './invent.js';
 import { monstseesu as monstseesu_rd, monstunseesu as monstunseesu_rd } from './uhitm.js';
@@ -132,7 +132,7 @@ import { Ring_gone, Ring_off, Ring_on } from './do_wear.js';
 import { LEFT_RING, RIGHT_RING } from './const.js';
 import { restrict_name } from './artifact.js';
 import { has_oname, ONAME } from './const.js';
-import { mhim, uhim } from './mhitu.js';
+import { mhim } from './mhitu.js';
 import { move_bc } from './ball.js';
 import { monster_census } from './minion.js';
 import { mkclass, rndmonst, set_malign, put_saddle_on_mon, can_saddle } from './makemon.js';
@@ -171,7 +171,21 @@ import { QBUFSZ as QBUFSZ_RD, G_EXTINCT as G_EXTINCT_RD, G_GENOD as G_GENOD_RD, 
 import { G_GENO as G_GENO_RD, G_NOCORPSE as G_NOCORPSE_RD } from './monsters.js';
 import { is_demon as is_demon_rd, is_human as is_human_rd, monsndx as monsndx_rd } from './mondata.js';
 import { killer } from './topten.js';
+import { encumber_msg } from './pickup.js';
+import { snuff_lit } from './apply.js';
+import { obj_resists } from './dogmove.js';
+import { end_burn } from './timeout.js';
+import { alter_cost } from './shk.js';
+import { artifact_light } from './artifact.js';
+import { vobj_at, flash_mon } from './display.js';
+import { is_pool } from './makemon.js';
+import { ansimpleoname, bare_artifactname } from './iactions.js';
+import { mbodypart } from './insight.js';
+import { arti_light_radius } from './light.js';
+import { uhim } from './mhitu.js';
 import { ext_attack, ext_object_used, type_like } from './ext_events.js';
+import { is_pool as is_pool_rd, is_lava as is_lava_rd } from "./makemon.js";
+// C ref: read.c do_genocide() -- local aliases used by the do_genocide() port
 
 /* C ref: color.h NH_* color names */
 const NH_BLACK = "black", NH_AMBER = "amber", NH_GOLDEN = "golden",

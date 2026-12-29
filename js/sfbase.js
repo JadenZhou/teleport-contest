@@ -21,8 +21,9 @@
 import { game } from './gstate.js';
 import { mons } from './monsters.js';
 import { objects } from './objects.js';
-import { makeLocation, GameMap, Location } from './game.js';
+import { makeLocation, GameMap } from './game.js';
 import { READING } from './const.js';
+import { Location } from './game.js';
 
 // C ref: files.c new_nhfile()
 export function new_nhfile() {

@@ -8,29 +8,26 @@
 // common amulets, Blindf_on(), #takeoff with the X_off() routines, and
 // donning()/doffing()/cancel_don()/cancel_doff().
 
-import { st_corpse, st_petrifies } from './pickup.js';
-import { killer_xname } from './mthrowu.js';
-import { paranoid_ynq } from './cmd.js';
-import { shk_your } from './shk.js';
-import { BATTLE_AXE } from './objects.js';
-import { ECMD_FAIL, A_NEUTRAL, A_CHAOTIC, A_LAWFUL, A_CG_HELM_ON, A_CURRENT, A_CG_HELM_OFF, CXN_ARTICLE, A_ORIGINAL } from './const.js';
-import { cmdq_pop } from './cmdq.js';
-import { ggetobj as ggetobj_dw, useup } from './invent.js';
-import { ALL_FINISHED } from './const.js';
+import { ggetobj as ggetobj_dw } from './invent.js';
 import { x_monnam, hcolor } from './do_name.js';
 import { ARTICLE_YOUR, SUPPRESS_SADDLE, SUPPRESS_HALLUCINATION, NECK,
+    ECMD_FAIL, A_NEUTRAL, A_CHAOTIC, A_LAWFUL, A_CG_HELM_ON, A_CURRENT, A_CG_HELM_OFF, CXN_ARTICLE, A_ORIGINAL,
+    ALL_FINISHED, W_WEP as W_WEP_DW, WORN_SHIELD as WORN_SHIELD_DW, WORN_GLOVES as WORN_GLOVES_DW,
+    LEFT_RING as LEFT_RING_DW, RIGHT_RING as RIGHT_RING_DW, WORN_CLOAK as WORN_CLOAK_DW,
+    WORN_HELMET as WORN_HELMET_DW, WORN_AMUL as WORN_AMUL_DW, WORN_ARMOR as WORN_ARMOR_DW,
+    WORN_SHIRT as WORN_SHIRT_DW, WORN_BOOTS as WORN_BOOTS_DW, W_SWAPWEP as W_SWAPWEP_DW, W_QUIVER as W_QUIVER_DW,
          Is_waterlevel, Is_airlevel } from './const.js';
 import { curse } from './mkobj.js';
-import { Hallucination, Underwater, Swimming, Breathless, See_invisible, Unchanging } from './youprop.js';
-import { ACURR, ABASE, ABON, ATEMP, uchangealign } from './attrib.js';
+import { Hallucination, Underwater, Swimming, Breathless } from './youprop.js';
+import { ACURR, ABASE, ABON, ATEMP } from './attrib.js';
 import { begin_burn, end_burn } from './timeout.js';
-import { hliquid, incr_itimeout, trycall } from './potion.js';
-import { drown, instapetrify } from './trap.js';
+import { hliquid, incr_itimeout } from './potion.js';
+import { drown } from './trap.js';
 import { is_pool_or_lava } from './hack.js';
 import { set_bc } from './ball.js';
 import { M1_SWIM, M1_AMPHIBIOUS } from './monsters.js';
 import { cantweararm, WrappingAllowed, setworn } from './worn.js';
-import { has_horns, poly_gender, change_sex } from './polyself.js';
+import { has_horns } from './polyself.js';
 import { impossible } from './hack.js';
 import { is_flyer, nohands, verysmall, bigmonst, humanoid, slithy,
          is_whirly, mindless, has_head, breathless,
@@ -44,6 +41,7 @@ import { GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_EXCLUDE,
          GETOBJ_EXCLUDE_INACCESS, GETOBJ_NOFLAGS, ECMD_OK, ECMD_CANCEL,
          ECMD_TIME, W_ARMOR, W_ACCESSORY } from './const.js';
 import { ARMOR_CLASS, RING_CLASS, AMULET_CLASS, MEAT_RING, BLINDFOLD, TOWEL,
+    BATTLE_AXE,
          LENSES, is_helmet, is_shield, is_cloak, is_shirt, is_suit, is_sword,
          is_flimsy, is_boots, is_gloves, bimanual, is_metallic, is_crackable,
          is_rustprone, is_corrodeable } from './objects.js';
@@ -53,7 +51,7 @@ import { M1_NOHANDS, MZ_SMALL, MZ_LARGE, M1_NOLIMBS, M1_HUMANOID,
          PM_HORNED_DEVIL, PM_MINOTAUR, PM_ASMODEUS,
          PM_BALROG, PM_WHITE_UNICORN, PM_GRAY_UNICORN, PM_BLACK_UNICORN,
          PM_KI_RIN, PM_WIZARD } from './monsters.js';
-import { xname, an, makeplural, Tobjnam, obj_is_pname, yname, corpse_xname, obj_pmname } from './objnam.js';
+import { xname, an, makeplural, Tobjnam, obj_is_pname } from './objnam.js';
 import { vision_recalc } from './vision.js';
 import { HEAD, BLINDED, TELEPAT, INFRAVISION } from './const.js';
 import * as O from './objects.js';
@@ -78,12 +76,13 @@ import { WARN_OF_MON } from './const.js';
 import { addinv_core2 } from './invent.js';
 import { You_cant } from './display.js';
 import { doname, cloak_simple_name, suit_simple_name, helm_simple_name,
+    yname, corpse_xname, obj_pmname,
          gloves_simple_name, boots_simple_name, shield_simple_name,
          shirt_simple_name } from './objnam.js';
-import { the, thesimpleoname, ansimpleoname, simpleonames } from './iactions.js';
+import { the, thesimpleoname, ansimpleoname } from './iactions.js';
 import { change_luck } from './attrib.js';
 import { nomul } from './hack.js';
-import { encumber_msg, u_safe_from_fatal_corpse } from './pickup.js';
+import { encumber_msg } from './pickup.js';
 import { racial_exception } from './worn.js';
 import { surface } from './iactions.js';
 import { discover_object, makeknown } from './o_init.js';
@@ -98,10 +97,12 @@ import { Blind, Glib, Invisible, Levitation, Flying } from './youprop.js';
 import { Upolyd, Role_if, ParanoidRemove } from './const.js';
 import { uprop, Stone_resistance } from './youprop.js';
 import { Invis as Invis_rg, HSee_invisible as HSee_invisible_rg, HInvis as HInvis_rg,
+    See_invisible, Unchanging,
          BInvis as BInvis_rg, HLevitation as HLevitation_rg,
          BLevitation as BLevitation_rg, See_invisible as See_invisible_rg,
          Protection_from_shape_changers as Protection_from_shape_changers_rg } from './youprop.js';
 import { set_mimic_blocking as set_mimic_blocking_rg,
+    trycall,
          self_invis_message as self_invis_message_rg } from './potion.js';
 import { extremeattr } from './attrib.js';
 import { A_STR as A_STR_RG, A_CON as A_CON_RG } from './const.js';
@@ -117,14 +118,7 @@ import { is_flammable, is_rottable, erosion_matters,
 import { ERODE_BURN, ERODE_RUST, ERODE_CRACK, ERODE_ROT, ERODE_CORRODE,
          ERODE_NONE, ER_NOTHING, ER_DESTROYED, EF_PAY,
          EF_DESTROY } from './const.js';
-import { WORN_BLINDF as WORN_BLINDF_DW, W_WEP as W_WEP_DW,
-         WORN_SHIELD as WORN_SHIELD_DW, WORN_GLOVES as WORN_GLOVES_DW,
-         LEFT_RING as LEFT_RING_DW, RIGHT_RING as RIGHT_RING_DW,
-         WORN_CLOAK as WORN_CLOAK_DW, WORN_HELMET as WORN_HELMET_DW,
-         WORN_AMUL as WORN_AMUL_DW, WORN_ARMOR as WORN_ARMOR_DW,
-         WORN_SHIRT as WORN_SHIRT_DW, WORN_BOOTS as WORN_BOOTS_DW,
-         W_SWAPWEP as W_SWAPWEP_DW, W_QUIVER as W_QUIVER_DW,
-         MENU_FULL as MENU_FULL_DW, MENU_TRADITIONAL as MENU_TRADITIONAL_DW,
+import { WORN_BLINDF as WORN_BLINDF_DW,                                                                MENU_FULL as MENU_FULL_DW, MENU_TRADITIONAL as MENU_TRADITIONAL_DW,
          MENU_COMBINATION as MENU_COMBINATION_DW, WORN_TYPES as WORN_TYPES_DW,
          ALL_TYPES as ALL_TYPES_DW, UNPAID_TYPES as UNPAID_TYPES_DW,
          BUCX_TYPES as BUCX_TYPES_DW, PICK_ANY as PICK_ANY_DW,
@@ -135,6 +129,7 @@ import { empty_handed as empty_handed_dw } from './insight.js';
 import { set_occupation as set_occupation_dw } from './allmain.js';
 import { wearing_armor as wearing_armor_dw, is_worn as is_worn_dw } from './invent.js';
 import { add_valid_menu_class as add_valid_menu_class_dw,
+    st_corpse, st_petrifies, u_safe_from_fatal_corpse,
          menu_class_present as menu_class_present_dw,
          is_worn_by_type as is_worn_by_type_dw,
          query_category as query_category_dw,
@@ -145,7 +140,7 @@ import { has_ceiling as has_ceiling_bo } from './insight.js';
 import { spoteffects as spoteffects_bo } from './hack.js';
 import { float_down as float_down_bo } from './trap.js';
 import { FROMOUTSIDE as FROMOUTSIDE_BO } from './const.js';
-import { artifact_light, retouch_object, Sting_effects, sting_done } from './artifact.js';
+import { artifact_light, retouch_object } from './artifact.js';
 import { obj_resists as obj_resists_dw } from './dogmove.js';
 import { urgent_pline as urgent_pline_dw } from './display.js';
 import { vtense as vtense_dw } from './objnam.js';
@@ -160,6 +155,16 @@ import { LEFT_HANDED, RIGHT_HANDED } from './const.js';
 import { float_up as float_up_dw } from './trap.js';
 import { gulp_blnd_check } from './mhitu.js';
 import { rescham, restartcham } from './mon.js';
+import { killer_xname } from './mthrowu.js';
+import { paranoid_ynq } from './cmd.js';
+import { shk_your } from './shk.js';
+import { cmdq_pop } from './cmdq.js';
+import { useup } from './invent.js';
+import { uchangealign } from './attrib.js';
+import { instapetrify } from './trap.js';
+import { poly_gender, change_sex } from './polyself.js';
+import { simpleonames } from './iactions.js';
+import { Sting_effects, sting_done } from './artifact.js';
 
 /* C ref: decl.c c_armor ... c_that_ */
 const c_armor = "armor", c_suit = "suit", c_shirt = "shirt",

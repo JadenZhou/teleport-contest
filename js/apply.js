@@ -6,38 +6,40 @@
 // object is not ported yet. The #jump command: dojump(), jump(),
 // check_jump(), is_valid_jump_pos(), get_valid_jump_position().
 
-import { make_familiar } from './dog.js';
-import { set_occupation } from './allmain.js';
-import { ATR_NONE, NO_COLOR } from './terminal.js';
 import { game } from './gstate.js';
-import { set_ustuck as set_ustuck_jp, check_caitiff } from './uhitm.js';
+import { set_ustuck as set_ustuck_jp } from './uhitm.js';
 import { Conflict as Conflict_jp, Flying as Flying_jp } from './youprop.js';
 import { mon_nam as mon_nam_jp, Monnam as Monnam_jp,
-         YMonnam as YMonnam_jp, m_monnam, a_monnam, mon_nam } from './do_name.js';
+    m_monnam, a_monnam, mon_nam,
+         YMonnam as YMonnam_jp } from './do_name.js';
 import { set_wounded_legs as set_wounded_legs_jp, deltrap as deltrap_jp,
-         dotrap as dotrap_jp, locomotion, trapname, maketrap, feeltrap } from './trap.js';
+    locomotion, trapname, maketrap, feeltrap,
+         dotrap as dotrap_jp } from './trap.js';
 import { hliquid as hliquid_jp } from './potion.js';
 import { make_sick as make_sick_uh, make_stunned as make_stunned_uh,
          make_vomiting as make_vomiting_uh,
          make_hallucinated as make_hallucinated_uh,
          make_deaf as make_deaf_uh } from './potion.js';
 import { vomit as vomit_uh } from './eat.js';
-import { shuffle_int_array as shuffle_int_array_uh, rnl } from './rng.js';
-import { attacktype_fordmg as attacktype_fordmg_uh, hides_under, passes_walls, throws_rocks, digests, verysmall, bigmonst, strongmonst, little_to_big, big_to_little } from './mondata.js';
+import { shuffle_int_array as shuffle_int_array_uh } from './rng.js';
+import { attacktype_fordmg as attacktype_fordmg_uh } from './mondata.js';
 import { Vomiting as Vomiting_uh } from './youprop.js';
 import { A_CON as A_CON_UH, SICK as SICK_UH, VOMITING as VOMITING_UH,
+    TIMER_OBJECT, FIG_TRANSFORM, IS_OBSTRUCTED, IS_TREE, GETOBJ_EXCLUDE_INACCESS, AIR, CLOUD, LANDMINE, BEAR_TRAP,
+    P_RIDING, FORCEBUNGLE, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_AIR, NO_MINVENT,
+    MM_NOMSG, TELEDS_ALLOW_DRAG, SUPPRESS_MAPPEARANCE, HOMEMADE_TIN,
          CONFUSION as CONFUSION_UH, STUNNED as STUNNED_UH,
          SICK_NONVOMITABLE as SICK_NONVOMITABLE_UH,
-         SICK_ALL as SICK_ALL_UH, TIMER_OBJECT, FIG_TRANSFORM, IS_OBSTRUCTED, IS_TREE, GETOBJ_EXCLUDE_INACCESS, AIR, CLOUD, LANDMINE, BEAR_TRAP, P_RIDING, FORCEBUNGLE, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_AIR, NO_MINVENT, MM_NOMSG, TELEDS_ALLOW_DRAG } from './const.js';
-import { AT_ENGL as AT_ENGL_UH, AD_BLND as AD_BLND_UH, S_MIMIC, S_EEL, PM_HORSE } from './monsters.js';
+         SICK_ALL as SICK_ALL_UH } from './const.js';
+import { AT_ENGL as AT_ENGL_UH, AD_BLND as AD_BLND_UH } from './monsters.js';
 import { LEG as LEG_JP, FORCETRAP as FORCETRAP_JP, TOOKPLUNGE as TOOKPLUNGE_JP,
          LEFT_SIDE as LEFT_SIDE_JP, RIGHT_SIDE as RIGHT_SIDE_JP,
          KILLED_BY as KILLED_BY_JP, TT_BEARTRAP as TT_BEARTRAP_JP,
          TT_WEB as TT_WEB_JP, TT_LAVA as TT_LAVA_JP,
          TT_INFLOOR as TT_INFLOOR_JP } from './const.js';
-import { You, You_hear, pline_mon, vobj_at, You_see, cmap_to_glyph } from './display.js';
-import { getobj, useup, useupf, obfree, hands_obj, addinv_nomerge } from './invent.js';
-import { check_capacity, spoteffects } from './hack.js';
+import { You, You_hear, pline_mon } from './display.js';
+import { getobj } from './invent.js';
+import { check_capacity } from './hack.js';
 import { pick_lock } from './lock.js';
 import * as O from './objects.js';
 import { thesimpleoname } from './iactions.js';
@@ -52,11 +54,12 @@ import { confdir } from './hack.js';
 import { freehand } from './wield.js';
 import { body_part, mstatusline, ustatusline } from './insight.js';
 import { rn2 } from './rng.js';
-import { m_at, may_passwall, makemon, mkclass } from './makemon.js';
+import { m_at } from './makemon.js';
 import { x_monnam } from './do_name.js';
 import { canspotmon, newsym, map_invisible, unmap_invisible,
+    vobj_at, You_see, cmap_to_glyph,
          pline_The } from './display.js';
-import { cvt_sdoor_to_door, use_crystal_ball } from './detect.js';
+import { cvt_sdoor_to_door } from './detect.js';
 import { recalc_block_point, unblock_point } from './vision.js';
 import { mons, PM_HEALER, PM_AIR_ELEMENTAL, S_VORTEX } from './monsters.js';
 import {
@@ -67,38 +70,36 @@ import { uprop } from './youprop.js';
 import { GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_EXCLUDE,
          GETOBJ_EXCLUDE_SELECTABLE, GETOBJ_NOFLAGS, ECMD_OK, ECMD_CANCEL,
          HALLUC, P_AXE } from './const.js';
-import {
-    objects, TOOL_CLASS, WAND_CLASS, SPBOOK_CLASS,
-    COIN_CLASS, WEAPON_CLASS, POTION_CLASS, BULLWHIP,
-    POT_OIL, CREAM_PIE, EUCALYPTUS_LEAF, LUMP_OF_ROYAL_JELLY,
-    BANANA, TOUCHSTONE, PICK_AXE, DWARVISH_MATTOCK,
-    OIL_LAMP, MAGIC_LAMP, BRASS_LANTERN, is_pick,
-    is_axe, is_graystone, is_pole, u_wield_art,
-    Is_box,
-} from './objects.js';
+import { objects, TOOL_CLASS, WAND_CLASS, SPBOOK_CLASS, COIN_CLASS,
+    Is_box, TIN,
+         WEAPON_CLASS, POTION_CLASS, BULLWHIP, POT_OIL, CREAM_PIE,
+         EUCALYPTUS_LEAF, LUMP_OF_ROYAL_JELLY, BANANA, TOUCHSTONE, PICK_AXE,
+         DWARVISH_MATTOCK, OIL_LAMP, MAGIC_LAMP, BRASS_LANTERN, is_pick,
+         is_axe, is_graystone, is_pole, u_wield_art } from './objects.js';
 import { M1_NOHANDS, M1_NOLIMBS, M1_SLITHY, M2_ROCKTHROW } from './monsters.js';
 import { pline, You_cant, There, canseemon } from './display.js';
 import { near_capacity, nomul } from './hack.js';
-import { teleds, enexto, rloc_to } from './teleport.js';
-import { floorfood, morehungry, use_tin_opener } from './eat.js';
+import { teleds } from './teleport.js';
+import { morehungry, use_tin_opener } from './eat.js';
 import { rnd } from './rng.js';
 import { TELEDS_NO_FLAGS } from './const.js';
 import { getpos, getpos_sethilite } from './getpos.js';
-import { walk_path, hurtle_jump, hurtle } from './dothrow.js';
+import { walk_path, hurtle_jump } from './dothrow.js';
 import { known_spell, spe_Fresh, spelleffects } from './spell.js';
 import { dowrite } from './write.js';
 import { cansee } from './vision.js';
 import { closed_door, sobj_at } from './makemon.js';
 import { t_at } from './trap.js';
-import { dist2, distu, mdistu, sgn } from './hacklib.js';
+import { dist2, distu, mdistu } from './hacklib.js';
 import { ACURR } from './attrib.js';
-import { A_CHA, SUPPRESS_MAPPEARANCE } from './const.js';
+import { A_CHA } from './const.js';
 import { poly_gender } from './polyself.js';
 import { observe_object as observe_object_st,
          makeknown as makeknown_st } from './o_init.js';
 import { any_obj_ok as any_obj_ok_st, prinv as prinv_st,
+    useup, useupf, obfree, hands_obj, addinv_nomerge,
          useup as useup_st } from './invent.js';
-import { obj_resists as obj_resists_st, obj_resists } from './dogmove.js';
+import { obj_resists as obj_resists_st } from './dogmove.js';
 import { You_feel as You_feel_st, You_see as You_see_st } from './display.js';
 import { plur as plur_st } from './hacklib.js';
 import { Race_if as Race_if_st, Role_if as Role_if_st,
@@ -108,9 +109,9 @@ import { SPE_JUMPING, BOULDER } from './objects.js';
 import { ECMD_TIME, ECMD_FAIL, JUMPING, PASSES_WALLS, LEVITATION, WOUNDED_LEGS,
          INTRINSIC, UNENCUMBERED, A_STR, TT_PIT, IS_STWALL, IS_DOOR, D_ISOPEN,
          ACCESSIBLE, isok, u_at, Is_airlevel, Is_waterlevel } from './const.js';
-import { use_container, pickup_object } from './pickup.js';
+import { use_container } from './pickup.js';
 import { do_play_instrument } from './music.js';
-import { invocation_pos as invocation_pos_bl, mkundead } from './mklev.js';
+import { invocation_pos as invocation_pos_bl } from './mklev.js';
 import { stairway_at as stairway_at_bl } from './display.js';
 import { wake_nearby as wake_nearby_bl } from './mon.js';
 import { G_GONE as G_GONE_bl } from './const.js';
@@ -121,7 +122,7 @@ import { uwep_skill_type, P_SKILL } from './weapon.js';
 import { P_NONE, P_BASIC, P_SKILLED, STATUE_TRAP, IS_FURNITURE, STONE,
          COLNO, ROWNO } from './const.js';
 import { DEADMONSTER, wake_nearto } from './mon.js';
-import { attack_checks } from './uhitm.js';
+import { attack_checks, check_caitiff } from './uhitm.js';
 import { overexertion } from './hack.js';
 import { thitmonst } from './dothrow.js';
 import { u_wipe_engr } from './engrave.js';
@@ -131,8 +132,8 @@ import { Confusion, Stunned } from './youprop.js';
 import { ART_SNICKERSNEE } from './artilist.js';
 import { simpleonames as simpleonames_ap } from './iactions.js';
 import { NON_PM as NON_PM_AP } from './const.js';
-import { arti_speak, retouch_object, sting_done } from './artifact.js';
-import { stucksteed, use_saddle, kick_steed } from './steed.js';
+import { arti_speak, retouch_object } from './artifact.js';
+import { stucksteed } from './steed.js';
 import { legs_in_no_shape } from './dokick.js';
 import { reset_utrap, fire_damage, activate_statue_trap } from './trap.js';
 import * as MM_bl from './monsters.js';
@@ -151,29 +152,33 @@ import { PARANOID_BREAKWAND as PARANOID_BREAKWAND_BW, HEAD as HEAD_BW,
          OBJ_AT as OBJ_AT_BW } from './const.js';
 import { freeinv as freeinv_bw } from './invent.js';
 import { zappable as zappable_bw, release_hold as release_hold_bw,
+    revive_corpse,
          zapsetup as zapsetup_bw, zapwrapup as zapwrapup_bw, bhitm as bhitm_bw,
          bhitpile as bhitpile_bw, bhito as bhito_bw } from './zap.js';
 import { explode as explode_bw } from './explode.js';
 import { makemon as makemon_bw, makemon_flush_msg } from './makemon.js';
 import { bot as bot_bw } from './display.js';
-import { pay_for_damage as pay_for_damage_bw, use_unpaid_trapobj, add_damage, check_unpaid_usage } from './shk.js';
+import { pay_for_damage as pay_for_damage_bw } from './shk.js';
 import { litroom as litroom_bw } from './read.js';
 import { M_AP_TYPE as M_AP_TYPE_AP, M_AP_OBJECT as M_AP_OBJECT_AP,
          M_AP_MONSTER as M_AP_MONSTER_AP, M_AP_NOTHING as M_AP_NOTHING_AP,
          M_AP_FURNITURE as M_AP_FURNITURE_AP } from './const.js';
-import { simple_typename, Tobjnam } from './objnam.js';
+import { simple_typename } from './objnam.js';
 import { pmname as pmname_ap, Mgender as Mgender_ap } from './do_name.js';
 import { defsyms_explanation as defsyms_explanation_ap } from './pager.js';
 import { seemimic as seemimic_ap } from './mon.js';
 import { splitobj as splitobj_ap, costly_alteration as costly_alteration_ap,
-         obj_extract_self as obj_extract_self_ap, unsplitobj } from './mkobj.js';
+    unsplitobj, mksobj, set_tin_variety, weight,
+         obj_extract_self as obj_extract_self_ap } from './mkobj.js';
 import { makeplural as makeplural_ap, xname as xname_ap } from './objnam.js';
 import { the as the_ap } from './iactions.js';
 import { can_blnd as can_blnd_ap, is_whirly, nohands, unsolid, nolimbs,
+    hides_under, passes_walls, throws_rocks, digests, verysmall, bigmonst, strongmonst, little_to_big, big_to_little,
+    is_rider,
          has_head } from './mondata.js';
 import { AT_WEAP as AT_WEAP_AP } from './monsters.js';
 import { make_blinded as make_blinded_ap } from './potion.js';
-import { setnotworn as setnotworn_ap, mon_adjust_speed } from './worn.js';
+import { setnotworn as setnotworn_ap } from './worn.js';
 import { delobj as delobj_ap } from './invent.js';
 import { FACE as FACE_AP, BLINDED as BLINDED_AP, TIMEOUT as TIMEOUT_AP,
          COST_SPLAT as COST_SPLAT_AP } from './const.js';
@@ -185,12 +190,13 @@ import { nothing_seems_to_happen as nothing_seems_to_happen_lp, GLIB as GLIB_LP 
 import { Shk_Your as Shk_Your_lp } from './shk.js';
 import { yname as yname_lp, Tobjnam as Tobjnam_lp, otense as otense_lp } from './objnam.js';
 import { Your as Your_lp } from './display.js';
-import { begin_burn as begin_burn_lp, end_burn as end_burn_lp, start_timer, obj_to_any, stop_timer, kill_egg, attach_egg_hatch_timeout } from './timeout.js';
+import { begin_burn as begin_burn_lp, end_burn as end_burn_lp } from './timeout.js';
 import { Is_candle } from './mkobj.js';
 import { get_obj_location } from './shk.js';
 import { make_glib as make_glib_lp } from './potion.js';
-import { fingers_or_gloves as fingers_or_gloves_lp, inaccessible_equipment, inaccessible_equipment_msg } from './do_wear.js';
+import { fingers_or_gloves as fingers_or_gloves_lp } from './do_wear.js';
 import { Blindf_on as Blindf_on_dw, Blindf_off as Blindf_off_dw,
+    inaccessible_equipment, inaccessible_equipment_msg,
          cursed as cursed_dw } from './do_wear.js';
 import { d as d_lp } from './rng.js';
 import { check_unpaid as check_unpaid_lp } from './zap.js';
@@ -222,6 +228,7 @@ import { get_adjacent_loc as get_adjacent_loc_ls } from './cmd.js';
 import { use_pick_axe, buried_ball_to_freedom } from './dig.js';
 import { glyph_is_invisible as glyph_is_invisible_ls } from './display.js';
 import { mons as mons_ls, PM_LONG_WORM as PM_LONG_WORM_LS, M1_UNSOLID as M1_UNSOLID_LS,
+    S_MIMIC, S_EEL, PM_HORSE,
          M1_NOLIMBS as M1_NOLIMBS_LS, M1_NOHEAD as M1_NOHEAD_LS } from './monsters.js';
 import { MS_SILENT as MS_SILENT_LS } from './monsters.js';
 import { find_mid } from './light.js';
@@ -236,7 +243,7 @@ import { growl, yelp, whimper } from './sounds.js';
 import { an, singular, xname } from './objnam.js';
 import { Glib, Fumbling, Underwater } from './youprop.js';
 import { A_DEX, NOSE } from './const.js';
-import { mksobj, set_tin_variety, splitobj, weight } from './mkobj.js';
+import { splitobj } from './mkobj.js';
 import { fingers_or_gloves } from './do_wear.js';
 import { Yname2, otense } from './objnam.js';
 import { end_burn } from './timeout.js';
@@ -301,7 +308,7 @@ import { rn2_fnptr } from './rng.js';
 import { invocation_pos as invocation_pos_cd } from './mklev.js';
 import { On_stairs as On_stairs_cd } from './dogmove.js';
 import { safe_qbuf as safe_qbuf_cd } from './pickup.js';
-import { tty_yn_function as tty_yn_function_cd, tty_yn_function, tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
+import { tty_yn_function as tty_yn_function_cd } from './wintty.js';
 import { the as the_cd } from './iactions.js';
 import { vtense as vtense_cd } from './objnam.js';
 import { obj_merge_light_sources as obj_merge_light_sources_cd } from './light.js';
@@ -332,17 +339,40 @@ import { stumble_onto_mimic, force_attack } from './uhitm.js';
 import { wakeup } from './mon.js';
 import { Amonnam } from './do_name.js';
 import { instapetrify } from './trap.js';
-import { is_rider, touch_petrifies, poly_when_stoned } from './mondata.js';
-import { revive_corpse } from './zap.js';
-import { TIN } from './objects.js';
-import { HOMEMADE_TIN } from './const.js';
+import { touch_petrifies, poly_when_stoned } from './mondata.js';
 import { polymon } from './polyself.js';
 import { Stone_resistance, Protection_from_shape_changers } from './youprop.js';
 import { is_flyer, is_floater } from './mondata.js';
 import { Flying, Wwalking } from './youprop.js';
 import { is_pool } from './makemon.js';
 import { set_msg_xy } from './display.js';
+import { make_familiar } from './dog.js';
+import { set_occupation } from './allmain.js';
+import { ATR_NONE, NO_COLOR } from './terminal.js';
+import { rnl } from './rng.js';
+import { spoteffects } from './hack.js';
+import { may_passwall, makemon, mkclass } from './makemon.js';
+import { use_crystal_ball } from './detect.js';
+import { enexto, rloc_to } from './teleport.js';
+import { floorfood } from './eat.js';
+import { hurtle } from './dothrow.js';
+import { sgn } from './hacklib.js';
+import { obj_resists } from './dogmove.js';
+import { pickup_object } from './pickup.js';
+import { mkundead } from './mklev.js';
+import { sting_done } from './artifact.js';
+import { use_saddle, kick_steed } from './steed.js';
+import { use_unpaid_trapobj, add_damage, check_unpaid_usage } from './shk.js';
+import { Tobjnam } from './objnam.js';
+import { mon_adjust_speed } from './worn.js';
+import { start_timer, obj_to_any, stop_timer, kill_egg, attach_egg_hatch_timeout } from './timeout.js';
+import { tty_yn_function, tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
+    tty_destroy_nhwindow } from './wintty.js';
 import { ext_object_used } from './ext_events.js';
+/* do_break_wand() */
+/* use_mirror() */
+/* do_blinding_ray() */
+/* its_dead() */
 
 // C ref: apply.c its_dead() -- the stethoscope applied to a corpse or
 // statue at <rx,ry>; returns TRUE if it gave a message

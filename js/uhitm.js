@@ -11,12 +11,9 @@
 // Cleaver's hitum_cleave() and some rarer sub-steps throw
 // 'not ported yet'.
 
-import { W_SADDLE, xdir, ydir, NEED_WEAPON, FUMBLING, P_TWO_WEAPON_COMBAT, P_ISRESTRICTED, P_UNSKILLED } from './const.js';
-import { dismount_steed } from './steed.js';
-import { DISMOUNT_KNOCKED } from './const.js';
 import { DEADMONSTER } from './mon.js';
 import { helpless } from './monmove.js';
-import { is_art, artifact_light, sting_done } from './artifact.js';
+import { is_art, artifact_light } from './artifact.js';
 import { passes_rocks, unconscious, is_waterwall } from './trap.js';
 import { resists_poison, slithy, is_animal, type_is_pname, hides_under,
          nohands, verysmall, bigmonst, amorphous, unsolid, noncorporeal,
@@ -24,12 +21,12 @@ import { resists_poison, slithy, is_animal, type_is_pname, hides_under,
          resists_ston, cantwield, is_watch, attacktype,
          noattacks } from './mondata.js';
 import { game } from './gstate.js';
-import { livelog_printf, verbalize, You_hear, unmap_invisible } from './display.js';
+import { livelog_printf, verbalize, You_hear } from './display.js';
 import { LL_CONDUCT, ONAME } from './const.js';
-import { obj_is_pname, Yname2 } from './objnam.js';
+import { obj_is_pname } from './objnam.js';
 import { cutworm } from './worm.js';
 import { rn2, rnd, rn1 } from './rng.js';
-import { pline, canspotmon, You, nh_delay_output } from './display.js';
+import { pline, canspotmon, You } from './display.js';
 import { Monnam, y_monnam } from './do_name.js';
 import { hitmsg, magic_negation, mpoisons_subj, enfolds } from './mhitu.js';
 import { poisoned } from './attrib.js';
@@ -39,13 +36,15 @@ import * as M from './monsters.js';
 import { mons, AT_CLAW, AT_KICK, AT_BUTT, AT_WEAP, AT_HUGS, AT_ENGL, AT_TUCH,
          AD_PHYS, AD_ELEC, AD_STCK } from './monsters.js';
 import { M_ATTK_HIT, SHOCK_RES, M_SEEN_ELEC, A_STR, INVIS, W_ARMG, HALF_PHDAM,
+    W_SADDLE, xdir, ydir, NEED_WEAPON, FUMBLING, P_TWO_WEAPON_COMBAT, P_ISRESTRICTED, P_UNSKILLED, DISMOUNT_KNOCKED,
          NON_PM, LOW_PM } from './const.js';
 import { objects, CORPSE, GAUNTLETS_OF_POWER, SILVER, IRON, METAL, is_blade,
+    MON_EXPLODE,
          is_axe, is_shield, is_flimsy, stone_missile, greatest_erosion,
          is_weptool, bimanual, is_launcher, is_missile, is_ammo, is_pole,
-         is_wet_towel, ammo_and_launcher, u_wield_art, MON_EXPLODE } from './objects.js';
+         is_wet_towel, ammo_and_launcher, u_wield_art } from './objects.js';
 import { permapoisoned, is_poisonable } from './mkobj.js';
-import { dmgval, martial_bonus, dry_a_towel, setmnotwielded } from './weapon.js';
+import { dmgval, martial_bonus } from './weapon.js';
 import { which_armor } from './worn.js';
 import { rustm, mon_poly } from './mhitm.js';
 import { couldsee, cansee } from './vision.js';
@@ -56,7 +55,7 @@ import { passes_walls } from './mondata.js';
 import { ART_STORMBRINGER } from './artilist.js';
 import { highc, sgn, plur, NODIAG } from './hacklib.js';
 import { monflee } from './monmove.js';
-import { is_safemon, end_running, in_rooms, doorless_door, xytodir } from './hack.js';
+import { is_safemon, end_running, in_rooms, doorless_door } from './hack.js';
 import { rnl, d } from './rng.js';
 import {
     Your, pline_The, sensemon, canseemon, newsym, glyph_at, glyph_is_warning,
@@ -85,12 +84,14 @@ import { WEAPON_CLASS, TOOL_CLASS, ARMOR_CLASS, GEM_CLASS, POTION_CLASS,
          CLOVE_OF_GARLIC, LOADSTONE, GOLD_DRAGON_SCALE_MAIL,
          GOLD_DRAGON_SCALES } from './objects.js';
 import { abon, dbon, hitval, weapon_hit_bonus, weapon_dam_bonus, use_skill,
+    dry_a_towel, setmnotwielded,
          uwep_skill_type, special_dmgval, weapon_type,
          P_SKILL } from './weapon.js';
 import { find_mac } from './worn.js';
 import { check_capacity, overexertion, near_capacity, nomul,
+    xytodir,
          test_move } from './hack.js';
-import { can_twoweapon, untwoweapon, uwepgone, set_twoweap } from './wield.js';
+import { can_twoweapon, untwoweapon } from './wield.js';
 import { yname, makeplural, an, doname, xname, vtense, The } from './objnam.js';
 import { ing_suffix, s_suffix } from './hacklib.js';
 import { body_part, mbodypart } from './insight.js';
@@ -215,10 +216,11 @@ import { ugolemeffects } from './mhitu.js';
 import { Yobjnam2 } from './objnam.js';
 import { split_mon } from './potion.js';
 import { hit as hit_uh } from './zap.js';
-import { mshot_xname as mshot_xname_uh, m_carrying, m_useupall } from './mthrowu.js';
+import { mshot_xname as mshot_xname_uh, m_carrying } from './mthrowu.js';
 import { tended_shop } from './shk.js';
 /* flash_hits_mon(), light_hits_gremlin() */
 import { canseemon as canseemon_fh, glyph_at as glyph_at_fh, pline as pline_fh,
+    unmap_invisible, nh_delay_output,
          canspotmon as canspotmon_fh, map_invisible as map_invisible_fh } from './display.js';
 import { M_AP_TYPE, M_AP_NOTHING as M_AP_NOTHING_FH,
          MHID_ALTMON as MHID_ALTMON_FH, ARTICLE_YOUR as ARTICLE_YOUR_FH,
@@ -305,7 +307,13 @@ import { pline_mon } from './display.js';
 import { shieldeff } from './display.js';
 import { ghod_hitsu } from './priest.js';
 import { cloneu } from './mhitu.js';
+import { dismount_steed } from './steed.js';
+import { sting_done } from './artifact.js';
+import { Yname2 } from './objnam.js';
+import { uwepgone, set_twoweap } from './wield.js';
+import { m_useupall } from './mthrowu.js';
 import { ext_attack } from './ext_events.js';
+/* flash_hits_mon(), light_hits_gremlin() */
 
 const invlet_basic = 52; /* C ref: invent.c */
 

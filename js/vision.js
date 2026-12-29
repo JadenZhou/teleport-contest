@@ -4,20 +4,21 @@
 // Contestants should port the full vision.c for complete parity.
 
 import { game } from './gstate.js';
-import { BLINDED, SEE_INVIS, TEMP_LIT, TT_PIT, Is_waterlevel, isok } from './const.js';
+import { BLINDED, SEE_INVIS, TEMP_LIT, TT_PIT } from './const.js';
 import { do_light_sources } from './light.js';
 import {
     COLNO, ROWNO, DOOR, SDOOR,
     D_CLOSED, D_LOCKED, D_TRAPPED,
-    SV0, SV1, SV2, SV3, SV4, SV5, SV6, SV7, SVALL,
-    IS_WALL, IS_OBSTRUCTED, IS_WATERWALL, TREE, CLOUD, LAVAWALL,
+    SV0, SV2, SV3, SV4, SV6, SV7,     IS_WALL, IS_OBSTRUCTED, IS_WATERWALL, TREE, CLOUD, LAVAWALL,
     M_AP_TYPMASK, M_AP_OBJECT, M_AP_FURNITURE,
 } from './const.js';
 import { BOULDER } from './objects.js';
 import { newsym } from './display.js';
-import { m_at, is_moat, is_pool } from './makemon.js';
+import { m_at, is_moat } from './makemon.js';
 import { visible_region_at } from './region.js';
 import { Is_rogue_level, ROOMOFFSET } from './const.js';
+import { Is_waterlevel, isok, SV1, SV5, SVALL } from './const.js';
+import { is_pool } from './makemon.js';
 
 export const COULD_SEE = 0x1;
 const IN_SIGHT = 0x2;

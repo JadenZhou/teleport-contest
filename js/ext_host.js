@@ -16,21 +16,18 @@
 // The tables are rebuilt from scratch at the start of every game (early_init),
 // so nothing a module adds outlives its game.
 
-import { game } from './gstate.js';
 import * as M from './monsters.js';
 import * as O from './objects.js';
+import { game } from './gstate.js';
 import { materialnm } from './nhlobj.js';
 import { mstrength } from './mondata.js';
 import { artilist, SPFX_NOGEN, SPFX_RESTR } from './artifact.js';
 import { make_api, find_otyp } from './ext_api.js';
 import { color_by_name } from './ext_map.js';
-import { A_NONE, NON_PM, NHW_MENU, PICK_ANY,
-         MENU_ITEMFLAGS_SELECTED } from './const.js';
+import { A_NONE, NON_PM, NHW_MENU, PICK_ANY, MENU_ITEMFLAGS_SELECTED } from './const.js';
 import { NO_COLOR, ATR_NONE } from './terminal.js';
-import {
-    tty_create_nhwindow, tty_clear_nhwindow, tty_destroy_nhwindow, tty_start_menu,
-    tty_add_menu, tty_end_menu, tty_select_menu, add_menu_str,
-} from './wintty.js';
+import { tty_create_nhwindow, tty_clear_nhwindow, tty_destroy_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
+    tty_select_menu, add_menu_str } from './wintty.js';
 import { branch_state, ext_level } from './ext_events.js';
 
 // --- Checks: a broken rule refuses the module, naming both ---

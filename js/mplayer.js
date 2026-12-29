@@ -6,10 +6,9 @@
 // Not ported yet: create_mplayers() (the Astral Plane's endgame players)
 // and mplayer_talk().
 
-import { verbalize } from './display.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1, d } from './rng.js';
-import { In_endgame, MM_NOMSG, NO_MM_FLAGS, A_NONE, COLNO, ROWNO } from './const.js';
+import { In_endgame, MM_NOMSG, NO_MM_FLAGS, A_NONE } from './const.js';
 import { objects, STRANGE_OBJECT, LONG_SWORD, SPEAR, BULLWHIP,
          GRAY_DRAGON_SCALE_MAIL, YELLOW_DRAGON_SCALE_MAIL, OILSKIN_CLOAK,
          CLOAK_OF_DISPLACEMENT, ELVEN_LEATHER_HELM, HELM_OF_TELEPATHY,
@@ -24,10 +23,12 @@ import { objects, STRANGE_OBJECT, LONG_SWORD, SPEAR, BULLWHIP,
          is_spear } from './objects.js';
 import {
     PM_ARCHEOLOGIST, PM_BARBARIAN, PM_CAVE_DWELLER, PM_HEALER, PM_KNIGHT, PM_MONK,
-    PM_CLERIC, PM_RANGER, PM_ROGUE, PM_SAMURAI, PM_TOURIST, PM_VALKYRIE, PM_WIZARD, mons } from './monsters.js';
+    PM_CLERIC, PM_RANGER, PM_ROGUE, PM_SAMURAI, PM_TOURIST, PM_VALKYRIE, PM_WIZARD,
+} from './monsters.js';
 import { ART_MAGICBANE } from './artilist.js';
 import { makemon, mongets, set_malign, mkmonmoney, rnd_offensive_item,
-         rnd_defensive_item, rnd_misc_item, m_at, goodpos } from './makemon.js';
+    goodpos,
+         rnd_defensive_item, rnd_misc_item, m_at } from './makemon.js';
 import { mksobj, rnd_class, weight, curse, bless, mkobj } from './mkobj.js';
 import { mpickobj } from './steal.js';
 import { christen_monst } from './do_name.js';
@@ -37,6 +38,9 @@ import { m_dowear } from './worn.js';
 import { monsndx, is_female, is_mplayer } from './mondata.js';
 import { monmightthrowwep } from './weapon.js';
 import { rloc_mklev } from './teleport.js';
+import { verbalize } from './display.js';
+import { COLNO, ROWNO } from './const.js';
+import { mons } from './monsters.js';
 import { RLOC_ERR, RLOC_NOMSG, P_SPEAR } from "./const.js";
 
 /* These are the names of those who

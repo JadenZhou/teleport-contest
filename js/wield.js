@@ -5,21 +5,24 @@
 // obj.h is_weptool()/bimanual(), and engrave.c freehand().
 
 import { retouch_object, arti_speak, undiscovered_artifact,
-         artifact_light, sting_done, defer_async } from './artifact.js';
-import { ART_EYES_OF_THE_OVERWORLD, ART_OGRESMASHER, ART_SNICKERSNEE } from './artilist.js';
+    sting_done, defer_async,
+         artifact_light } from './artifact.js';
+import { ART_EYES_OF_THE_OVERWORLD } from './artilist.js';
 import { game } from './gstate.js';
 import { P_NONE, P_BOW, P_CROSSBOW, P_DART, P_BOOMERANG, P_POLEARMS, P_LANCE,
          W_WEP, W_SWAPWEP, W_QUIVER } from './const.js';
 import { objects, WEAPON_CLASS, TOOL_CLASS, GEM_CLASS, TIN_OPENER,
+    u_wield_art,
          HEAVY_IRON_BALL, IRON_CHAIN, TOWEL, CORPSE, AKLYS, SILVER, is_weptool,
          bimanual, is_launcher, is_ammo, ammo_and_launcher, is_missile,
-         is_pole, is_wet_towel, is_sword, u_wield_art } from './objects.js';
+         is_pole, is_wet_towel, is_sword } from './objects.js';
 import { ECMD_OK, ECMD_TIME, ECMD_FAIL, W_ARMOR, W_ACCESSORY,
          W_SADDLE, W_RINGL, W_RINGR, W_TOOL, W_ARM, W_ARMC, W_ARMH, W_ARMS,
          W_ARMG, W_ARMF, W_ARMU, W_AMUL, W_BALL, W_CHAIN, I_SPECIAL } from './const.js';
 import { w_blocks } from './worn.js';
-import { PM_MONK, MS_ANIMAL } from './monsters.js';
+import { PM_MONK } from './monsters.js';
 import { M1_NOHANDS, M2_DEMON, M2_WERE, S_IMP, S_VAMPIRE, MZ_SMALL, mons,
+    MS_ANIMAL,
          PM_SHADE, PM_TENGU } from './monsters.js';
 import { pline, You, You_cant } from './display.js';
 import { rnd } from './rng.js';
@@ -35,12 +38,12 @@ import { body_part, empty_handed as empty_handed_wl } from './insight.js';
 import { ACURR } from './attrib.js';
 import { prinv, getobj, hands_obj, splittable, freeinv } from './invent.js';
 import { addinv } from './u_init.js';
-import { clear_splitobjs, splitobj, unsplitobj } from './mkobj.js';
+import { splitobj, unsplitobj } from './mkobj.js';
 import { reset_remarm } from './do_wear.js';
 import { simpleonames } from './iactions.js';
 import { vtense, otense } from './objnam.js';
 import { inv_cnt } from './hack.js';
-import { Shk_Your, shop_keeper, inside_shop, says } from './shk.js';
+import { Shk_Your } from './shk.js';
 import { tty_yn_function } from './wintty.js';
 import { LENSES, ARMOR_CLASS, ARM_GLOVES, ARM_BOOTS } from './objects.js';
 import { GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT, GETOBJ_ALLOWCNT,
@@ -58,8 +61,12 @@ import { Tobjnam } from './objnam.js';
 import { yobjnam } from './objnam.js';
 import { Your } from './display.js';
 import { dropx } from './do.js';
-import { Blind, Deaf } from './youprop.js';
+import { Blind } from './youprop.js';
 import { nohands, verysmall, could_twoweap, cantwield } from './mondata.js';
+import { ART_OGRESMASHER, ART_SNICKERSNEE } from './artilist.js';
+import { clear_splitobjs } from './mkobj.js';
+import { shop_keeper, inside_shop, says } from './shk.js';
+import { Deaf } from './youprop.js';
 import { shkname } from './shknam.js';
 import { mhis } from './mhitu.js';
 

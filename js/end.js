@@ -8,9 +8,6 @@
 // DUMPLOG isn't defined in this build, so the dumplog calls are no-ops;
 // HANGUPHANDLING's done_hup never happens in a recorded session.
 
-import { objchain_items } from './invent.js';
-import { contained_gold } from './shk.js';
-import { end_of_game_stashes } from './ext_events.js';
 import { make_sick } from './potion.js';
 import { SICK_ALL, UTOTYPE_ATSTAIRS } from './const.js';
 import { reset_utrap } from './trap.js';
@@ -18,7 +15,7 @@ import { schedule_goto } from './do.js';
 import { observe_quantum_cat } from './pickup.js';
 import { game } from './gstate.js';
 import { livelog_printf } from './display.js';
-import { LL_LIFESAVE, PLNMSG_OK_DONT_DIE } from './const.js';
+import { LL_LIFESAVE } from './const.js';
 import { pline, You, Your, bot, canspotmon, You_feel, pline_The } from './display.js';
 import { accessible } from './makemon.js';
 import {
@@ -68,6 +65,7 @@ import { keepdogs } from './dog.js';
 import { Goodbye } from './role.js';
 import { inven_inuse } from './restore.js';
 import { useup, display_inventory, carrying, stackobj,
+    objchain_items,
          set_cknown_lknown } from './invent.js';
 import { adjattrib, ACURR, minuhpmax, setuhpmax } from './attrib.js';
 import { init_uhunger } from './eat.js';
@@ -102,7 +100,9 @@ import { Monnam as Monnam_end } from './do_name.js';
 import { flush_screen as flush_screen_end } from './display.js';
 import { findgd } from './vault.js';
 import { lift_covet_and_placebc, override_restriction } from './ball.js';
-import { dungeon_display_name } from './ext_events.js';
+import { contained_gold } from './shk.js';
+import { end_of_game_stashes, dungeon_display_name } from './ext_events.js';
+import { PLNMSG_OK_DONT_DIE } from './const.js';
 
 const EXIT_SUCCESS = 0;
 const BUFSZ = 256;

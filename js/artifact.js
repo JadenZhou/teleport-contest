@@ -7,29 +7,13 @@
 // mk_artifact(). Artifact powers (spec_abon, spec_dbon, touch_artifact,
 // invoke, ...) and artidisco[] are not ported yet.
 
-import { nomul, impossible, spoteffects } from './hack.js';
-import { sticks } from './engrave.js';
-import { set_ustuck } from './uhitm.js';
-import { monflee } from './monmove.js';
-import { dismount_steed } from './steed.js';
-import { charge_ok, recharge, litroom, lightdamage, seffects } from './read.js';
-import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
-import { ATR_NONE } from './terminal.js';
-import { depth, find_hell, dunlevs_in_dungeon, ledger_no } from './dungeon.js';
-import { next_to_u, u_teleport_mon, level_tele } from './teleport.js';
-import { hold_another_object } from './wizcmds.js';
-import { getdir } from './cmd.js';
-import { spell_skilltype, spelleffects } from './spell.js';
-import { do_blinding_ray } from './apply.js';
-import { use_crystal_ball } from './detect.js';
-import { body_part, mbodypart, enlightenment } from './insight.js';
 import { On_stairs } from './dogmove.js';
 import { game } from './gstate.js';
-import { livelog_printf, verbalize, canspotmon, map_invisible, shieldeff, newsym, Your, glyph_at } from './display.js';
-import { LL_ARTIFACT, NO_ROOM, Upolyd, NECK, NOTELL, STUNNED, CONFUSION, DISMOUNT_THROWN, SICK, BLINDED, SICK_ALL, GETOBJ_ALLOWCNT, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, In_endgame, isok, In_quest, MIGR_RANDOM, Never_mind, P_EXPERT, nothing_seems_to_happen, MAGICENLIGHTENMENT, ENL_GAMEINPROGRESS, IS_DOOR, D_TRAPPED } from './const.js';
+import { livelog_printf, verbalize } from './display.js';
+import { LL_ARTIFACT, NO_ROOM } from './const.js';
 import { inside_shop } from './shk.js';
 import { bare_artifactname } from './iactions.js';
-import { strncmpi, strcmpi, fuzzymatch, upstart } from './hacklib.js';
+import { strncmpi, strcmpi, fuzzymatch } from './hacklib.js';
 import * as O from './objects.js';
 import * as M from './monsters.js';
 import {
@@ -44,27 +28,31 @@ import {
     ONAME_LEVEL_DEF, ONAME_BONES, ONAME_RANDOM, ONAME_KNOW_ARTI,
 } from './const.js';
 import { aligns } from './role.js';
-import { ART_EXCALIBUR, ART_NONARTIFACT,
-         AFTER_LAST_ARTIFACT, ART_STING, ART_ORCRIST } from './artilist.js';
-import { rn2, rnz } from './rng.js';
+import { NROFARTIFACTS, ART_EXCALIBUR, ART_NONARTIFACT,
+    ART_STING, ART_ORCRIST,
+         AFTER_LAST_ARTIFACT } from './artilist.js';
+import { rn2 } from './rng.js';
 import { P_MAX_SKILL } from './weapon.js';
 import { P_SKILLED, P_BASIC, ONAME_NO_FLAGS, GETOBJ_EXCLUDE, GETOBJ_SUGGEST,
+    Upolyd, NECK, NOTELL, STUNNED, CONFUSION, DISMOUNT_THROWN, SICK, BLINDED, SICK_ALL, GETOBJ_ALLOWCNT, NHW_MENU,
+    MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, In_endgame, isok, In_quest, MIGR_RANDOM, Never_mind,
+    P_EXPERT, nothing_seems_to_happen, MAGICENLIGHTENMENT, ENL_GAMEINPROGRESS, IS_DOOR, D_TRAPPED,
          GETOBJ_PROMPT, ECMD_CANCEL } from './const.js';
-import { getobj, nxtobj, useup } from './invent.js';
-import { mksobj, permapoisoned, uncurse, weight, level_objects_at } from './mkobj.js';
-import { oname, hcolor, mon_nam, Monnam } from './do_name.js';
-import { obj_shuffle_range, observe_object } from './o_init.js';
+import { getobj, nxtobj } from './invent.js';
+import { mksobj, permapoisoned } from './mkobj.js';
+import { oname } from './do_name.js';
+import { obj_shuffle_range } from './o_init.js';
 import { ART_SUNSWORD, ART_MASTER_KEY_OF_THIEVERY } from './artilist.js';
 import { HALLUC, PROTECTION } from './const.js';
 import { see_monsters } from './display.js';
 import { recalc_telepat_range, clear_bypasses, bypass_obj, nxt_unbypassed_obj,
          which_armor } from './worn.js';
-import { make_hallucinated, make_stunned, make_confused, burn_away_slime, make_sick, make_slimed, make_blinded } from './potion.js';
-import { invocation_pos, Inhell } from './mklev.js';
+import { make_hallucinated } from './potion.js';
+import { invocation_pos } from './mklev.js';
 import { You_cant } from './display.js';
-import { yname, otense, vtense, aobjnam } from './objnam.js';
+import { yname } from './objnam.js';
 import { killer_xname } from './mthrowu.js';
-import { Maybe_Half_Phys, losehp, selftouch, untrap, float_up, float_down, t_at } from './trap.js';
+import { Maybe_Half_Phys, losehp, selftouch } from './trap.js';
 import { exercise } from './attrib.js';
 import { rnd, d } from './rng.js';
 import { You } from './display.js';
@@ -82,38 +70,74 @@ import { nonliving as nonliving_art, monhp_per_lvl } from './makemon.js';
 import { distant_name as distant_name_art, The as The_art } from './objnam.js';
 import { hcolor as hcolor_art } from './do_name.js';
 import { healup as healup_art } from './potion.js';
-import { healmon as healmon_art, migrate_mon } from './mon.js';
+import { healmon as healmon_art } from './mon.js';
 import { losexp as losexp_art } from './exper.js';
-
-/* C ref: artifact.c FATAL_DAMAGE_MODIFIER */
-const FATAL_DAMAGE_MODIFIER = 200;
-/* C ref: color.h NH_BLACK */
-const NH_BLACK_ART = "black";
-import { cansee as cansee_art, couldsee } from './vision.js';
+import { cansee as cansee_art } from './vision.js';
 import { mon_nam as mon_nam_art } from './do_name.js';
-import { destroy_items as destroy_items_art, cancel_monst, resist_async, probe_monster, flashburn } from './zap.js';
+import { destroy_items as destroy_items_art } from './zap.js';
 import { ignite_items as ignite_items_art } from './trap.js';
 import { wake_nearto as wake_nearto_art } from './mon.js';
 import { ART_TSURUGI_OF_MURAMASA, ART_VORPAL_BLADE } from './artilist.js';
 import { SLIMED as SLIMED_ART } from './const.js';
 import { defended, resists_fire, resists_cold, resists_elec, resists_poison,
+    bigmonst, has_head, noncorporeal, amorphous, attacktype, is_demon, is_dprince, is_dlord,
          resists_drli, Resists_Elem, is_mplayer,
-         resists_ston, bigmonst, has_head, noncorporeal, amorphous, attacktype, is_demon, is_dprince, is_dlord } from './mondata.js';
+         resists_ston } from './mondata.js';
 import { STONE_RES } from './const.js';
 import { ART_GRIMTOOTH } from './artilist.js';
 import { ART_STORMBRINGER } from './artilist.js';
 import { Tobjnam } from './objnam.js';
 import { remove_worn_item } from './steal.js';
 import { freeinv, obfree } from './invent.js';
-import { hitfloor, throwit } from './dothrow.js';
-import { dropx, maybe_lvltport_feedback, goto_level } from './do.js';
+import { hitfloor } from './dothrow.js';
+import { dropx } from './do.js';
 import { surface } from './iactions.js';
-import { Levitation, Blind, Hallucination, BInvis } from './youprop.js';
+import { Levitation } from './youprop.js';
 import { I_SPECIAL, TIMEOUT } from './const.js';
 import { IS_ALTAR } from './const.js';
 import { Antimagic, Hate_silver, Blind as Blind_art } from './youprop.js';
-import { objects as objects_ac, Is_container, u_wield_art } from './objects.js';
+import { objects as objects_ac, Is_container } from './objects.js';
+import { nomul, impossible, spoteffects } from './hack.js';
+import { sticks } from './engrave.js';
+import { set_ustuck } from './uhitm.js';
+import { monflee } from './monmove.js';
+import { dismount_steed } from './steed.js';
+import { charge_ok, recharge, litroom, lightdamage, seffects } from './read.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
+    tty_destroy_nhwindow } from './wintty.js';
+import { ATR_NONE } from './terminal.js';
+import { depth, find_hell, dunlevs_in_dungeon, ledger_no } from './dungeon.js';
+import { next_to_u, u_teleport_mon, level_tele } from './teleport.js';
+import { hold_another_object } from './wizcmds.js';
+import { getdir } from './cmd.js';
+import { spell_skilltype, spelleffects } from './spell.js';
+import { do_blinding_ray } from './apply.js';
+import { use_crystal_ball } from './detect.js';
+import { body_part, mbodypart, enlightenment } from './insight.js';
+import { canspotmon, map_invisible, shieldeff, newsym, Your, glyph_at } from './display.js';
+import { upstart } from './hacklib.js';
+import { rnz } from './rng.js';
+import { useup } from './invent.js';
+import { uncurse, weight, level_objects_at } from './mkobj.js';
+import { hcolor, mon_nam, Monnam } from './do_name.js';
+import { observe_object } from './o_init.js';
+import { make_stunned, make_confused, burn_away_slime, make_sick, make_slimed, make_blinded } from './potion.js';
+import { Inhell } from './mklev.js';
+import { otense, vtense, aobjnam } from './objnam.js';
+import { untrap, float_up, float_down, t_at } from './trap.js';
+import { migrate_mon } from './mon.js';
+import { couldsee } from './vision.js';
+import { cancel_monst, resist_async, probe_monster, flashburn } from './zap.js';
+import { throwit } from './dothrow.js';
+import { maybe_lvltport_feedback, goto_level } from './do.js';
+import { Blind, Hallucination, BInvis } from './youprop.js';
+import { u_wield_art } from './objects.js';
 import { ext_object_used } from './ext_events.js';
+
+/* C ref: artifact.c FATAL_DAMAGE_MODIFIER */
+const FATAL_DAMAGE_MODIFIER = 200;
+/* C ref: color.h NH_BLACK */
+const NH_BLACK_ART = "black";
 
 // C ref: artifact.h SPFX_*
 export const SPFX_NONE = 0x00000000;

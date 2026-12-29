@@ -2,20 +2,13 @@
 // and menu colorings (gm.menu_colorings: game.menu_colorings, a list of
 // { origstr, color, attr }, newest first)
 import { game } from './gstate.js';
-import {
-    NHW_MENU, PICK_ONE, PICK_ANY, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE,
-    MENU_ITEMFLAGS_SELECTED,
-} from './const.js';
-import {
-    CLR_BLACK, CLR_RED, CLR_GREEN, CLR_BROWN, CLR_BLUE, CLR_MAGENTA, CLR_CYAN,
-    CLR_GRAY, NO_COLOR, CLR_ORANGE, CLR_BRIGHT_GREEN, CLR_YELLOW,
-    CLR_BRIGHT_BLUE, CLR_BRIGHT_MAGENTA, CLR_BRIGHT_CYAN, CLR_WHITE,
-    ATR_NONE, ATR_BOLD, ATR_UNDERLINE, ATR_INVERSE,
-} from './terminal.js';
-import {
-    tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
-    tty_select_menu, tty_destroy_nhwindow,
-} from './wintty.js';
+import { NHW_MENU, PICK_ONE, PICK_ANY, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE,
+    MENU_ITEMFLAGS_SELECTED } from './const.js';
+import { CLR_BLACK, CLR_RED, CLR_GREEN, CLR_BROWN, CLR_BLUE, CLR_MAGENTA, CLR_CYAN, CLR_GRAY, NO_COLOR, CLR_ORANGE,
+    CLR_BRIGHT_GREEN, CLR_YELLOW, CLR_BRIGHT_BLUE, CLR_BRIGHT_MAGENTA, CLR_BRIGHT_CYAN, CLR_WHITE, ATR_NONE, ATR_BOLD,
+    ATR_UNDERLINE, ATR_INVERSE } from './terminal.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
+    tty_destroy_nhwindow } from './wintty.js';
 import { regex_match } from './posixregex.js';
 import { strncmpi } from './hacklib.js';
 

@@ -5,13 +5,10 @@
 // movemon() (mon.c/monmove.c), the once-per-turn and the
 // once-per-hero-took-time blocks are real.
 
-import { clear_splitobjs } from './mkobj.js';
-import { ugenocided, udeadinside } from './polyself.js';
-import { cmdq_clear_both } from './cmdq.js';
 import { game } from './gstate.js';
 import { you_were } from './were.js';
 import { fix_shop_damage } from './shk.js';
-import { livelog_printf, under_water } from './display.js';
+import { livelog_printf } from './display.js';
 import { LL_ACHIEVE } from './const.js';
 import { clear_bypasses } from './worn.js';
 import { rn2, rnd } from './rng.js';
@@ -19,18 +16,18 @@ import { mklev, u_on_upstairs } from './mklev.js';
 import { l_nhcore_init, nhcb_counts, nhcb_name } from './nhlua.js';
 import { NHCB_END_TURN } from './const.js';
 import { fumaroles, movebubbles } from './mkmaze.js';
-import { amulet, intervene } from './wizard.js';
+import { amulet } from './wizard.js';
 import { makewish } from './wizcmds.js';
 import { urgent_pline } from './display.js';
 import { tty_display_nhwindow } from './wintty.js';
 import { rhack, domove, enter_explore_mode } from './cmd.js';
-import { cliparound, docrt, cls, bot, timebot, flush_screen, pline, see_monsters } from './display.js';
+import { docrt, cls, bot, timebot, flush_screen, pline, see_monsters } from './display.js';
 import { see_objects, see_traps, swallowed } from './display.js';
 import { read_engr_at } from './engrave.js';
 import { encumber_msg, pickup } from './pickup.js';
 import { reset_justpicked } from './invent.js';
 import { vision_recalc, vision_reset, init_vision_globals } from './vision.js';
-import { mcalcmove, mcalcdistress, movemon, terrain_effects, see_nearby_monsters } from './mon.js';
+import { mcalcmove, mcalcdistress, movemon } from './mon.js';
 import { initrack, settrack } from './track.js';
 import { m_at, makemon, makemon_flush_msg } from './makemon.js';
 import { mnexto, tele, next_to_u } from './teleport.js';
@@ -68,6 +65,7 @@ import { rn1 } from './rng.js';
 import { S_EEL, PM_WIZARD } from './monsters.js';
 import { ACURR, exerchk } from './attrib.js';
 import { near_capacity, lookaround, end_running, nomul, monster_nearby,
+    check_special_room,
          runmode_delay_output } from './hack.js';
 import { nh_timeout, do_storms } from './timeout.js';
 import { dosounds } from './sounds.js';
@@ -75,14 +73,14 @@ import { gethungry, reset_eat, maybe_finished_meal, maybe_finished_meal_sync } f
 import { pline_deferred } from './display.js';
 import { age_spells } from './spell.js';
 import { u_wipe_engr } from './engrave.js';
-import { dosearch0, warnreveal, do_vicinity_map } from './detect.js';
+import { dosearch0, warnreveal } from './detect.js';
 import { set_uasmon, rehumanize, polyself } from './polyself.js';
 import { POLY_NOFLAGS } from './const.js';
 import { is_pool } from './makemon.js';
 import { HALF_PHDAM } from './const.js';
 import { M1_BREATHLESS } from './monsters.js';
 import { Norep } from './display.js';
-import { init_artifacts, mkot_trap_warn } from './artifact.js';
+import { init_artifacts } from './artifact.js';
 import { run_regions, any_visible_region } from './region.js';
 import { m_everyturn_effect } from './monmove.js';
 import { Blind, Hallucination } from './youprop.js';
@@ -93,7 +91,15 @@ import { pmname as pmname_am } from './do_name.js';
 import { strncmpi } from './hacklib.js';
 import { invault } from './vault.js';
 import { sink_into_lava as sink_into_lava_am } from './trap.js';
-import { check_special_room, pooleffects as pooleffects_am, overexert_hp } from './hack.js';
+import { pooleffects as pooleffects_am, overexert_hp } from './hack.js';
+import { clear_splitobjs } from './mkobj.js';
+import { ugenocided, udeadinside } from './polyself.js';
+import { cmdq_clear_both } from './cmdq.js';
+import { under_water, cliparound } from './display.js';
+import { intervene } from './wizard.js';
+import { terrain_effects, see_nearby_monsters } from './mon.js';
+import { do_vicinity_map } from './detect.js';
+import { mkot_trap_warn } from './artifact.js';
 import { ext_notify, has_listeners } from './ext_events.js';
 
 const MON_AT = (x, y) => !!m_at(x, y); /* C ref: display.h MON_AT() */

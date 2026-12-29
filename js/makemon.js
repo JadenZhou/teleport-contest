@@ -10,13 +10,11 @@
 // Not ported yet: newcham (shapechangers),
 // set_mimic_sym, rndghostname, worm tail segments.
 
-import { ART_EXCALIBUR, ART_DEMONBANE } from './artilist.js';
-import { onscary } from './monmove.js';
-import { fully_identify_obj } from './invent.js';
 import { shkname } from './shknam.js';
 import { sensemon, set_msg_xy, pline_mon } from './display.js';
 import { mhidden_description } from './pager.js';
 import { MHID_ARTICLE, MHID_ALTMON, In_sokoban, In_mines, In_quest, In_V_tower,
+    MON_OFF_MAP_BITS,
          Is_stronghold, Is_earthlevel, Is_rogue_level, In_endgame,
          Is_knox_level } from './const.js';
 import { db_under_typ } from './display.js';
@@ -52,7 +50,7 @@ import {
     W_NONPASSWALL, D_CLOSED, D_LOCKED, P_POLEARMS, P_SHORT_SWORD, P_SABER,
     ALTAR, COLNO, ROWNO, isok, ACCESSIBLE, IS_STWALL, IS_DOOR,
     W_ARM, I_SPECIAL, DB_UNDER, DB_ICE, DB_LAVA, DB_MOAT, ICE, STONE,
-    MON_OFF_MAP_BITS } from './const.js';
+} from './const.js';
 import {
     ROOMOFFSET, OBJ_AT, IS_WALL, SDOOR, SCORR, HWALL, TLCORNER, TRWALL, BLCORNER,
     TDWALL, CROSSWALL, TUWALL, M_AP_OBJECT, M_AP_FURNITURE,
@@ -104,7 +102,7 @@ import { noteleport_level } from './teleport.js';
 import { newcham_sync } from './mon.js';
 import { mpickobj, findgold } from './steal.js';
 import { add_to_minv, weight, add_to_container } from './mkobj.js';
-import { m_dowear, which_armor, mon_adjust_speed_sync, mon_set_minvis } from './worn.js';
+import { m_dowear, which_armor, mon_adjust_speed_sync } from './worn.js';
 import { def_monsyms } from './drawing.js';
 import { get_wormno, initworm, count_wsegs, place_worm_tail_randomly,
          wseg_mon_at } from './worm.js';
@@ -120,6 +118,10 @@ import { tamedog as tamedog_cm } from './dog.js';
 import { hard_helmet } from './do_wear.js';
 import { mon_aligntyp } from './priest.js';
 import { obfree } from './invent.js';
+import { ART_EXCALIBUR, ART_DEMONBANE } from './artilist.js';
+import { onscary } from './monmove.js';
+import { fully_identify_obj } from './invent.js';
+import { mon_set_minvis } from './worn.js';
 export {
     NO_MM_FLAGS, NO_MINVENT, MM_NOWAIT, MM_NOCOUNTBIRTH, MM_IGNOREWATER,
     MM_ADJACENTOK, MM_NONAME, MM_EDOG, MM_ASLEEP, MM_NOGRP, MM_MALE,

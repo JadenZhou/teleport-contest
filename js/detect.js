@@ -4,39 +4,30 @@
 // Ported so far: dosearch0() (not its feel_location()/unmap_invisible()
 // parts), mfind0(), warnreveal() and lock.c cvt_sdoor_to_door().
 
-import { is_cmap_furniture, def_char_is_furniture } from './pager.js';
-import { useup } from './invent.js';
-import { the } from './iactions.js';
-import { is_quest_artifact } from './questpgr.js';
-import { consume_obj_charge } from './apply.js';
-import { poly_gender } from './polyself.js';
-import { same_glyph, There, Your, You, pline_The, You_see, under_water, room_cmap_glyph } from './display.js';
-import { Clairvoyant, HConfusion, BlindedTimeout, HHallucination } from './youprop.js';
-import { PM_LONG_WORM_TAIL, DEF_MIMIC_DEF, DEF_MIMIC, MAXMCLASSES } from './monsters.js';
-import { see_monsters } from './display.js';
-import { spec_ability, SPFX_SEARCH } from './artifact.js';
 import { expels } from './mhitu.js';
-import { dmgtype_fromattack, hides_under, is_hider, resists_blnd } from './mondata.js';
-import { Monnam, hcolor } from './do_name.js';
+import { dmgtype_fromattack, hides_under, is_hider } from './mondata.js';
+import { Monnam } from './do_name.js';
 import { AD_DGST, AT_ENGL } from './monsters.js';
 import { feel_newsym, set_msg_xy, Norep } from './display.js';
 import { game } from './gstate.js';
 import { rnl } from './rng.js';
 import { pline, newsym, docrt, flush_screen, glyph_at, glyph_kind, show_glyph,
+    same_glyph, There, Your, You, pline_The, You_see, under_water, room_cmap_glyph, see_monsters,
          back_to_glyph, trap_to_glyph, covers_objects, xy_set_wall_state,
          cmap_to_glyph } from './display.js';
 import { cansee } from './vision.js';
 import { visible_region_at } from './region.js';
 import { getpos } from './getpos.js';
 import { COLNO, ROWNO, SVALL, TER_MAP, TER_TRP, TER_OBJ, TER_MON, TER_FULL,
-         HALLUC, STUNNED, CONFUSION, Is_waterlevel, M_AP_FURNITURE, IS_WALL, M_AP_TYPE, TER_DETECT, A_INT, TIMEOUT, KILLED_BY_AN, Never_mind } from './const.js';
+    M_AP_TYPE, TER_DETECT, A_INT, TIMEOUT, KILLED_BY_AN, Never_mind, PARKEDMONSTER,
+         HALLUC, STUNNED, CONFUSION, Is_waterlevel, M_AP_FURNITURE, IS_WALL } from './const.js';
 import { NO_COLOR, CLR_GRAY, ATR_INVERSE } from './terminal.js';
 import { recalc_block_point } from './vision.js';
-import { exercise, ACURR } from './attrib.js';
+import { exercise } from './attrib.js';
 import { map_background, map_object, map_trap } from './display.js';
 import { sobj_at } from './makemon.js';
 import { STONE, W_NONDIGGABLE, W_NONPASSWALL, Has_contents } from './const.js';
-import { BOULDER, SchroedingersBox, Is_box, CRYSTAL_BALL, MAXOCLASSES } from './objects.js';
+import { BOULDER, SchroedingersBox, Is_box } from './objects.js';
 import { m_at } from './makemon.js';
 import {
     canspotmon, sensemon, warning_of, map_invisible, glyph_is_invisible,
@@ -47,16 +38,17 @@ import {
     Hallucination as Hallucination_dt
 } from './youprop.js';
 
-import { tty_display_nhwindow, tty_display_map_nhwindow as tty_display_map_nhwindow_dt, tty_yn_function } from './wintty.js';
+import { tty_display_nhwindow, tty_display_map_nhwindow as tty_display_map_nhwindow_dt } from './wintty.js';
 import { seemimic } from './mon.js';
 import { y_monnam, a_monnam } from './do_name.js';
 import { cmd_safety_prevention } from './hack.js';
 import { S_EEL, M1_HIDE, M1_CONCEAL } from './monsters.js';
-import { t_at, STATUE_TRAP, trapname as trapname_ft, losehp, Maybe_Half_Phys } from './trap.js';
-import { an as an_ft, Tobjnam, xname } from './objnam.js';
+import { t_at, STATUE_TRAP, trapname as trapname_ft } from './trap.js';
+import { an as an_ft } from './objnam.js';
 import {
     A_WIS, SDOOR, SCORR, DOOR, CORR, WM_MASK, D_NODOOR, D_CLOSED, D_LOCKED,
-    BLINDED, isok, Is_rogue_level, PARKEDMONSTER } from './const.js';
+    BLINDED, isok, Is_rogue_level,
+} from './const.js';
 import { LENSES } from './objects.js';
 import { ARTICLE_YOUR as ARTICLE_YOUR_DT, ARTICLE_THE as ARTICLE_THE_DT,
          SUPPRESS_SADDLE as SUPPRESS_SADDLE_DT } from './const.js';
@@ -66,8 +58,9 @@ import {
 } from './display.js';
 import { rn2_on_display_rng as rn2_on_display_rng_dt } from './rng.js';
 import { mons as mons_dt, NUMMONS as NUMMONS_DT, PM_LONG_WORM as PM_LONG_WORM_DT,
+    PM_LONG_WORM_TAIL, DEF_MIMIC_DEF, DEF_MIMIC, MAXMCLASSES,
          S_WORM_TAIL as S_WORM_TAIL_DT } from './monsters.js';
-import { def_monsyms as def_monsyms_dt, def_char_to_objclass, def_char_to_monclass } from './drawing.js';
+import { def_monsyms as def_monsyms_dt } from './drawing.js';
 import { CLR_WHITE as CLR_WHITE_DT } from './terminal.js';
 import { DETECT_MONSTERS as DETECT_MONSTERS_DT,
          I_SPECIAL as I_SPECIAL_DT } from './const.js';
@@ -76,12 +69,12 @@ import { magic_map_background, flash_glyph_at, mon_to_glyph, GLYPH_INVISIBLE,
 import { rn2, rnd, rn2_fnptr } from './rng.js';
 import { unblock_point, do_clear_area_async } from './vision.js';
 import { engr_at } from './engrave.js';
-import { room_discovered, depth } from './dungeon.js';
+import { room_discovered } from './dungeon.js';
 import { closed_door as closed_door_dt } from './makemon.js';
 import { find_drawbridge as find_drawbridge_dt } from './zap.js';
 import { open_drawbridge } from './dbridge.js';
 import { get_obj_location as get_obj_location_dt } from './shk.js';
-import { observe_object as observe_object_dt, makeknown } from './o_init.js';
+import { observe_object as observe_object_dt } from './o_init.js';
 import { money_cnt as money_cnt_dt } from './u_init.js';
 import { hidden_gold as hidden_gold_dt, currency as currency_dt } from './insight.js';
 import { x_monnam as x_monnam_dt } from './do_name.js';
@@ -98,6 +91,7 @@ import { IS_FURNITURE, ROOMOFFSET, D_TRAPPED as D_TRAPPED_DT, D_ISOPEN as D_ISOP
          BEAR_TRAP as BEAR_TRAP_DT } from './const.js';
 import { TRAPPED_DOOR, TRAPPED_CHEST } from './trap.js';
 import { GOLD_PIECE as GOLD_PIECE_DT, CHEST as CHEST_DT, COIN_CLASS as COIN_CLASS_DT,
+    CRYSTAL_BALL, MAXOCLASSES,
          GOLD as GOLD_MAT_DT, NUM_OBJECTS as NUM_OBJECTS_DT,
          FIRST_OBJECT as FIRST_OBJECT_DT } from './objects.js';
 import { PM_GOLD_GOLEM as PM_GOLD_GOLEM_DT } from './monsters.js';
@@ -108,7 +102,7 @@ import { objects as objects_dt, POTION_CLASS as POTION_CLASS_DT,
 import { CONFUSION as CONFUSION_DT,
          NOSE as NOSE_DT, A_WIS as A_WIS_DT, TER_DETECT as TER_DETECT_DT } from './const.js';
 import { body_part as body_part_dt } from './insight.js';
-import { strange_feeling as strange_feeling_dt, make_confused, make_blinded, make_hallucinated } from './potion.js';
+import { strange_feeling as strange_feeling_dt } from './potion.js';
 import { openholdingtrap, openfallingtrap, activate_statue_trap } from './trap.js';
 import { impossible } from './hack.js';
 import { nomul } from './hack.js';
@@ -122,6 +116,25 @@ import { PM_TENGU as PM_TENGU_DT } from './monsters.js';
 import { level_objects_at } from './mkobj.js';
 import { findgold } from './steal.js';
 import { detect_wsegs } from './worm.js';
+import { is_cmap_furniture, def_char_is_furniture } from './pager.js';
+import { useup } from './invent.js';
+import { the } from './iactions.js';
+import { is_quest_artifact } from './questpgr.js';
+import { consume_obj_charge } from './apply.js';
+import { poly_gender } from './polyself.js';
+import { Clairvoyant, HConfusion, BlindedTimeout, HHallucination } from './youprop.js';
+import { spec_ability, SPFX_SEARCH } from './artifact.js';
+import { resists_blnd } from './mondata.js';
+import { hcolor } from './do_name.js';
+import { ACURR } from './attrib.js';
+import { tty_yn_function } from './wintty.js';
+import { losehp, Maybe_Half_Phys } from './trap.js';
+import { Tobjnam, xname } from './objnam.js';
+import { def_char_to_objclass, def_char_to_monclass } from './drawing.js';
+import { depth } from './dungeon.js';
+import { makeknown } from './o_init.js';
+import { make_confused, make_blinded, make_hallucinated } from './potion.js';
+
 
 // C ref: lock.c cvt_sdoor_to_door()
 export function cvt_sdoor_to_door(lev) {

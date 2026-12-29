@@ -18,17 +18,18 @@
 // The tables of livesnap_fields.js are read with fromWire() here and with
 // toWire() in livesnap_export.js, whose functions these mirror.
 
+import * as F from './livesnap_fields.js';
 import { restore_bindings } from './cmd.js';
 import { get_lua_version } from './mdlib.js';
 import { NO_COLOR } from './terminal.js';
-import { Is_rogue_level, PRIMARYSET, ROGUESET } from './const.js';
+import { Is_rogue_level, PRIMARYSET, ROGUESET, WRITING, FREEING, REST_LEVELS, NHCORE_ENTER_TUTORIAL,
+    NHCORE_LEAVE_TUTORIAL, COLNO, ROWNO, MAXNROFROOMS, MAX_NUM_WORMS, FCSIZ, I_SPECIAL, MV_KNOWS_EGG, TIMER_LEVEL,
+    TIMER_OBJECT, LS_OBJECT, LS_MONSTER, VISITED, LFILE_EXISTS, M_AP_F_DKNOWN, MON_OFF_MAP_BITS, REG_HERO_INSIDE,
+    REG_NOT_HEROS } from './const.js';
 import { game } from './gstate.js';
 import { GameMap } from './game.js';
 import { mons, G_NOCORPSE } from './monsters.js';
 import { objects, NUM_OBJECTS, LEASH, SADDLE } from './objects.js';
-import { WRITING, FREEING, REST_LEVELS, NHCORE_ENTER_TUTORIAL, NHCORE_LEAVE_TUTORIAL, COLNO, ROWNO, MAXNROFROOMS,
-         MAX_NUM_WORMS, FCSIZ, I_SPECIAL, MV_KNOWS_EGG, TIMER_LEVEL, TIMER_OBJECT, LS_OBJECT, LS_MONSTER, VISITED,
-         LFILE_EXISTS, M_AP_F_DKNOWN, MON_OFF_MAP_BITS, REG_HERO_INSIDE, REG_NOT_HEROS } from './const.js';
 import { place_monster } from './makemon.js';
 import { place_wsegs } from './worm.js';
 import { create_region, INSIDE_GAS_CLOUD, EXPIRE_GAS_CLOUD } from './region.js';
@@ -51,7 +52,6 @@ import { MODULES } from './livesnap_schema.js';
 import { CALLBACKS, modules } from './livesnap_export.js';
 import { restore_extensions, rebuild_reflections } from './ext_host.js';
 import { level_key } from './ext_events.js';
-import * as F from './livesnap_fields.js';
 import { link, fromWire, idNumber } from './livesnap_fields.js';
 import { state_from_wire } from './livesnap_objects.js';
 import { cell_from_wire, shopDamage, FAKE_CORRIDOR } from './livesnap_map.js';

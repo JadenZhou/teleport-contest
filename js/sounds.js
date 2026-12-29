@@ -5,24 +5,15 @@
 // morgue_mon_sound(), zoo_mon_sound(), temple_priest_sound(), oracle_sound(),
 // dosounds(); domonnoise() except the cases its default: stop lists.
 
-import { Death_quote } from './tribute.js';
-import { doconsult } from './rumors.js';
-import { mplayer_talk } from './mplayer.js';
-import { carrying } from './invent.js';
-import { cursed } from './do_wear.js';
-import { glyph_is_statue } from './pager.js';
-import { which_armor } from './worn.js';
-import { HAIR, NECK, HEAD, BOLT_LIM, IRONBARS, nothing_happens, W_ARMH, next2u } from './const.js';
-import { carnivorous, herbivorous, humanoid, haseyes, perceives, monsndx } from './mondata.js';
 import { DEADMONSTER } from './mon.js';
 import { g_at, vault_occupied, findgd } from './vault.js';
 import { helpless } from './monmove.js';
 import { game } from './gstate.js';
-import { rn2, ROLL_FROM, rn1 } from './rng.js';
-import { canseemon, verbalize, You_hear, You, pline_The, glyph_at, glyph_is_invisible } from './display.js';
-import { vtense, helm_simple_name, genus } from './objnam.js';
+import { rn2, ROLL_FROM } from './rng.js';
+import { canseemon, verbalize, You_hear } from './display.js';
+import { vtense } from './objnam.js';
 import { wake_nearto } from './mon.js';
-import { tended_shop, noisy_shop, shop_object, price_quote, shk_chat } from './shk.js';
+import { tended_shop, noisy_shop } from './shk.js';
 import { nomul } from './hack.js';
 import { pline } from './display.js';
 import {
@@ -33,31 +24,33 @@ import {
     ECMD_TIME, ECMD_CANCEL, PLNMSG_GROWL,
 } from './const.js';
 import { M1_ANIMAL, M2_LORD, M2_PRINCE, M2_MERC, S_ANT, PM_ORACLE,
+    MS_RIDER,
          mons, M1_HUMANOID, PM_GECKO, PM_DINGO, PM_RAVEN, PM_DEATH,
          MS_SILENT, MS_BARK, MS_MEW, MS_ROAR, MS_BELLOW, MS_GROWL, MS_SQEEK,
          MS_SQAWK, MS_CHIRP, MS_HISS, MS_BUZZ, MS_GRUNT, MS_NEIGH, MS_MOO,
          MS_WAIL, MS_GURGLE, MS_BURBLE, MS_ANIMAL, MS_LAUGH, MS_MUMBLE,
          MS_IMITATE, MS_ORC, MS_LEADER, MS_NEMESIS, MS_GUARDIAN, MS_SELL,
-         MS_GROAN, MS_RIDER } from './monsters.js';
+         MS_GROAN } from './monsters.js';
 import { quest_chat } from './quest.js';
-import { GOLD_PIECE, STATUE, SPE_NOVEL } from './objects.js';
+import { GOLD_PIECE, STATUE } from './objects.js';
 import { canspotmon, vobj_at, map_invisible } from './display.js';
-import { m_at, accessible } from './makemon.js';
-import { Monnam, mon_nam, rndmonnam, noveltitle } from './do_name.js';
+import { m_at } from './makemon.js';
+import { Monnam, mon_nam, rndmonnam } from './do_name.js';
 import { night } from './calendar.js';
 import * as MM from './monsters.js';
-import { p_coaligned, priest_talk } from './priest.js';
+import { p_coaligned } from './priest.js';
 import { inhistemple, temple_occupied } from './priest.js';
 import { halu_gname } from './pray.js';
 import { letter } from './hacklib.js';
-import { cansee as cansee_tp, couldsee } from './vision.js';
+import { cansee as cansee_tp } from './vision.js';
 import { EPRI } from './const.js';
 import { getdir } from './cmd.js';
 import { is_flyer, is_undead, is_vampshifter, same_race, is_animal,
+    carnivorous, herbivorous, humanoid, haseyes, perceives, monsndx,
          is_mercenary, is_silent, is_lord, is_prince } from './mondata.js';
-import { Blind, Strangled, Hallucination, Deaf, Unaware, Conflict, Invis } from './youprop.js';
+import { Blind, Strangled, Hallucination, Deaf, Unaware } from './youprop.js';
 import { S_NYMPH as S_NYMPH_SN } from './monsters.js';
-import { could_seduce as could_seduce_sn, doseduce as doseduce_sn, mhis } from './mhitu.js';
+import { could_seduce as could_seduce_sn, doseduce as doseduce_sn } from './mhitu.js';
 import { M1_HUMANOID as M1_HUMANOID_SN } from './monsters.js';
 import { mhis as mhis_sn } from './mhitu.js';
 import { In_endgame as In_endgame_sn, Role_if as Role_if_sn } from './const.js';
@@ -73,11 +66,31 @@ import { money_cnt as money_cnt_sn } from './u_init.js';
 import { aggravate as aggravate_sn } from './potion.js';
 import { You as You_sn } from './display.js';
 import { midnight as midnight_sn } from './calendar.js';
-import { body_part as body_part_sn, currency } from './insight.js';
+import { body_part as body_part_sn } from './insight.js';
 import { an as an_sn } from './objnam.js';
 import { pmname as pmname_sn } from './do_name.js';
 import { Upolyd as Upolyd_sn, BLOOD as BLOOD_SN, FEMALE as FEMALE_SN, MALE as MALE_SN } from './const.js';
 import { poly_gender } from './polyself.js';
+import { Death_quote } from './tribute.js';
+import { doconsult } from './rumors.js';
+import { mplayer_talk } from './mplayer.js';
+import { carrying } from './invent.js';
+import { cursed } from './do_wear.js';
+import { glyph_is_statue } from './pager.js';
+import { which_armor } from './worn.js';
+import { HAIR, NECK, HEAD, BOLT_LIM, IRONBARS, nothing_happens, W_ARMH, next2u } from './const.js';
+import { rn1 } from './rng.js';
+import { You, pline_The, glyph_at, glyph_is_invisible } from './display.js';
+import { helm_simple_name, genus } from './objnam.js';
+import { shop_object, price_quote, shk_chat } from './shk.js';
+import { SPE_NOVEL } from './objects.js';
+import { accessible } from './makemon.js';
+import { noveltitle } from './do_name.js';
+import { priest_talk } from './priest.js';
+import { couldsee } from './vision.js';
+import { Conflict, Invis } from './youprop.js';
+import { mhis } from './mhitu.js';
+import { currency } from './insight.js';
 import { ext_takes, monster_view } from './ext_events.js';
 
 /* C ref: mondata.h predicates */

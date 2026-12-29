@@ -6,10 +6,8 @@
 // generic timer queue (start_timer() ... relink_timers()) and the egg and
 // figurine timer attachment.
 
-import { stuck_in_wall } from './pray.js';
-import { PLNMSG_OK_DONT_DIE, PLNMSG_ONE_ITEM_HERE } from './const.js';
 import { is_flyer, nolimbs, cantvomit } from './mondata.js';
-import { vobj_at, verbalize, urgent_pline, You_feel } from './display.js';
+import { vobj_at, verbalize, urgent_pline } from './display.js';
 import { inv_weight } from './hack.js';
 import { wake_nearby } from './mon.js';
 import { is_ice } from './dig.js';
@@ -24,6 +22,7 @@ import * as P from './const.js';
 import { rnd } from './rng.js';
 import { MAX_EGG_HATCH_TIME } from './const.js';
 import { TIMER_NONE, TIMER_LEVEL, TIMER_GLOBAL, TIMER_OBJECT, TIMER_MONSTER,
+    PLNMSG_OK_DONT_DIE, PLNMSG_ONE_ITEM_HERE,
          NUM_TIMER_KINDS, ROT_ORGANIC, ROT_CORPSE, REVIVE_MON, ZOMBIFY_MON,
          BURN_OBJECT, HATCH_EGG, FIG_TRANSFORM, SHRINK_GLOB, MELT_ICE_AWAY,
          NUM_TIME_FUNCS, RANGE_LEVEL, RANGE_GLOBAL, COUNTING, WRITING, FREEING,
@@ -64,7 +63,8 @@ import { set_itimeout, make_confused, make_stunned, make_blinded, make_deaf,
 import {
     Fire_resistance, Stunned, Confusion, Blind, Halluc_resistance, Hallucination, Deaf,
     See_invisible, Invis, HWwalking, EWwalking, Breathless, Protection_from_shape_changers,
-    Acid_resistance, Stone_resistance, Unaware, Displaced, Warn_of_mon, Passes_walls, Poison_resistance } from './youprop.js';
+    Acid_resistance, Stone_resistance, Unaware, Displaced, Warn_of_mon
+} from './youprop.js';
 import { Role_if } from './const.js';
 
 /* C ref: youprop.h -- (H* || E*) for the timeout cases; Blind */
@@ -129,6 +129,7 @@ import { Your } from './display.js';
 import { deferred_decor } from './pickup.js';
 /* slimed_to_death() */
 import { polymon as polymon_st } from './polyself.js';
+import { emits_light as emits_light_st } from './mondata.js';
 import { Upolyd as Upolyd_st } from './const.js';
 import { LS_MONSTER as LS_MONSTER_ST, TURNED_SLIME as TURNED_SLIME_ST,
          GENOCIDED as GENOCIDED_ST,
@@ -151,6 +152,13 @@ import { container_weight as container_weight_he } from './mkobj.js';
 import { arti_light_radius } from './light.js';
 import { find_ac } from './u_init.js';
 import { Norep } from './display.js';
+import { stuck_in_wall } from './pray.js';
+import { You_feel } from './display.js';
+import { Passes_walls, Poison_resistance } from './youprop.js';
+
+/* C ref: youprop.h -- (H* || E*) for the timeout cases; Blind */
+/* slimed_to_death() */
+/* hatch_egg() */
 
 // C ref: timeout.c propertynames[]
 /* used by wizard mode #timeout and #wizintrinsic; order by 'interest'

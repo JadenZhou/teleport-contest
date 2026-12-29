@@ -5,25 +5,22 @@
 // nemesis_speaks, nemesis_stinks, chat_with_guardian, prisoner_speaks,
 // quest_chat, quest_talk, quest_stat_check.
 
-import { deltrap } from './trap.js';
-import { AMULET_OF_YENDOR, FAKE_AMULET_OF_YENDOR } from './objects.js';
-import { the } from './iactions.js';
-import { xname } from './objnam.js';
 import { helpless } from './monmove.js';
 import { impossible } from './hack.js';
 import { game } from './gstate.js';
 import { livelog_printf, verbalize } from './display.js';
-import { LL_ACHIEVE, Is_qstart, MAGIC_PORTAL } from './const.js';
+import { LL_ACHIEVE, Is_qstart } from './const.js';
 import { noit_mon_nam } from './do_name.js';
 import { rn2 } from './rng.js';
 import { A_ORIGINAL, A_CURRENT, A_WIS, OBJ_FLOOR, OBJ_MINVENT, OBJ_BURIED,
+    MAGIC_PORTAL,
          UTOTYPE_NONE, UTOTYPE_PORTAL, UTOTYPE_RMPORTAL,
          STRAT_WAITMASK } from './const.js';
 import { mons, PM_PRISONER, MS_NEMESIS, MS_GUARDIAN, MS_DJINNI }
     from './monsters.js';
 import * as O from './objects.js';
 import { pline, You, canseemon } from './display.js';
-import { on_level, Is_special, dungeon_branch, remdun_mapseen } from './dungeon.js';
+import { on_level, Is_special, dungeon_branch } from './dungeon.js';
 import { qt_pager, com_pager, is_quest_artifact, find_quest_artifact }
     from './questpgr.js';
 import { align_str } from './insight.js';
@@ -36,8 +33,14 @@ import { carrying, fully_identify_obj } from './invent.js';
 import { create_gas_cloud } from './region.js';
 import { Monnam, mon_nam } from './do_name.js';
 import { setmangry, monnear } from './mon.js';
-import { Hallucination, Deaf } from './youprop.js';
+import { Hallucination } from './youprop.js';
 import { angry_guards } from './mon.js';
+import { deltrap } from './trap.js';
+import { AMULET_OF_YENDOR, FAKE_AMULET_OF_YENDOR } from './objects.js';
+import { the } from './iactions.js';
+import { xname } from './objnam.js';
+import { remdun_mapseen } from './dungeon.js';
+import { Deaf } from './youprop.js';
 
 // C ref: you.h MIN_QUEST_ALIGN, MIN_QUEST_LEVEL
 const MIN_QUEST_ALIGN = 20; /* at least "fervent" */

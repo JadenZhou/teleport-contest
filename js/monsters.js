@@ -15,15 +15,13 @@
 // fills it from mons_init[], and role_init() adjusts the quest monsters.
 
 import {
-    CLR_BLACK, CLR_BLUE, CLR_BRIGHT_BLUE, CLR_BRIGHT_GREEN,
-    CLR_BRIGHT_MAGENTA, CLR_BROWN, CLR_CYAN, CLR_GRAY, CLR_GREEN,
-    CLR_MAGENTA, CLR_ORANGE, CLR_RED, CLR_WHITE, CLR_YELLOW,
-} from './terminal.js';
-import {
-    A_NONE, DRAGON_SILVER, HI_DOMESTIC, HI_GOLD, HI_LEATHER, HI_LORD, HI_METAL,
-    HI_OVERLORD, HI_PAPER, HI_WOOD, HI_ZAP, NON_PM, WT_BABY_DRAGON,
+    A_NONE,     NON_PM, WT_BABY_DRAGON,
     WT_DRAGON, WT_ELF, WT_ETHEREAL, WT_HUMAN, WT_JELLY, WT_NYMPH,
 } from './const.js';
+import { CLR_BLACK, CLR_BLUE, CLR_BRIGHT_BLUE, CLR_BRIGHT_GREEN, CLR_BRIGHT_MAGENTA, CLR_BROWN, CLR_CYAN, CLR_GRAY,
+    CLR_GREEN, CLR_MAGENTA, CLR_ORANGE, CLR_RED, CLR_WHITE, CLR_YELLOW } from './terminal.js';
+import { DRAGON_SILVER, HI_DOMESTIC, HI_GOLD, HI_LEATHER, HI_LORD, HI_METAL, HI_OVERLORD, HI_PAPER, HI_WOOD,
+    HI_ZAP } from './const.js';
 
 // ---------------------------------------------------------------------------
 // defsym.h: MONSYM(idx, ch, basename, sym, desc) with MONSYMS_S_ENUM

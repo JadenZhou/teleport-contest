@@ -1,6 +1,54 @@
 // sit.js — the #sit command (M-s).
 // C ref: sit.c dosit()
 
+import { game } from './gstate.js';
+import { pline, You, There, Your, You_cant, pline_The, vobj_at } from './display.js';
+import { mon_nam, Monnam } from './do_name.js';
+import { mhis } from './mhitu.js';
+import { t_at, dotrap } from './trap.js';
+import { can_reach_floor, sticks, uteetering_at_seen_pit,
+         uescaped_shaft } from './engrave.js';
+import { is_pool, is_lava } from './makemon.js';
+import { is_ice } from './dig.js';
+import { the, surface } from './iactions.js';
+import { xname } from './objnam.js';
+import { OBJ_AT, IS_SINK, IS_ALTAR, IS_GRAVE, IS_THRONE, Is_waterlevel,
+    A_WIS, TT_BEARTRAP, FOOT, TT_PIT, SPIKED_PIT, KILLED_BY, A_STR, TT_WEB, TT_INFLOOR, TT_BURIEDBALL, ROOM,
+    In_V_tower, Never_mind, A_MAX, KILLED_BY_AN, A_CON, SICK_ALL, NO_MM_FLAGS, Luck, INTRINSIC, TIMEOUT, EYE, HEAD,
+    SEE_INVIS, FROMOUTSIDE, UTOTYPE_NONE, CONFUSION, POLY_NOFLAGS,
+         STAIRS, LADDER, FOUNTAIN, DRAWBRIDGE_DOWN, TT_LAVA, VIASITTING,
+         LEVITATION, FLYING, COLD_RES, ECMD_OK, ECMD_TIME } from './const.js';
+import { objects, CLOTH, COIN_CLASS, LARGE_BOX, CHEST, TOWEL, CORPSE,
+    SPE_REMOVE_CURSE, SPBOOK_CLASS, EGG,
+         CREAM_PIE, Is_box, u_wield_art } from './objects.js';
+import { mons, S_DRAGON, S_EEL, M1_HIDE, M1_HUMANOID, M1_SLITHY, M1_AMORPHOUS,
+    PM_GIANT_EEL, PM_ELECTRIC_EEL,
+         M1_OVIPAROUS, M1_SWIM, PM_TRAPPER, PM_GREMLIN } from './monsters.js';
+import { curse_async, unbless } from './mkobj.js';
+import { spec_ability, SPFX_INTEL } from './artifact.js';
+import { ART_MAGICBANE } from './artilist.js';
+import { Tobjnam, Yobjnam2 } from './objnam.js';
+import { hcolor } from './do_name.js';
+import { which_armor } from './worn.js';
+import { rn2, rnd } from './rng.js';
+import { ANTIMAGIC, HALF_SPDAM, W_SADDLE } from './const.js';
+import * as C from './const.js';
+import { You_feel, see_monsters, newsym } from './display.js';
+import { set_mimic_blocking } from './potion.js';
+import {
+    Cold_resistance, Antimagic, Blind, Hallucination, Levitation, Flying, Half_spell_damage
+} from './youprop.js';
+import { money_cnt } from './u_init.js';
+import { useupf } from './invent.js';
+import { hliquid, split_mon } from './potion.js';
+import { dryup } from './fountain.js';
+import { water_damage } from './trap.js';
+import { WATER_WALKING_BOOTS } from './objects.js';
+import { Deaf } from './youprop.js';
+import { humanoid, slithy, amorphous, is_hider,
+    likes_lava, eyecount, is_prince, is_vampire,
+         is_swimmer } from './mondata.js';
+import { shieldeff } from './display.js';
 import { exercise, adjattrib, change_luck } from './attrib.js';
 import { body_part } from './insight.js';
 import { altar_wrath } from './pray.js';
@@ -19,47 +67,16 @@ import { msummon } from './minion.js';
 import { polyself, egg_type_from_parent } from './polyself.js';
 import { observe_object } from './o_init.js';
 import { morehungry } from './eat.js';
-import { game } from './gstate.js';
-import { pline, You, There, Your, You_cant, pline_The, vobj_at, map_background, newsym_force, verbalize } from './display.js';
-import { mon_nam, Monnam } from './do_name.js';
-import { mhis } from './mhitu.js';
-import { t_at, dotrap, losehp, heal_legs } from './trap.js';
-import { can_reach_floor, sticks, uteetering_at_seen_pit,
-         uescaped_shaft } from './engrave.js';
-import { is_pool, is_lava, makemon, makemon_flush_msg } from './makemon.js';
-import { is_ice } from './dig.js';
-import { the, surface } from './iactions.js';
-import { xname, makeplural, vtense } from './objnam.js';
-import { OBJ_AT, IS_SINK, IS_ALTAR, IS_GRAVE, IS_THRONE, Is_waterlevel,
-         STAIRS, LADDER, FOUNTAIN, DRAWBRIDGE_DOWN, TT_LAVA, VIASITTING,
-         LEVITATION, FLYING, COLD_RES, ECMD_OK, ECMD_TIME, A_WIS, TT_BEARTRAP, FOOT, TT_PIT, SPIKED_PIT, KILLED_BY, A_STR, TT_WEB, TT_INFLOOR, TT_BURIEDBALL, ROOM, In_V_tower, Never_mind, A_MAX, KILLED_BY_AN, A_CON, SICK_ALL, NO_MM_FLAGS, Luck, INTRINSIC, TIMEOUT, EYE, HEAD, SEE_INVIS, FROMOUTSIDE, UTOTYPE_NONE, CONFUSION, POLY_NOFLAGS } from './const.js';
-import { objects, CLOTH, COIN_CLASS, LARGE_BOX, CHEST, TOWEL, CORPSE,
-         CREAM_PIE, Is_box, u_wield_art, SPE_REMOVE_CURSE, SPBOOK_CLASS, EGG } from './objects.js';
-import { mons, S_DRAGON, S_EEL, M1_HIDE, M1_HUMANOID, M1_SLITHY, M1_AMORPHOUS,
-         M1_OVIPAROUS, M1_SWIM, PM_TRAPPER, PM_GREMLIN, PM_GIANT_EEL, PM_ELECTRIC_EEL } from './monsters.js';
-import { curse_async, unbless, mksobj, weight, set_corpsenm } from './mkobj.js';
-import { spec_ability, SPFX_INTEL } from './artifact.js';
-import { ART_MAGICBANE } from './artilist.js';
-import { Tobjnam, Yobjnam2 } from './objnam.js';
-import { hcolor } from './do_name.js';
-import { which_armor } from './worn.js';
-import { rn2, rnd, rn1, d } from './rng.js';
-import { ANTIMAGIC, HALF_SPDAM, W_SADDLE } from './const.js';
-import * as C from './const.js';
-import { You_feel, see_monsters, newsym } from './display.js';
-import { set_mimic_blocking, burn_away_slime, make_blinded, make_sick, make_confused, aggravate, make_glib } from './potion.js';
-import {
-    Cold_resistance, Antimagic, Blind, Hallucination, Levitation, Flying, Half_spell_damage, Half_physical_damage, Slimed, Fire_resistance, Shock_resistance, BlindedTimeout, HSee_invisible, HConfusion, uprop, Drain_resistance, Acid_resistance } from './youprop.js';
-import { money_cnt } from './u_init.js';
-import { useupf, delobj, identify_pack, stackobj } from './invent.js';
-import { hliquid, split_mon } from './potion.js';
-import { dryup } from './fountain.js';
-import { water_damage } from './trap.js';
-import { WATER_WALKING_BOOTS } from './objects.js';
-import { Deaf } from './youprop.js';
-import { humanoid, slithy, amorphous, is_hider,
-         is_swimmer, likes_lava, eyecount, is_prince, is_vampire } from './mondata.js';
-import { shieldeff } from './display.js';
+import { map_background, newsym_force, verbalize } from './display.js';
+import { losehp, heal_legs } from './trap.js';
+import { makemon, makemon_flush_msg } from './makemon.js';
+import { makeplural, vtense } from './objnam.js';
+import { mksobj, weight, set_corpsenm } from './mkobj.js';
+import { rn1, d } from './rng.js';
+import { burn_away_slime, make_blinded, make_sick, make_confused, aggravate, make_glib } from './potion.js';
+import { Half_physical_damage, Slimed, Fire_resistance, Shock_resistance, BlindedTimeout, HSee_invisible, HConfusion,
+    uprop, Drain_resistance, Acid_resistance } from './youprop.js';
+import { delobj, identify_pack, stackobj } from './invent.js';
 
 /* C ref: mondata.h macros used here */
 const lays_eggs = (ptr) => (ptr.mflags1 & M1_OVIPAROUS) !== 0;

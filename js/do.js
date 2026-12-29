@@ -7,22 +7,11 @@
 // messages.  Portal/falling arrival and returning to a saved level are not
 // ported yet.
 
-import { reset_hostility } from './priest.js';
-import { create_mplayers } from './mplayer.js';
-import { gain_guardian_angel } from './minion.js';
-import { costly_alteration, pudding_merge_message, obj_meld, level_objects_at } from './mkobj.js';
-import { dismount_steed } from './steed.js';
-import { DISMOUNT_FELL, COST_DEGRD, TELEDS_NO_FLAGS, COLNO, ROWNO, SINK, FOUNTAIN, F_LOOTED, THRONE, T_LOOTED, ALTAR, AM_NONE, Align2amask, ACH_ASTR } from './const.js';
-import { buried_ball_to_punishment, add_to_buried } from './dig.js';
-import { fill_pit } from './muse.js';
-import { switch_terrain, pooleffects } from './hack.js';
-import { TT_BURIEDBALL } from './const.js';
-import { On_W_tower_level, find_hell } from './dungeon.js';
 import { sellobj_state } from './pickup.js';
 import { u_safe_from_fatal_corpse, st_all } from './pickup.js';
 import { paranoid_ynq } from './cmd.js';
 import { BUFSZ } from './const.js';
-import { obj_pmname, yname } from './objnam.js';
+import { obj_pmname } from './objnam.js';
 import { SELL_NORMAL, SELL_DELIBERATE, is_hole, is_pit } from './const.js';
 import { game } from './gstate.js';
 import { fix_shop_damage } from './shk.js';
@@ -31,24 +20,26 @@ import { LL_ACHIEVE, LL_DEBUG, LL_CONDUCT } from './const.js';
 import { describe_level } from './botl.js';
 import { container_impact_dmg, obj_delivery, drop_to } from './dokick.js';
 import { MIGR_NOWHERE, MIGR_RANDOM, MIGR_STAIRS_UP, MIGR_LADDER_UP, MIGR_SSTAIRS,
+    DISMOUNT_FELL, COST_DEGRD, TELEDS_NO_FLAGS, COLNO, ROWNO, SINK, FOUNTAIN, F_LOOTED, THRONE, T_LOOTED, ALTAR,
+    AM_NONE, Align2amask, ACH_ASTR, TT_BURIEDBALL, ALL_FINISHED,
          TRAPDOOR, CXN_PFX_THE, OBJ_AT } from './const.js';
 import { Tobjnam, otense, corpse_xname, an } from './objnam.js';
 import { is_unpaid } from './shk.js';
 import { maybe_unhide_at, m_into_limbo } from './mon.js';
 import { remove_worn_item } from './steal.js';
 import { breaktest, hitfloor } from './dothrow.js';
-import { finesse_ahriman, artifact_has_invprop, sting_done } from './artifact.js';
-import { float_down, clamp_hole_destination, deltrap } from './trap.js';
+import { finesse_ahriman } from './artifact.js';
+import { float_down } from './trap.js';
 import { W_ART, W_ARTI, I_SPECIAL } from './const.js';
 import { change_luck } from './attrib.js';
 import { obj_extract_self, add_to_migration, obj_nexto_xy } from './mkobj.js';
-import { obfree, delobj, useup } from './invent.js';
+import { obfree } from './invent.js';
 import { discard_minvent } from './steal.js';
 import { emits_light, digests } from './mondata.js';
 import { del_light_source } from './light.js';
 import { monst_to_any } from './timeout.js';
 import { LS_MONSTER } from './const.js';
-import { LOW_PM as LOW_PM_do, NUMMONS as NUMMONS_do, MZ_HUGE } from './monsters.js';
+import { LOW_PM as LOW_PM_do, NUMMONS as NUMMONS_do } from './monsters.js';
 import {
     pline, pline_The, docrt, flush_screen
 } from './display.js';
@@ -71,6 +62,7 @@ import * as O from './objects.js';
 import { mpickobj as mpickobj_do } from './steal.js';
 import { touch_petrifies as touch_petrifies_do } from './mondata.js';
 import { mons as mons_do, PM_WRAITH as PM_WRAITH_do, PM_NURSE as PM_NURSE_do,
+    MZ_HUGE,
          PM_GREEN_SLIME as PM_GREEN_SLIME_do } from './monsters.js';
 import { polyfood as polyfood_do, newcham as newcham_do, healmon as healmon_do } from './mon.js';
 import { NC_SHOW_MSG as NC_SHOW_MSG_do, NO_NC_FLAGS as NO_NC_FLAGS_do } from './const.js';
@@ -81,11 +73,11 @@ import { is_pool, is_lava } from './makemon.js';
 import { t_at, set_utrap, seetrap, lava_damage, climb_pit } from './trap.js';
 import { minstapetrify } from './trap.js';
 import { cansee } from './vision.js';
-import { distu, plur } from './hacklib.js';
+import { distu } from './hacklib.js';
 import { passes_walls, throws_rocks, is_whirly, is_vampshifter } from './mondata.js';
 import { dmgval } from './weapon.js';
 import { canspotmon } from './display.js';
-import { Monnam, rndmonnam } from './do_name.js';
+import { Monnam } from './do_name.js';
 import { nonliving } from './makemon.js';
 import { hmon } from './uhitm.js';
 import { HMON_THROWN, NO_KILLER_PREFIX } from './const.js';
@@ -110,7 +102,7 @@ import { LFILE_EXISTS, VISITED, WRITING, FREEING } from './const.js';
 import { m_at } from './makemon.js';
 import { mklev, place_lregion } from './mklev.js';
 import { tutorial, nhl_done } from './nhlua.js';
-import { fumaroles, movebubbles, set_levltyp } from './mkmaze.js';
+import { fumaroles, movebubbles } from './mkmaze.js';
 import { resurrect } from './wizard.js';
 import { ACH_ENDG } from './const.js';
 import { delete_levelfile } from './files.js';
@@ -123,7 +115,6 @@ import { query_category, query_objlist, add_valid_menu_class, allow_all,
 import { bypass_objlist, nxt_unbypassed_obj } from './worn.js';
 import { splitobj } from './mkobj.js';
 import { ggetobj as ggetobj_dd } from './invent.js';
-import { ALL_FINISHED } from './const.js';
 import { MENU_FULL, MENU_TRADITIONAL, MENU_COMBINATION, UNPAID_TYPES,
          ALL_TYPES, CHOOSE_ALL, BUC_BLESSED, BUC_CURSED, BUC_UNCURSED,
          BUC_UNKNOWN, JUSTPICKED, INCLUDE_VENOM, PICK_ANY, ALL_TYPES_SELECTED,
@@ -136,14 +127,14 @@ import { makeplural } from './objnam.js';
 import { HAND } from './const.js';
 import { placebc, unplacebc, drag_down, ballrelease, drop_ball, ballfall } from './ball.js';
 import { You, newsym, stairway_at, reglyph_darkroom } from './display.js';
-import { can_reach_floor, engr_at, make_grave } from './engrave.js';
+import { can_reach_floor } from './engrave.js';
 import { doname } from './objnam.js';
 import { place_object } from './mkobj.js';
 import { encumber_msg } from './pickup.js';
-import { rn2, rnd, d, rnz, rn1 } from './rng.js';
+import { rn2, rnd, d } from './rng.js';
 import { You_cant, Your } from './display.js';
 import { BLINDED, TIMEOUT, FACE } from './const.js';
-import { incr_itimeout, set_itimeout, make_blinded, trycall, fruitname } from './potion.js';
+import { incr_itimeout, set_itimeout, make_blinded } from './potion.js';
 import { body_part, record_achievement } from './insight.js';
 import { set_occupation } from './allmain.js';
 import { ECMD_OK, LADDER, UNENCUMBERED, SLT_ENCUMBER, TOOKPLUNGE, KILLED_BY,
@@ -151,13 +142,15 @@ import { ECMD_OK, LADDER, UNENCUMBERED, SLT_ENCUMBER, TOOKPLUNGE, KILLED_BY,
          FUMBLING } from './const.js';
 import { set_move_cmd } from './cmd.js';
 import { HOLE, VIBRATING_SQUARE, dotrap, u_locomotion, losehp,
+    clamp_hole_destination, deltrap,
          Maybe_Half_Phys, selftouch } from './trap.js';
 import { u_rooted, near_capacity } from './hack.js';
 import { stucksteed } from './steed.js';
-import { next_to_u, enexto, mnexto, rloc, safe_teleds } from './teleport.js';
+import { next_to_u, enexto, mnexto, rloc } from './teleport.js';
 import { Can_fall_thru, u_on_newpos, stairway_find_from, u_on_sstairs,
          u_on_upstairs, u_on_dnstairs } from './mklev.js';
 import { uteetering_at_seen_pit, uescaped_shaft, sticks,
+    engr_at, make_grave,
          ceiling_hider } from './engrave.js';
 import { mon_nam, hcolor } from './do_name.js';
 import { set_ustuck } from './uhitm.js';
@@ -195,7 +188,7 @@ import { hliquid, burn_away_slime } from './potion.js';
 import { Fire_resistance } from './youprop.js';
 import { useupf } from './invent.js';
 import { dist2 } from './hacklib.js';
-import { remember_topl, tty_yn_function } from './wintty.js';
+import { tty_yn_function } from './wintty.js';
 import { is_pick, bimanual } from './objects.js';
 import { I_SPECIAL as I_SPECIAL_DO, W_ARTI as W_ARTI_DO } from './const.js';
 import { BLevitation as BLevitation_do } from './youprop.js';
@@ -208,11 +201,30 @@ import { yobjnam } from './objnam.js';
 import { STOMACH as STOMACH_do } from './const.js';
 import { Luck } from './const.js';
 import { is_plural } from './wield.js';
-import { reset_pick, maybe_reset_pick } from './lock.js';
-import { reset_remarm } from './do_wear.js';
 import { obj_resists } from './dogmove.js';
 import { breakobj } from './dothrow.js';
 import { gulp_blnd_check } from './mhitu.js';
+import { reset_hostility } from './priest.js';
+import { create_mplayers } from './mplayer.js';
+import { gain_guardian_angel } from './minion.js';
+import { costly_alteration, pudding_merge_message, obj_meld, level_objects_at } from './mkobj.js';
+import { dismount_steed } from './steed.js';
+import { buried_ball_to_punishment, add_to_buried } from './dig.js';
+import { fill_pit } from './muse.js';
+import { switch_terrain, pooleffects } from './hack.js';
+import { On_W_tower_level, find_hell } from './dungeon.js';
+import { yname } from './objnam.js';
+import { artifact_has_invprop, sting_done } from './artifact.js';
+import { delobj, useup } from './invent.js';
+import { plur } from './hacklib.js';
+import { rndmonnam } from './do_name.js';
+import { set_levltyp } from './mkmaze.js';
+import { rnz, rn1 } from './rng.js';
+import { trycall, fruitname } from './potion.js';
+import { safe_teleds } from './teleport.js';
+import { remember_topl } from './wintty.js';
+import { reset_pick, maybe_reset_pick } from './lock.js';
+import { reset_remarm } from './do_wear.js';
 import { ext_admits, ext_notify, ext_level_id, take_stashes } from './ext_events.js';
 import { land_transfer } from './ext_api.js';
 

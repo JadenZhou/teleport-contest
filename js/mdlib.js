@@ -8,10 +8,11 @@
 // build satisfies, in mdlib.c order.
 
 import { game } from './gstate.js';
-import { COLNO } from './const.js';
+import { COLNO, NHL_SB_VERSION } from './const.js';
 import { tty_create_nhwindow, tty_putstr, tty_display_nhwindow,
          tty_destroy_nhwindow } from './wintty.js';
 import { NHW_TEXT, ECMD_OK } from './const.js';
+import { nhl_init, nhl_done } from './nhlua.js';
 import { tabexpand } from './hacklib.js';
 import { pline } from './display.js';
 

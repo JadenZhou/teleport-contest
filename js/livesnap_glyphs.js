@@ -15,9 +15,9 @@ import { objects, FIRST_OBJECT, STATUE, CORPSE } from './objects.js';
 import { NO_COLOR, CLR_BRIGHT_BLUE } from './terminal.js';
 import { def_oc_syms } from './drawing.js';
 import { def_monsyms, trap_to_glyph, altar_color, dec_symset, darkroom_glyph, room_cmap_glyph,
-         swallow_glyph } from './display.js';
+    swallow_glyph } from './display.js';
 import { align, alignToMask, maskToAlign, mapSymbol, objectType, objectRow, objectClass, species,
-         trapType } from './livesnap_fields.js';
+    trapType } from './livesnap_fields.js';
 
 const WALL_SETS = ['main', 'Mines', 'Gehennom', 'Fort Ludios', 'Sokoban'];
 const WALL_COLORS = [NO_COLOR, 3, 1, 11, 4];    // as dec_wall_color()

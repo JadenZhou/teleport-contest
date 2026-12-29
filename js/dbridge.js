@@ -32,7 +32,7 @@ import { Wwalking, Amphibious, Breathless, Swimming, Flying, Levitation,
 import { drown, lava_effects, t_at, deltrap } from './trap.js';
 import { done } from './end.js';
 import { killer } from './topten.js';
-import { enexto, teleds, rloc_to } from './teleport.js';
+import { enexto, teleds } from './teleport.js';
 import { monkilled, xkilled, DEADMONSTER, wake_nearto,
          minliquid } from './mon.js';
 import { mhe } from './mhitu.js';
@@ -51,6 +51,7 @@ import { flooreffects } from './do.js';
 import { IRON_CHAIN, BOULDER } from './objects.js';
 import { scatter } from './explode.js';
 import { rn2, rnd } from './rng.js';
+import { rloc_to } from './teleport.js';
 
 // C ref: dbridge.c create_drawbridge()
 /*

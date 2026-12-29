@@ -25,8 +25,8 @@ import { mons } from './monsters.js';
 import { artilist } from './artifact.js';
 import { extcmdlist } from './func_tab.js';
 import { ROOMOFFSET, SHOPBASE, G_GENOD, G_EXTINCT, MIGR_NOBREAK, MIGR_NOSCATTER, MIGR_TO_SPECIES, MIGR_LEFTOVERS,
-         MON_FLOOR, MON_OFFMAP, MON_DETACH, MON_MIGRATING, MON_LIMBO, MON_BUBBLEMOVE, MON_ENDGAME_FREE,
-         MON_ENDGAME_MIGR, MON_OBLITERATE } from './const.js';
+    MON_FLOOR, MON_OFFMAP, MON_DETACH, MON_MIGRATING, MON_LIMBO, MON_BUBBLEMOVE, MON_ENDGAME_FREE, MON_ENDGAME_MIGR,
+    MON_OBLITERATE } from './const.js';
 
 // The keys of two extensions to the format
 export const DESCRIPTIONS = 'ai.mazesofmenace.phase2.map-descriptions.v1';

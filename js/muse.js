@@ -3,15 +3,9 @@
 // C ref: muse.c.  Paths that aren't ported yet throw a 'not ported yet'
 // error instead of skipping their rolls.
 
-import { awaken_soldiers } from './music.js';
-import * as O from './objects.js';
-import { lightdamage, drop_boulder_on_monster, drop_boulder_on_player } from './read.js';
-import { explode } from './explode.js';
-import { begin_burn } from './timeout.js';
-import { CLR_GREEN, CLR_BRIGHT_GREEN } from './terminal.js';
-import { DEADMONSTER, minv, wakeup } from './mon.js';
+import { DEADMONSTER, minv } from './mon.js';
 import { helpless } from './monmove.js';
-import { stairway_at, verbalize, You_hear, You } from './display.js';
+import { stairway_at, verbalize, You_hear } from './display.js';
 import { game } from './gstate.js';
 import { worm_move } from './worm.js';
 import { rn2, rnd, rn1, d } from './rng.js';
@@ -20,7 +14,7 @@ import { cansee, couldsee } from './vision.js';
 import {
     pline, urgent_pline, pline_The, canseemon, canspotmon, map_invisible
 } from './display.js';
-import { Monnam, hcolor } from './do_name.js';
+import { Monnam } from './do_name.js';
 import { an, xname, doname, singular } from './objnam.js';
 import { simpleonames } from './iactions.js';
 import { observe_object, discover_object, objdescr_is,
@@ -35,12 +29,14 @@ import { losehp, unconscious as unconscious_mu,
 import { find_mac, Dragon_mail_to_pm, Dragon_scales_to_pm,
          Is_dragon_mail } from './worn.js';
 import { resists_magm, is_animal, mindless, nohands, verysmall, throws_rocks,
+    is_undead,
          likes_gems, noncorporeal, amorphous, unsolid, is_mercenary, acidic,
          is_unicorn, touch_petrifies, resists_ston, resists_acid, slimeproof,
-         attacktype, can_blow, is_undead } from './mondata.js';
+         attacktype, can_blow } from './mondata.js';
 import { hit, miss, exclam, buzz, dobuzz, bhito,
-         find_drawbridge, resist_async, unturn_you, unturn_dead, zhitm } from './zap.js';
-import { TELL, BLINDED, TIMEOUT, IS_OBSTRUCTED, IS_AIR, EXPL_FIERY, NOTELL } from './const.js';
+    unturn_you, unturn_dead, zhitm,
+         find_drawbridge, resist_async } from './zap.js';
+import { TELL } from './const.js';
 import { attacktype_fordmg } from './mondata.js';
 import { AT_BREA as AT_BREA_US, AD_FIRE as AD_FIRE_US } from './monsters.js';
 import { FIRE_TRAP as FIRE_TRAP_US } from './const.js';
@@ -51,6 +47,7 @@ import { POTION_CLASS, WAND_CLASS, WAN_OPENING, WAN_LOCKING, WAN_CANCELLATION,
          SPE_CANCELLATION, Is_mbag, SchroedingersBox, Is_dragon_scales,
          Is_container, bimanual } from './objects.js';
 import { BOLT_LIM, G_GONE, ANTIMAGIC, HALF_SPDAM, KILLED_BY_AN,
+    BLINDED, TIMEOUT, IS_OBSTRUCTED, IS_AIR, EXPL_FIERY, NOTELL,
          DRAWBRIDGE_UP, SDOOR, D_LOCKED, D_CLOSED, IS_DOOR,
          ZAP_POS } from './const.js';
 
@@ -58,6 +55,7 @@ import {
     newsym, sensemon, Norep, cls, show_glyph, docrt, You_feel
 } from './display.js';
 import { mon_nam, x_monnam, Some_Monnam, noit_mon_nam, mon_nam_too,
+    hcolor,
          pronoun_gender, a_monnam } from './do_name.js';
 import { genders } from './role.js';
 import { vtense, makeplural, distant_name } from './objnam.js';
@@ -67,17 +65,19 @@ import { splitobj, bcsign, obj_extract_self, add_to_container, weight,
          place_object } from './mkobj.js';
 import { extract_from_minvent, mpickobj, remove_worn_item } from './steal.js';
 import { obfree, freeinv, carrying } from './invent.js';
-import { trycall, make_blinded } from './potion.js';
+import { trycall } from './potion.js';
 import { m_useup } from './mthrowu.js';
 import { healmon, mongone, monkilled, mondead, xkilled, maybe_unhide_at,
+    wakeup,
          newcham } from './mon.js';
-import { monflee, mon_offmap } from './monmove.js';
+import { monflee } from './monmove.js';
 import { enexto, rloc, tele_restrict, noteleport_level,
          random_teleport_level } from './teleport.js';
 import { mintrap, maketrap, seetrap, locomotion, trapname,
          Trap_Killed_Mon } from './trap.js';
 import { makemon, place_monster, rndmonst, is_pool, is_lava,
-         grow_up, nonliving, makemon_flush_msg, closed_door } from './makemon.js';
+    closed_door,
+         grow_up, nonliving, makemon_flush_msg } from './makemon.js';
 import { mon_set_minvis, mon_adjust_speed, which_armor } from './worn.js';
 import { mon_learns_traps, poly_when_stoned, Resists_Elem, is_bat,
          mon_hates_silver, is_flyer, is_human, is_elf, is_dwarf, is_gnome,
@@ -116,7 +116,7 @@ import { ARTICLE_A, SUPPRESS_INVISIBLE, SUPPRESS_SADDLE, SUPPRESS_IT,
 import { AMULET_OF_YENDOR, BELL_OF_OPENING, CANDELABRUM_OF_INVOCATION,
          SPE_BOOK_OF_THE_DEAD} from './objects.js';
 import { ART_ORB_OF_DETECTION } from './artilist.js';
-import { arti_reflects, sting_done } from './artifact.js';
+import { arti_reflects } from './artifact.js';
 import { Can_rise_up, ceiling } from './dungeon.js';
 import { is_drawbridge_wall, destroy_drawbridge } from './dbridge.js';
 import { flooreffects } from './do.js';
@@ -166,6 +166,7 @@ import { STAIRS, LADDER, TELEP_TRAP, WEB, BEAR_TRAP, is_hole, is_pit,
          M_SEEN_ELEC, M_SEEN_ACID, POLY_TRAP, MFAST, NON_PM,
          SEE_INVIS } from './const.js';
 import { cls as cls_mu, show_glyph as show_glyph_mu, mon_to_glyph as mon_to_glyph_mu,
+    You,
          display_self as display_self_mu, docrt as docrt_mu, newsym as newsym_mu,
          canspotmon as canspotmon_mu, map_invisible as map_invisible_mu,
          You_feel as You_feel_mu } from './display.js';
@@ -177,7 +178,18 @@ import { hard_helmet } from './do_wear.js';
 import { pline_mon } from './display.js';
 import { in_your_sanctuary } from './priest.js';
 import { shieldeff } from './display.js';
+import * as O from './objects.js';
+import { awaken_soldiers } from './music.js';
+import { lightdamage, drop_boulder_on_monster, drop_boulder_on_player } from './read.js';
+import { explode } from './explode.js';
+import { begin_burn } from './timeout.js';
+import { CLR_GREEN, CLR_BRIGHT_GREEN } from './terminal.js';
+import { make_blinded } from './potion.js';
+import { mon_offmap } from './monmove.js';
+import { sting_done } from './artifact.js';
 import { ext_attack } from './ext_events.js';
+
+
 
 const WAND_BACKFIRE_CHANCE = 100; /* hack.h */
 const QBUFSZ = 128; /* global.h */

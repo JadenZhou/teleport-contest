@@ -13,10 +13,6 @@
 // other des.* functions are registered by name but raise a Lua error until
 // they are ported (their C counterparts are listed in sp_lev_des_names).
 
-import { unplacebc, placebc } from './ball.js';
-import { set_wall_state, map_background } from './display.js';
-import { ext_level_builder } from './ext_events.js';
-import { nhl_init, nhl_done } from './nhlua.js';
 import { impossible } from './hack.js';
 import { panic } from './dungeon.js';
 import { game } from './gstate.js';
@@ -142,6 +138,10 @@ import { Protection_from_shape_changers } from './youprop.js';
 import { A_NONE as A_NONE_SP, A_LAWFUL as A_LAWFUL_SP } from './const.js';
 import { makeroguerooms } from './extralev.js';
 import { begin_burn } from './timeout.js';
+import { unplacebc, placebc } from './ball.js';
+import { set_wall_state, map_background } from './display.js';
+import { ext_level_builder } from './ext_events.js';
+import { nhl_init, nhl_done } from './nhlua.js';
 
 // C's impossible() and panic() (pline.c) are not ported yet.
 

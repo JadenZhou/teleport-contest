@@ -5,17 +5,15 @@
 // of priests and shopkeepers (move_special(), pri_move()), and temple
 // entry (findpriest(), intemple()). Donations are not ported yet.
 
-import { money_cnt } from './u_init.js';
-import { bribe } from './minion.js';
-import { incr_itimeout } from './potion.js';
-import { helpless, m_break_boulder } from './monmove.js';
+import { helpless } from './monmove.js';
 import { game } from './gstate.js';
 import { rn2, rn1 } from './rng.js';
-import { mons, PM_HIGH_CLERIC, PM_ALIGNED_CLERIC, PM_ANGEL } from './monsters.js';
+import { mons, PM_HIGH_CLERIC, PM_ALIGNED_CLERIC } from './monsters.js';
 import { AMULET_OF_YENDOR } from './objects.js';
 import {
     A_NONE, A_LAWFUL, A_CHAOTIC, A_NEUTRAL, N_DIRS, ROOMOFFSET, ALL_TRAPS,
-    MM_EPRI, RLOC_NOMSG, W_ARMC, Amask2align, MM_ADJACENTOK, MM_EMIN, LL_CONDUCT, CLAIRVOYANT, PROTECTION, INTRINSIC, FROMOUTSIDE } from './const.js';
+    MM_EPRI, RLOC_NOMSG, W_ARMC, Amask2align, MM_ADJACENTOK, MM_EMIN,
+} from './const.js';
 import { on_level, assign_level, mapseen_temple } from './dungeon.js';
 import { makemon, mongets, set_malign, m_at, MON_AT } from './makemon.js';
 import { mkobj, curse, uncurse, SPBOOK_no_NOVEL } from './mkobj.js';
@@ -28,28 +26,28 @@ import { pm_good_location } from './sp_lev.js';
 import { mfndpos } from './mon.js';
 import { mon_allowflags } from './mon.js';
 import { place_monster } from './makemon.js';
-import { newsym, pline, verbalize, You_feel, livelog_printf } from './display.js';
+import { newsym, pline, verbalize, You_feel } from './display.js';
 import { Your } from './display.js';
 import { mon_nam } from './do_name.js';
 import { dist2, onlineu } from './hacklib.js';
 import { in_rooms, check_special_room, nomul } from './hack.js';
 import { canspotmon } from './display.js';
-import { inhishop, money2u } from './shk.js';
-import { mattacku, mhis } from './mhitu.js';
+import { inhishop } from './shk.js';
+import { mattacku } from './mhitu.js';
 import { m_canseeu, m_move_aggress } from './monmove.js';
 import { monnear } from './mon.js';
 import {
     IS_ROOM, IS_ALTAR, AM_SHRINE, TEMPLE, NOTONL, ALLOW_M, ALLOW_ROCK,
     INVIS, DISPLACED, CONFLICT, A_CHA, u_at,
 } from './const.js';
-import { ACURR, adjalign } from './attrib.js';
+import { ACURR } from './attrib.js';
 import { rnd, d } from './rng.js';
 import { DEAF, HALLUC, SPINE, MM_NOMSG, In_endgame } from './const.js';
 import { PM_GHOST, PM_DEATH, PM_FAMINE, PM_PESTILENCE, M2_MINION }
     from './monsters.js';
 import { canseemon, You } from './display.js';
 import { Monnam } from './do_name.js';
-import { body_part, record_achievement, currency } from './insight.js';
+import { body_part, record_achievement } from './insight.js';
 import { ACH_TMPL } from './const.js';
 import { Invis, Displaced, Conflict, Deaf, Hallucination } from './youprop.js';
 import { AM_MASK } from './const.js';
@@ -61,6 +59,17 @@ import { buzz } from './zap.js';
 import { a_gname_at } from './pray.js';
 import { s_suffix, sgn } from './hacklib.js';
 import { AD_ELEC } from './monsters.js';
+import { money_cnt } from './u_init.js';
+import { bribe } from './minion.js';
+import { incr_itimeout } from './potion.js';
+import { m_break_boulder } from './monmove.js';
+import { PM_ANGEL } from './monsters.js';
+import { LL_CONDUCT, CLAIRVOYANT, PROTECTION, INTRINSIC, FROMOUTSIDE } from './const.js';
+import { livelog_printf } from './display.js';
+import { money2u } from './shk.js';
+import { mhis } from './mhitu.js';
+import { adjalign } from './attrib.js';
+import { currency } from './insight.js';
 
 // C ref: priest.c ALGN_SINNED, ALGN_DEVOUT
 const ALGN_SINNED = (-4); /* worse than strayed (-1..-3) */

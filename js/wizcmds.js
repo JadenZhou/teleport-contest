@@ -6,6 +6,65 @@
 // and the ^W wish (wiz_wish(), zap.c makewish(), with invent.c
 // hold_another_object()).
 
+import { game } from './gstate.js';
+import { livelog_printf } from './display.js';
+import { LL_CONDUCT, LL_WISH, LL_ARTIFACT } from './const.js';
+import { pline } from './display.js';
+import { tty_getlin } from './wintty.js';
+import { MAXULEV, IRONBARS, ICE, Is_airlevel, Is_waterlevel, ONAME_WISH,
+    NHW_TEXT, COLNO, ROWNO, u_at, DIED, next2u, SUPPRESS_IT, SUPPRESS_HALLUCINATION, has_mgivenname, SUPPRESS_SADDLE,
+    ARTICLE_YOUR, ARTICLE_THE, ARTICLE_A, XKILL_NOMSG, ECMD_CANCEL, ARM, LOW_PM, G_GONE, G_EXTINCT, G_GENOD, NEUTRAL,
+    Is_stronghold, Is_botlevel, NON_PM, MGIVENNAME, MIGR_EXACT_XY, MM_NOMSG, MIGR_RANDOM, IS_WALL, SDOOR, WM_MASK,
+    CORR, IS_ROOM, IS_DOOR, STONE, In_endgame, COLD_RES, LS_OBJECT, LS_MONSTER, MON_OFFMAP, ACH_MINE_PRIZE,
+    ACH_SOKO_PRIZE, PICK_ONE, isok,
+         ONAME_KNOW_ARTI } from './const.js';
+import { rn1 } from './rng.js';
+import { readobjnam_async, doname, The, aobjnam } from './objnam.js';
+import { splitobj } from './mkobj.js';
+import { freeinv } from './invent.js';
+import { dropx, dropy } from './do.js';
+import { hitfloor } from './dothrow.js';
+import { can_reach_floor } from './engrave.js';
+import { observe_object } from './o_init.js';
+import { Blind, Hallucination } from './youprop.js';
+import { artifact_origin, touch_artifact } from './artifact.js';
+import { place_object, obj_extract_self } from './mkobj.js';
+import { addinv } from './u_init.js';
+import { prinv } from './invent.js';
+import * as O from './objects.js';
+import { create_particular } from './read.js';
+import { losexp, pluslvl } from './exper.js';
+import { near_capacity, inv_cnt } from './hack.js';
+import { encumber_msg } from './pickup.js';
+import { MOD_ENCUMBER, Upolyd } from './const.js';
+import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ANY, TIMEOUT,
+         HALLUC_RES, FIRE_RES, SICK, SLIMED, STONED, BLINDED, DEAF, HALLUC,
+         STUNNED, VOMITING, WARN_OF_MON, GLIB, LEVITATION, FLYING,
+         PROT_FROM_SHAPE_CHANGERS, WWALKING, SICK_VOMITABLE, SICK_NONVOMITABLE,
+         KILLED_BY } from './const.js';
+import { NO_COLOR, ATR_NONE } from './terminal.js';
+import { rn2 } from './rng.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
+    tty_putstr, tty_display_nhwindow, tty_yn_function,
+         tty_select_menu, tty_destroy_nhwindow, add_menu_str } from './wintty.js';
+import { property_by_index } from './timeout.js';
+import { make_blinded, make_deaf, make_hallucinated, make_sick, make_slimed,
+         make_stoned, make_stunned, make_vomiting, make_glib,
+         incr_itimeout } from './potion.js';
+import { float_vs_flight, polyself } from './polyself.js';
+import { pooleffects } from './hack.js';
+import { docrt } from './display.js';
+import { display_inventory } from './invent.js';
+import { cmd_from_func } from './cmd.js';
+import { uhis } from './mhitu.js';
+import { CONFUSION, POLY_CONTROLLED } from './const.js';
+import { map_trap, map_engraving } from './display.js';
+import { do_mapping, findit } from './detect.js';
+import { print_dungeon } from './dungeon.js';
+import { setuqwep } from './wield.js';
+import { Fumbling } from './youprop.js';
+import { u_safe_from_fatal_corpse, st_all } from './pickup.js';
+import { rescham } from './mon.js';
 import { level_key } from './ext_events.js';
 import { rumor_check_rows } from './rumors.js';
 import { flip_level_rnd, flip_level } from './sp_lev.js';
@@ -30,60 +89,18 @@ import { body_part, remove_achievement } from './insight.js';
 import { glyph_is_monster } from './pager.js';
 import { migrate_to_level, keepdogs, losedogs } from './dog.js';
 import { Invocation_lev, mklev } from './mklev.js';
-import { game } from './gstate.js';
-import { livelog_printf, unmap_invisible, There, canspotmon, You, glyph_at, map_invisible, glyph_is_invisible, cls, flush_screen } from './display.js';
-import { LL_CONDUCT, LL_WISH, LL_ARTIFACT, NHW_TEXT, COLNO, ROWNO, u_at, DIED, next2u, SUPPRESS_IT, SUPPRESS_HALLUCINATION, has_mgivenname, SUPPRESS_SADDLE, ARTICLE_YOUR, ARTICLE_THE, ARTICLE_A, XKILL_NOMSG, ECMD_CANCEL, ARM, LOW_PM, G_GONE, G_EXTINCT, G_GENOD, NEUTRAL, Is_stronghold, Is_botlevel, NON_PM, MGIVENNAME, MIGR_EXACT_XY, MM_NOMSG, MIGR_RANDOM, IS_WALL, SDOOR, WM_MASK, CORR, IS_ROOM, IS_DOOR, STONE, In_endgame, COLD_RES, LS_OBJECT, LS_MONSTER, MON_OFFMAP, ACH_MINE_PRIZE, ACH_SOKO_PRIZE } from './const.js';
-import { pline } from './display.js';
-import { tty_getlin, tty_putstr, tty_display_nhwindow, tty_yn_function } from './wintty.js';
-import { MAXULEV, IRONBARS, ICE, Is_airlevel, Is_waterlevel, ONAME_WISH,
-         ONAME_KNOW_ARTI } from './const.js';
-import { rn1 } from './rng.js';
-import { readobjnam_async, doname, The, aobjnam } from './objnam.js';
-import { splitobj } from './mkobj.js';
-import { freeinv } from './invent.js';
-import { dropx, dropy, u_on_rndspot, u_collide_m } from './do.js';
-import { hitfloor, mhurtle, hurtle } from './dothrow.js';
-import { can_reach_floor } from './engrave.js';
-import { observe_object } from './o_init.js';
-import { Blind, Hallucination, Warn_of_mon } from './youprop.js';
-import { artifact_origin, touch_artifact } from './artifact.js';
-import { place_object, obj_extract_self } from './mkobj.js';
-import { addinv } from './u_init.js';
-import { prinv } from './invent.js';
-import * as O from './objects.js';
-import { create_particular } from './read.js';
-import { losexp, pluslvl } from './exper.js';
-import { near_capacity, inv_cnt, check_special_room } from './hack.js';
-import { encumber_msg } from './pickup.js';
-import { MOD_ENCUMBER, Upolyd } from './const.js';
-import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ANY,
-         PICK_ONE, isok, TIMEOUT,
-         HALLUC_RES, FIRE_RES, SICK, SLIMED, STONED, BLINDED, DEAF, HALLUC,
-         STUNNED, VOMITING, WARN_OF_MON, GLIB, LEVITATION, FLYING,
-         PROT_FROM_SHAPE_CHANGERS, WWALKING, SICK_VOMITABLE, SICK_NONVOMITABLE,
-         KILLED_BY } from './const.js';
-import { NO_COLOR, ATR_NONE } from './terminal.js';
-import { rn2 } from './rng.js';
-import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
-         tty_select_menu, tty_destroy_nhwindow, add_menu_str } from './wintty.js';
-import { property_by_index, propertynames, mon_is_local } from './timeout.js';
-import { make_blinded, make_deaf, make_hallucinated, make_sick, make_slimed,
-         make_stoned, make_stunned, make_vomiting, make_glib,
-         incr_itimeout } from './potion.js';
-import { float_vs_flight, polyself } from './polyself.js';
-import { pooleffects } from './hack.js';
-import { docrt } from './display.js';
-import { display_inventory } from './invent.js';
-import { cmd_from_func, paranoid_query, getdir } from './cmd.js';
-import { uhis } from './mhitu.js';
-import { CONFUSION, POLY_CONTROLLED } from './const.js';
-import { map_trap, map_engraving } from './display.js';
-import { do_mapping, findit } from './detect.js';
-import { print_dungeon, on_level, get_level, depth, ledger_no, Is_special, On_W_tower_level, In_W_tower, rm_mapseen } from './dungeon.js';
-import { setuqwep } from './wield.js';
-import { Fumbling } from './youprop.js';
-import { u_safe_from_fatal_corpse, st_all } from './pickup.js';
-import { rescham, xkilled, monkilled, dmonsfree, usmellmon, DEADMONSTER, mongone_async, kill_genocided_monsters } from './mon.js';
+import { unmap_invisible, There, canspotmon, You, glyph_at, map_invisible, glyph_is_invisible, cls,
+    flush_screen } from './display.js';
+import { u_on_rndspot, u_collide_m } from './do.js';
+import { mhurtle, hurtle } from './dothrow.js';
+import { Warn_of_mon } from './youprop.js';
+import { check_special_room } from './hack.js';
+import { propertynames, mon_is_local } from './timeout.js';
+import { paranoid_query, getdir } from './cmd.js';
+import { on_level, get_level, depth, ledger_no, Is_special, On_W_tower_level, In_W_tower,
+    rm_mapseen } from './dungeon.js';
+import { xkilled, monkilled, dmonsfree, usmellmon, DEADMONSTER, mongone_async,
+    kill_genocided_monsters } from './mon.js';
 import { level_objects_at } from './mkobj.js';
 import { bury_objs, may_dig } from './dig.js';
 

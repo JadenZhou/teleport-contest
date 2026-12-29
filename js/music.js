@@ -1,6 +1,39 @@
 // music.js -- port of NetHack 5.0 music.c: playing musical instruments
 // (do_play_instrument(), do_improvisation() and the effects they need).
 
+import { game } from './gstate.js';
+import { rn2, rnd, rn1 } from './rng.js';
+import { pline, You, You_feel, You_cant } from './display.js';
+import { yname, Tobjnam, Yname2, an } from './objnam.js';
+import { thesimpleoname } from './iactions.js';
+import { exercise } from './attrib.js';
+import { incr_itimeout } from './potion.js';
+import { resist } from './zap.js';
+import { onscary, monflee } from './monmove.js';
+import { dist2, mdistu } from './hacklib.js';
+import { tty_yn_function } from './wintty.js';
+import { ACURR } from './attrib.js';
+import * as O from './objects.js';
+import { objects, TOOL_CLASS } from './objects.js';
+import { G_UNIQ, M1_MINDLESS, M1_BREATHLESS, M1_NOHEAD, MZ_SMALL, MS_SILENT,
+    AD_COLD, AD_FIRE, S_SNAKE, S_NYMPH, mons, PM_GUARD, PM_ARCHEOLOGIST,
+         MS_BUZZ, S_EEL } from './monsters.js';
+import { STUNNED, CONFUSION, DEAF, STRANGLED, UNCHANGING, STRAT_WAITMASK,
+    KILLED_BY, BZ_OFS_AD, ROWNO, COLNO, Is_stronghold, isok, ACH_TUNE, DRAWBRIDGE_DOWN, PIT, u_at, ROOM, ARTICLE_THE,
+    has_mgivenname, SUPPRESS_SADDLE, XKILL_NOMSG, TT_BURIEDBALL, TT_PIT, NO_KILLER_PREFIX, Role_if, Upolyd, is_pit,
+    M_AP_TYPE, M_AP_NOTHING, M_AP_MONSTER, FOUNTAIN, SINK, ALTAR, AM_SANCTUM, Amask2align, AM_MASK, GRAVE, THRONE,
+    SCORR, CORR, SDOOR, DOOR, D_NODOOR, SHOPBASE, Is_astralevel, In_endgame, Is_sanctum, In_sokoban, In_V_tower,
+         NOTELL, A_DEX, A_WIS, ECMD_OK, ECMD_TIME, Never_mind } from './const.js';
+import {
+    Stunned, Confusion, Deaf, Strangled, Unchanging, Underwater, Hallucination
+} from './youprop.js';
+import { consume_obj_charge as consume_obj_charge_mu } from './apply.js';
+import { sleep_monst as sleep_monst_mu } from './trap.js';
+import { slept_monst as slept_monst_mu } from './mhitm.js';
+import { tamedog as tamedog_mu } from './dog.js';
+import { d as d_mu } from './rng.js';
+import { NOTELL as NOTELL_MU } from './const.js';
+import { mindless, unique_corpstat, can_blow } from './mondata.js';
 import { getdir } from './cmd.js';
 import { uhim } from './mhitu.js';
 import { makeknown } from './o_init.js';
@@ -19,33 +52,17 @@ import { altarmask_at, desecrate_altar } from './pray.js';
 import { cvt_sdoor_to_door } from './detect.js';
 import { in_rooms } from './hack.js';
 import { add_damage } from './shk.js';
-import { game } from './gstate.js';
-import { rn2, rnd, rn1, rnl } from './rng.js';
-import { pline, You, You_feel, You_cant, pline_The, You_hear, canseemon, newsym, Norep, Your } from './display.js';
-import { yname, Tobjnam, Yname2, an, xname } from './objnam.js';
-import { thesimpleoname, the } from './iactions.js';
-import { exercise } from './attrib.js';
-import { incr_itimeout } from './potion.js';
-import { resist, zapyourself, flash_str, ubuzz, find_drawbridge } from './zap.js';
-import { onscary, monflee } from './monmove.js';
-import { dist2, mdistu, mungspaces, plur } from './hacklib.js';
-import { tty_yn_function, tty_getlin } from './wintty.js';
-import { ACURR } from './attrib.js';
-import * as O from './objects.js';
-import { objects, TOOL_CLASS, BOULDER } from './objects.js';
-import { G_UNIQ, M1_MINDLESS, M1_BREATHLESS, M1_NOHEAD, MZ_SMALL, MS_SILENT,
-         MS_BUZZ, S_EEL, AD_COLD, AD_FIRE, S_SNAKE, S_NYMPH, mons, PM_GUARD, PM_ARCHEOLOGIST } from './monsters.js';
-import { STUNNED, CONFUSION, DEAF, STRANGLED, UNCHANGING, STRAT_WAITMASK,
-         NOTELL, A_DEX, A_WIS, ECMD_OK, ECMD_TIME, Never_mind, KILLED_BY, BZ_OFS_AD, ROWNO, COLNO, Is_stronghold, isok, ACH_TUNE, DRAWBRIDGE_DOWN, PIT, u_at, ROOM, ARTICLE_THE, has_mgivenname, SUPPRESS_SADDLE, XKILL_NOMSG, TT_BURIEDBALL, TT_PIT, NO_KILLER_PREFIX, Role_if, Upolyd, is_pit, M_AP_TYPE, M_AP_NOTHING, M_AP_MONSTER, FOUNTAIN, SINK, ALTAR, AM_SANCTUM, Amask2align, AM_MASK, GRAVE, THRONE, SCORR, CORR, SDOOR, DOOR, D_NODOOR, SHOPBASE, Is_astralevel, In_endgame, Is_sanctum, In_sokoban, In_V_tower } from './const.js';
-import {
-    Stunned, Confusion, Deaf, Strangled, Unchanging, Underwater, Hallucination, Blind, Levitation, Flying, Fumbling } from './youprop.js';
-import { consume_obj_charge as consume_obj_charge_mu } from './apply.js';
-import { sleep_monst as sleep_monst_mu, losehp, maketrap, t_at, mselftouch, reset_utrap, set_utrap, Maybe_Half_Phys, selftouch } from './trap.js';
-import { slept_monst as slept_monst_mu } from './mhitm.js';
-import { tamedog as tamedog_mu } from './dog.js';
-import { d as d_mu } from './rng.js';
-import { NOTELL as NOTELL_MU } from './const.js';
-import { mindless, unique_corpstat, can_blow, is_mercenary, is_flyer, is_clinger, humanoid, slithy, nolimbs } from './mondata.js';
+import { rnl } from './rng.js';
+import { pline_The, You_hear, canseemon, newsym, Norep, Your } from './display.js';
+import { xname } from './objnam.js';
+import { the } from './iactions.js';
+import { zapyourself, flash_str, ubuzz, find_drawbridge } from './zap.js';
+import { mungspaces, plur } from './hacklib.js';
+import { tty_getlin } from './wintty.js';
+import { BOULDER } from './objects.js';
+import { Blind, Levitation, Flying, Fumbling } from './youprop.js';
+import { losehp, maketrap, t_at, mselftouch, reset_utrap, set_utrap, Maybe_Half_Phys, selftouch } from './trap.js';
+import { is_mercenary, is_flyer, is_clinger, humanoid, slithy, nolimbs } from './mondata.js';
 
 // C ref: music.c awaken_scare()
 /* wake up monster, possibly scare it */

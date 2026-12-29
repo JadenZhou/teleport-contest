@@ -6,9 +6,8 @@
 // Branches that need code no session reaches yet throw a
 // 'not ported yet' error instead of skipping their rolls.
 
-import { In_endgame } from './const.js';
 import { fracture_rock } from './zap.js';
-import { pline_The, verbalize, You_see, You_hear, You, swallowed } from './display.js';
+import { pline_The, verbalize, You_see, You_hear, You } from './display.js';
 import { rn1 } from './rng.js';
 import { minv } from './mon.js';
 import { m_lined_up, m_carrying } from './mthrowu.js';
@@ -44,11 +43,12 @@ import { mwelded } from './weapon.js';
 import { maketrap } from './trap.js';
 import { y_monnam } from './do_name.js';
 import { stairway_at } from './display.js';
-import { stairway_find_dir, u_on_newpos } from './mklev.js';
+import { stairway_find_dir } from './mklev.js';
 import { hideunder_async } from './makemon.js';
-import { Is_candle, level_objects_at } from './mkobj.js';
+import { Is_candle } from './mkobj.js';
 import { STAIRS, LADDER, WEB, IS_WATERWALL, LAVAWALL } from './const.js';
 import { IS_TREE, IS_STWALL, NEED_PICK_AXE, NEED_AXE, NEED_PICK_OR_AXE,
+    In_endgame, MON_OFF_MAP_BITS,
          P_AXE } from './const.js';
 import { splitobj, obj_extract_self, bill_dummy_object } from './mkobj.js';
 import { distant_name, doname } from './objnam.js';
@@ -65,6 +65,7 @@ import { obj_resists, dogfood, finish_meating,
 import { MANFOOD, ACCFOOD } from './const.js';
 import { touch_artifact, has_magic_key, artifact_light } from './artifact.js';
 import { is_metallic, is_rustprone, AMULET_OF_STRANGULATION,
+    GEM_CLASS, ARMOR_CLASS, POTION_CLASS, SCROLL_CLASS, WAND_CLASS, RING_CLASS,
          RIN_SLOW_DIGESTION, is_pick, is_pole, is_axe,
          Is_container } from './objects.js';
 import { resists_poison } from './mondata.js';
@@ -101,7 +102,8 @@ import { monsndx, is_flyer, is_floater, passes_walls, haseyes,
          perceives, can_teleport, is_undead, is_human, is_vampshifter,
          dmgtype, Resists_Elem } from './mondata.js';
 import { mfndpos, monnear, mon_allowflags, check_gear_next_turn,
-         maybe_unhide_at, mongone_async } from './mon.js';
+    mongone_async,
+         maybe_unhide_at } from './mon.js';
 import { gettrack } from './track.js';
 import { dog_move, can_carry, can_touch_safely, curr_mon_load,
          max_mon_load } from './dogmove.js';
@@ -113,9 +115,7 @@ import { makemon, makemon_flush_msg } from './makemon.js';
 import { level_difficulty } from './dungeon.js';
 import { NO_MM_FLAGS } from './const.js';
 import { objects, BOULDER, ROCK, SCR_SCARE_MONSTER, GOLD_PIECE, CORPSE,
-         GEM_CLASS, MINERAL, GEMSTONE, WEAPON_CLASS, ARMOR_CLASS,
-         FOOD_CLASS, AMULET_CLASS, POTION_CLASS, SCROLL_CLASS, WAND_CLASS,
-         RING_CLASS, SPBOOK_CLASS, ROCK_CLASS, BALL_CLASS,
+         MINERAL, GEMSTONE, WEAPON_CLASS,          FOOD_CLASS, AMULET_CLASS,          SPBOOK_CLASS, ROCK_CLASS, BALL_CLASS,
          CREDIT_CARD, SKELETON_KEY, LOCK_PICK } from './objects.js';
 import {
     MMOVE_NOTHING, MMOVE_MOVED, MMOVE_DIED, MMOVE_DONE, MMOVE_NOMOVES,
@@ -128,7 +128,8 @@ import {
     NO_TRAP_FLAGS, D_ISOPEN, D_NODOOR, D_BROKEN, DEAF, W_ARMG, STONE_RES,
     MON_OFFMAP, MON_DETACH, MON_MIGRATING, MON_LIMBO,
     NEED_WEAPON, NEED_HTH_WEAPON, P_PICK_AXE, P_POLEARMS, P_LANCE,
-    MON_POLE_DIST, MON_OFF_MAP_BITS } from './const.js';
+    MON_POLE_DIST,
+} from './const.js';
 import { STRANGE_OBJECT, WAN_STRIKING } from './objects.js';
 import { ART_EXCALIBUR, ART_SNICKERSNEE } from './artilist.js';
 import { In_hell } from './dungeon.js';
@@ -180,10 +181,11 @@ import { aggravate as aggravate_mm } from './potion.js';
 import { pline_mon, set_msg_xy } from './display.js';
 import { impossible_async } from './display.js';
 import { money_cnt } from './u_init.js';
-import {
-    door_says, ext_admits, ext_notify, monster_view,
-    has_listeners,
-} from './ext_events.js';
+import { swallowed } from './display.js';
+import { u_on_newpos } from './mklev.js';
+import { level_objects_at } from './mkobj.js';
+import { door_says, ext_admits, ext_notify, monster_view, has_listeners } from './ext_events.js';
+/* m_respond_shrieker() */
 
 // ── small helpers (C ref: youprop.h / mondata.h / display.h macros) ──
 

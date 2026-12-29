@@ -9,16 +9,6 @@
 // svb.bases[] and go.oclass_prob_totals[] (decl.h) live on the game object
 // as game.bases and game.oclass_prob_totals.
 
-import { Hallucination } from './youprop.js';
-import { objtyp_is_callable } from './iactions.js';
-import { docall } from './potion.js';
-import { WIN_ERR, MENU_TRADITIONAL, MENU_COMBINATION, MENU_PARTIAL } from './const.js';
-import { artiname, artilist } from './artifact.js';
-import { align_str } from './insight.js';
-import { simple_typename } from './objnam.js';
-import { def_oc_syms, def_char_to_objclass } from './drawing.js';
-import { upstart } from './hacklib.js';
-import { tty_yn_function, tty_clear_nhwindow } from './wintty.js';
 import { impossible } from './hack.js';
 import { panic } from './dungeon.js';
 import { game } from './gstate.js';
@@ -28,27 +18,40 @@ import { exercise } from './attrib.js';
 import { ledger_no, maxledgerno } from './dungeon.js';
 import {
     objects, OBJ_NAME, OBJ_DESCR, NUM_OBJECTS, MAXOCLASSES, NODIR, IMMEDIATE,
-    ILLOBJ_CLASS, ARMOR_CLASS, RING_CLASS, AMULET_CLASS, POTION_CLASS,
-    SCROLL_CLASS, SPBOOK_CLASS, WAND_CLASS, GEM_CLASS, VENOM_CLASS,
-    LAST_REAL_GEM, TURQUOISE, AQUAMARINE, FLUORITE, SAPPHIRE, DIAMOND, EMERALD,
-    HELMET, HELM_OF_TELEPATHY, LEATHER_GLOVES, GAUNTLETS_OF_DEXTERITY,
-    CLOAK_OF_PROTECTION, CLOAK_OF_DISPLACEMENT, SPEED_BOOTS, LEVITATION_BOOTS,
+    ILLOBJ_CLASS, ARMOR_CLASS, AMULET_CLASS,     GEM_CLASS,     LAST_REAL_GEM, TURQUOISE, AQUAMARINE, FLUORITE, SAPPHIRE, DIAMOND, EMERALD,
+    HELMET, HELM_OF_TELEPATHY, GAUNTLETS_OF_DEXTERITY,
+    CLOAK_OF_DISPLACEMENT, LEVITATION_BOOTS,
     POT_WATER, WAN_NOTHING, FIRST_OBJECT,
-    AMULET_OF_YENDOR, BELL_OF_OPENING, SPE_BOOK_OF_THE_DEAD,
-    CANDELABRUM_OF_INVOCATION, MAGIC_HARP, WOODEN_HARP,
+    AMULET_OF_YENDOR,     MAGIC_HARP, WOODEN_HARP,
 } from './objects.js';
 import { NHW_MENU, NHW_TEXT, PICK_ONE, MENU_BEHAVE_STANDARD,
+    WIN_ERR, MENU_TRADITIONAL, MENU_COMBINATION, MENU_PARTIAL,
          MENU_ITEMFLAGS_NONE, MENU_ITEMFLAGS_SELECTED, ECMD_OK } from './const.js';
 import { NO_COLOR, ATR_NONE, ATR_INVERSE } from './terminal.js';
 import { PM_SAMURAI } from './monsters.js';
 import { strcmpi, strstri, strsubst } from './hacklib.js';
-import { pline, You } from './display.js';
+import { pline } from './display.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, add_menu_str,
+    tty_yn_function, tty_clear_nhwindow,
          tty_end_menu, tty_select_menu, tty_destroy_nhwindow, tty_putstr,
          tty_display_nhwindow } from './wintty.js';
-import { let_to_name, inv_order, add_menu_heading } from './invent.js';
+import { let_to_name, def_inv_order } from './invent.js';
 import { obj_typename, Japanese_item_name } from './objnam.js';
-import { append_price_quote, gem_learned } from './shk.js';
+import { append_price_quote } from './shk.js';
+import { Hallucination } from './youprop.js';
+import { objtyp_is_callable } from './iactions.js';
+import { docall } from './potion.js';
+import { artiname, artilist } from './artifact.js';
+import { align_str } from './insight.js';
+import { simple_typename } from './objnam.js';
+import { def_oc_syms, def_char_to_objclass } from './drawing.js';
+import { upstart } from './hacklib.js';
+import { RING_CLASS, POTION_CLASS, SCROLL_CLASS, SPBOOK_CLASS, WAND_CLASS, VENOM_CLASS, LEATHER_GLOVES,
+    CLOAK_OF_PROTECTION, SPEED_BOOTS, BELL_OF_OPENING, SPE_BOOK_OF_THE_DEAD,
+    CANDELABRUM_OF_INVOCATION } from './objects.js';
+import { You } from './display.js';
+import { inv_order, add_menu_heading } from './invent.js';
+import { gem_learned } from './shk.js';
 
 const BUFSZ = 256;
 

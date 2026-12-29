@@ -15,8 +15,9 @@
 import { game } from './gstate.js';
 import { Sfo, Sfi } from './sfbase.js';
 import { LS_OBJECT, LS_MONSTER, RANGE_LEVEL, COUNTING, WRITING, FREEING,
+    PARKEDMONSTER,
          TEMP_LIT, COLNO, ROWNO, MAX_RADIUS, FM_YOU, FM_FMON, FM_MIGRATE,
-         FM_MYDOGS, PARKEDMONSTER } from './const.js';
+         FM_MYDOGS } from './const.js';
 import { objects, CANDELABRUM_OF_INVOCATION, TALLOW_CANDLE, WAX_CANDLE,
          POT_OIL, BRASS_LANTERN, OIL_LAMP, MAGIC_LAMP } from './objects.js';
 import { obj_is_local, end_burn } from './timeout.js';
@@ -26,12 +27,13 @@ import { clear_path, circle_data, circle_start, COULD_SEE } from './vision.js';
 import { GOLD_DRAGON_SCALE_MAIL } from './objects.js';
 import { artifact_light } from './artifact.js';
 import { vision_recalc } from './vision.js';
-import { flush_screen, canseemon, canspotmon, map_invisible, nh_delay_output } from './display.js';
+import { flush_screen, canseemon, canspotmon, map_invisible } from './display.js';
 import { dist2 } from './hacklib.js';
 import { place_object, obj_extract_self, Is_candle } from './mkobj.js';
 import { impossible } from './hack.js';
 import { otense } from './objnam.js';
 import { simpleonames } from './iactions.js';
+import { nh_delay_output } from './display.js';
 
 /* flags */
 const LSF_SHOW = 0x1;           /* display the light source */

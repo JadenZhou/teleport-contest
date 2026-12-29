@@ -1,11 +1,10 @@
 // The #lookaround command (cmd.c): describe in words what the hero can see.
 import { game } from './gstate.js';
-import { COLNO, ROWNO, DIR_W, N_DIRS, xdir, ydir, ECMD_OK, GFILTER_VIEW,
-         GLOC_INTERESTING, IS_STWALL, IS_DOOR, IS_TREE, IS_WATERWALL, IS_ROOM,
-         LAVAWALL, IRONBARS, SCORR, SDOOR, DRAWBRIDGE_UP, CORR, ROOMOFFSET,
-         isok, u_at } from './const.js';
-import { selection_new, selection_free, selection_getbounds, selection_getpoint,
-         selection_floodfill, set_selection_floodfillchk } from './selvar.js';
+import { COLNO, ROWNO, DIR_W, N_DIRS, xdir, ydir, ECMD_OK, GFILTER_VIEW, GLOC_INTERESTING, IS_STWALL, IS_DOOR,
+    IS_TREE, IS_WATERWALL, IS_ROOM, LAVAWALL, IRONBARS, SCORR, SDOOR, DRAWBRIDGE_UP, CORR, ROOMOFFSET, isok,
+    u_at } from './const.js';
+import { selection_new, selection_free, selection_getbounds, selection_getpoint, selection_floodfill,
+    set_selection_floodfillchk } from './selvar.js';
 import { glyph_at, pline, pline_xy, set_msg_xy } from './display.js';
 import { cansee } from './vision.js';
 import { an } from './objnam.js';

@@ -16,44 +16,34 @@ import { SYM_OFF_X } from './symbols.js';
 import { visctrl } from './hacklib.js';
 import { game } from './gstate.js';
 import { ROLE_NONE, ROLE_RANDOM, RS_ROLE, RS_RACE, RS_GENDER, RS_ALGNMNT, PL_NSIZ,
+    GPCOORDS_COMPASS, GPCOORDS_COMFULL, GPCOORDS_MAP, GPCOORDS_SCREEN, GPCOORDS_NONE, GFILTER_NONE, GFILTER_VIEW,
+    GFILTER_AREA, COLNO, ROWNO, MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP, VI_NUMBER, VI_NAME,
+    VI_BRANCH, PICK_NONE,
          PL_FSIZ, PL_PSIZ, ismnum } from './const.js';
 
 import { strncmpi, strcmpi, mungspaces, str_end_is, copynchars } from './hacklib.js';
-import { makesingular, makeplural, fruit_from_name } from './objnam.js';
+import { makesingular, fruit_from_name } from './objnam.js';
 import { name_to_mon } from './mondata.js';
 import { sanitize_name } from './bones.js';
 import { rnd } from './rng.js';
 import { authorize_wizard_mode, authorize_explore_mode } from './sys.js';
 import { bind_key } from './cmd.js';
 import { def_char_to_objclass, def_oc_syms, def_oc_explain } from './drawing.js';
-import { pline, flush_screen, docrt, bot, cliparound, StatusRows, reglyph_darkroom } from './display.js';
+import { pline, flush_screen, docrt, bot } from './display.js';
 import { vision_recalc } from './vision.js';
-import { condtests, cond_enabled, cond_menu, classify_terrain } from './botl.js';
-import { inv_order, add_menu_heading, reassign } from './invent.js';
-import {
-    count_bind_keys, update_rest_on_space, reset_commands, cmd_from_func,
-    count_autocompletions, handler_change_autocompletions, handler_rebind_keys,
-} from './cmd.js';
-import { set_vanq_order } from './insight.js';
-import { regex_compile } from './posixregex.js';
-import {
-    clr2colorname, attr2attrname, query_attr, query_color, query_color_attr,
-    add_menu_coloring_parsed,
-} from './coloratt.js';
+import { condtests } from './botl.js';
+import { def_inv_order, add_menu_heading, reassign } from './invent.js';
+import { count_bind_keys, update_rest_on_space } from './cmd.js';
 import { allopt, BoolOpt, CompOpt, OthrOpt, OptS_General, OptS_Advanced,
          Term_False, num_terms, set_in_config, set_gameview, set_in_game,
          set_wizonly, set_wiznofuz } from './optlist.js';
-import { MAXOCLASSES, COIN_CLASS, GOLD_SYM, ROCK_CLASS, VENOM_SYM, FOOD_CLASS, objects, OBJ_NAME } from './objects.js';
+import { MAXOCLASSES, ROCK_CLASS, VENOM_SYM, FOOD_CLASS, objects, OBJ_NAME } from './objects.js';
 import {
     str2role, str2race, str2gend, str2align, setrolefilter, clearrolefilter,
     RS_filter, roles, races, genders, aligns,
 } from './role.js';
 import {
-    GPCOORDS_COMPASS, GPCOORDS_COMFULL, GPCOORDS_MAP, GPCOORDS_SCREEN,
-    GPCOORDS_NONE, GFILTER_NONE, GFILTER_VIEW, GFILTER_AREA, COLNO, ROWNO,
-    MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP,
-    VI_NUMBER, VI_NAME, VI_BRANCH,
-    NHW_MENU, PICK_NONE, PICK_ONE, PICK_ANY, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE,
+    NHW_MENU, PICK_ONE, PICK_ANY, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE,
     MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_SKIPINVERT, ECMD_OK,
     PARANOID_PRAY, PARANOID_SWIM, PARANOID_TRAP, RUN_LEAP, MOD_ENCUMBER,
     PARANOID_CONFIRM, PARANOID_QUIT, PARANOID_DIE, PARANOID_BONES,
@@ -74,6 +64,18 @@ import { NHW_TEXT as NHW_TEXT_OPT, COLNO as COLNO_OPT,
          BUFSZ as BUFSZ_OPT } from './const.js';
 import { tty_putstr as tty_putstr_opt,
          tty_display_nhwindow as tty_display_nhwindow_opt } from './wintty.js';
+import { makeplural } from './objnam.js';
+import { cliparound, StatusRows, reglyph_darkroom } from './display.js';
+import { cond_enabled, cond_menu, classify_terrain } from './botl.js';
+import { inv_order } from './invent.js';
+import { reset_commands, cmd_from_func, count_autocompletions, handler_change_autocompletions,
+    handler_rebind_keys } from './cmd.js';
+import { set_vanq_order } from './insight.js';
+import { regex_compile } from './posixregex.js';
+import { clr2colorname, attr2attrname, query_attr, query_color, query_color_attr,
+    add_menu_coloring_parsed } from './coloratt.js';
+import { COIN_CLASS, GOLD_SYM } from './objects.js';
+
 
 // C ref: options.c parse_role_opt()
 /* parse 'role' or 'race' or 'gender' or 'alignment';

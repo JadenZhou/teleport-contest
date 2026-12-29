@@ -24,7 +24,7 @@ import { cansee } from './vision.js';
 import { m_at, grow_up } from './makemon.js';
 import { monkilled, zombie_maker, monnear, seemimic } from './mon.js';
 import { thrwmm, spitmm, breamm } from './mthrowu.js';
-import { canspotmon, newsym, pline, map_invisible, You_hear } from './display.js';
+import { canspotmon, newsym, pline, map_invisible } from './display.js';
 import { Monnam, mon_nam, mon_nam_too } from './do_name.js';
 import { is_elf, is_orc, unsolid, touch_petrifies, mon_hates_silver,
          resist_conflict, is_rider } from './mondata.js';
@@ -98,6 +98,7 @@ import { W_ARMG as W_ARMG_AP, W_ARMF as W_ARMF_AP, W_ARMH as W_ARMH_AP,
          W_ARMC as W_ARMC_AP } from './const.js';
 import { seemimic as seemimic_md } from './mon.js';
 import { canspotmon as canspotmon_md, newsym as newsym_md,
+    You_hear,
          flush_screen as flush_screen_md } from './display.js';
 import { M_AP_MONSTER as M_AP_MONSTER_MD, STRAT_WAITMASK as STRAT_WAITMASK_MD,
          W_ARMG as W_ARMG_MD } from './const.js';

@@ -3,18 +3,17 @@
 // clonewiz(), nasty(), the Wizard's AI, amulet(), resurrect() (a new Wizard
 // only), intervene() and cuss(). aggravate() is in potion.js.
 
-import { sting_done } from './artifact.js';
-import { makemon_msg } from './makemon.js';
 import { DEADMONSTER } from './mon.js';
 import { helpless } from './monmove.js';
 import { monsym, is_lminion } from './makemon.js';
 import { game } from './gstate.js';
-import { ROLL_FROM, rn1, rn2, rnd } from './rng.js';
+import { ROLL_FROM, rn2, rnd } from './rng.js';
 import * as MM from './monsters.js';
 import { mons, G_HELL, G_NOHELL } from './monsters.js';
 import { NEUTRAL, G_GENOD, Is_rogue_level, STRAT_WAITFORU, MM_NOWAIT,
+    Is_astralevel,
          MM_NOMSG, NO_MM_FLAGS, M_AP_MONSTER, PROT_FROM_SHAPE_CHANGERS,
-         In_endgame, Is_astralevel } from './const.js';
+         In_endgame } from './const.js';
 import { In_hell, In_W_tower } from './dungeon.js';
 import { makemon, set_malign, m_at } from './makemon.js';
 import { enexto } from './teleport.js';
@@ -50,12 +49,16 @@ import { dist2, isok, sgn, distu } from './hacklib.js';
 import { Deaf } from './youprop.js';
 import { MAGIC_PORTAL as MAGIC_PORTAL_WZ, STRAT_WAITMASK as STRAT_WAITMASK_WZ } from './const.js';
 import { Tobjnam as Tobjnam_wz } from './objnam.js';
-import { You as You_wz, You_feel } from './display.js';
+import { You as You_wz } from './display.js';
+import { makemon_flush_msg as makemon_flush_msg_wz } from './makemon.js';
+import { sting_done } from './artifact.js';
+import { makemon_msg } from './makemon.js';
+import { rn1 } from './rng.js';
+import { You_feel } from './display.js';
 import { Blind } from './youprop.js';
 import { hcolor } from './do_name.js';
 import { rndcurse } from './sit.js';
 import { aggravate } from './potion.js';
-import { makemon_flush_msg as makemon_flush_msg_wz } from './makemon.js';
 
 // C ref: wizard.c nasties[]
 const nasties = [

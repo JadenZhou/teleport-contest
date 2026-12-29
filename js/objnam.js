@@ -15,11 +15,8 @@
 // ported yet (wizard-mode terrain wishes, artifacts by name, fruit names,
 // tins of a monster, lit light sources, novels, ...) raise not_ported().
 
-import { Blind } from './youprop.js';
-import { artifact_light, glow_verb, glow_color } from './artifact.js';
-import { arti_light_description } from './light.js';
 import { shk_your, get_obj_location } from './shk.js';
-import { M_AP_OBJECT as M_AP_OBJECT_ON, WARN_OF_MON } from './const.js';
+import { M_AP_OBJECT as M_AP_OBJECT_ON } from './const.js';
 import { letter, strsubst } from './hacklib.js';
 import { wizard } from './dungeon.js';
 import { game } from './gstate.js';
@@ -36,8 +33,8 @@ import { objects, OBJ_NAME, OBJ_DESCR, Is_box, is_missile, is_ammo, is_weptool,
 import {
     NON_PM, MALE, FEMALE, NEUTRAL, P_BOW, P_CROSSBOW, P_DART, P_BOOMERANG, BLINDED, HALLUC,
     Has_contents, has_oname, ONAME, W_ARMOR, W_AMUL, W_WEP, W_SWAPWEP, W_QUIVER, W_RINGL,
-    W_RINGR, ONAME_WISH, GLIB, W_BALL, W_CHAIN, COST_CONTENTS, Role_if,
-    CXN_ADDGNDR } from './const.js';
+    W_RINGR, ONAME_WISH, GLIB, W_BALL, W_CHAIN, COST_CONTENTS, Role_if
+} from './const.js';
 import * as M from './monsters.js';
 import { observe_object } from './o_init.js';
 import { oname } from './do_name.js';
@@ -46,20 +43,16 @@ import { mons, LOW_PM, S_PUDDING, PM_GRAY_OOZE, PM_BLACK_PUDDING,
 import { name_to_mon, name_to_monplus, is_male, is_female, is_neuter, is_were,
          is_human, is_elf, is_dwarf, is_gnome, is_orc,
          verysmall } from './mondata.js';
-import { ismnum, BEAR_TRAP, LANDMINE } from './const.js';
+import { ismnum } from './const.js';
 import { dead_species, set_corpsenm, can_be_hatched, level_objects_at } from './mkobj.js';
 import { zombie_form } from './mon.js';
 import { def_char_to_objclass } from './drawing.js';
 import { genders } from './role.js';
 import {
     artifact_name, find_artifact, undiscovered_artifact, exist_artifact,
-    artifact_exists, nartifact_exist, artilist,
+    artifact_exists, nartifact_exist,
 } from './artifact.js';
-import { tin_details, tin_variety_txt, tintxts, consume_oeaten, obj_nutrition } from './eat.js';
-import { begin_burn } from './timeout.js';
-import { place_object, obj_extract_self, set_tin_variety } from './mkobj.js';
-import { lookup_novel, safe_oname } from './do_name.js';
-import { ONAME_NO_FLAGS } from './const.js';
+import { tin_details } from './eat.js';
 import { donning, doffing, hard_helmet } from './do_wear.js';
 import { the as the_article } from './iactions.js';
 import { is_unpaid, unpaid_cost, get_cost_of_shop_item,
@@ -67,10 +60,11 @@ import { is_unpaid, unpaid_cost, get_cost_of_shop_item,
 import { currency, body_part } from './insight.js';
 import { candy_wrapper_text, tshirt_text, apron_text, hawaiian_motif } from './read.js';
 import { mksobj, mkobj, curse, weight, erosion_matters, is_flammable,
+    place_object, obj_extract_self, set_tin_variety,
          is_rottable, is_damageable, is_poisonable, permapoisoned, Is_candle,
          rnd_class } from './mkobj.js';
-import { delete_contents, invlet_index } from './invent.js';
-import { Luck, HAND, P_HAMMER, P_POLEARMS } from './const.js';
+import { delete_contents } from './invent.js';
+import { Luck, HAND } from './const.js';
 import { W_TOOL as W_TOOL_XN, W_SADDLE as W_SADDLE_XN } from './const.js';
 import { is_plural } from './wield.js';
 import { peek_timer, obj_to_any } from './timeout.js';
@@ -109,6 +103,14 @@ import { noit_mon_nam as noit_mon_nam_xn, mon_pmname as mon_pmname_xn } from './
 import { impossible as impossible_xn } from './hack.js';
 import { counter_were } from './were.js';
 import { CAN_OVERWRITE_TERRAIN } from './mkmaze.js';
+import { Blind } from './youprop.js';
+import { artifact_light, glow_verb, glow_color, artilist } from './artifact.js';
+import { arti_light_description } from './light.js';
+import { WARN_OF_MON, CXN_ADDGNDR, BEAR_TRAP, LANDMINE, ONAME_NO_FLAGS, P_HAMMER, P_POLEARMS } from './const.js';
+import { tin_variety_txt, tintxts, consume_oeaten, obj_nutrition } from './eat.js';
+import { begin_burn } from './timeout.js';
+import { lookup_novel, safe_oname } from './do_name.js';
+import { invlet_index } from './invent.js';
 import { type_like } from './ext_events.js';
 
 // C ref: decl.c vowels[]

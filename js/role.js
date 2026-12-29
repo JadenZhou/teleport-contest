@@ -16,7 +16,6 @@
 // builders). Not ported: role_selection_prolog() (curses/X11 only).
 // The window calls go to wintty.js (C: the windowprocs of the tty port).
 
-import { select_extensions } from './ext_host.js';
 import { game } from './gstate.js';
 import { rn2, rn2_on_display_rng } from './rng.js';
 import { strncmpi, strcmpi } from './hacklib.js';
@@ -80,6 +79,7 @@ import {
     tty_add_menu, add_menu_str, tty_end_menu, tty_select_menu,
     tty_destroy_nhwindow,
 } from './wintty.js';
+import { select_extensions } from './ext_host.js';
 
 // C ref: winprocs.h RS_filter, RS_menu_arg()
 export const RS_filter = 5;

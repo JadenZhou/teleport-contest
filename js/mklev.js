@@ -5,10 +5,6 @@
 // room placement, corridors, doors, stairs, niches, and fill.
 // Uses the real game PRNG (not a separate layout PRNG) for bit-exact parity.
 
-import { tty_display_nhwindow } from './wintty.js';
-import { obfree } from './invent.js';
-import { does_block, unblock_point } from './vision.js';
-import { revive, fracture_rock } from './zap.js';
 import { game } from './gstate.js';
 import { begin_burn } from './timeout.js';
 import { GameMap } from './game.js';
@@ -34,7 +30,7 @@ import { create_des_coder, reset_xystart_size, fill_special_room, inside_room,
          SPLEV_LEFT, SPLEV_CENTER, SPLEV_RIGHT, TOP, BOTTOM } from './sp_lev.js';
 import { getbones } from './bones.js';
 import { u_on_rndspot } from './do.js';
-import { set_wall_state, see_nearby_objects, map_location, gbuf_keep, cliparound, pline_The, flush_screen, nh_delay_output, newsym } from './display.js';
+import { set_wall_state, see_nearby_objects, map_location, gbuf_keep } from './display.js';
 import {
     COLNO, ROWNO, STONE, ROOM, CORR, DOOR, STAIRS,
     HWALL, VWALL, TLCORNER, TRCORNER, BLCORNER, BRCORNER,
@@ -50,18 +46,21 @@ import {
     LR_UPTELE, LR_TELE, LR_DOWNTELE, LR_BRANCH, LR_PORTAL, LR_DOWNSTAIR,
     LR_UPSTAIR, AIR, MAX_TYPE, NHL_SB_SAFE, G_GONE, SHOPBASE, COURT, LEPREHALL, ZOO, TEMPLE,
     BEEHIVE, MORGUE, ANTHOLE, BARRACKS, SWAMP, COCKNEST, DUST, MARK,
-    INEDIBLE_AGE, MM_NOGRP, NO_MM_FLAGS, MKTRAP_NOFLAGS, MKTRAP_SEEN,
+    TAINT_AGE, MM_NOGRP, NO_MM_FLAGS, MKTRAP_NOFLAGS, MKTRAP_SEEN,
     MKTRAP_MAZEFLAG, MKTRAP_NOSPIDERONWEB, MKTRAP_NOVICTIM, LA_UP, LA_DOWN,
     BR_PORTAL, BR_NO_END1, BR_NO_END2, Is_botlevel, Is_stronghold, In_mines,
     In_quest, In_V_tower, Is_oracle_level, Is_rogue_level, In_endgame,
-    Is_waterlevel, is_hole, is_pit, CLOUD, TT_BURIEDBALL, IN_SIGHT, COULD_SEE, NO_TRAP_FLAGS } from './const.js';
+    Is_waterlevel, is_hole, is_pit,
+} from './const.js';
 import {
     SPBOOK_no_NOVEL, next_ident, blessorcurse, curse, mksobj, mksobj_at,
     mkobj, mkobj_at, mkgold, mkcorpstat, rndmonnum, set_corpsenm,
-    CORPSTAT_INIT, weight, add_to_container, mk_tt_object, dealloc_obj, obj_extract_self } from './mkobj.js';
+    CORPSTAT_INIT, weight, add_to_container, mk_tt_object, dealloc_obj,
+} from './mkobj.js';
 import { breaktest } from './dothrow.js';
 import { mkclass, makemon, m_at, sobj_at, set_malign, mongets, ndemon, is_pool,
-         is_lava, set_mimic_sym, makemon_msg } from './makemon.js';
+    makemon_msg,
+         is_lava, set_mimic_sym } from './makemon.js';
 import { in_rooms } from './hack.js';
 import { priestini } from './priest.js';
 import { dist2, distmin } from './hacklib.js';
@@ -78,17 +77,18 @@ import {
     IS_THRONE, THRONE, IS_ROOM, OBJ_AT, AM_SHRINE, MM_ASLEEP, A_NONE, NON_PM,
     Is_earthlevel, RLOC_NOMSG,
 } from './const.js';
-import { rloc, enexto } from './teleport.js';
+import { rloc } from './teleport.js';
 import { MACE, LUMP_OF_ROYAL_JELLY } from './objects.js';
 import { makeroguerooms, makerogueghost } from './extralev.js';
-import { add_to_buried, buried_ball_to_punishment } from './dig.js';
+import { add_to_buried } from './dig.js';
 import { shtypes } from './shknam.js';
 import {
     NO_TRAP, TRAPNUM, ARROW_TRAP, DART_TRAP, ROCKTRAP, SQKY_BOARD, LANDMINE,
     ROLLING_BOULDER_TRAP, SLP_GAS_TRAP, RUST_TRAP, FIRE_TRAP, PIT, SPIKED_PIT,
     HOLE, TRAPDOOR, TELEP_TRAP, LEVEL_TELEP, MAGIC_PORTAL, WEB, STATUE_TRAP,
     MAGIC_TRAP, POLY_TRAP, VIBRATING_SQUARE, TRAPPED_DOOR, TRAPPED_CHEST,
-    BEAR_TRAP, maketrap, t_at, deltrap, undestroyable_trap, reset_utrap, mintrap } from './trap.js';
+    BEAR_TRAP, maketrap, t_at, deltrap, undestroyable_trap,
+} from './trap.js';
 import { Blind, Hallucination, Flying, Levitation } from './youprop.js';
 import { Race_if, Upolyd, u_at, FOOT } from './const.js';
 import { You } from './display.js';
@@ -96,7 +96,7 @@ import { makeplural } from './objnam.js';
 import { body_part } from './insight.js';
 import { oinit } from './o_init.js';
 import { Is_earthlevel as Is_earthlevel_mk, W_NONPASSWALL as W_NONPASSWALL_MK } from './const.js';
-import { m_into_limbo as m_into_limbo_mk, seemimic, minliquid } from './mon.js';
+import { m_into_limbo as m_into_limbo_mk } from './mon.js';
 
 // Object classes and object numbers: objects.js
 import {
@@ -109,6 +109,19 @@ import {
     FOOD_RATION, CRAM_RATION, LEMBAS_WAFER,
     ARROW, DART, TALLOW_CANDLE, WAX_CANDLE, objects, WAND_CLASS, SPBOOK_CLASS,
 } from './objects.js';
+import { tty_display_nhwindow } from './wintty.js';
+import { obfree } from './invent.js';
+import { does_block, unblock_point } from './vision.js';
+import { revive, fracture_rock } from './zap.js';
+import { cliparound, pline_The, flush_screen, nh_delay_output, newsym } from './display.js';
+import { INEDIBLE_AGE, CLOUD, TT_BURIEDBALL, IN_SIGHT, COULD_SEE, NO_TRAP_FLAGS } from './const.js';
+import { obj_extract_self } from './mkobj.js';
+import { enexto } from './teleport.js';
+import { buried_ball_to_punishment } from './dig.js';
+import { reset_utrap, mintrap } from './trap.js';
+import { seemimic, minliquid } from './mon.js';
+
+// Object classes and object numbers: objects.js
 
 const XLIM = 4;
 const YLIM = 3;
