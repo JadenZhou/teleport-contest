@@ -26,7 +26,7 @@ import { lowc, tabexpand, pmatchi } from './hacklib.js';
 import { help_files } from './help_files.js';
 import { row_refresh, bot, flush_screen, pline, docrt, dec_cell_char,
     StatusRows, hidden_by_msgtype,
-         decode_mixed, a11y_msg_prefix, flush_deferred_plines } from './display.js';
+         decode_mixed, a11y_msg_prefix, flush_deferred_plines, ATTR_DARK_GRAY } from './display.js';
 import { vision_recalc } from './vision.js';
 import { extcmds_match, readchar as core_readchar, key2txt, extcmd_via_menu } from './cmd.js';
 import { extcmdlist, ECM_NOFLAGS, ECM_IGNOREAC, ECM_EXACTMATCH } from './func_tab.js';
@@ -91,9 +91,16 @@ function term_end_attr(/*attr*/) { tty().attrs = ATR_NONE; }
 // C ref: termcap.c term_start_color(), term_end_color()
 /* hilites[CLR_GRAY] and hilites[NO_COLOR] are the empty string */
 function term_start_color(color) {
-    tty().color = (color === CLR_GRAY || (color === CLR_BLACK && !game.iflags.wc2_darkgray)) ? NO_COLOR : color;
+    const t = tty();
+    t.color = (color === CLR_GRAY || color === CLR_BLACK) ? NO_COLOR : color;
+    if (color === CLR_BLACK && game.iflags.wc2_darkgray)
+        t.attrs |= ATTR_DARK_GRAY;
 }
-function term_end_color() { tty().color = NO_COLOR; }
+function term_end_color() {
+    const t = tty();
+    t.color = NO_COLOR;
+    t.attrs &= ~ATTR_DARK_GRAY;
+}
 
 // C ref: wintty.c toggle_menu_attr()
 function toggle_menu_attr(on, color, attr) {
