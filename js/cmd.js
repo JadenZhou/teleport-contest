@@ -1464,6 +1464,99 @@ export async function handler_change_autocompletions() {
     await tty_destroy_nhwindow(win);
 }
 
+// C ref: cmd.c get_changed_key_binds()
+async function get_changed_key_binds() {
+    const { cmdbinds, userbinds } = game.Cmd;
+    const win = tty_create_nhwindow(NHW_TEXT);
+
+    /* commands bound to different key; the newest binding is first */
+    for (const [key, cmd] of [...cmdbinds].reverse())
+        if (userbinds.has(key) && cmd && (cmd.key & 0xff) !== key)
+            await tty_putstr(win, 0, `BIND=${key2txt(key)}:${cmd.ef_txt}`);
+    /* commands which should be bound to a key, but aren't */
+    for (const ec of extcmdlist)
+        if (ec.key && !cmdbinds.has(ec.key & 0xff))
+            await tty_putstr(win, 0, `BIND=${key2txt(ec.key & 0xff)}:nothing`);
+    await tty_display_nhwindow(win, true);
+    await tty_destroy_nhwindow(win);
+}
+
+// C ref: cmd.c handler_rebind_keys_add()
+async function handler_rebind_keys_add(keyfirst) {
+    let key = 0;
+    const ask_key = async () => {
+        await pline("Bind which key? ");
+        key = await pgetchar();
+        return key !== 0 && key !== 0x1b;
+    };
+    const unavailable = MOVEMENTCMD | INTERNALCMD | CMD_NOT_AVAILABLE;
+
+    if (keyfirst && !await ask_key())
+        return;
+    const win = tty_create_nhwindow(NHW_MENU);
+    tty_start_menu(win, MENU_BEHAVE_STANDARD);
+    if (key) {
+        const bound = cmdbind_get(key);
+        add_menu_str(win, `Key '${key2txt(key)}' is ${bound
+            ? `currently bound to "${bound.ef_txt}"` : "not bound to anything"}.`);
+        add_menu_str(win, "");
+    }
+    tty_add_menu(win, null, -1, 0, 0, ATR_NONE, NO_COLOR,
+                 "nothing: unbind the key", MENU_ITEMFLAGS_NONE);
+    add_menu_str(win, "");
+    extcmdlist.forEach((ec, i) => {
+        if (!(ec.flags & unavailable))
+            tty_add_menu(win, null, i + 1, 0, 0, ATR_NONE, NO_COLOR,
+                         `${ec.ef_txt}: ${ec.ef_desc}`, MENU_ITEMFLAGS_NONE);
+    });
+    tty_end_menu(win, key ? `Bind '${key2txt(key)}' to what command?`
+                          : "Bind what command?");
+    const { n, selected } = await tty_select_menu(win, PICK_ONE);
+    await tty_destroy_nhwindow(win);
+    if (n <= 0)
+        return;
+    const ec = (selected[0].item === -1) ? null : extcmdlist[selected[0].item - 1];
+    let cmdstr = ec ? ec.ef_txt : "nothing";
+    if (ec && (ec.flags & CMD_PARAM) !== 0)
+        cmdstr += `(${mungspaces(
+            await tty_getlin(`Command ${ec.ef_txt} requires a parameter:`))})`;
+    if (!key && !await ask_key())
+        return;
+    const prevcmd = cmdbind_get(key);
+    if (!bind_key(key, cmdstr, true))
+        await pline("Key binding failed?!");
+    else if (!prevcmd)
+        await pline(`Bound key '${key2txt(key)}' to "${cmdstr}".`);
+    else if (prevcmd !== ec)
+        await pline(`Changed key '${key2txt(key)}' from "${prevcmd.ef_txt}" to "${
+            cmdstr}".`);
+}
+
+// C ref: cmd.c handler_rebind_keys()
+export async function handler_rebind_keys() {
+    for (;;) {
+        const win = tty_create_nhwindow(NHW_MENU);
+        const add_choice = (id, text) =>
+            tty_add_menu(win, null, id, 0, 0, ATR_NONE, NO_COLOR, text,
+                         MENU_ITEMFLAGS_NONE);
+
+        tty_start_menu(win, MENU_BEHAVE_STANDARD);
+        add_choice(1, "bind key to a command");
+        add_choice(2, "bind command to a key");
+        if (count_bind_keys())
+            add_choice(3, "view changed key binds");
+        tty_end_menu(win, "Do what?");
+        const { n, selected } = await tty_select_menu(win, PICK_ONE);
+        await tty_destroy_nhwindow(win);
+        if (n <= 0)
+            return;
+        if (selected[0].item === 3)
+            await get_changed_key_binds();
+        else
+            await handler_rebind_keys_add(selected[0].item === 1);
+    }
+}
+
 // C ref: cmd.c count_bind_keys()
 export function count_bind_keys() {
     const keys = new Set();

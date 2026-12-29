@@ -1,13 +1,3 @@
-// options.js — Parse .nethackrc options.
-// C ref: options.c — handles OPTIONS=, BIND=, etc.
-//
-// The role, race, gender, alignment, name and female/male options are
-// ported from options.c (optfn_role(), optfn_race(), optfn_gender(),
-// optfn_alignment(), parse_role_opt(), optfn_name() and the opt_female
-// boolean case), and playmode (optfn_playmode(), set_playmode()); they set
-// flags.initrole &c, wizard and discover the way C does. The rest of
-// this parser is still the skeleton's simplified version.
-
 import { choose_disco_sort } from './o_init.js';
 import { def_char_to_monclass } from './drawing.js';
 import { MAXMCLASSES } from './monsters.js';
@@ -64,16 +54,26 @@ import { NHW_TEXT as NHW_TEXT_OPT, COLNO as COLNO_OPT,
          BUFSZ as BUFSZ_OPT } from './const.js';
 import { tty_putstr as tty_putstr_opt,
          tty_display_nhwindow as tty_display_nhwindow_opt } from './wintty.js';
+import { handler_rebind_keys, reset_commands, cmd_from_func, count_autocompletions,
+    handler_change_autocompletions } from './cmd.js';
 import { makeplural } from './objnam.js';
 import { cliparound, StatusRows, reglyph_darkroom } from './display.js';
 import { cond_enabled, classify_terrain } from './botl.js';
 import { inv_order } from './invent.js';
-import { reset_commands, cmd_from_func, count_autocompletions, handler_change_autocompletions } from './cmd.js';
 import { set_vanq_order } from './insight.js';
 import { regex_compile } from './posixregex.js';
 import { clr2colorname, attr2attrname, query_attr, query_color, query_color_attr,
     add_menu_coloring_parsed } from './coloratt.js';
 import { COIN_CLASS, GOLD_SYM } from './objects.js';
+// options.js — Parse .nethackrc options.
+// C ref: options.c — handles OPTIONS=, BIND=, etc.
+//
+// The role, race, gender, alignment, name and female/male options are
+// ported from options.c (optfn_role(), optfn_race(), optfn_gender(),
+// optfn_alignment(), parse_role_opt(), optfn_name() and the opt_female
+// boolean case), and playmode (optfn_playmode(), set_playmode()); they set
+// flags.initrole &c, wizard and discover the way C does. The rest of
+// this parser is still the skeleton's simplified version.
 
 // C ref: options.c parse_role_opt()
 /* parse 'role' or 'race' or 'gender' or 'alignment';
@@ -3155,7 +3155,8 @@ async function optfn_do_handler(o) {
     case "optfn_o_autopickup_exceptions":
         return await handler_autopickup_exception();
     case "optfn_o_bind_keys":
-        throw new Error('optfn_o_bind_keys(): handler_rebind_keys() not ported yet');
+        await handler_rebind_keys(); /* cmd.c */
+        return optn_ok;
     case "optfn_o_menu_colors":
         return await handler_menu_colors();
     case "optfn_o_message_types":
