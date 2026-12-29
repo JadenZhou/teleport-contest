@@ -669,6 +669,58 @@ function all_but_uchain(obj) {
     return (obj !== game.uchain);
 }
 
+// macOS's qsort(), which the recordings were made with, for items that never
+// compare equal.  Array's own sort() won't do: sortloot_cmp() checks
+// oc_uses_known of its first item only, and observes items as it goes, so what
+// it is asked, and in which order, shows.
+function qsort(a, cmp, lo = 0, n = a.length) {
+    const swap = (i, j) => { [a[i], a[j]] = [a[j], a[i]]; };
+    // false: gave up after `most` swaps
+    const insertion_sort = most => {
+        for (let m = lo + 1; m < lo + n; m++)
+            for (let l = m; l > lo && cmp(a[l - 1], a[l]) > 0; l--) {
+                swap(l, l - 1);
+                if (--most < 0)
+                    return false;
+            }
+        return true;
+    };
+    const median = (i, j, k) => cmp(a[i], a[j]) < 0
+        ? (cmp(a[j], a[k]) < 0 ? j : cmp(a[i], a[k]) < 0 ? k : i)
+        : (cmp(a[j], a[k]) > 0 ? j : cmp(a[i], a[k]) < 0 ? i : k);
+    if (n <= 7) {
+        insertion_sort(Infinity);
+        return;
+    }
+    let left = lo, middle = lo + (n >> 1), right = lo + n - 1, swapped = false;
+    if (n > 40) {
+        const d = n >> 3;
+        left = median(left, left + d, left + 2 * d);
+        middle = median(middle - d, middle, middle + d);
+        right = median(right - 2 * d, right - d, right);
+    }
+    swap(lo, median(left, middle, right));
+    let b = lo + 1, c = lo + n - 1;
+    for (;;) {
+        while (b <= c && cmp(a[b], a[lo]) < 0)
+            b++;
+        while (b <= c && cmp(a[c], a[lo]) > 0)
+            c--;
+        if (b > c)
+            break;
+        swap(b++, c--);
+        swapped = true;
+    }
+    swap(lo, b - 1);
+    if (!swapped && insertion_sort(1 + (n >> 2)))
+        return;
+    const parts = [[lo, b - 1 - lo], [b, lo + n - b]];
+    if (parts[0][1] > parts[1][1])
+        parts.reverse();
+    for (const [start, count] of parts)     // the smaller part first
+        qsort(a, cmp, start, count);
+}
+
 // C ref: invent.c sortloot()
 /* the sortloot_item array ('Loot'): each entry has obj, indx (original
    position, the stable-sort tiebreak), orderclass/subclass/disco/inuse
@@ -697,7 +749,7 @@ export function sortloot(olist, mode, by_nexthere, filterfunc) {
        a sortloot_item array reflecting the current ordering */
     if (mode && sliarray.length > 1) {
         game.sortlootmode = mode; /* extra input for sortloot_cmp() */
-        sliarray.sort(sortloot_cmp);
+        qsort(sliarray, sortloot_cmp);
         game.sortlootmode = 0; /* reset static mode flags */
         /* if sortloot_cmp formatted any objects, discard their strings now */
         for (const sli of sliarray)

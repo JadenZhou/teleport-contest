@@ -113,9 +113,7 @@ import { IS_FOUNTAIN, IS_SINK, IS_THRONE, IS_ALTAR, u_at, Upolyd,
          SUPPRESS_SADDLE } from './const.js';
 import { SKELETON_KEY, LOCK_PICK, CREDIT_CARD, SADDLE, FOOD_CLASS, BOULDER,
          Is_container } from './objects.js';
-import { CLR_WHITE } from './terminal.js';
 import { COLNO, ROWNO, xdir, ydir, zdir } from './const.js';
-import { def_monsyms } from './drawing.js';
 import { PM_GRID_BUG, mons, PM_CAVE_SPIDER, PM_GIANT_SPIDER, PM_MIND_FLAYER,
          PM_MASTER_MIND_FLAYER, PM_GREMLIN, AT_BREA, AT_SPIT, AT_GAZE, S_NYMPH,
          S_UNICORN, M1_HIDE, M1_CONCEAL, M2_JEWELS, MS_SHRIEK } from './monsters.js';
@@ -759,14 +757,11 @@ function there_cmd_menu_far(win, x, y, mod) {
     return K;
 }
 
-/* C ref: display.h hero_glyph -- monnum_to_glyph((Upolyd || !showrace)
-   ? u.umonnum : urace.mnum, Ugender); for the unpolymorphed hero that is
-   the role's '@' as display_self() shows it */
+// C ref: display.h hero_glyph -- is this the hero's own symbol?
 function glyph_is_hero_glyph(glyph) {
-    const herosym = game.flags.showrace
-        ? (def_monsyms[mons[game.urace.mnum].mlet] ?? '?') : '@';
-    return glyph.kind === 'mon' && glyph.ch === herosym
-        && glyph.color === CLR_WHITE && glyph.mndx === (game.flags.showrace ? game.urace.mnum : game.u.umonnum);
+    const { umonnum } = game.u;
+    return glyph.kind === 'mon'
+        && glyph.mndx === (Upolyd() || !game.flags.showrace ? umonnum : game.urace.mnum);
 }
 
 // C ref: cmd.c there_cmd_menu_common()

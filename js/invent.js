@@ -440,41 +440,6 @@ export function add_menu_heading(tmpwin, buf) {
                  buf, MENU_ITEMFLAGS_SKIPMENUCOLORS);
 }
 
-// C ref: sortloot.c sortloot_cmp() -- the inventory letter key for
-// SORTLOOT_INVLET
-function sortloot_invlet_key(c) {
-    if (c >= 'a' && c <= 'z')
-        return c.charCodeAt(0) - 97 + 2;
-    if (c >= 'A' && c <= 'Z')
-        return c.charCodeAt(0) - 65 + 2 + 26;
-    if (c === GOLD_SYM)
-        return 1;
-    return 1 + 52 + 1; /* '#' and anything else go last */
-}
-
-// C ref: sortloot.c sortloot() -- inventory with SORTLOOT_INVLET (plus
-// SORTLOOT_PACK for flags.sortpack) and no filter
-function sortloot_invent(sortpack) {
-    const list = [];
-    for (let o = game.invent; o; o = o.nobj)
-        list.push({ obj: o, indx: list.length,
-                    orderclass: sortpack ? inv_order().indexOf(o.oclass) + 1 : 0 });
-    /* loot_classify(), for each item once two are compared by class:
-       xname() observes it too, but the menu's symbol needs it sooner */
-    if (sortpack && list.length > 1 && !Blind())
-        for (const { obj } of list)
-            observe_object(obj);
-    list.sort((a, b) => {
-        if (sortpack && a.orderclass !== b.orderclass)
-            return a.orderclass - b.orderclass;
-        const k = sortloot_invlet_key(a.obj.invlet) - sortloot_invlet_key(b.obj.invlet);
-        if (k)
-            return k;
-        return a.indx - b.indx; /* never equal */
-    });
-    return list;
-}
-
 // C ref: invent.c display_pickinv() -- internal function used by
 // display_inventory and getobj that can display inventory and return a
 // count as well as a letter (wizard identify only when everything is
@@ -576,12 +541,10 @@ async function display_pickinv(lets, /* non-compacted list of invlet values */
         if (inuse_fakeobj && sortedinvent.length === 1
             && sortedinvent[0].obj === inuse_fakeobj)
             sortedinvent = [];
-    } else if (game.flags?.sortloot === 'f') {
-        sortedinvent = sortloot_pk(nobj_chain(game.invent),
-                                   SORTLOOT_LOOT | (sortpack ? SORTLOOT_PACK : 0),
-                                   false, null);
     } else {
-        sortedinvent = sortloot_invent(sortpack);
+        const order = game.flags?.sortloot === 'f' ? SORTLOOT_LOOT : SORTLOOT_INVLET_GG;
+        sortedinvent = sortloot_pk(nobj_chain(game.invent),
+                                   order | (sortpack ? SORTLOOT_PACK : 0), false, null);
     }
     const puzzling_count = check_for_puzzling_nonmerge(nobj_chain(game.invent));
     tty_start_menu(win, MENU_BEHAVE_STANDARD);
@@ -1427,7 +1390,7 @@ export async function getobj(word, /* usually a direct verb such as "drop" */
 
     /* force invent to be in invlet order before collecting candidate
        inventory letters */
-    const sortedinvent = sortloot_invent(false);
+    const sortedinvent = sortloot_pk(nobj_chain(game.invent), SORTLOOT_INVLET_GG, false, null);
     let bp = '';
     for (const srtinv of sortedinvent) {
         otmp = srtinv.obj;
