@@ -16,13 +16,13 @@
 //             discards them and raises the hero's undo conduct by one
 //   checkpoint  a boundary whose whole game state is kept (checkpoint.js)
 //
-// Checkpoints are taken at the first boundary, at every 8th move after one,
+// Checkpoints are taken at the first boundary, at every 25th move after one,
 // and at each place undo or redo had to replay moves to reach.  They go when
 // their boundary does: when a new move discards the waiting ones, or when
 // the boundary falls behind what the limit still needs.
 
 const DEFAULT_HISTORY_LIMIT = 100;      // moves that can be undone
-const CHECKPOINT_EVERY = 8;    // so that undo replays fewer moves than this
+const CHECKPOINT_EVERY = 25;    // so that undo replays fewer moves than this
 const COUNT_IF_OMITTED = 1;             // a bare ^Z, #undo or #redo means one move
 
 // What a typed extended command asks of the history: "undo" and "redo", alone
