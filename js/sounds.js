@@ -46,7 +46,7 @@ import { cansee as cansee_tp } from './vision.js';
 import { EPRI } from './const.js';
 import { getdir } from './cmd.js';
 import { is_flyer, is_undead, is_vampshifter, same_race, is_animal,
-    humanoid, haseyes, perceives, monsndx,
+    humanoid, haseyes, perceives, monsndx, carnivorous, herbivorous,
          is_mercenary, is_silent, is_lord, is_prince } from './mondata.js';
 import { Blind, Strangled, Hallucination, Deaf, Unaware } from './youprop.js';
 import { S_NYMPH as S_NYMPH_SN } from './monsters.js';
@@ -167,6 +167,28 @@ async function morgue_mon_sound(mtmp) {
         return true;
     }
     return false;
+}
+
+// C ref: sounds.c beg()
+/* the hungry pet mtmp asks for food */
+export async function beg(mtmp) {
+    const { msound } = mtmp.data;
+
+    if (helpless(mtmp) || !(carnivorous(mtmp.data) || herbivorous(mtmp.data)))
+        return;
+
+    /* presumably nearness and soundok checks have already been made */
+    if (msound !== MM.MS_SILENT && msound <= MS_ANIMAL) {
+        await domonnoise(mtmp);
+    } else if (msound >= MM.MS_HUMANOID) {
+        if (!canspotmon(mtmp))
+            map_invisible(mtmp.mx, mtmp.my);
+        await verbalize("I'm hungry.");
+    } else if (canspotmon(mtmp)) {
+        /* this is pretty lame but is better than leaving out the block
+           of speech types between animal and humanoid */
+        await pline(`${Monnam(mtmp)} seems famished.`);
+    }
 }
 
 // C ref: sounds.c zoo_mon_sound()

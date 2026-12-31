@@ -64,6 +64,8 @@ import { m_carrying } from './mthrowu.js';
 import { tele } from './teleport.js';
 import { mdistu } from './hacklib.js';
 import { reset_faint } from './eat.js';
+import { mimic_obj_name } from './objnam.js';
+import { mhe } from './mhitu.js';
 
 /* C ref: invent.c g_at() */
 export function g_at(x, y) {
@@ -281,7 +283,17 @@ export function findgd() {
             /* take out of migrating_mons and place at <0,0>;
                simplified mon_arrive(); avoid that because it would
                send mtmp into limbo if no regular map spot is available */
-            throw new Error('findgd(): a guard migrating to this level not ported yet');
+            if (prev)
+                prev.nmon = mtmp.nmon;
+            else
+                game.migrating_mons = mtmp.nmon;
+            mtmp.nmon = game.fmon;
+            game.fmon = mtmp;
+            mon_track_clear(mtmp);
+            mtmp.mux = game.u.ux, mtmp.muy = game.u.uy;
+            mtmp.mx = mtmp.my = 0; /* not on map (note: mx is already 0) */
+            parkguard(mtmp);
+            return mtmp;
         }
     }
     return null;
@@ -535,7 +547,13 @@ export async function invault() {
         const U_AP_TYPE = (u.umonnum !== u.umonster) ? (g.youmonst.m_ap_type || 0) : 0;
         if (U_AP_TYPE === M_AP_OBJECT || u.uundetected)
 {
-            throw new Error('invault(): hero mimicking or hiding not ported yet');
+            if (U_AP_TYPE === M_AP_OBJECT && g.youmonst.mappearance !== GOLD_PIECE
+                && !Deaf())
+                await verbalize(`Hey!  Who left that ${mimic_obj_name(g.youmonst)} in here?`);
+            /* You're mimicking some object or you're hidden. */
+            await pline(`Puzzled, ${mhe(guard)} turns around and leaves.`);
+            await mongone_async(guard);
+            return;
         }
         if (Strangled() || (g.youmonst.data.msound === 0 /* is_silent() */)
             || g.multi < 0) {

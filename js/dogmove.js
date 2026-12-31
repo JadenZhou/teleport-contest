@@ -86,6 +86,7 @@ import { stale_egg } from './eat.js';
 import { upstart } from './hacklib.js';
 import { costly_alteration, level_objects_at } from './mkobj.js';
 import { xname } from './objnam.js';
+import { beg } from './sounds.js';
 
 const DOG_HUNGRY = 300;
 const DOG_WEAK = 500;
@@ -699,7 +700,7 @@ async function dog_hunger(mtmp, edog) {
             if (cansee(mtmp.mx, mtmp.my))
                 await pline_mon(mtmp, `${Monnam(mtmp)} is confused from hunger.`);
             else if (couldsee(mtmp.mx, mtmp.my))
-                throw new Error('dog_hunger(): beg() not ported yet');
+                await beg(mtmp);
             else
                 await You_feel_dm(`worried about ${y_monnam(mtmp)}.`);
             await stop_occupation();

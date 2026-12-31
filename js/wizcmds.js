@@ -44,7 +44,7 @@ import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ANY, TIMEOUT,
 import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { rn2 } from './rng.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
-    tty_putstr, tty_display_nhwindow,
+    tty_putstr, tty_display_nhwindow, tty_yn_function,
          tty_select_menu, tty_destroy_nhwindow, add_menu_str } from './wintty.js';
 import { property_by_index } from './timeout.js';
 import { make_blinded, make_deaf, make_hallucinated, make_sick, make_slimed,
@@ -95,6 +95,7 @@ import { on_level, get_level, depth, ledger_no, Is_special, In_W_tower, rm_mapse
 import { xkilled, monkilled, dmonsfree, DEADMONSTER, mongone_async, kill_genocided_monsters } from './mon.js';
 import { level_objects_at } from './mkobj.js';
 import { bury_objs } from './dig.js';
+import { flip_level, flip_level_rnd } from './sp_lev.js';
 
 // C ref: wizcmds.c wiz_level_change() -- #levelchange
 export async function wiz_level_change() {
@@ -1050,7 +1051,19 @@ export async function wiz_telekinesis() {
 
 // C ref: wizcmds.c wiz_flip_level() -- #wizfliplevel: transpose the level
 export async function wiz_flip_level() {
-    throw new Error('wiz_flip_level() not ported yet'); /* ECMD_OK */
+    const c = await tty_yn_function(
+        "Flip 0=randomly, 1=vertically, 2=horizontally, 3=both:", "0123", '\0');
+
+    if (c && "0123".includes(c)) {
+        if (c === '0')
+            flip_level_rnd(3, true);
+        else
+            flip_level(+c, true);
+        await docrt();
+    } else {
+        await pline("Never mind.");
+    }
+    return 0; /* ECMD_OK */
 }
 
 // C ref: cmd.c makemap_unmakemon()

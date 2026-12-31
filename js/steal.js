@@ -77,6 +77,7 @@ import { bimanual } from './objects.js';
 import { pline_mon } from './display.js';
 import { o_unleash } from './apply.js';
 import { sting_done } from './artifact.js';
+import { obfree } from './invent.js';
 
 /* C ref: global.h LARGEST_INT */
 const LARGEST_INT = 32767;
@@ -945,7 +946,13 @@ export async function relobj(mtmp, show,
     /* vault guard's gold goes away rather than be dropped... */
     if (mtmp.isgd && (mtmp.minvent || []).some(o => o.oclass === O.COIN_CLASS))
 {
-        throw new Error('relobj(): vault guard gold not ported yet');
+        const otmp = mtmp.minvent.findLast(o => o.oclass === O.COIN_CLASS); /* findgold() */
+
+        if (canspotmon(mtmp))
+            await pline(`${s_suffix(Monnam(mtmp))} gold ${
+                  canseemon(mtmp) ? "vanishes" : "seems to vanish"}.`);
+        obj_extract_self(otmp);
+        obfree(otmp, null);
     }
 
     /* C's minvent chain head is the newest object, the last one in the

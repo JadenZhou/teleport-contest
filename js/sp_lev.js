@@ -141,6 +141,8 @@ import { makeroguerooms } from './extralev.js';
 import { begin_burn } from './timeout.js';
 import { ext_level_builder } from './ext_events.js';
 import { nhl_init, nhl_done } from './nhlua.js';
+import { map_background, set_wall_state } from './display.js';
+import { placebc, unplacebc } from './ball.js';
 
 // C's impossible() and panic() (pline.c) are not ported yet.
 
@@ -3645,8 +3647,19 @@ export function flip_level(flp, extras) {
         }
     };
     let ball_unplaced = false;
-    if (extras) {
-        throw new Error('flip_level(): #wizfliplevel extras not ported yet');
+    const { uball, uchain, u } = game;
+    if (extras && uball && uball.where !== 'OBJ_FREE') {
+        /* if hero and ball and chain are all inside flip area, flip b&c
+           coordinates along with other objects; if some are inside and
+           some are outside, un-place here and subsequently re-place them
+           on hero's [possibly new] spot below */
+        if (uball.where === 'OBJ_INVENT')
+            uball.ox = u.ux, uball.oy = u.uy;
+        const ball_inside = inFlipArea(uball.ox, uball.oy);
+        ball_unplaced = ball_inside !== inFlipArea(uchain.ox, uchain.oy)
+            || ball_inside !== inFlipArea(u.ux, u.uy);
+        if (ball_unplaced)
+            unplacebc();
     }
 
     /* stairs and ladders */
@@ -3917,14 +3930,55 @@ export function flip_level(flp, extras) {
     }
 
     if (extras) { /* for #wizfliplevel rather than during level creation */
-        throw new Error("flip_level(): the hero's own positions not ported yet");
+        const u = game.u, cc = { x: u.ux, y: u.uy };
+        /* flip hero location only if inside the flippable area */
+        if (inFlipArea(u.ux, u.uy)) {
+            Flip_coord(cc);
+            /* we could flip <ux0,uy0> too if it's inside the flip area,
+               but have to resort to this if outside, so just do this */
+            u.ux0 = u.ux = cc.x, u.uy0 = u.uy = cc.y;
+        }
+        if (ball_unplaced)
+            placebc();
+        Flip_coord(game.iflags.travelcc);
+        Flip_coord(game.context.digging?.pos);
     }
 
     fix_wall_spines(1, 0, COLNO - 1, ROWNO - 1);
     if (extras) {
-        throw new Error('flip_level(): flip_visuals() not ported yet');
+        set_wall_state();
+        /* after wall_spines; flips seenv and wall joins */
+        flip_visuals(flp, minx, miny, maxx, maxy);
     }
     vision_reset();
+}
+
+// C ref: sp_lev.c flip_visuals()
+/* transpose the seen vectors, and the remembered walls */
+function flip_visuals(flp, minx, miny, maxx, maxy) {
+    const swap = (val, ...pairs) =>
+        pairs.reduce((v, [a, b]) => swapbits(v, a, b), val);
+    for (let y = miny; y <= maxy; ++y)
+        for (let x = minx; x <= maxx; ++x) {
+            const lev = game.level.at(x, y);
+            let seenv = (lev.seenv || 0) & 0xff;
+            /* locations which haven't been seen can be skipped */
+            if (seenv === 0)
+                continue;
+            /* SV2 SV1 SV0 *
+             * SV3 -+- SV7 *
+             * SV4 SV5 SV6 */
+            if (flp & 1) /* swap top and bottom */
+                seenv = swap(seenv, [2, 4], [1, 5], [0, 6]);
+            if (flp & 2) /* swap left and right */
+                seenv = swap(seenv, [2, 0], [3, 7], [4, 6]);
+            lev.seenv = seenv;
+            /* if <x,y> is displayed as a wall, reset its display glyph so
+               that remembered, out of view T's and corners get flipped */
+            if ((IS_WALL(lev.typ) || lev.typ === SDOOR)
+                && lev.remembered_glyph)
+                map_background(x, y, 0);
+        }
 }
 
 // C ref: sp_lev.c flip_level_rnd()

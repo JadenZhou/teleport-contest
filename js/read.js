@@ -177,6 +177,7 @@ import { vobj_at, flash_mon } from './display.js';
 import { is_pool } from './makemon.js';
 import { mbodypart } from './insight.js';
 import { ext_attack, ext_object_used, type_like } from './ext_events.js';
+import { encumber_msg } from './pickup.js';
 import { is_pool as is_pool_rd, is_lava as is_lava_rd } from "./makemon.js";
 // C ref: read.c do_genocide() -- local aliases used by the do_genocide() port
 
@@ -886,7 +887,42 @@ async function recharge_tool(obj, is_cursed, is_blessed) {
 // C ref: read.c wand_explode()
 /* chg: recharging; 0 for zapping or engraving */
 export async function wand_explode(obj, chg) {
-    throw new Error('wand_explode() not ported yet');
+    const expl = !chg ? "suddenly" : "vibrates violently and";
+    /* number of damage dice; 2 is zap/engrave adjustment */
+    const n = Math.max(obj.spe + (chg || 2), 2);
+    let k; /* size of damage dice */
+
+    switch (obj.otyp) {
+    case O.WAN_WISHING:
+        k = 12;
+        break;
+    case O.WAN_CANCELLATION:
+    case O.WAN_DEATH:
+    case O.WAN_POLYMORPH:
+    case O.WAN_UNDEAD_TURNING:
+        k = 10;
+        break;
+    case O.WAN_COLD:
+    case O.WAN_FIRE:
+    case O.WAN_LIGHTNING:
+    case O.WAN_MAGIC_MISSILE:
+        k = 8;
+        break;
+    case O.WAN_NOTHING:
+        k = 4;
+        break;
+    default:
+        k = 6;
+        break;
+    }
+    /* inflict damage and destroy the wand */
+    const dmg = d(n, k);
+    obj.in_use = true; /* in case losehp() is fatal (or --More--^C) */
+    await pline(`${Yname2(obj)} ${expl} explodes!`);
+    await losehp(Maybe_Half_Phys(dmg), "exploding wand", KILLED_BY_AN);
+    useup(obj);
+    /* obscure side-effect */
+    await exercise(A_STR, false);
 }
 
 // C ref: read.c forget()
@@ -1588,7 +1624,28 @@ export async function chwepon(otmp, amount) {
     if ((uwep.otyp === O.WORM_TOOTH && amount >= 0)
         || (uwep.otyp === O.CRYSKNIFE && amount < 0))
     {
-        throw new Error('chwepon(): worm tooth/crysknife transformation not ported yet');
+        const multiple = (uwep.quan > 1), sharper = (uwep.otyp === O.WORM_TOOTH);
+
+        await Your(`${simpleonames(uwep)} ${multiple ? "fuse, and become" : "is"} much ${
+            sharper ? "sharper" : "duller"} now.`);
+        if (!sharper)
+            await costly_alteration(uwep, COST_DEGRD);
+        uwep.otyp = sharper ? O.CRYSKNIFE : O.WORM_TOOTH;
+        uwep.oerodeproof = 0;
+        if (multiple) {
+            uwep.quan = 1;
+            uwep.owt = weight(uwep);
+        }
+        if (sharper && uwep.cursed)
+            uncurse(uwep);
+        /* update shop bill to reflect new higher value */
+        if (sharper && uwep.unpaid)
+            alter_cost(uwep, 0);
+        if (otyp && (sharper || otmp.bknown))
+            makeknown(otyp);
+        if (multiple)
+            await encumber_msg();
+        return 1;
     }
 
     let wepname = "";

@@ -7,7 +7,7 @@
 
 import { impossible } from './hack.js';
 import { FUMBLING, TIMEOUT, DRAWBRIDGE_UP, ICE, STONE, IS_POOL, IS_LAVA,
-    ParanoidConfirm,
+    ParanoidConfirm, MAY_DESTROY, MAY_HIT,
          IS_FURNITURE, PLNMSG_BACK_ON_GROUND, is_pit } from './const.js';
 import { db_under_typ, lastseentyp_array } from './display.js';
 import { dfeature_at } from './invent.js';
@@ -190,6 +190,7 @@ import { hliquid } from './potion.js';
 import { check_unpaid_usage, remote_burglary, pick_pick } from './shk.js';
 import { sting_done } from './artifact.js';
 import { ext_notify, ext_object_used, object_view } from './ext_events.js';
+import { scatter } from './explode.js';
 
 /* C ref: invent.c invlet_basic */
 const invlet_basic = 52;
@@ -4339,6 +4340,15 @@ export function age_is_relative(otmp) {
 
 // C ref: pickup.c do_boh_explosion()
 async function do_boh_explosion(boh, on_floor) {
-    throw new Error('do_boh_explosion() not ported yet');
+    boh.in_use = 1; /* in case scatter() leads to bones creation */
+    for (const otmp of (boh.cobj || []).slice()) {
+        if (is_boh_item_gone()) {
+            obj_extract_self(otmp);
+            await mbag_item_gone(!on_floor, otmp, true);
+        } else {
+            otmp.ox = game.u.ux, otmp.oy = game.u.uy;
+            await scatter(game.u.ux, game.u.uy, 4, MAY_HIT | MAY_DESTROY, otmp);
+        }
+    }
     /* boh is about to be deleted so no need to reset its in_use flag here */
 }
