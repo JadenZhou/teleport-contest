@@ -16,13 +16,13 @@ import { ACURR } from './attrib.js';
 import * as O from './objects.js';
 import { objects, TOOL_CLASS } from './objects.js';
 import { G_UNIQ, M1_MINDLESS, M1_BREATHLESS, M1_NOHEAD, MZ_SMALL, MS_SILENT,
-    AD_COLD, AD_FIRE, S_SNAKE, S_NYMPH, mons, PM_GUARD, PM_ARCHEOLOGIST,
+    S_NYMPH, mons, PM_GUARD,
          MS_BUZZ, S_EEL } from './monsters.js';
 import { STUNNED, CONFUSION, DEAF, STRANGLED, UNCHANGING, STRAT_WAITMASK,
-    KILLED_BY, BZ_OFS_AD, ROWNO, COLNO, Is_stronghold, isok, ACH_TUNE, DRAWBRIDGE_DOWN, PIT, u_at, ROOM, ARTICLE_THE,
-    has_mgivenname, SUPPRESS_SADDLE, XKILL_NOMSG, TT_BURIEDBALL, TT_PIT, NO_KILLER_PREFIX, Role_if, Upolyd, is_pit,
-    M_AP_TYPE, M_AP_NOTHING, M_AP_MONSTER, FOUNTAIN, SINK, ALTAR, AM_SANCTUM, Amask2align, AM_MASK, GRAVE, THRONE,
-    SCORR, CORR, SDOOR, DOOR, D_NODOOR, SHOPBASE, Is_astralevel, In_endgame, Is_sanctum, In_sokoban, In_V_tower,
+    KILLED_BY, ROWNO, COLNO, Is_stronghold, isok, PIT, u_at, ROOM, ARTICLE_THE, has_mgivenname, SUPPRESS_SADDLE,
+    XKILL_NOMSG, TT_BURIEDBALL, TT_PIT, NO_KILLER_PREFIX, is_pit, M_AP_TYPE, M_AP_NOTHING, M_AP_MONSTER, FOUNTAIN,
+    SINK, ALTAR, AM_SANCTUM, Amask2align, AM_MASK, GRAVE, THRONE, SCORR, CORR, SDOOR, DOOR, D_NODOOR, SHOPBASE,
+    Is_astralevel, In_endgame, Is_sanctum, In_sokoban, In_V_tower,
          NOTELL, A_DEX, A_WIS, ECMD_OK, ECMD_TIME, Never_mind } from './const.js';
 import {
     Stunned, Confusion, Deaf, Strangled, Unchanging, Underwater, Hallucination
@@ -37,10 +37,9 @@ import { mindless, unique_corpstat, can_blow } from './mondata.js';
 import { getdir } from './cmd.js';
 import { uhim } from './mhitu.js';
 import { makeknown } from './o_init.js';
-import { record_achievement, align_str } from './insight.js';
-import { close_drawbridge, open_drawbridge } from './dbridge.js';
+import { align_str } from './insight.js';
 import { DEADMONSTER, xkilled, wakeup, seemimic } from './mon.js';
-import { a_monnam, Monnam, x_monnam, mon_nam, Amonnam } from './do_name.js';
+import { Monnam, x_monnam, mon_nam, Amonnam } from './do_name.js';
 import { m_at, sobj_at } from './makemon.js';
 import { cansee, unblock_point, recalc_block_point } from './vision.js';
 import { obj_extract_self } from './mkobj.js';
@@ -52,17 +51,16 @@ import { altarmask_at, desecrate_altar } from './pray.js';
 import { cvt_sdoor_to_door } from './detect.js';
 import { in_rooms } from './hack.js';
 import { add_damage } from './shk.js';
-import { rnl } from './rng.js';
 import { pline_The, You_hear, canseemon, newsym, Norep, Your } from './display.js';
 import { xname } from './objnam.js';
 import { the } from './iactions.js';
-import { zapyourself, flash_str, ubuzz, find_drawbridge } from './zap.js';
+import { zapyourself } from './zap.js';
 import { mungspaces } from './hacklib.js';
 import { tty_getlin } from './wintty.js';
 import { BOULDER } from './objects.js';
-import { Blind, Levitation, Flying, Fumbling } from './youprop.js';
+import { Levitation, Flying } from './youprop.js';
 import { losehp, maketrap, t_at, mselftouch, reset_utrap, set_utrap, Maybe_Half_Phys, selftouch } from './trap.js';
-import { is_mercenary, is_flyer, is_clinger, humanoid, slithy, nolimbs } from './mondata.js';
+import { is_mercenary, is_flyer, is_clinger, humanoid } from './mondata.js';
 
 // C ref: music.c awaken_scare()
 /* wake up monster, possibly scare it */
@@ -214,14 +212,7 @@ async function do_improvisation(instr) {
                 await losehp(damage, `using a magical horn on ${uhim()}self`,
                              KILLED_BY); /* fire or frost damage */
         } else {
-            const type = BZ_OFS_AD((instr.otyp === O.FROST_HORN) ? AD_COLD
-                                                                 : AD_FIRE);
-
-            if (!Blind())
-                await pline(`A ${flash_str(type, false)} blasts out of the horn!`);
-            game.current_wand = instr;
-            await ubuzz(type, rn1(6, 6));
-            game.current_wand = null;
+            throw new Error('do_improvisation(): fire/frost horn not ported yet');
         }
         makeknown(instr.otyp);
         break;
@@ -450,19 +441,7 @@ async function play_tune(instr) {
 
     if (buf === g.tune) {
         /* Search for the drawbridge */
-        for (const { x, y } of near) {
-            const span = find_drawbridge(x, y);
-            if (span) {
-                /* tune now fully known */
-                u.uevent.uheard_tune = 2;
-                record_achievement(ACH_TUNE);
-                if (g.level.at(span.x, span.y).typ === DRAWBRIDGE_DOWN)
-                    await close_drawbridge(span.x, span.y);
-                else
-                    await open_drawbridge(span.x, span.y);
-                return ECMD_TIME;
-            }
-        }
+        throw new Error('play_tune(): the drawbridge tune not ported yet');
     } else if (!Deaf()) {
         throw new Error('play_tune(): mastermind_hint() not ported yet');
     }
@@ -471,27 +450,7 @@ async function play_tune(instr) {
 
 // C ref: music.c charm_snakes()
 async function charm_snakes(distance) {
-    for (let mtmp = game.fmon; mtmp; mtmp = mtmp.nmon) {
-        if (DEADMONSTER(mtmp) || mtmp.data.mlet !== S_SNAKE || !mtmp.mcanmove
-            || mdistu(mtmp) >= distance)
-            continue;
-        const was_peaceful = mtmp.mpeaceful;
-        mtmp.mpeaceful = 1;
-        mtmp.mavenge = 0;
-        mtmp.mstrategy &= ~STRAT_WAITMASK;
-        const could_see_mon = canseemon(mtmp);
-        mtmp.mundetected = 0;
-        newsym(mtmp.mx, mtmp.my);
-        if (canseemon(mtmp)) {
-            if (!could_see_mon)
-                await You(`notice ${
-                    a_monnam(mtmp)}, swaying with the music.`);
-            else
-                await pline(`${Monnam(mtmp)
-                    } freezes, then sways with the music${
-                    was_peaceful ? "" : ", and now seems quieter"}.`);
-        }
-    }
+    throw new Error('charm_snakes() not ported yet');
 }
 
 // C ref: music.c calm_nymphs()
@@ -629,21 +588,7 @@ async function do_pit(x, y, tu_pit) {
                          "fell into a chasm", NO_KILLER_PREFIX);
             await selftouch("Falling, you");
         } else {
-            const ptr = g.youmonst.data;
-            const keepfooting =
-                !(Fumbling() && rn2(5))
-                && (!rnl(Role_if(PM_ARCHEOLOGIST) ? 3 : 9)
-                    || (ACURR(A_DEX) > 7 && !!rn2(5)));
-
-            await You("are jostled around violently!");
-            set_utrap(rn1(6, 2), TT_PIT);
-            await losehp(Maybe_Half_Phys(rnd(keepfooting ? 2 : 4)),
-                         "hurt in a chasm", NO_KILLER_PREFIX);
-            if (keepfooting)
-                exercise(A_DEX, true);
-            else
-                await selftouch((Upolyd() && (slithy(ptr) || nolimbs(ptr)))
-                                ? "Shaken, you" : "Falling down, you");
+            throw new Error('do_pit(): a pit under a monster not ported yet');
         }
     } else {
         newsym(x, y);

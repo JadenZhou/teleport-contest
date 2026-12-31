@@ -5,19 +5,21 @@
 // max_rank_sz(), describe_level(). The status-line rendering itself is
 // still in display.js.
 
-import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
-import { ATR_NONE, NO_COLOR } from './terminal.js';
-import { add_menu_heading } from './invent.js';
 import { game } from './gstate.js';
 import { roles } from './role.js';
-import { str_start_is, strcmpi } from './hacklib.js';
-import { NON_PM, In_endgame, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SKIPINVERT, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE, PICK_ANY } from './const.js';
+import { str_start_is } from './hacklib.js';
+import { NON_PM, In_endgame } from './const.js';
 import { depth, dunlev, on_level, endgamelevelname } from './dungeon.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
+    tty_destroy_nhwindow } from './wintty.js';
+import { ATR_NONE, NO_COLOR } from './terminal.js';
+import { add_menu_heading } from './invent.js';
+import { strcmpi, upstart } from './hacklib.js';
+import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SKIPINVERT, MENU_ITEMFLAGS_SELECTED, MENU_ITEMFLAGS_NONE,
+    PICK_ANY, STONE, TREE, CORR, ROOM, DOOR, MOAT, WATER, DRAWBRIDGE_UP, MAX_TYPE, D_ISOPEN, D_CLOSED, D_LOCKED,
+    D_TRAPPED, Is_earthlevel, Is_medusa_level, Is_juiblex_level, Is_waterlevel, P_LANCE, P_QUARTERSTAFF,
+    P_MORNING_STAR, P_POLEARMS, P_UNICORN_HORN } from './const.js';
 import { db_under_typ, STAT_CONDITIONS } from './display.js';
-import { STONE, TREE, CORR, ROOM, DOOR, MOAT, WATER, DRAWBRIDGE_UP, MAX_TYPE, D_ISOPEN, D_CLOSED, D_LOCKED, D_TRAPPED,
-    Is_earthlevel, Is_medusa_level, Is_juiblex_level, Is_waterlevel, P_LANCE, P_QUARTERSTAFF, P_MORNING_STAR,
-    P_POLEARMS, P_UNICORN_HORN } from './const.js';
-import { upstart } from './hacklib.js';
 import { humanoid } from './mondata.js';
 import { Underwater } from './youprop.js';
 import { weapon_type } from './weapon.js';

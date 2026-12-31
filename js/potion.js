@@ -50,7 +50,7 @@ import { ART_EYES_OF_THE_OVERWORLD } from './artilist.js';
 import { undiscovered_artifact } from './artifact.js';
 import { can_reach_floor } from './engrave.js';
 import { GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_EXCLUDE_NONINVENT,
-    ECMD_FAIL, M_AP_OBJECT, COST_UNCURS, COST_UNBLSS, ER_NOTHING, PLNMSG_enum, EXPL_FIERY, ERODE_CORRODE, EF_GREASE,
+    ECMD_FAIL, M_AP_OBJECT, COST_UNCURS, COST_UNBLSS, ER_NOTHING, PLNMSG_enum, ERODE_CORRODE, EF_GREASE,
     nothing_happens, LL_CONDUCT, nothing_seems_to_happen,
          GETOBJ_NOFLAGS, ECMD_OK, ECMD_CANCEL, ECMD_TIME, STRANGLED,
          IS_FOUNTAIN, IS_SINK, GETOBJ_DOWNPLAY, GETOBJ_EXCLUDE_INACCESS,
@@ -166,10 +166,9 @@ import { hcolor } from './do_name.js';
 import { inaccessible_equipment_msg, fingers_or_gloves } from './do_wear.js';
 import { fix_petrification } from './eat.js';
 import { fire_damage, erode_obj } from './trap.js';
-import { undiscover_object } from './o_init.js';
 import { upstart } from './hacklib.js';
 import { is_lightblocker_mappear, block_point, unblock_point } from './vision.js';
-import { check_unpaid, obj_unpolyable, poly_obj } from './zap.js';
+import { obj_unpolyable, poly_obj } from './zap.js';
 import { alter_cost } from './shk.js';
 import { Blindfolded_only } from './youprop.js';
 import { goto_level } from './do.js';
@@ -2408,7 +2407,7 @@ export async function docall(obj) {
     buf = mungspaces(buf);
     if (!buf) {
         if (had_name) /* possibly remove from disco[]; old *uname_p is gone */
-            undiscover_object(obj.otyp);
+            throw new Error('docall(): undiscover_object() not ported yet');
     } else {
         oc.oc_uname = buf;
         discover_object(obj.otyp, false, true, true); /* possibly add to disco[] */
@@ -2807,15 +2806,7 @@ async function dip_into_oil(potion, obj) {
     } else {
         /* Oil removes rust and corrosion, but doesn't unburn or repair
          * cracks. */
-        await pline(`${Yname2(obj)} ${
-            otense(obj, !Blind() ? "are" : "feel")} less ${
-            (obj.oeroded && obj.oeroded2) ? "corroded and rusty"
-            : obj.oeroded ? "rusty" : "corroded"}.`);
-        if (obj.oeroded > 0)
-            obj.oeroded--;
-        if (obj.oeroded2 > 0)
-            obj.oeroded2--;
-        wisx = true;
+        throw new Error('dip_into_oil(): an object damaged by burning oil not ported yet');
     }
     exercise(A_WIS, wisx);
     if (potion.dknown)
@@ -2828,35 +2819,7 @@ async function dip_into_oil(potion, obj) {
 /* Allow filling of MAGIC_LAMPs to prevent identification by player */
 async function fill_lamp(obj, potion) {
     /* Turn off engine before fueling, turn off fuel too :-)  */
-    if (obj.lamplit) {
-        useup(potion);
-        await explode(game.u.ux, game.u.uy, 11, d(6, 6), 0, EXPL_FIERY);
-        exercise(A_WIS, false);
-        return;
-    }
-    /* Adding oil to an empty magic lamp renders it into an oil lamp */
-    if (obj.otyp === MAGIC_LAMP && obj.spe === 0) {
-        obj.otyp = OIL_LAMP;
-        obj.age = 0;
-    }
-    if (obj.age > 1000) {
-        await pline(`${Yname2(obj)} ${otense(obj, "are")} full.`);
-        potion.in_use = false; /* didn't go poof */
-    } else {
-        await You(`fill ${yname(obj)} with oil.`);
-        await check_unpaid(potion); /* Yendorian Fuel Tax */
-        /* burns more efficiently in a lamp than in a bottle;
-           diluted potion provides less benefit but we don't attempt
-           to track that the lamp now also has some non-oil in it */
-        obj.age += Math.trunc((!potion.odiluted ? 4 : 3) * potion.age / 2);
-        if (obj.age > 1500)
-            obj.age = 1500;
-        useup(potion);
-        exercise(A_WIS, true);
-    }
-    if (potion.dknown)
-        makeknown(potion.otyp);
-    obj.spe = 1;
+    throw new Error('fill_lamp() not ported yet');
 }
 
 // C ref: potion.c potion_dip() -- dip obj into potion; the branches that

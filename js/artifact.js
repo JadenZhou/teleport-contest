@@ -98,7 +98,7 @@ import { Antimagic, Hate_silver, Blind as Blind_art } from './youprop.js';
 import { objects as objects_ac, Is_container } from './objects.js';
 import { impossible, spoteffects } from './hack.js';
 import { dismount_steed } from './steed.js';
-import { charge_ok, recharge, litroom, lightdamage, seffects } from './read.js';
+import { charge_ok, recharge, litroom, seffects } from './read.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
     tty_destroy_nhwindow } from './wintty.js';
 import { ATR_NONE } from './terminal.js';
@@ -119,7 +119,6 @@ import { observe_object } from './o_init.js';
 import { burn_away_slime } from './potion.js';
 import { otense, aobjnam } from './objnam.js';
 import { untrap, float_up, float_down } from './trap.js';
-import { flashburn } from './zap.js';
 import { throwit } from './dothrow.js';
 import { maybe_lvltport_feedback, goto_level } from './do.js';
 import { Blind, Hallucination, BInvis } from './youprop.js';
@@ -2155,14 +2154,7 @@ async function invoke_blinding_ray(obj) {
             await pline((!Blind_art() && lev.lit && !lev.waslit)
                         ? "It is lit here now." : nothing_seems_to_happen);
         } else { /* zapyourself() */
-            const vulnerable = (u.umonnum === M.PM_GREMLIN);
-            const damg = obj.blessed ? 15 : !obj.cursed ? 10 : 5;
-
-            if (vulnerable) /* could be fatal if Unchanging */
-                await lightdamage(obj, true, 2 * damg);
-
-            if (!await flashburn(damg + rnd(damg), false) && !vulnerable)
-                await pline(nothing_seems_to_happen);
+            throw new Error('invoke_blinding_ray(): blinding yourself not ported yet');
         }
     } else {
         /* no direction picked */
@@ -2479,13 +2471,6 @@ export async function sting_done() {
     await pending;
 }
 
-// C ref: artifact.c artifact_has_invprop()
-export function artifact_has_invprop(otmp, inv_prop) {
-    const arti = get_artifact(otmp);
-
-    return arti !== artilist()[ART_NONARTIFACT] && arti.inv_prop === inv_prop;
-}
-
 /* damage which kills even if low AC reduces it */
 function fatal_damage(mdef) {
     const u = game.u;
@@ -2535,15 +2520,7 @@ async function vorpal_beheads(magr, mdef, otmp, dmgp, vis) {
         return false;
     if (!has_head(mdef.data)
         || (!youdefend && (game.notonhead || u.uswallow))) {
-        dmgp.val = 0;
-        if (youdefend)
-            await pline(`Somehow, ${
-                magr ? mon_nam(magr) : wepdesc} misses you wildly.`);
-        else if (youattack)
-            await pline(`Somehow, you miss ${mon_nam(mdef)} wildly.`);
-        else if (vis)
-            await pline(`Somehow, ${mon_nam(magr)} misses wildly.`);
-        return !!(youdefend || youattack || vis);
+        throw new Error('vorpal_beheads(): a target without a head not ported yet');
     }
     if (noncorporeal(mdef.data) || amorphous(mdef.data)) {
         await pline(`${wepdesc} slices through ${

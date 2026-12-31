@@ -13,8 +13,8 @@ import { game, resetGame } from './gstate.js';
 import { initRng, enableRngLog, getRngLog } from './rng.js';
 import { pushKey, nhgetch } from './input.js';
 import { early_init, newgame, moveloop_preamble, moveloop_core, maybe_do_tutorial } from './allmain.js';
-import { set_playmode, initoptions_init_defaults, fruitadd } from './options.js';
-import { read_config_file, show_config_output, rcfile_mention_decor } from './cfgfiles.js';
+import { set_playmode, parsebindings,
+         initoptions_init_defaults, fruitadd } from './options.js';
 import { reset_commands, update_rest_on_space } from './cmd.js';
 import { wd_message } from './sys.js';
 import { plnamesuffix } from './role.js';
@@ -26,8 +26,10 @@ import { dorecover } from './restore.js';
 import { GameDisplay } from './game_display.js';
 import { InMemoryStorage } from './storage.js';
 import { objects, OBJ_NAME, SLIME_MOLD } from './objects.js';
-import { LAST_PROP, ROLE_NONE, PL_NSIZ } from './const.js';
-import { init_ov_primary_symbols } from './symbols.js';
+import { LAST_PROP, PRIMARYSET } from './const.js';
+import { init_ov_primary_symbols, parsesymbols } from './symbols.js';
+import { read_config_file, show_config_output, rcfile_mention_decor } from './cfgfiles.js';
+import { ROLE_NONE, PL_NSIZ } from './const.js';
 import { init_extensions, list_modules, load_extensions } from './ext_host.js';
 
 // ── NethackGame ──

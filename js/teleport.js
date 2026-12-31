@@ -37,7 +37,7 @@ import { newsym, canseemon, canspotmon, sensemon, see_monsters } from './display
 import { couldsee, vision_recalc } from './vision.js';
 import { u_on_newpos, somexyspace } from './mklev.js';
 import { search_special } from './sounds.js';
-import { nomul, spoteffects, switch_terrain, notice_mon_off, notice_mon_on, notice_all_mons } from './hack.js';
+import { nomul, spoteffects, switch_terrain } from './hack.js';
 import { VIBRATING_SQUARE, deltrap, unconscious } from './trap.js';
 import { PASSES_WALLS, ANTIMAGIC } from './const.js';
 import { M1_FLY } from './monsters.js';
@@ -115,6 +115,8 @@ import { get_iter_mons, yelp } from './sounds.js';
 import { mleashed_next2u, get_mleash, m_unleash } from './apply.js';
 import { impossible } from './hack.js';
 import { Your } from './display.js';
+import { notice_mon_off, notice_mon_on, notice_all_mons, invocation_message, check_special_room,
+    in_rooms } from './hack.js';
 import { surface } from './iactions.js';
 import { ATR_NONE, NO_COLOR } from './terminal.js';
 import { makeknown } from './o_init.js';
@@ -122,7 +124,6 @@ import { WAN_TELEPORTATION } from './objects.js';
 import { docrt } from './display.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
     tty_destroy_nhwindow } from './wintty.js';
-import { invocation_message, check_special_room, in_rooms } from './hack.js';
 import { mon_has_amulet } from './dog.js';
 import { tport_spell } from './spell.js';
 import { unstuck } from './mhitu.js';

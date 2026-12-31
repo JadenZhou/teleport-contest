@@ -40,10 +40,6 @@ async function lay_an_egg() {
 
 // C ref: sit.c dosit()
 
-import { egg_type_from_parent } from './polyself.js';
-import { observe_object } from './o_init.js';
-import { dropy } from './do.js';
-import { morehungry } from './eat.js';
 import { game } from './gstate.js';
 import { pline, You, There, Your, You_cant, pline_The, vobj_at } from './display.js';
 import { mon_nam, Monnam } from './do_name.js';
@@ -56,16 +52,17 @@ import { is_ice } from './dig.js';
 import { the, surface } from './iactions.js';
 import { xname } from './objnam.js';
 import { OBJ_AT, IS_SINK, IS_ALTAR, IS_GRAVE, IS_THRONE, Is_waterlevel,
-    A_WIS, TT_BEARTRAP, FOOT, TT_PIT, SPIKED_PIT, KILLED_BY, A_STR, TT_WEB, TT_INFLOOR, TT_BURIEDBALL, ROOM,
-    In_V_tower, Never_mind, A_MAX, KILLED_BY_AN, A_CON, SICK_ALL, NO_MM_FLAGS, Luck, INTRINSIC, TIMEOUT, EYE, HEAD,
-    SEE_INVIS, FROMOUTSIDE,
+    A_WIS, TT_BEARTRAP, FOOT, TT_PIT, SPIKED_PIT, KILLED_BY, A_STR, TT_WEB, TT_INFLOOR, TT_BURIEDBALL, In_V_tower,
+    Never_mind, A_MAX, KILLED_BY_AN, A_CON, SICK_ALL, NO_MM_FLAGS, Luck, INTRINSIC, TIMEOUT, SEE_INVIS,
          STAIRS, LADDER, FOUNTAIN, DRAWBRIDGE_DOWN, TT_LAVA, VIASITTING,
          LEVITATION, FLYING, COLD_RES, ECMD_OK, ECMD_TIME } from './const.js';
 import { objects, CLOTH, COIN_CLASS, LARGE_BOX, CHEST, TOWEL, CORPSE,
-         CREAM_PIE, Is_box, u_wield_art, EGG } from './objects.js';
+    EGG,
+         CREAM_PIE, Is_box, u_wield_art } from './objects.js';
 import { mons, S_DRAGON, S_EEL, M1_HIDE, M1_HUMANOID, M1_SLITHY, M1_AMORPHOUS,
-         M1_OVIPAROUS, M1_SWIM, PM_TRAPPER, PM_GREMLIN, PM_GIANT_EEL, PM_ELECTRIC_EEL } from './monsters.js';
-import { curse_async, unbless, mksobj, weight, set_corpsenm } from './mkobj.js';
+    PM_GIANT_EEL, PM_ELECTRIC_EEL,
+         M1_OVIPAROUS, M1_SWIM, PM_TRAPPER, PM_GREMLIN } from './monsters.js';
+import { curse_async, unbless } from './mkobj.js';
 import { spec_ability, SPFX_INTEL } from './artifact.js';
 import { ART_MAGICBANE } from './artilist.js';
 import { Tobjnam, Yobjnam2 } from './objnam.js';
@@ -80,16 +77,22 @@ import {
     Cold_resistance, Antimagic, Blind, Hallucination, Levitation, Flying, Half_spell_damage
 } from './youprop.js';
 import { money_cnt } from './u_init.js';
-import { useupf, stackobj } from './invent.js';
+import { useupf } from './invent.js';
 import { hliquid, split_mon } from './potion.js';
 import { dryup } from './fountain.js';
 import { water_damage } from './trap.js';
 import { WATER_WALKING_BOOTS } from './objects.js';
 import { Deaf } from './youprop.js';
 import { humanoid, slithy, amorphous, is_hider,
-    likes_lava, eyecount, is_prince,
+    is_prince,
          is_swimmer } from './mondata.js';
 import { shieldeff } from './display.js';
+import { egg_type_from_parent } from './polyself.js';
+import { observe_object } from './o_init.js';
+import { dropy } from './do.js';
+import { morehungry } from './eat.js';
+import { mksobj, weight, set_corpsenm } from './mkobj.js';
+import { stackobj, delobj, identify_pack } from './invent.js';
 import { exercise, adjattrib, change_luck } from './attrib.js';
 import { body_part } from './insight.js';
 import { altar_wrath } from './pray.js';
@@ -99,18 +102,13 @@ import { tty_getlin, tty_yn_function } from './wintty.js';
 import { makewish } from './wizcmds.js';
 import { courtmon } from './mklev.js';
 import { do_genocide } from './read.js';
-import { do_mapping } from './detect.js';
 import { tele } from './teleport.js';
-import { cansee } from './vision.js';
-import { map_background, newsym_force, verbalize } from './display.js';
+import { verbalize } from './display.js';
 import { losehp, heal_legs } from './trap.js';
 import { makemon, makemon_flush_msg } from './makemon.js';
-import { makeplural, vtense } from './objnam.js';
 import { rn1, d } from './rng.js';
 import { burn_away_slime, make_blinded, make_sick, make_confused, aggravate } from './potion.js';
-import { Half_physical_damage, Slimed, Fire_resistance, Shock_resistance, BlindedTimeout, HSee_invisible, HConfusion,
-    uprop } from './youprop.js';
-import { delobj, identify_pack } from './invent.js';
+import { Half_physical_damage, Slimed, Shock_resistance, BlindedTimeout, HConfusion } from './youprop.js';
 
 /* C ref: mondata.h macros used here */
 const lays_eggs = (ptr) => (ptr.mflags1 & M1_OVIPAROUS) !== 0;
@@ -247,15 +245,7 @@ export async function dosit() {
         await You(sit_message("ladder"));
     } else if (is_lava(u.ux, u.uy)) {
         /* must be WWalking */
-        await You(sit_message(hliquid("lava")));
-        await burn_away_slime();
-        if (likes_lava(youmonst.data)) {
-            await pline_The(`${hliquid("lava")} feels warm.`);
-            return ECMD_TIME;
-        }
-        await pline_The(`${hliquid("lava")} burns you!`);
-        await losehp(d((Fire_resistance() ? 2 : 10), 10), /* lava damage */
-                     "sitting on lava", KILLED_BY);
+        throw new Error('dosit(): sitting on lava not ported yet');
     } else if (is_ice(u.ux, u.uy)) {
         await You(sit_message("ice")); /* defsyms[S_ice].explanation */
         if (!Cold_resistance())
@@ -500,15 +490,6 @@ export async function take_gold() {
     game.disp_botl = true;
 }
 
-/* the throne at <tx,ty> turns into plain floor */
-function remove_throne(tx, ty) {
-    const loc = game.level.at(tx, ty);
-    loc.typ = ROOM;
-    loc.flags = 0;
-    map_background(tx, ty, false);
-    newsym_force(tx, ty);
-}
-
 // C ref: sit.c throne_sit_effect()
 /* maybe do something when hero sits on a throne */
 async function throne_sit_effect() {
@@ -610,35 +591,7 @@ async function throne_sit_effect() {
                 await rndcurse();
             break;
         case 10:
-            if (Luck() < 0 || (HSee_invisible() & INTRINSIC)) {
-                if (g.level.flags.nommap) {
-                    await pline("A terrible drone fills your head!");
-                    await make_confused((HConfusion() & TIMEOUT) + rnd(30),
-                                        false);
-                } else {
-                    await pline("An image forms in your mind.");
-                    await do_mapping();
-                }
-            } else {
-                /* avoid "vision clears" if hero can't see */
-                if (!Blind()) {
-                    await Your("vision becomes clear.");
-                } else {
-                    const num_of_eyes = eyecount(g.youmonst.data);
-                    let eye = body_part(EYE);
-
-                    if (num_of_eyes) {
-                        if (num_of_eyes > 1)
-                            eye = makeplural(eye);
-                        await Your(`${eye} ${vtense(eye, "tingle")}...`);
-                    } else
-                        await You(`have a very strange feeling in your ${
-                            body_part(HEAD)}.`);
-                }
-                uprop(SEE_INVIS).intrinsic |= FROMOUTSIDE;
-                newsym(u.ux, u.uy);
-            }
-            break;
+            throw new Error('throne_sit_effect(): throne effect 10 not ported yet');
         case 11:
             if (Luck() < 0) {
                 await You_feel("threatened.");
@@ -673,10 +626,6 @@ async function throne_sit_effect() {
     if (!special_throne && !rn2(3)
         && (!wizard()
             || await tty_yn_function("Analyze throne?", "yn", 'n') === 'y')) {
-        remove_throne(tx, ty);
-        /* "[God] promptly vanishes in a puff of logic" is from
-           Douglas Adams' _The_Hitchhiker's_Guide_to_the_Galaxy_. */
-        await pline_The(`throne ${
-            cansee(tx, ty) ? "vanishes" : "has vanished"} in a puff of logic.`);
+        throw new Error('throne_sit_effect(): analyzing the throne not ported yet');
     }
 }

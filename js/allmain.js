@@ -5,13 +5,10 @@
 // movemon() (mon.c/monmove.c), the once-per-turn and the
 // once-per-hero-took-time blocks are real.
 
-import { rcfile_mention_decor } from './cfgfiles.js';
-import { dolookaround } from './lookaround.js';
-import { status_eval_next_unhilite } from './status_hilites.js';
 import { game } from './gstate.js';
 import { you_were } from './were.js';
 import { fix_shop_damage } from './shk.js';
-import { livelog_printf, flush_deferred_plines } from './display.js';
+import { livelog_printf } from './display.js';
 import { LL_ACHIEVE } from './const.js';
 import { clear_bypasses } from './worn.js';
 import { rn2, rnd } from './rng.js';
@@ -68,8 +65,8 @@ import { rn1 } from './rng.js';
 import { S_EEL, PM_WIZARD } from './monsters.js';
 import { ACURR, exerchk } from './attrib.js';
 import { near_capacity, lookaround, end_running, nomul, monster_nearby,
-    check_special_room,
-         runmode_delay_output, notice_mon_off, notice_mon_on, notice_all_mons } from './hack.js';
+    check_special_room, notice_mon_off, notice_mon_on, notice_all_mons,
+         runmode_delay_output } from './hack.js';
 import { nh_timeout, do_storms } from './timeout.js';
 import { dosounds } from './sounds.js';
 import { gethungry, reset_eat, maybe_finished_meal, maybe_finished_meal_sync } from './eat.js';
@@ -95,10 +92,13 @@ import { strncmpi } from './hacklib.js';
 import { invault } from './vault.js';
 import { sink_into_lava as sink_into_lava_am } from './trap.js';
 import { pooleffects as pooleffects_am, overexert_hp } from './hack.js';
+import { rcfile_mention_decor } from './cfgfiles.js';
+import { dolookaround } from './lookaround.js';
+import { status_eval_next_unhilite } from './status_hilites.js';
+import { flush_deferred_plines, under_water, cliparound } from './display.js';
 import { clear_splitobjs } from './mkobj.js';
 import { ugenocided, udeadinside } from './polyself.js';
 import { cmdq_clear_both } from './cmdq.js';
-import { under_water, cliparound } from './display.js';
 import { intervene } from './wizard.js';
 import { terrain_effects, see_nearby_monsters } from './mon.js';
 import { do_vicinity_map } from './detect.js';

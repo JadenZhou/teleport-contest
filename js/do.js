@@ -46,7 +46,7 @@ import {
 import { bones_include_name } from './bones.js';
 import { sellobj } from './shk.js';
 import { stolen_value, costly_spot, picked_container } from './shk.js';
-import { in_rooms, notice_mon_off, notice_mon_on, notice_all_mons } from './hack.js';
+import { in_rooms } from './hack.js';
 import { SHOPBASE } from './const.js';
 import { olfaction } from './mondata.js';
 import { ACH_HELL, ACH_MINE, ACH_SOKO, ACH_BGRM } from './const.js';
@@ -62,7 +62,6 @@ import * as O from './objects.js';
 import { mpickobj as mpickobj_do } from './steal.js';
 import { touch_petrifies as touch_petrifies_do } from './mondata.js';
 import { mons as mons_do, PM_WRAITH as PM_WRAITH_do, PM_NURSE as PM_NURSE_do,
-    MZ_HUGE,
          PM_GREEN_SLIME as PM_GREEN_SLIME_do } from './monsters.js';
 import { polyfood as polyfood_do, newcham as newcham_do, healmon as healmon_do } from './mon.js';
 import { NC_SHOW_MSG as NC_SHOW_MSG_do, NO_NC_FLAGS as NO_NC_FLAGS_do } from './const.js';
@@ -204,6 +203,7 @@ import { is_plural } from './wield.js';
 import { obj_resists } from './dogmove.js';
 import { breakobj } from './dothrow.js';
 import { gulp_blnd_check } from './mhitu.js';
+import { notice_mon_off, notice_mon_on, notice_all_mons, switch_terrain } from './hack.js';
 import { reset_hostility } from './priest.js';
 import { create_mplayers } from './mplayer.js';
 import { gain_guardian_angel } from './minion.js';
@@ -211,15 +211,14 @@ import { costly_alteration, pudding_merge_message, obj_meld, level_objects_at } 
 import { dismount_steed } from './steed.js';
 import { buried_ball_to_punishment, add_to_buried } from './dig.js';
 import { fill_pit } from './muse.js';
-import { switch_terrain, pooleffects } from './hack.js';
 import { On_W_tower_level, find_hell } from './dungeon.js';
 import { yname } from './objnam.js';
-import { artifact_has_invprop, sting_done } from './artifact.js';
+import { sting_done } from './artifact.js';
 import { delobj, useup } from './invent.js';
 import { plur } from './hacklib.js';
 import { rndmonnam } from './do_name.js';
 import { set_levltyp } from './mkmaze.js';
-import { rnz, rn1 } from './rng.js';
+import { rn1 } from './rng.js';
 import { trycall, fruitname } from './potion.js';
 import { remember_topl } from './wintty.js';
 import { reset_pick, maybe_reset_pick } from './lock.js';
@@ -281,12 +280,7 @@ export async function dodown() {
             if (ELevitation() & W_ARTI_DO)
                 /* the age of each artifact with invoked levitation
                    (artifact_has_invprop()) gets rnz(100) */
-                for (let obj = g.invent; obj; obj = obj.nobj)
-                    if (obj.oartifact && artifact_has_invprop(obj, LEVITATION)) {
-                        if (obj.age < g.moves)
-                            obj.age = g.moves;
-                        obj.age += rnz(100);
-                    }
+                throw new Error('dodown(): ending artifact levitation not ported yet');
             if (await float_down_do(I_SPECIAL_DO | TIMEOUT, W_ARTI_DO)) {
                 return ECMD_TIME; /* came down, so moved */
             } else if (!HLevitation() && !ELevitation()) {
@@ -323,20 +317,7 @@ export async function dodown() {
     }
 
     if (Upolyd() && ceiling_hider(g.youmonst.data) && u.uundetected) {
-        u.uundetected = 0;
-        if (Flying()) { /* lurker above */
-            await You("fly out of hiding.");
-        } else { /* piercer */
-            await You(`drop to the ${surface_do(u.ux, u.uy)}.`);
-            if (is_pool_or_lava(u.ux, u.uy)) {
-                await pooleffects(false);
-            } else {
-                await pickup(1);
-                if ((trap = t_at(u.ux, u.uy)) != null)
-                    await dotrap(trap, TOOKPLUNGE);
-            }
-        }
-        return ECMD_TIME; /* came out of hiding; need '>' again to go down */
+        throw new Error('dodown(): ceiling hider coming out of hiding not ported yet');
     }
 
     if (await u_stuck_cannot_go("down"))
@@ -362,12 +343,7 @@ export async function dodown() {
     const valley = g.dungeon_topology?.d_valley_level;
     if (valley && valley.dlevel && on_level(valley, u.uz)
         && !u.uevent.gehennom_entered) {
-        await You("are standing at the gate to Gehennom.");
-        await pline("Unspeakable cruelty and harm lurk down there.");
-        if ((await tty_yn_function("Are you sure you want to enter?", "yn", 'n')) !== 'y')
-            return ECMD_OK;
-        await pline("So be it.");
-        u.uevent.gehennom_entered = 1; /* don't ask again */
+        throw new Error('dodown(): the gate to Gehennom not ported yet');
     }
 
     if (!await next_to_u()) {
@@ -376,23 +352,8 @@ export async function dodown() {
     }
 
     if (trap) {
-        const down_or_thru = trap.ttyp === HOLE ? "down" : "through";
-        let actn = u_locomotion("jump");
-
-        if (g.youmonst.data.msize >= MZ_HUGE) {
-            await You(`don't fit ${down_or_thru} easily.`);
-            if ((await tty_yn_function(`Try to squeeze ${down_or_thru}?`, "yn", 'n')) !== 'y')
-                return ECMD_OK;
-            if (rn2(3)) {
-                await You(`were unable to fit ${down_or_thru}.`);
-                return ECMD_OK;
-            }
-            actn = "manage to squeeze";
-            await losehp(Maybe_Half_Phys(rnd(4)),
-                         "contusion from a small passage", KILLED_BY);
-        }
-        await You(`${actn} ${down_or_thru} the ${
-            trap.ttyp === HOLE ? "hole" : "trap door"}.`);
+        /* "You jump down the hole." / "squeeze through the trap door" */
+        throw new Error('dodown(): jumping into a hole or trap door not ported yet');
     }
     if (trap && Is_stronghold(u.uz)) {
         const lev = {};

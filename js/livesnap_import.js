@@ -18,8 +18,8 @@
 // The tables of livesnap_fields.js are read with fromWire() here and with
 // toWire() in livesnap_export.js, whose functions these mirror.
 
-import { notice_mon_off, notice_mon_on } from './hack.js';
 import * as F from './livesnap_fields.js';
+import { notice_mon_off, notice_mon_on } from './hack.js';
 import { restore_bindings } from './cmd.js';
 import { get_lua_version } from './mdlib.js';
 import { NO_COLOR } from './terminal.js';

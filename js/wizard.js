@@ -11,7 +11,6 @@ import { ROLL_FROM, rn2, rnd } from './rng.js';
 import * as MM from './monsters.js';
 import { mons, G_HELL, G_NOHELL } from './monsters.js';
 import { NEUTRAL, G_GENOD, Is_rogue_level, STRAT_WAITFORU, MM_NOWAIT,
-    Is_astralevel,
          MM_NOMSG, NO_MM_FLAGS, M_AP_MONSTER, PROT_FROM_SHAPE_CHANGERS,
          In_endgame } from './const.js';
 import { In_hell, In_W_tower } from './dungeon.js';
@@ -54,11 +53,6 @@ import { makemon_flush_msg as makemon_flush_msg_wz } from './makemon.js';
 import { sting_done } from './artifact.js';
 import { makemon_msg } from './makemon.js';
 import { rn1 } from './rng.js';
-import { You_feel } from './display.js';
-import { Blind } from './youprop.js';
-import { hcolor } from './do_name.js';
-import { rndcurse } from './sit.js';
-import { aggravate } from './potion.js';
 
 // C ref: wizard.c nasties[]
 const nasties = [
@@ -818,29 +812,7 @@ export async function resurrect() {
 /* Here, we make trouble for the poor shmuck who actually
    managed to do in the Wizard. */
 export async function intervene() {
-    const which = Is_astralevel(game.u.uz) ? rnd(4) : rn2(6);
-
-    /* cases 0 and 5 don't apply on the Astral level */
-    switch (which) {
-    case 0:
-    case 1:
-        await You_feel("vaguely nervous.");
-        break;
-    case 2:
-        if (!Blind())
-            await You_wz(`notice a ${hcolor("black")} glow surrounding you.`);
-        await rndcurse();
-        break;
-    case 3:
-        aggravate();
-        break;
-    case 4:
-        await nasty(null);
-        break;
-    case 5:
-        await resurrect();
-        break;
-    }
+    throw new Error('intervene() not ported yet');
 }
 
 // C ref: wizard.c wizdeadorgone() -- the Wizard has died or left

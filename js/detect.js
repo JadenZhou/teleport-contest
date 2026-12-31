@@ -61,6 +61,7 @@ import { mons as mons_dt, NUMMONS as NUMMONS_DT, PM_LONG_WORM as PM_LONG_WORM_DT
     PM_LONG_WORM_TAIL, DEF_MIMIC_DEF, DEF_MIMIC, MAXMCLASSES,
          S_WORM_TAIL as S_WORM_TAIL_DT } from './monsters.js';
 import { def_monsyms as def_monsyms_dt } from './drawing.js';
+import { CLR_WHITE as CLR_WHITE_DT } from './terminal.js';
 import { DETECT_MONSTERS as DETECT_MONSTERS_DT,
          I_SPECIAL as I_SPECIAL_DT } from './const.js';
 import { magic_map_background, flash_glyph_at, mon_to_glyph, GLYPH_INVISIBLE,

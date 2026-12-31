@@ -1,7 +1,6 @@
 // display.js — Map rendering and terminal output.
 // C ref: display.c — newsym, show_glyph, docrt, cls, flush_screen.
 
-import { update_status_hilites, field_look, condition_look } from './status_hilites.js';
 import { game } from './gstate.js';
 import { wseg_mon_at, worm_known, see_wsegs } from './worm.js';
 import { money_cnt } from './u_init.js';
@@ -31,7 +30,7 @@ import { HALLUC, Is_waterlevel, isok, IS_STWALL, DB_UNDER, DB_ICE, DB_LAVA, DB_M
          Is_knox_level, M_AP_NOTHING, M_AP_OBJECT, M_AP_MONSTER, M_AP_TYPE,
          PROT_FROM_SHAPE_CHANGERS, MCORPSENM, ACCESSIBLE } from './const.js';
 import { ROGUESET, Is_rogue_level, SYM_BOULDER, SYM_UNEXPLORED } from './const.js';
-import { SYM_OFF_P, SYM_OFF_O, SYM_OFF_M, SYM_OFF_X, current_symbol_set, chosen_symbol } from './symbols.js';
+import { SYM_OFF_P, SYM_OFF_O, SYM_OFF_M, SYM_OFF_X } from './symbols.js';
 import { visible_region_at, show_region } from './region.js';
 import { In_hell } from './dungeon.js';
 import { rn2_on_display_rng } from './rng.js';
@@ -62,6 +61,8 @@ import { NO_COLOR, CLR_GRAY, CLR_YELLOW, CLR_CYAN,
     CLR_BROWN, CLR_WHITE, CLR_GREEN, CLR_BLUE, CLR_BRIGHT_BLUE, CLR_ORANGE, CLR_BLACK, CLR_MAGENTA,
          CLR_RED,          CLR_BRIGHT_MAGENTA, CLR_BRIGHT_GREEN, DEC_TO_UNICODE, ATR_INVERSE } from './terminal.js';
 import { NHW_MENU as NHW_MENU_D, NHW_TEXT as NHW_TEXT_D } from './const.js';
+import { update_status_hilites, field_look, condition_look } from './status_hilites.js';
+import { current_symbol_set, chosen_symbol, cmap_index } from './symbols.js';
 import { critically_low_hp } from './pray.js';
 import { status_version } from './options.js';
 import { is_ice } from './dig.js';
@@ -72,7 +73,6 @@ import { is_pool_or_lava } from './hack.js';
 import { distu } from './hacklib.js';
 import { paint_reflections, color_by_name } from './ext_map.js';
 import { door_words, ext_description } from './ext_events.js';
-import { cmap_index } from './symbols.js';
 
 // C ref: display.h altar_to_glyph(), enum altar_colors (without
 // USE_GENERAL_ALTAR_COLORS); display.c altarcolors[]

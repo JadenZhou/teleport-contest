@@ -46,7 +46,7 @@ import { cansee as cansee_tp } from './vision.js';
 import { EPRI } from './const.js';
 import { getdir } from './cmd.js';
 import { is_flyer, is_undead, is_vampshifter, same_race, is_animal,
-    carnivorous, herbivorous, humanoid, haseyes, perceives, monsndx,
+    humanoid, haseyes, perceives, monsndx,
          is_mercenary, is_silent, is_lord, is_prince } from './mondata.js';
 import { Blind, Strangled, Hallucination, Deaf, Unaware } from './youprop.js';
 import { S_NYMPH as S_NYMPH_SN } from './monsters.js';
@@ -77,10 +77,8 @@ import { mplayer_talk } from './mplayer.js';
 import { carrying } from './invent.js';
 import { cursed } from './do_wear.js';
 import { glyph_is_statue } from './pager.js';
-import { which_armor } from './worn.js';
-import { HAIR, NECK, HEAD, BOLT_LIM, IRONBARS, nothing_happens, W_ARMH, next2u } from './const.js';
-import { rn1 } from './rng.js';
-import { You, pline_The, glyph_at, glyph_is_invisible } from './display.js';
+import { HAIR, NECK, HEAD, BOLT_LIM, IRONBARS, nothing_happens, next2u } from './const.js';
+import { You, glyph_at, glyph_is_invisible } from './display.js';
 import { helm_simple_name, genus } from './objnam.js';
 import { shop_object, price_quote, shk_chat } from './shk.js';
 import { SPE_NOVEL } from './objects.js';
@@ -89,12 +87,10 @@ import { noveltitle } from './do_name.js';
 import { priest_talk } from './priest.js';
 import { couldsee } from './vision.js';
 import { Conflict, Invis } from './youprop.js';
-import { mhis } from './mhitu.js';
 import { currency } from './insight.js';
 import { ext_handled_by_listener, monster_view } from './ext_events.js';
 
 /* C ref: mondata.h predicates */
-
 
 // C ref: sounds.c mon_in_room()
 function mon_in_room(mon, rmtyp) {
@@ -171,28 +167,6 @@ async function morgue_mon_sound(mtmp) {
         return true;
     }
     return false;
-}
-
-// C ref: sounds.c beg()
-/* the hungry pet mtmp asks for food */
-export async function beg(mtmp) {
-    const { msound } = mtmp.data;
-
-    if (helpless(mtmp) || !(carnivorous(mtmp.data) || herbivorous(mtmp.data)))
-        return;
-
-    /* presumably nearness and soundok checks have already been made */
-    if (msound !== MM.MS_SILENT && msound <= MS_ANIMAL) {
-        await domonnoise(mtmp);
-    } else if (msound >= MM.MS_HUMANOID) {
-        if (!canspotmon(mtmp))
-            map_invisible(mtmp.mx, mtmp.my);
-        await verbalize("I'm hungry.");
-    } else if (canspotmon(mtmp)) {
-        /* this is pretty lame but is better than leaving out the block
-           of speech types between animal and humanoid */
-        await pline(`${Monnam(mtmp)} seems famished.`);
-    }
 }
 
 // C ref: sounds.c zoo_mon_sound()
@@ -1433,17 +1407,7 @@ export async function tiphat() {
     await You(`briefly doff your ${helm_simple_name(uarmh)}.`);
 
     if (!u.dx && !u.dy) {
-        if (u.usteed && u.dz > 0) {
-            if (helpless(u.usteed))
-                await pline(`${Monnam(u.usteed)} doesn't notice.`);
-            else
-                await domonnoise(u.usteed);
-        } else if (u.dz) {
-            await pline(`There's no one ${u.dz < 0 ? "up" : "down"} there.`);
-        } else {
-            await pline_The("lout here doesn't acknowledge you...");
-        }
-        return res;
+        throw new Error('tiphat(): tipping at yourself not ported yet');
     }
 
     let vismon = false, unseen = false, statue = false;
@@ -1487,21 +1451,9 @@ export async function tiphat() {
         mtmp.mstrategy = (mtmp.mstrategy || 0) & ~STRAT_WAITMASK;
 
         if (vismon && humanoid(mtmp.data) && mtmp.mpeaceful && !Conflict()) {
-            if (!(otmp = which_armor(mtmp, W_ARMH))) {
-                await pline(`${Monnam(mtmp)} waves.`);
-            } else if (otmp.cursed) {
-                await pline(`${Monnam(mtmp)} grasps ${mhis(mtmp)} ${helm_simple_name(otmp)} but can't remove it.`);
-                otmp.bknown = 1;
-            } else {
-                await pline(`${Monnam(mtmp)} tips ${mhis(mtmp)} ${helm_simple_name(otmp)} in response.`);
-            }
+            throw new Error('tiphat(): a peaceful humanoid not ported yet');
         } else if (vismon && humanoid(mtmp.data)) {
-            const reaction = ["curses", "gestures rudely", "gestures offensively"];
-            const which = !Deaf() ? rn2(3) : rn1(2, 1),
-                twice = (Deaf() || which > 0 || rn2(3)) ? 0 : rn1(2, 1);
-
-            await pline(`${Monnam(mtmp)} ${reaction[which]}${
-                twice ? " and " : ""}${twice ? reaction[twice] : ""} at you...`);
+            throw new Error('tiphat(): a hostile humanoid not ported yet');
         } else if (next2u(x, y) && !Deaf() && await domonnoise(mtmp)) {
             if (!vismon)
                 map_invisible(x, y);

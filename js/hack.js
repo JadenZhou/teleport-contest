@@ -10,19 +10,19 @@
 import { feeltrap } from './trap.js';
 import { just_an } from './objnam.js';
 import { mintrap, Trap_Effect_Finished, Trap_Caught_Mon, Trap_Killed_Mon,
-    seetrap, float_down,
+    float_down,
          Trap_Moved_Mon } from './trap.js';
 import { NO_TRAP_FLAGS, LL_CONDUCT, ParanoidTrap, ParanoidSwim,
-    MIGR_RANDOM, MOD_ENCUMBER, P_RIDING, P_BASIC, FOOT, W_ARMF, M_AP_NOTHING, RUN_CRAWL,
-         ParanoidConfirm, is_pit, M_AP_TYPE, has_mgivenname } from './const.js';
+    MOD_ENCUMBER, P_RIDING, P_BASIC, W_ARMF, M_AP_NOTHING, RUN_CRAWL, M_AP_TYPE, has_mgivenname,
+         ParanoidConfirm, is_pit } from './const.js';
 import { abuse_dog } from './dog.js';
 import { adjalign } from './attrib.js';
-import { livelog_printf, You_feel, verbalize, You_hear, pline_deferred, a11y_msg_prefix, canseemon } from './display.js';
+import { livelog_printf, You_feel, verbalize, You_hear } from './display.js';
 import { experience, more_experienced, newexplevel } from './exper.js';
 import { monsndx, throws_rocks, amorphous, verysmall, bigmonst, hides_under,
-    attacktype_fordmg, likes_lava,
+    attacktype_fordmg, likes_lava, type_is_pname,
          is_whirly, slithy, noncorporeal, is_clinger, strongmonst, tunnels,
-         needspick, is_hider, noattacks, type_is_pname } from './mondata.js';
+         needspick, is_hider, noattacks } from './mondata.js';
 import { breaktest } from './dothrow.js';
 import { splitobj } from './mkobj.js';
 import { setuwep } from './wield.js';
@@ -64,7 +64,7 @@ import {
 } from './const.js';
 import { waterbody_name } from './pager.js';
 import { has_ceiling, record_achievement } from './insight.js';
-import { ing_suffix, visctrl, upstart, NODIAG, s_suffix, distu } from './hacklib.js';
+import { ing_suffix, visctrl, upstart, NODIAG, s_suffix } from './hacklib.js';
 import { cmd_from_func } from './cmd.js';
 import { S_NYMPH, M2_STRONG, M2_ROCKTHROW, MZ_HUMAN, AT_BOOM, M1_HIDE,
     AD_ANY,
@@ -75,7 +75,7 @@ import { m_at, is_pool, is_lava, closed_door, may_passwall, sobj_at, goodpos,
          place_monster, accessible } from './makemon.js';
 import { dig_typ, use_pick_axe2 } from './dig.js';
 import { pline, canspotmon, mon_visible, newsym, sensemon, You, Your,
-    same_glyph, nh_delay_output,
+    pline_deferred, a11y_msg_prefix, canseemon, same_glyph, nh_delay_output,
          You_cant, pline_The, There, unmap_invisible, unmap_object, map_invisible,
          glyph_is_invisible, map_object } from './display.js';
 import { vision_recalc, couldsee, cansee } from './vision.js';
@@ -104,7 +104,6 @@ import { selection_new, selection_free, selection_getpoint,
          selection_setpoint } from './selvar.js';
 import { onscary, m_postmove_effect, can_fog } from './monmove.js';
 import { COIN_CLASS, BOULDER, PICK_AXE, DWARVISH_MATTOCK, STATUE, WEAPON_CLASS,
-    CANDELABRUM_OF_INVOCATION,
          TOOL_CLASS, objects, WATER_WALKING_BOOTS } from './objects.js';
 import { back_to_cmap, defsyms_explanation } from './pager.js';
 import { u_on_newpos } from './mklev.js';
@@ -119,8 +118,8 @@ import { do_attack } from './uhitm.js';
 import { x_monnam, YMonnam, m_monnam, mon_nam, ARTICLE_NONE, ARTICLE_THE,
          ARTICLE_YOUR, SUPPRESS_SADDLE } from './do_name.js';
 import { curr_mon_load } from './dogmove.js';
-import { bad_rock, passes_bars, minliquid, DEADMONSTER } from './mon.js';
-import { engr_at, sticks, wipe_engr_at, can_reach_floor } from './engrave.js';
+import { bad_rock, passes_bars, minliquid } from './mon.js';
+import { engr_at, wipe_engr_at, can_reach_floor } from './engrave.js';
 import { an, xname, The } from './objnam.js';
 import { the } from './iactions.js';
 import { obj_extract_self, place_object, level_objects_at } from './mkobj.js';
@@ -128,7 +127,7 @@ import { a_monnam, y_monnam } from './do_name.js';
 import { set_ustuck, stumble_onto_mimic } from './uhitm.js';
 import { CONFLICT, HVY_ENCUMBER } from './const.js';
 import { gethungry } from './eat.js';
-import { AD_RUST, AD_CORR, M1_METALLIVORE } from './monsters.js';
+import { AT_ENGL, AT_HUGS, AD_STCK, AD_RUST, AD_CORR, M1_METALLIVORE } from './monsters.js';
 import { WT_SQUEEZABLE_INV, A_STR, LANDMINE, SPIKED_PIT, PIT, HOLE, TRAPDOOR,
          LEVEL_TELEP, TELEP_TRAP, ROLLING_BOULDER_TRAP } from './const.js';
 import { CORPSE } from './objects.js';
@@ -222,23 +221,20 @@ import { makeplural as makeplural_fw } from './objnam.js';
 import { You_cant as You_cant_fw } from './display.js';
 import { deltrap as deltrap_fw } from './trap.js';
 import { check_leash } from './apply.js';
+import { distu } from './hacklib.js';
+import { DEADMONSTER, wake_nearto } from './mon.js';
+import { sticks, uteetering_at_seen_pit } from './engrave.js';
 import { maybe_adjust_hero_bubble } from './mkmaze.js';
-import { random_teleport_level, rloco } from './teleport.js';
-import { depth, get_level } from './dungeon.js';
+import { depth } from './dungeon.js';
 import { stolen_value, addtobill, onbill, subfrombill, find_objowner, inhishop } from './shk.js';
-import { add_to_migration } from './mkobj.js';
 import { Boots_on } from './do_wear.js';
-import { makeplural } from './objnam.js';
 import { rider_cant_reach } from './steed.js';
 import { reset_occupations } from './do.js';
-import { body_part } from './insight.js';
 import { incr_itimeout } from './potion.js';
 import { invocation_pos } from './mklev.js';
 import { classify_terrain } from './botl.js';
 import { explum } from './uhitm.js';
 import { On_stairs } from './dogmove.js';
-import { wake_nearto } from './mon.js';
-import { uteetering_at_seen_pit } from './engrave.js';
 import { rehumanize } from './polyself.js';
 import { Invis } from './youprop.js';
 import { P_SKILL } from './weapon.js';
@@ -2913,13 +2909,6 @@ async function moverock() {
     return ret;
 }
 
-// C ref: hack.c rock_disappear_msg()
-async function rock_disappear_msg(otmp) {
-    const { usteed } = game.u;
-    await pline(`${usteed ? `${upstart(y_monnam(usteed))} pushes` : "You push"} ${
-        the(xname(otmp))} and suddenly it disappears!`);
-}
-
 // C ref: hack.c moverock_core()
 async function moverock_core(sx, sy) {
     let rx, ry;
@@ -3112,36 +3101,8 @@ async function moverock_core(sx, sy) {
                     return sobj_at(BOULDER, sx, sy) ? -1 : 0;
                 }
                 case LEVEL_TELEP:
-                case TELEP_TRAP: {
-                    let newlev;
-                    if (ttmp.ttyp === LEVEL_TELEP) {
-                        /* 20% chance of picking current level; 100% chance for
-                           that if in single-level branch (Knox) or in endgame */
-                        newlev = random_teleport_level();
-                        /* if trap doesn't work, skip "disappears" message */
-                        if (newlev === depth(game.u.uz)) {
-                            await dopush(sx, sy, rx, ry, otmp, costly);
-                            continue;
-                        }
-                    }
-                    await rock_disappear_msg(otmp);
-                    otmp.next_boulder = 0; /* reset before moving it */
-                    if (ttmp.ttyp === TELEP_TRAP) {
-                        await rloco(otmp);
-                    } else {
-                        const dest = {};
-                        if (costly)
-                            await stolen_value(otmp, rx, ry, !ttmp.tseen, false);
-                        obj_extract_self(otmp);
-                        add_to_migration(otmp);
-                        get_level(dest, newlev);
-                        otmp.ox = dest.dnum;
-                        otmp.oy = dest.dlevel;
-                        otmp.owornmask = MIGR_RANDOM;
-                    }
-                    seetrap(ttmp);
-                    return sobj_at(BOULDER, sx, sy) ? -1 : 0;
-                }
+                case TELEP_TRAP:
+                    throw new Error('moverock_core(): pushing a boulder into a teleport trap not ported yet');
                 case ROLLING_BOULDER_TRAP: {
                     let tox = rx;
                     let toy = ry;
@@ -4307,17 +4268,7 @@ export async function invocation_message() {
     const u = game.u;
 
     if (invocation_pos(u.ux, u.uy) && !On_stairs(u.ux, u.uy)) {
-        const otmp = carrying(CANDELABRUM_OF_INVOCATION);
-
-        nomul(0); /* stop running or travelling */
-        await You_feel(`a strange vibration ${
-            u.usteed ? `beneath ${y_monnam(u.usteed)}`
-            : (Levitation() || Flying()) ? "beneath you"
-              : `under your ${makeplural(body_part(FOOT))}`}.`);
-        u.uevent.uvibrated = 1;
-        if (otmp && otmp.spe === 7 && otmp.lamplit)
-            await pline(`${The(xname(otmp))} ${Blind() ? "throbs palpably"
-                : "glows with a strange light"}!`);
+        throw new Error('invocation_message(): the vibrating square not ported yet');
     }
 }
 

@@ -84,6 +84,7 @@ import {
     SCR_TELEPORTATION, RIN_TELEPORTATION, SPE_NOVEL,
 } from './objects.js';
 import { ONAME_LEVEL_DEF, IS_DRAWBRIDGE, DB_DIR, DB_NORTH, DB_SOUTH, DB_EAST,
+    ICED_POOL, ICED_MOAT,
          DB_WEST } from './const.js';
 import { create_drawbridge } from './dbridge.js';
 import { name_to_monplus, is_male, is_female, monsndx, is_vampshifter,
@@ -107,7 +108,7 @@ import { Amask2align, MELT_ICE_AWAY } from './const.js';
 import { make_engr_at, engr_at, del_engr_at } from './engrave.js';
 import { DUST, ENGRAVE, BURN, MARK, ENGR_BLOOD, Is_waterlevel } from './const.js';
 import {
-    DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, CROSSWALL, IS_ROOM, VWALL, CORR, ICE, ICED_POOL, ICED_MOAT, MOAT,
+    DRAWBRIDGE_UP, DRAWBRIDGE_DOWN, CROSSWALL, IS_ROOM, VWALL, CORR, ICE, MOAT,
     TRAPNUM, NHL_SB_SAFE, LR_DOWNSTAIR, LR_UPSTAIR, LR_PORTAL, LR_BRANCH,
     W_NONDIGGABLE, W_NONPASSWALL, LA_UP, LA_DOWN, In_endgame,
 } from './const.js';
@@ -138,8 +139,6 @@ import { Protection_from_shape_changers } from './youprop.js';
 import { A_NONE as A_NONE_SP, A_LAWFUL as A_LAWFUL_SP } from './const.js';
 import { makeroguerooms } from './extralev.js';
 import { begin_burn } from './timeout.js';
-import { placebc } from './ball.js';
-import { set_wall_state, map_background } from './display.js';
 import { ext_level_builder } from './ext_events.js';
 import { nhl_init, nhl_done } from './nhlua.js';
 
@@ -3918,55 +3917,14 @@ export function flip_level(flp, extras) {
     }
 
     if (extras) { /* for #wizfliplevel rather than during level creation */
-        const u = game.u, cc = { x: u.ux, y: u.uy };
-        /* flip hero location only if inside the flippable area */
-        if (inFlipArea(u.ux, u.uy)) {
-            Flip_coord(cc);
-            /* we could flip <ux0,uy0> too if it's inside the flip area,
-               but have to resort to this if outside, so just do this */
-            u.ux0 = u.ux = cc.x, u.uy0 = u.uy = cc.y;
-        }
-        if (ball_unplaced)
-            placebc();
-        Flip_coord(game.iflags.travelcc);
-        Flip_coord(game.context.digging?.pos);
+        throw new Error("flip_level(): the hero's own positions not ported yet");
     }
 
     fix_wall_spines(1, 0, COLNO - 1, ROWNO - 1);
     if (extras) {
-        set_wall_state();
-        /* after wall_spines; flips seenv and wall joins */
-        flip_visuals(flp, minx, miny, maxx, maxy);
+        throw new Error('flip_level(): flip_visuals() not ported yet');
     }
     vision_reset();
-}
-
-// C ref: sp_lev.c flip_visuals()
-/* transpose the seen vectors, and the remembered walls */
-function flip_visuals(flp, minx, miny, maxx, maxy) {
-    const swap = (val, ...pairs) =>
-        pairs.reduce((v, [a, b]) => swapbits(v, a, b), val);
-    for (let y = miny; y <= maxy; ++y)
-        for (let x = minx; x <= maxx; ++x) {
-            const lev = game.level.at(x, y);
-            let seenv = (lev.seenv || 0) & 0xff;
-            /* locations which haven't been seen can be skipped */
-            if (seenv === 0)
-                continue;
-            /* SV2 SV1 SV0 *
-             * SV3 -+- SV7 *
-             * SV4 SV5 SV6 */
-            if (flp & 1) /* swap top and bottom */
-                seenv = swap(seenv, [2, 4], [1, 5], [0, 6]);
-            if (flp & 2) /* swap left and right */
-                seenv = swap(seenv, [2, 0], [3, 7], [4, 6]);
-            lev.seenv = seenv;
-            /* if <x,y> is displayed as a wall, reset its display glyph so
-               that remembered, out of view T's and corners get flipped */
-            if ((IS_WALL(lev.typ) || lev.typ === SDOOR)
-                && lev.remembered_glyph)
-                map_background(x, y, 0);
-        }
 }
 
 // C ref: sp_lev.c flip_level_rnd()

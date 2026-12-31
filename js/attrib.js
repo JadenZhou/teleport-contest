@@ -7,8 +7,6 @@
 // adjabil(), newhp(), acurr(), adjattrib(), rnd_attr(),
 // init_attr_role_redist(), init_attr(), vary_init_attr().
 
-import { make_confused } from './potion.js';
-import { summon_furies } from './makemon.js';
 import { game } from './gstate.js';
 import { rn2, rnd, rn1 } from './rng.js';
 import { near_capacity } from './hack.js';
@@ -23,7 +21,8 @@ import {
     HVY_ENCUMBER, EXT_ENCUMBER, CLAIRVOYANT, REGENERATION, SICK, VOMITING,
     CONFUSION, HALLUC, HALLUC_RES, WOUNDED_LEGS, FUMBLING, STUNNED, TIMEOUT,
     LUCKMIN, LUCKMAX, FROMFORM, DRAIN_RES, JUMPING, BLINDED,
-    BLND_RES, DEAF, STRANGLED, INVIS, W_ARMF, W_ARMC, W_ARMH, FACE, ismnum, A_CG_HELM_ON, Is_astralevel } from './const.js';
+    BLND_RES, DEAF, STRANGLED, INVIS, W_ARMF, W_ARMC, W_ARMH, FACE, ismnum,
+} from './const.js';
 import {
     PM_ARCHEOLOGIST, PM_BARBARIAN, PM_CAVE_DWELLER, PM_HEALER, PM_KNIGHT,
     PM_MONK, PM_CLERIC, PM_RANGER, PM_ROGUE, PM_SAMURAI, PM_TOURIST,
@@ -56,9 +55,11 @@ import { TOWEL } from './objects.js';
 import { Fixed_abil, Unaware, Half_gas_damage } from './youprop.js';
 import { Role_if } from './const.js';
 import { shieldeff } from './display.js';
+import { make_confused } from './potion.js';
+import { summon_furies } from './makemon.js';
+import { A_CG_HELM_ON, Is_astralevel, A_CG_CONVERT, LL_ALIGNMENT, A_CURRENT } from './const.js';
 import { ALIGNLIM } from './mon.js';
 import { livelog_printf, You, Your } from './display.js';
-import { A_CG_CONVERT, LL_ALIGNMENT, A_CURRENT } from './const.js';
 import { HELM_OF_OPPOSITE_ALIGNMENT } from './objects.js';
 import { retouch_equipment } from './artifact.js';
 import { Hallucination } from './youprop.js';

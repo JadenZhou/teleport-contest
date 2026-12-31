@@ -53,7 +53,7 @@ import { mons } from './monsters.js';
 import { polyfood } from './mon.js';
 import { SPINACH_TIN, ROTTEN_TIN, HOMEMADE_TIN, NON_PM, NEUTRAL } from './const.js';
 import { FIRE_RES, COLD_RES, SLEEP_RES, DISINT_RES, SHOCK_RES, POISON_RES,
-    Is_astralevel, GETOBJ_DOWNPLAY, M_AP_NOTHING, DISMOUNT_FELL, M_AP_OBJECT, SEE_INVIS, GD_EATGOLD, A_CHA,
+    Is_astralevel, GETOBJ_DOWNPLAY, M_AP_NOTHING, DISMOUNT_FELL, M_AP_OBJECT, SEE_INVIS, A_CHA,
          ACID_RES, STONE_RES, TELEPORT, TELEPORT_CONTROL, TELEPAT,
          LAST_PROP, DISPLACED } from './const.js';
 import { can_teleport, control_teleport, telepathic, attacktype_fordmg } from './mondata.js';
@@ -92,7 +92,6 @@ import { strncmpi, dist2 } from './hacklib.js';
 import { splitobj, weight, costly_alteration, is_rottable,
          bcsign } from './mkobj.js';
 import { freeinv, addinv_nomerge, useup, useupf, will_feel_cockatrice, feel_cockatrice,
-    useupall,
          hands_obj, carrying } from './invent.js';
 import { ECMD_CANCEL } from './const.js';
 import { inv_cnt, nomul } from './hack.js';
@@ -180,7 +179,6 @@ import { ubreatheu } from './zap.js';
 import { newsym, flush_screen } from './display.js';
 import { dropx } from './do.js';
 import { tty_display_map_nhwindow } from './wintty.js';
-import { vault_gd_watching } from './vault.js';
 import { uwepgone, uqwepgone, uswapwepgone } from './wield.js';
 import { makeknown, objdescr_is } from './o_init.js';
 
@@ -3222,12 +3220,7 @@ async function eatspecial() {
     clear_victual();
 
     if (otmp.oclass === COIN_CLASS) {
-        if (otmp.where === 'OBJ_INVENT')
-            useupall(otmp);
-        else
-            await useupf(otmp, otmp.quan);
-        vault_gd_watching(GD_EATGOLD);
-        return;
+        throw new Error('eatspecial(): eating gold not ported yet');
     }
     if (objects[otmp.otyp].oc_material === PAPER) {
         const end = otmp.blessed ? '!' : '.';
@@ -3340,12 +3333,7 @@ async function doeat_nonfood(otmp) {
         nodelicious = true;
 
     if (otmp.oclass === WEAPON_CLASS && otmp.otrapped /* opoisoned */) {
-        await pline("Ecch - that must have been poisonous!");
-        if (!Poison_resistance()) {
-            const pdmg = rnd(4), pblood = rnd(15); /* PRNG args in order */
-            await poison_strdmg(pdmg, pblood, xname(otmp), KILLED_BY_AN);
-        } else
-            await You("seem unaffected by the poison.");
+        throw new Error('doeat_nonfood(): eating a poisoned weapon not ported yet');
     } else if (!nodelicious) {
         await pline(`${
             (obj_is_pname(otmp) && otmp.oartifact < ART_ORB_OF_DETECTION)

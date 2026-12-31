@@ -5,7 +5,6 @@
 // more_experienced(), newexplevel(), pluslvl() (not for a polymorphed
 // hero) and losexp().
 
-import { exp_percent_changing } from './status_hilites.js';
 import { monhp_per_lvl } from './makemon.js';
 import { minuhpmax } from './attrib.js';
 import { game } from './gstate.js';
@@ -32,6 +31,7 @@ import { Goodbye } from './role.js';
 import { resists_drli, extra_nasty } from './mondata.js';
 import { Amphibious } from './youprop.js';
 import { rehumanize } from './polyself.js';
+import { exp_percent_changing } from './status_hilites.js';
 
 // C ref: exper.c newuexp()
 export function newuexp(lev) {

@@ -3,7 +3,6 @@
 // mimics, underwater, blindness, or pit handling.
 // Contestants should port the full vision.c for complete parity.
 
-import { notice_all_mons } from './hack.js';
 import { game } from './gstate.js';
 import { BLINDED, SEE_INVIS, TEMP_LIT, TT_PIT } from './const.js';
 import { do_light_sources } from './light.js';
@@ -18,6 +17,7 @@ import { newsym } from './display.js';
 import { m_at, is_moat } from './makemon.js';
 import { visible_region_at } from './region.js';
 import { Is_rogue_level, ROOMOFFSET } from './const.js';
+import { notice_all_mons } from './hack.js';
 import { Is_waterlevel, isok, SV1, SV5, SVALL } from './const.js';
 import { is_pool } from './makemon.js';
 

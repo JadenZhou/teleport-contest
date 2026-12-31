@@ -31,7 +31,6 @@ import {
 import { distmin, upstart } from './hacklib.js';
 import { maketrap } from './trap.js';
 import { mkobj_at, mksobj_at, mkgold, mk_tt_object, mkcorpstat, set_corpsenm,
-    place_object,
          rndmonnum } from './mkobj.js';
 import { makemon, goodpos } from './makemon.js';
 import { poly_when_stoned } from './mondata.js';
@@ -77,12 +76,7 @@ import { waterlevel_glyph as waterlevel_glyph_wl } from './display.js';
 import { update_file as update_file_wl, release_data as release_data_wl } from './save.js';
 import { Sfo as Sfo_wl, Sfi as Sfi_wl } from './sfbase.js';
 import { lift_covet_and_placebc } from './ball.js';
-import { stackobj } from './invent.js';
 import { is_ice } from './dig.js';
-import { u_on_newpos } from './mklev.js';
-import { mnearto, elemental_clog } from './mon.js';
-import { mnexto } from './teleport.js';
-import { newsym } from './display.js';
 
 // C ref: mkmaze.c baalz_fixup()
 /* wallification of the baalz level's "insect" leaves wall stubs which
@@ -1350,31 +1344,7 @@ async function mv_bubble(b, dx, dy, ini) {
     if (Is_waterlevel_wl(g.u.uz)) {
         /* replace contents of bubble */
         for (const cons of b.cons || []) {
-            const u = g.u, nx = cons.x + dx, ny = cons.y + dy;
-
-            if (cons.olist) {
-                for (const obj of cons.olist) {
-                    place_object(obj, nx, ny);
-                    stackobj(obj);
-                }
-            } else if (cons.mon) {
-                /* mnearto() might fail. We can jump right to elemental_clog
-                   from here rather than deal_with_overcrowding() */
-                if (!await mnearto(cons.mon, nx, ny, true, RLOC_NOMSG))
-                    await elemental_clog(cons.mon);
-            } else if (cons.hero) {
-                const mtmp = m_at(nx, ny);
-                const ux0 = u.ux, uy0 = u.uy;
-
-                await u_on_newpos(nx, ny);
-                newsym(ux0, uy0); /* clean up old position */
-
-                if (mtmp)
-                    await mnexto(mtmp, RLOC_NOMSG);
-            } else {
-                cons.trap.tx = nx;
-                cons.trap.ty = ny;
-            }
+            throw new Error('mv_bubble(): moving bubble contents not ported yet');
         }
         b.cons = null;
     }

@@ -7,7 +7,7 @@
 
 import { impossible } from './hack.js';
 import { FUMBLING, TIMEOUT, DRAWBRIDGE_UP, ICE, STONE, IS_POOL, IS_LAVA,
-    MAY_HIT, MAY_DESTROY, ParanoidConfirm,
+    ParanoidConfirm,
          IS_FURNITURE, PLNMSG_BACK_ON_GROUND, is_pit } from './const.js';
 import { db_under_typ, lastseentyp_array } from './display.js';
 import { dfeature_at } from './invent.js';
@@ -39,8 +39,8 @@ import { mon_nam } from './do_name.js';
 import { M1_NOHANDS, M1_NOLIMBS } from './monsters.js';
 import { BLINDED, HAND } from './const.js';
 import { CORPSE, BAG_OF_TRICKS, HORN_OF_PLENTY, WOODEN_FLUTE, MAGIC_FLUTE,
-    GOLD_PIECE, AMULET_CLASS, RING_CLASS, WAND_CLASS, POTION_CLASS, SCROLL_CLASS, SPBOOK_CLASS, GEM_CLASS, FOOD_CLASS,
-    TOOL_CLASS, WEAPON_CLASS, ARMOR_CLASS, ROCK_CLASS, BALL_CLASS, CHAIN_CLASS,
+    AMULET_CLASS, RING_CLASS, WAND_CLASS, POTION_CLASS, SCROLL_CLASS, SPBOOK_CLASS, GEM_CLASS, FOOD_CLASS, TOOL_CLASS,
+    WEAPON_CLASS, ARMOR_CLASS, ROCK_CLASS, BALL_CLASS, CHAIN_CLASS,
          TOOLED_HORN, FROST_HORN, FIRE_HORN, WOODEN_HARP, MAGIC_HARP, BUGLE,
          LEATHER_DRUM, DRUM_OF_EARTHQUAKE, SLIME_MOLD, TIN, EGG, ROCK,
          POT_WATER, TOWEL, GEMSTONE, GLASS, OBJ_DESCR, ARM_HELM, ARM_GLOVES,
@@ -180,7 +180,6 @@ import { killer_xname } from './mthrowu.js';
 import { obj_is_burning } from './light.js';
 import { rider_cant_reach } from './steed.js';
 import { tiphat } from './sounds.js';
-import { scatter } from './explode.js';
 import { makemon_msg } from './makemon.js';
 import { ansimpleoname, simpleonames } from './iactions.js';
 import { short_oname, makesingular, doname_with_price_and_cgender } from './objnam.js';
@@ -1958,13 +1957,7 @@ async function lift_object(obj, /* object to pick up... */
            we aren't limited by the 52 item limit for it, but caller and
            "grandcaller" aren't prepared to skip stuff and then pickup
            just gold, so the best we can do here is vary the message */
-        const rest = (obj.where === 'OBJ_FLOOR')
-            ? game.level.objects.filter(o => o.ox === obj.ox && o.oy === obj.oy)
-            : (obj.ocontainer?.cobj || []);
-        await Your(`knapsack cannot accommodate any more items${
-            rest.slice(rest.indexOf(obj) + 1).some(o => o.otyp === GOLD_PIECE)
-                ? " (except gold)" : ""}.`);
-        result = -1; /* nothing lifted */
+        throw new Error('lift_object(): "Your knapsack cannot accommodate any more items" not ported yet'); /* nothing lifted */
     } else {
         result = 1;
         prev_encumbr = near_capacity();
@@ -4346,15 +4339,6 @@ export function age_is_relative(otmp) {
 
 // C ref: pickup.c do_boh_explosion()
 async function do_boh_explosion(boh, on_floor) {
-    boh.in_use = 1; /* in case scatter() leads to bones creation */
-    for (const otmp of (boh.cobj || []).slice()) {
-        if (is_boh_item_gone()) {
-            obj_extract_self(otmp);
-            await mbag_item_gone(!on_floor, otmp, true);
-        } else {
-            otmp.ox = game.u.ux, otmp.oy = game.u.uy;
-            await scatter(game.u.ux, game.u.uy, 4, MAY_HIT | MAY_DESTROY, otmp);
-        }
-    }
+    throw new Error('do_boh_explosion() not ported yet');
     /* boh is about to be deleted so no need to reset its in_use flag here */
 }

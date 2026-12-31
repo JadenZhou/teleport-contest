@@ -5,7 +5,6 @@
 // polymon(), polyman(), rehumanize(), break_armor(), drop_weapon(),
 // uunstick(), skinback().  newman() is not ported yet.
 
-import { reset_status_hilites } from './status_hilites.js';
 import { is_golem, nonliving, weirdnonliving } from './makemon.js';
 import { is_pool_or_lava, rounddiv } from './hack.js';
 import { new_light_source, del_light_source } from './light.js';
@@ -64,7 +63,7 @@ import { POLYMORPH, GENOCIDED } from './const.js';
 import { buried_ball_to_freedom } from './dig.js';
 import { newpw } from './exper.js';
 import { newuhs } from './eat.js';
-import { max_rank_sz, rank_of } from './botl.js';
+import { max_rank_sz } from './botl.js';
 import { losehp, selftouch, set_utrap, reset_utrap } from './trap.js';
 import { instapetrify } from './trap.js';
 import { tty_getlin } from './wintty.js';
@@ -99,7 +98,7 @@ import { set_ustuck } from './uhitm.js';
 import { spoteffects, nomul } from './hack.js';
 import { encumber_msg } from './pickup.js';
 import { retouch_equipment, artifact_light } from './artifact.js';
-import { character_race, genders } from './role.js';
+import { character_race } from './role.js';
 import { dropx, canletgo } from './do.js';
 import { donning, cancel_don, Armor_gone, Cloak_off, Helmet_off,
     can_be_strangled_you,
@@ -168,6 +167,9 @@ import { tty_yn_function as tty_yn_function_ps } from './wintty.js';
 import { is_flimsy, is_sword } from './objects.js';
 import { name_to_monclass as name_to_monclass_ps } from './mondata.js';
 import { mkclass_poly as mkclass_poly_ps } from './makemon.js';
+import { reset_status_hilites } from './status_hilites.js';
+import { rank_of } from './botl.js';
+import { genders } from './role.js';
 import { ubreatheu } from './zap.js';
 import { sting_done } from './artifact.js';
 import { body_part } from './insight.js';

@@ -10,10 +10,10 @@ import { game } from './gstate.js';
 import { set_ustuck as set_ustuck_jp } from './uhitm.js';
 import { Conflict as Conflict_jp, Flying as Flying_jp } from './youprop.js';
 import { mon_nam as mon_nam_jp, Monnam as Monnam_jp,
-    m_monnam, a_monnam, mon_nam,
+    a_monnam, mon_nam,
          YMonnam as YMonnam_jp } from './do_name.js';
 import { set_wounded_legs as set_wounded_legs_jp, deltrap as deltrap_jp,
-    locomotion, trapname, maketrap, feeltrap,
+    trapname, maketrap, feeltrap,
          dotrap as dotrap_jp } from './trap.js';
 import { hliquid as hliquid_jp } from './potion.js';
 import { make_sick as make_sick_uh, make_stunned as make_stunned_uh,
@@ -25,9 +25,9 @@ import { shuffle_int_array as shuffle_int_array_uh } from './rng.js';
 import { attacktype_fordmg as attacktype_fordmg_uh } from './mondata.js';
 import { Vomiting as Vomiting_uh } from './youprop.js';
 import { A_CON as A_CON_UH, SICK as SICK_UH, VOMITING as VOMITING_UH,
-    TIMER_OBJECT, FIG_TRANSFORM, IS_OBSTRUCTED, IS_TREE, GETOBJ_EXCLUDE_INACCESS, AIR, CLOUD, LANDMINE, BEAR_TRAP,
-    P_RIDING, FORCEBUNGLE, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_AIR, NO_MINVENT,
-    MM_NOMSG, TELEDS_ALLOW_DRAG, SUPPRESS_MAPPEARANCE, HOMEMADE_TIN,
+    FIG_TRANSFORM, IS_OBSTRUCTED, IS_TREE, GETOBJ_EXCLUDE_INACCESS, AIR, CLOUD, LANDMINE, BEAR_TRAP, P_RIDING,
+    FORCEBUNGLE, NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE, IS_AIR, NO_MINVENT, MM_NOMSG,
+    SUPPRESS_MAPPEARANCE, HOMEMADE_TIN,
          CONFUSION as CONFUSION_UH, STUNNED as STUNNED_UH,
          SICK_NONVOMITABLE as SICK_NONVOMITABLE_UH,
          SICK_ALL as SICK_ALL_UH } from './const.js';
@@ -173,8 +173,7 @@ import { splitobj as splitobj_ap, costly_alteration as costly_alteration_ap,
 import { makeplural as makeplural_ap, xname as xname_ap } from './objnam.js';
 import { the as the_ap } from './iactions.js';
 import { can_blnd as can_blnd_ap, is_whirly, nohands, unsolid, nolimbs,
-    hides_under, passes_walls, throws_rocks, digests, verysmall, bigmonst, strongmonst, little_to_big, big_to_little,
-    is_rider,
+    passes_walls, throws_rocks, digests, verysmall, bigmonst, strongmonst, is_rider,
          has_head } from './mondata.js';
 import { AT_WEAP as AT_WEAP_AP } from './monsters.js';
 import { make_blinded as make_blinded_ap } from './potion.js';
@@ -228,7 +227,6 @@ import { get_adjacent_loc as get_adjacent_loc_ls } from './cmd.js';
 import { use_pick_axe, buried_ball_to_freedom } from './dig.js';
 import { glyph_is_invisible as glyph_is_invisible_ls } from './display.js';
 import { mons as mons_ls, PM_LONG_WORM as PM_LONG_WORM_LS, M1_UNSOLID as M1_UNSOLID_LS,
-    S_MIMIC, S_EEL, PM_HORSE,
          M1_NOLIMBS as M1_NOLIMBS_LS, M1_NOHEAD as M1_NOHEAD_LS } from './monsters.js';
 import { MS_SILENT as MS_SILENT_LS } from './monsters.js';
 import { find_mid } from './light.js';
@@ -365,8 +363,8 @@ import { use_saddle, kick_steed } from './steed.js';
 import { use_unpaid_trapobj, add_damage, check_unpaid_usage } from './shk.js';
 import { Tobjnam } from './objnam.js';
 import { mon_adjust_speed } from './worn.js';
-import { start_timer, obj_to_any, stop_timer, kill_egg, attach_egg_hatch_timeout } from './timeout.js';
-import { tty_yn_function, tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
+import { obj_to_any, stop_timer, kill_egg, attach_egg_hatch_timeout } from './timeout.js';
+import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
     tty_destroy_nhwindow } from './wintty.js';
 import { ext_object_used } from './ext_events.js';
 
@@ -2554,95 +2552,7 @@ async function light_cocktail(obj) { /* obj is a potion of oil */
 // C ref: apply.c fig_transform()
 /* figurine timeout callback */
 export async function fig_transform(arg, timeout) {
-    const figurine = arg.a_obj;
-    const silent = (timeout !== game.moves); /* happened while away */
-    let redraw = false, suppress_see = false;
-
-    const loc = get_obj_location(figurine, 0);
-    const cc = loc && { x: loc[0], y: loc[1] };
-    let okay_spot = !!cc;
-    if (figurine.where === 'OBJ_INVENT' || figurine.where === 'OBJ_MINVENT')
-        okay_spot = enexto(cc, cc.x, cc.y, mons[figurine.corpsenm]);
-    if (!okay_spot || !(await figurine_location_checks(figurine, cc, true))) {
-        /* reset the timer to try again later */
-        start_timer(rnd(5000), TIMER_OBJECT, FIG_TRANSFORM,
-                    obj_to_any(figurine));
-        return;
-    }
-
-    const cansee_spot = cansee(cc.x, cc.y);
-    const mtmp = await make_familiar(figurine, cc.x, cc.y, true);
-    if (mtmp) {
-        const mshelter = vobj_at(mtmp.mx, mtmp.my);
-        /* [m_monnam() yields accurate mon type, overriding hallucination] */
-        const monnambuf = an(m_monnam(mtmp));
-        const drop = locomotion(mtmp.data, "drop");
-        let and_vanish = "";
-
-        if ((mtmp.minvis && !See_invisible())
-            || (mtmp.data.mlet === S_MIMIC
-                && M_AP_TYPE_AP(mtmp) !== M_AP_NOTHING_AP))
-            suppress_see = true;
-
-        if (mtmp.mundetected) {
-            if (hides_under(mtmp.data) && mshelter) {
-                and_vanish = ` and ${locomotion(mtmp.data, "crawl")} under ${
-                    doname(mshelter)}`;
-            } else if (mtmp.data.mlet === S_MIMIC
-                       || mtmp.data.mlet === S_EEL) {
-                suppress_see = true;
-            } else
-                and_vanish = " and vanish";
-        }
-
-        switch (figurine.where) {
-        case 'OBJ_INVENT':
-            if (Blind() || suppress_see)
-                await You_feel(`something ${drop} from your pack!`);
-            else
-                await You_see_st(`${monnambuf} ${drop} out of your pack${
-                    and_vanish}!`);
-            break;
-
-        case 'OBJ_FLOOR':
-            if (cansee_spot && !silent) {
-                set_msg_xy(cc.x, cc.y);
-                if (suppress_see)
-                    await pline(`${an(xname(figurine))} suddenly vanishes!`);
-                else
-                    await You_see_st(`a figurine transform into ${monnambuf}${
-                        and_vanish}!`);
-                redraw = true; /* update figurine's map location */
-            }
-            break;
-
-        case 'OBJ_MINVENT':
-            if (cansee_spot && !silent && !suppress_see) {
-                const mon = figurine.ocarry;
-                let carriedby;
-                /* figurine carrying monster might be invisible */
-                if (canseemon(mon)
-                    && (!mon.wormno || cansee(mon.mx, mon.my)))
-                    carriedby = `${s_suffix(a_monnam(mon))} pack`;
-                else if (is_pool(mon.mx, mon.my))
-                    carriedby = "empty water";
-                else
-                    carriedby = "thin air";
-                await You_see_st(`${monnambuf} ${drop} out of ${carriedby}${
-                    and_vanish}!`);
-            }
-            break;
-        }
-    }
-    /* free figurine now */
-    if (figurine.where === 'OBJ_INVENT') {
-        useup(figurine);
-    } else {
-        obj_extract_self(figurine);
-        obfree(figurine, null);
-    }
-    if (redraw)
-        newsym(cc.x, cc.y);
+    throw new Error('fig_transform() not ported yet');
 }
 
 // C ref: apply.c figurine_location_checks()
@@ -2820,24 +2730,7 @@ async function use_trap(otmp) {
     /*[fumbling and/or confusion and/or cursed object check(s)
        should be incorporated here instead of in set_trap]*/
     if (u.usteed && P_SKILL(P_RIDING) < P_BASIC) {
-        const chance = (Fumbling() || otmp.cursed) ? (rnl(10) > 3)
-                                                   : (rnl(10) > 5);
-        await You(`aren't very skilled at reaching from ${
-            mon_nam_jp(u.usteed)}.`);
-        if (await tty_yn_function(`Continue your attempt to set ${
-            the_ap(trapname(ttyp, false))}?`, "yn", 'n') !== 'y') {
-            reset_trapset();
-            return;
-        }
-        if (chance && ttyp === LANDMINE) { /* set it off */
-            info.time_needed = 0;
-            info.force_bungle = true;
-        } else if (chance) { /* drop it without arming it */
-            reset_trapset();
-            await You(`drop ${the_ap(trapname(ttyp, false))}!`);
-            await dropx(otmp);
-            return;
-        }
+        throw new Error('use_trap(): setting a trap while riding not ported yet');
     }
     await You(`begin setting ${shk_your(otmp)}${trapname(ttyp, false)}.`);
     await use_unpaid_trapobj(otmp, u.ux, u.uy);
@@ -2968,19 +2861,7 @@ function can_grapple_location(x, y) {
 
 // C ref: apply.c display_grapple_positions()
 async function display_grapple_positions(on_off) {
-    const u = game.u;
-
-    if (!on_off) {
-        await tmp_at(DISP_END, 0);
-        return;
-    }
-    await tmp_at(DISP_BEAM, cmap_to_glyph(87 /* S_goodpos */));
-    for (let dx = -3; dx <= 3; dx++)
-        for (let dy = -3; dy <= 3; dy++) {
-            const x = dx + u.ux, y = dy + u.uy;
-            if (can_grapple_location(x, y) && !u_at(x, y))
-                await tmp_at(x, y);
-        }
+    throw new Error('display_grapple_positions() not ported yet');
 }
 
 // C ref: apply.c use_grapple()
@@ -3648,19 +3529,7 @@ export async function use_whip(obj) {
             /* Have a shot at snaring something on the floor.  A flyer
                can reach the floor so could just pick an item up, but
                allow snagging by whip too. */
-            const otmp = vobj_at(u.ux, u.uy);
-            if (otmp && otmp.otyp === O.CORPSE
-                && [PM_HORSE, little_to_big(PM_HORSE), /* warhorse */
-                    big_to_little(PM_HORSE)].includes(otmp.corpsenm)) { /* pony */
-                await pline("Why beat a dead horse?");
-                return ECMD_TIME;
-            }
-            if (otmp && proficient) {
-                await You(`wrap your bullwhip around ${an(singular(otmp, xname))} on the ${surface(u.ux, u.uy)}.`);
-                if (rnl(6) || (await pickup_object(otmp, 1, true)) < 1)
-                    await pline(msg_slipsfree);
-                return ECMD_TIME;
-            }
+            throw new Error('use_whip(): snaring an object from the air not ported yet');
         }
         dam = rnd(2) + dbon() + obj.spe;
         if (dam <= 0)
@@ -3685,23 +3554,7 @@ export async function use_whip(obj) {
         const wrapped_what = big_target ? mon_nam(mtmp) : anchor;
 
         if (wrapped_what) {
-            await You(`wrap your bullwhip around ${wrapped_what}.`);
-            if (proficient && rn2(proficient + 2)) {
-                const cc = { x: rx, y: ry };
-
-                if (!mtmp || enexto(cc, rx, ry, g.youmonst.data)) {
-                    await You("yank yourself out of the pit!");
-                    await reset_utrap(true); /* [was after teleds(); do this
-                                              * before in case it has no
-                                              * alternative other than to put
-                                              * hero in another trap] */
-                    await teleds(cc.x, cc.y, TELEDS_ALLOW_DRAG);
-                    g.vision_full_recalc = 1;
-                }
-            } else
-                await pline(msg_slipsfree);
-            if (mtmp)
-                await wakeup(mtmp, true);
+            throw new Error('use_whip(): whipping out of a pit not ported yet');
         } else
             await pline(msg_snap);
     } else if (mtmp) {

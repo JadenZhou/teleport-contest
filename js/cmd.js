@@ -3,14 +3,13 @@
 // (commands_init()/reset_commands()) and the command functions ported so
 // far; hack.c domove() is in hack.js.
 
-import { config_error_add } from './cfgfiles.js';
 import { split_mon } from './potion.js';
 import { dryup } from './fountain.js';
 import { is_pool } from './makemon.js';
-import { There, flush_deferred_plines } from './display.js';
+import { There } from './display.js';
 import { impossible } from './hack.js';
 import { nhcb_counts, nhcb_name } from './nhlua.js';
-import { NHCB_CMD_BEFORE, MOUSECMD } from './const.js';
+import { NHCB_CMD_BEFORE } from './const.js';
 import { dobreathe, dospit, dohide, doremove, dosummon,
          domindblast, dospinweb, dogaze, dopoly } from './polyself.js';
 import { game } from './gstate.js';
@@ -24,7 +23,7 @@ import { tty_start_menu, tty_add_menu, tty_end_menu, tty_select_menu,
 import { reveal_terrain } from './detect.js';
 import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, MENU_ITEMFLAGS_SELECTED,
-    GFILTER_VIEW, GLOC_INTERESTING, PICK_ANY, TOPLINE_NEED_MORE, TOPLINE_NON_EMPTY,
+    MOUSECMD, GFILTER_VIEW, GLOC_INTERESTING, PICK_ANY, TOPLINE_NEED_MORE, TOPLINE_NON_EMPTY,
          PICK_ONE, TER_MAP, TER_TRP, TER_OBJ, TER_FULL } from './const.js';
 import { tty_clear_nhwindow, tty_get_ext_cmd, tty_yn_function, tty_create_nhwindow,
          tty_putstr, tty_display_nhwindow, tty_destroy_nhwindow,
@@ -43,8 +42,8 @@ import { dosearch } from './detect.js';
 import { level_tele, dotelecmd } from './teleport.js';
 import { wiz_level_change, wiz_wish, wiz_identify, wiz_intrinsic, wiz_map,
     wiz_debug_cmd_bury, wiz_kill, wiz_smell, wiz_migrate_mons, wiz_show_vision, wiz_show_seenv, wiz_show_wmodes,
-    doborn, wiz_map_levltyp, wiz_levltyp_legend, wiz_timeout_queue, wiz_light_sources, wiz_makemap, wiz_flip_level,
-    wiz_telekinesis, wiz_objprobs, wiz_mon_diff, wiz_rumor_check,
+    doborn, wiz_levltyp_legend, wiz_timeout_queue, wiz_light_sources, wiz_makemap, wiz_flip_level, wiz_telekinesis,
+    wiz_objprobs, wiz_mon_diff, wiz_rumor_check,
          wiz_detect, wiz_polyself, wiz_where } from './wizcmds.js';
 import { ddoinv, dolook, doprgold, doprwep, doprarm, doprring, dopramulet,
     doperminv,
@@ -93,7 +92,7 @@ import { doopen, doforce, doclose } from './lock.js';
 import { dosave } from './save.js';
 import { done2 } from './end.js';
 import { stairway_at, glyph_at, glyph_is_invisible, canspotmon,
-    docrt, Norep,
+    flush_deferred_plines, docrt, Norep,
          glyph_kind } from './display.js';
 import { can_reach_floor } from './engrave.js';
 import { x_monnam, mon_nam } from './do_name.js';
@@ -113,7 +112,9 @@ import { IS_FOUNTAIN, IS_SINK, IS_THRONE, IS_ALTAR, u_at, Upolyd,
          SUPPRESS_SADDLE } from './const.js';
 import { SKELETON_KEY, LOCK_PICK, CREDIT_CARD, SADDLE, FOOD_CLASS, BOULDER,
          Is_container } from './objects.js';
+import { CLR_WHITE } from './terminal.js';
 import { COLNO, ROWNO, xdir, ydir, zdir } from './const.js';
+import { def_monsyms } from './drawing.js';
 import { PM_GRID_BUG, mons, PM_CAVE_SPIDER, PM_GIANT_SPIDER, PM_MIND_FLAYER,
          PM_MASTER_MIND_FLAYER, PM_GREMLIN, AT_BREA, AT_SPIT, AT_GAZE, S_NYMPH,
          S_UNICORN, M1_HIDE, M1_CONCEAL, M2_JEWELS, MS_SHRIEK } from './monsters.js';
@@ -122,6 +123,7 @@ import { is_were, is_vampire, is_vampshifter, hides_under, is_hider, webmaker,
          attacktype } from './mondata.js';
 import { show_menu_controls as show_menu_controls_cm } from './pager.js';
 import { level_objects_at } from './mkobj.js';
+import { config_error_add } from './cfgfiles.js';
 import { pet_ranged_attk } from './dogmove.js';
 import { txt2key } from './options.js';
 import { dolookaround } from './lookaround.js';
@@ -1399,8 +1401,7 @@ async function doterrain() {
         await reveal_terrain(TER_MAP | TER_FULL);
         break;
     case 5: /* map internals */
-        await wiz_map_levltyp();
-        break;
+        throw new Error('doterrain(): wiz_map_levltyp() not ported yet');
     case 6: /* internal details */
         await wiz_levltyp_legend();
         break;

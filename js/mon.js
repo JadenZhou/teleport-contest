@@ -250,13 +250,11 @@ import { Blind, Blind_telepat } from './youprop.js';
 import { M_AP_TYPE, Role_if } from './const.js';
 import { PM_LONG_WORM, PM_LONG_WORM_TAIL, PM_TOURIST } from './monsters.js';
 import { fill_pit } from './muse.js';
-import { pline_The } from './display.js';
 import { mon_set_minvis } from './worn.js';
 import { wizdeadorgone, stairway_find_type_dir } from './wizard.js';
 import { noteleport_level } from './teleport.js';
 import { quickmimic } from './dogmove.js';
 import { expels } from './mhitu.js';
-import { makeplural } from './objnam.js';
 import { On_W_tower_level, In_W_tower } from './dungeon.js';
 import { replshk } from './shk.js';
 import { defer_async } from './artifact.js';
@@ -1751,16 +1749,7 @@ export async function xkilled(
     /* adjust alignment points */
     if (game.quest_status?.leader_m_id
         && mtmp.m_id === game.quest_status.leader_m_id) { /* REAL BAD! */
-        adjalign(-(game.u.ualign.record + Math.trunc(ALIGNLIM() / 2)));
-        game.u.ugangr = (game.u.ugangr || 0) + 7; /* instantly become "extremely" angry */
-        change_luck(-20);
-        await pline(`That was ${
-            game.u.uevent.qcompleted ? "probably " : ""}a bad idea...`);
-        if (!game.context.mon_moving)
-            /* iter_mons(anger_quest_guardians) */
-            for (let m = game.fmon; m; m = m.nmon)
-                if (m.mhp > 0 && m.data === mons[game.urole.guardnum])
-                    await setmangry(m, true);
+        throw new Error('xkilled(): killing the quest leader not ported yet');
     } else if (mdat.msound === MS_NEMESIS) { /* Real good! */
         if (!game.quest_status?.killed_leader)
             adjalign(Math.trunc(ALIGNLIM() / 4));
@@ -4465,21 +4454,5 @@ export async function see_monster_closeup(mtmp, photo) {
 // C ref: mon.c qst_guardians_respond()
 /* how quest guardians respond when you attack the quest leader */
 async function qst_guardians_respond() {
-    const q_guardian = mons[game.urole.guardnum];
-    let got_mad = 0;
-
-    /* guardians will sense this attack even if they can't see it */
-    for (let mon = game.fmon; mon; mon = mon.nmon)
-        if (mon.mhp > 0 && mon.data === q_guardian && mon.mpeaceful) {
-            mon.mpeaceful = 0;
-            if (canseemon(mon))
-                ++got_mad;
-        }
-    if (got_mad && !Hallucination()) {
-        let who = q_guardian.pmnames[2]; /* NEUTRAL */
-
-        if (got_mad > 1)
-            who = makeplural(who);
-        await pline_The(`${who} ${vtense(who, "appear")} to be angry too...`);
-    }
+    throw new Error('qst_guardians_respond() not ported yet');
 }

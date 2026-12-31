@@ -11,10 +11,9 @@
 // the contest Terminal (game.nhDisplay) cell by cell; termcap
 // (term_start_attr() &c) is reduced to the inverse-video attribute.
 
-import { map_menu_cmd } from './options.js';
 import { game } from './gstate.js';
 import { nhgetch } from './input.js';
-import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD, CLR_BLACK } from './terminal.js';
+import { NO_COLOR, CLR_GRAY, ATR_NONE, ATR_INVERSE, ATR_BOLD } from './terminal.js';
 import {
     NHW_MESSAGE, NHW_STATUS, NHW_MAP, NHW_MENU, NHW_TEXT, NHW_BASE, WIN_ERR,
     PICK_NONE, PICK_ONE, PICK_ANY, MENU_ITEMFLAGS_SELECTED,
@@ -25,15 +24,17 @@ import { genl_player_setup } from './role.js';
 import { lowc, tabexpand, pmatchi } from './hacklib.js';
 import { help_files } from './help_files.js';
 import { row_refresh, bot, flush_screen, pline, docrt, dec_cell_char,
-    StatusRows, hidden_by_msgtype,
-         decode_mixed, a11y_msg_prefix, flush_deferred_plines, ATTR_DARK_GRAY } from './display.js';
+    StatusRows, hidden_by_msgtype, ATTR_DARK_GRAY,
+         decode_mixed, a11y_msg_prefix, flush_deferred_plines } from './display.js';
 import { vision_recalc } from './vision.js';
-import { extcmds_match, readchar as core_readchar, key2txt, extcmd_via_menu } from './cmd.js';
+import { extcmds_match, readchar as core_readchar, key2txt } from './cmd.js';
 import { extcmdlist, ECM_NOFLAGS, ECM_IGNOREAC, ECM_EXACTMATCH } from './func_tab.js';
+import { map_menu_cmd } from './options.js';
+import { CLR_BLACK, ATR_UNDERLINE } from './terminal.js';
+import { extcmd_via_menu } from './cmd.js';
 import { nh_terminate } from './save.js';
 import { select_extensions } from './ext_host.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
-import { ATR_UNDERLINE } from './terminal.js';
 import { get_menu_coloring } from './coloratt.js';
 import { MENU_ITEMFLAGS_NONE, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_SKIPMENUCOLORS, MENU_LAST_PAGE, MENU_NEXT_PAGE,
     MENU_PREVIOUS_PAGE, MENU_SELECT_ALL, MENU_UNSELECT_ALL, MENU_INVERT_ALL, MENU_SELECT_PAGE, MENU_UNSELECT_PAGE,
@@ -1552,21 +1553,7 @@ async function hooked_tty_getlin(query, hook) {
             }
         }
         if (c === '\x10') { /* ctrl-P, doesn't honor rebinding #prevmsg cmd */
-            const sav = t.inread;
-            const how = game.iflags.prevmsg_window;
-
-            t.inread = 0;
-            if (how === 's' || (how === 'c' && !doprev)) {
-                if (!doprev)
-                    await tty_doprev_message(); /* need two initially */
-                await tty_doprev_message();
-                t.inread = sav;
-                doprev = true;
-                continue;
-            }
-            await tty_doprev_message();
-            t.inread = sav;
-            redo_prompt();
+            throw new Error('hooked_tty_getlin(): ^P message history not ported yet');
         } else if (doprev) {
             redo_prompt();
         }

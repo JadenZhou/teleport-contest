@@ -16,9 +16,9 @@
 // The tables are rebuilt from scratch at the start of every game (early_init),
 // so nothing a module adds outlives its game.
 
-import { config_error_add } from './cfgfiles.js';
 import * as M from './monsters.js';
 import * as O from './objects.js';
+import { config_error_add } from './cfgfiles.js';
 import { game } from './gstate.js';
 import { materialnm } from './nhlobj.js';
 import { mstrength } from './mondata.js';

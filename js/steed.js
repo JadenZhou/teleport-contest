@@ -21,8 +21,7 @@ import { mon_nam, Monnam, YMonnam, x_monnam, ARTICLE_A, SUPPRESS_IT,
     a_monnam, y_monnam,
          SUPPRESS_INVISIBLE, SUPPRESS_HALLUCINATION } from './do_name.js';
 import { SLT_ENCUMBER, M_AP_FURNITURE, M_AP_OBJECT, TEST_MOVE, W_SADDLE,
-    Never_mind, A_WIS, A_DEX, A_CHA, P_BASIC, P_SKILLED, P_EXPERT, ARTICLE_YOUR, SUPPRESS_SADDLE, RLOC_ERR,
-    RLOC_NOMSG,
+    Never_mind, A_WIS, A_DEX, A_CHA, P_BASIC, P_SKILLED, P_EXPERT, RLOC_ERR, RLOC_NOMSG,
          HALLUC, WOUNDED_LEGS, BLINDED, TELEPAT, CONFUSION, FUMBLING, GLIB,
          LEVITATION, HALF_PHDAM, MAXULEV, STONE_RES } from './const.js';
 import { mons, PM_LONG_WORM, PM_KNIGHT, M1_HUMANOID, MZ_SMALL, MZ_LARGE,
@@ -884,16 +883,5 @@ async function maybewakesteed(steed) {
 // C ref: steed.c poly_steed()
 /* your steed has been polymorphed */
 export async function poly_steed(steed, oldshape) {
-    if (!can_saddle(steed) || !can_ride(steed)) {
-        await dismount_steed(DISMOUNT_FELL);
-    } else {
-        let buf = x_monnam(steed, ARTICLE_YOUR, null, SUPPRESS_SADDLE, false);
-
-        if (oldshape !== steed.data)
-            buf = buf.replace("your ", "your new ");
-        await You(`adjust yourself in the saddle on ${buf}.`);
-
-        /* riding blocks stealth unless hero+steed fly */
-        steed_vs_stealth();
-    }
+    throw new Error('poly_steed() not ported yet');
 }

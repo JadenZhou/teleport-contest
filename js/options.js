@@ -1,17 +1,13 @@
-import { config_error_add, first_symbol_name, assign_warnings } from './cfgfiles.js';
-import { status_hilite_lines, clear_status_hilites, parse_status_hl1 } from './status_hilites.js';
-import { choose_extensions } from './ext_host.js';
 import { choose_disco_sort } from './o_init.js';
 import { def_char_to_monclass } from './drawing.js';
 import { MAXMCLASSES } from './monsters.js';
-import { WARNCOUNT, SYM_BOULDER, PRIMARYSET, ROGUESET } from './const.js';
-import { SYM_OFF_X, parsesymbols, current_symbol_set, symbol_sets } from './symbols.js';
-import { visctrl, str_start_is } from './hacklib.js';
+import { WARNCOUNT, SYM_BOULDER } from './const.js';
+import { SYM_OFF_X } from './symbols.js';
+import { visctrl } from './hacklib.js';
 import { game } from './gstate.js';
 import { ROLE_NONE, ROLE_RANDOM, RS_ROLE, RS_RACE, RS_GENDER, RS_ALGNMNT, PL_NSIZ,
-    GPCOORDS_COMPASS, GPCOORDS_COMFULL, GPCOORDS_MAP, GPCOORDS_SCREEN, GPCOORDS_NONE, GFILTER_NONE, GFILTER_VIEW,
-    GFILTER_AREA, COLNO, ROWNO, MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP, VI_NUMBER, VI_NAME,
-    VI_BRANCH, PICK_NONE,
+    PRIMARYSET, ROGUESET, MSGTYP_NORMAL, MSGTYP_NOREP, MSGTYP_NOSHOW, MSGTYP_STOP, VI_NUMBER, VI_NAME, VI_BRANCH,
+    PICK_NONE,
          PL_FSIZ, PL_PSIZ, ismnum } from './const.js';
 
 import { strncmpi, strcmpi, mungspaces, str_end_is, copynchars } from './hacklib.js';
@@ -20,11 +16,11 @@ import { name_to_mon } from './mondata.js';
 import { sanitize_name } from './bones.js';
 import { rnd } from './rng.js';
 import { authorize_wizard_mode, authorize_explore_mode } from './sys.js';
-import { bind_key, bind_mousebtn } from './cmd.js';
+import { bind_key } from './cmd.js';
 import { def_char_to_objclass, def_oc_syms, def_oc_explain } from './drawing.js';
 import { pline, flush_screen, docrt, bot } from './display.js';
 import { vision_recalc } from './vision.js';
-import { condtests, cond_menu } from './botl.js';
+import { condtests } from './botl.js';
 import { def_inv_order, add_menu_heading, reassign } from './invent.js';
 import { count_bind_keys, update_rest_on_space } from './cmd.js';
 import { allopt, BoolOpt, CompOpt, OthrOpt, OptS_General, OptS_Advanced,
@@ -57,16 +53,19 @@ import { NHW_TEXT as NHW_TEXT_OPT, COLNO as COLNO_OPT,
          BUFSZ as BUFSZ_OPT } from './const.js';
 import { tty_putstr as tty_putstr_opt,
          tty_display_nhwindow as tty_display_nhwindow_opt } from './wintty.js';
-import { handler_rebind_keys, reset_commands, cmd_from_func, count_autocompletions,
+import { config_error_add, first_symbol_name, assign_warnings } from './cfgfiles.js';
+import { status_hilite_lines, clear_status_hilites, parse_status_hl1 } from './status_hilites.js';
+import { choose_extensions } from './ext_host.js';
+import { parsesymbols, current_symbol_set, symbol_sets } from './symbols.js';
+import { str_start_is } from './hacklib.js';
+import { bind_mousebtn, handler_rebind_keys, reset_commands, count_autocompletions,
     handler_change_autocompletions } from './cmd.js';
+import { cond_menu, cond_enabled, classify_terrain } from './botl.js';
 import { makeplural } from './objnam.js';
 import { cliparound, StatusRows, reglyph_darkroom } from './display.js';
-import { cond_enabled, classify_terrain } from './botl.js';
 import { inv_order } from './invent.js';
-import { set_vanq_order } from './insight.js';
 import { regex_compile } from './posixregex.js';
-import { clr2colorname, attr2attrname, query_attr, query_color, query_color_attr,
-    add_menu_coloring_parsed, color_attr_parse_str, match_str2attr } from './coloratt.js';
+import { clr2colorname, attr2attrname, color_attr_parse_str, match_str2attr } from './coloratt.js';
 import { COIN_CLASS, GOLD_SYM } from './objects.js';
 
 // options.js — Parse .nethackrc options.
@@ -1017,37 +1016,9 @@ const burdentype = [
 const runmodes = ["teleport", "run", "walk", "crawl"];
 const sortltype = ["none", "loot", "full"];
 const menutype = ["traditional", "combination", "full", "partial"];
-/* C ref: options.c menutype[][1..2] */
-const menutype_descr = [
-    ["[prompt for object class(es), then",
-     " ask y/n for each item in those classes]"],
-    ["[prompt for object class(es), then",
-     " use menu for items in those classes]"],
-    ["[use menu to choose class(es), then",
-     " use another menu for items in those]"],
-    ["[skip class filtering; always",
-     " use menu of all available items]"],
-];
-/* C ref: options.c msgwind[][3] */
-const msgwind = [
-    ["single", "[show one old message at a time,", " most recent first]"],
-    ["combination", "[for consecutive ^P requests, use",
-     " 'single' for first two, then 'full']"],
-    ["full", "[show all available messages,",
-     " oldest first and most recent last]"],
-    ["reversed", "[show all available messages,", " most recent first]"],
-];
 /* C ref: options.c objsymvals[].nam */
 const objsymvals = ["none", "headers", "entries", "both", "conditional",
                     "one-or-other"];
-const objsymvals_descr = [
-    "don't show object symbols in menus",
-    "show object symbols in menu header lines",
-    "show object symbols in individual menu entries",
-    "show object symbols in headers and menu entries",
-    "show objsyms in entries if no headers are shown",
-    "show objsyms in header, in entries if no header",
-];
 /* C ref: options.c paranoia[] - used by parseoptions() and
    handler_paranoid_confirmation() */
 /* there are some initial-letter conflicts: "a"ttack vs "A"utoall vs
@@ -2091,26 +2062,6 @@ function name_and_descr(name, descr, width = 12) {
     return `${name.padEnd(width)}${game.iflags.menu_tab_sep ? '\t' : ' '}${descr}`;
 }
 
-// C ref: options.c handler_menustyle()
-async function handler_menustyle() {
-    const flags = game.flags, old_menu_style = flags.menu_style;
-    const entries = [];
-
-    menutype.forEach((name, i) => {
-        entries.push([i + 1, name[0], 0, name_and_descr(name, menutype_descr[i][0]),
-                      i === old_menu_style]);
-        /* second line is prefixed by spaces that "c - " would use */
-        entries.push("    " + name_and_descr("", menutype_descr[i][1]));
-    });
-    flags.menu_style = await handler_choice("Select menustyle:",
-                                            old_menu_style + 1, entries) - 1;
-    const chngd = (flags.menu_style !== old_menu_style);
-    if (chngd || flags.verbose)
-        await pline(`'menustyle' ${chngd ? "changed to" : "is still"} "${
-            menutype[flags.menu_style]}".`);
-    return optn_ok;
-}
-
 // C ref: options.c handler_autounlock()
 async function handler_autounlock(o) {
     const flags = game.flags, oldflags = flags.autounlock;
@@ -2163,47 +2114,6 @@ async function handler_disclose() {
     return optn_ok;
 }
 
-// C ref: options.c handler_menu_headings()
-async function handler_menu_headings() {
-    const ca = await query_color_attr(game.iflags.menu_headings,
-                                      "How to highlight menu headings:");
-    if (ca)
-        game.iflags.menu_headings = ca;
-    return optn_ok;
-}
-
-// C ref: options.c handler_menu_objsyms(), set_menuobjsyms_flags()
-async function handler_menu_objsyms() {
-    const iflags = game.iflags, current = iflags.menuobjsyms;
-    const picked = await handler_choice(
-        "Set object symbols in menus to what?", current + 1,
-        objsymvals.map((name, i) =>
-            [i + 1, `${i}`, name[0], name_and_descr(name, objsymvals_descr[i]),
-             i === current])) - 1;
-    iflags.menuobjsyms = picked;
-    iflags.menu_head_objsym = (picked & 1) !== 0;
-    return optn_ok;
-}
-
-// C ref: options.c handler_msg_window()
-async function handler_msg_window(o) {
-    const iflags = game.iflags, old_prevmsg_window = iflags.prevmsg_window;
-    const entries = [];
-
-    for (const [name, line1, line2] of msgwind) {
-        entries.push([name[0], name[0], 0, name_and_descr(name, line1),
-                      name[0] === old_prevmsg_window]);
-        entries.push("    " + name_and_descr("", line2));
-    }
-    iflags.prevmsg_window = await handler_choice(
-        "Select message history display type:", old_prevmsg_window, entries);
-    const chngd = (iflags.prevmsg_window !== old_prevmsg_window);
-    if (chngd || game.flags.verbose)
-        await pline(`'msg_window' ${chngd ? "changed to" : "is still"} "${
-            opt_get_val(o, get_val)}".`);
-    return optn_ok;
-}
-
 // C ref: options.c handler_number_pad()
 async function handler_number_pad() {
     const npchoices = [ /* text, iflags.num_pad, iflags.num_pad_mode */
@@ -2220,128 +2130,6 @@ async function handler_number_pad() {
         [, game.iflags.num_pad, game.iflags.num_pad_mode] = npchoices[selected[0].item - 1];
         reset_commands(false);
     }
-    return optn_ok;
-}
-
-// C ref: options.c handler_paranoid_confirmation()
-async function handler_paranoid_confirmation() {
-    const flags = game.flags;
-    /* the 'swim' choice mentions the 'm' movement prefix in its explanation;
-       if that's been bound to something else or been unbound altogether,
-       substitute the replacement in the text */
-    const mkey = cmd_from_func("do_reqmenu");
-    const mtext = mkey ? `'${visctrl(mkey)}'` : "'#reqmenu'";
-    const { n, selected } = await handler_menu(
-        "Actions requiring extra confirmation:", PICK_ANY,
-        paranoia.filter(p => p.explain
-                             && (p.flagmask !== PARANOID_BONES || flags.debug))
-            .map(p => [p.flagmask, p.argname[0], 0, p.explain.replace("'m'", mtext),
-                       (flags.paranoia_bits & p.flagmask) !== 0]));
-    if (n >= 0) /* player didn't cancel */
-        flags.paranoia_bits = selected.reduce((bits, pick) => bits | pick.item, 0);
-    return optn_ok;
-}
-
-// C ref: options.c handler_pickup_burden()
-async function handler_pickup_burden() {
-    game.flags.pickup_burden = await handler_choice(
-        "Select encumbrance level:", game.flags.pickup_burden + 1,
-        burdentype.map((name, i) => [i + 1, "ubsntl"[i], 0, name])) - 1;
-    return optn_ok;
-}
-
-// C ref: options.c handler_runmode()
-async function handler_runmode() {
-    game.flags.runmode = await handler_choice(
-        "Select run/travel display mode:", game.flags.runmode + 1,
-        runmodes.map((name, i) => [i + 1, name[0], 0, name])) - 1;
-    return optn_ok;
-}
-
-// C ref: options.c handler_petattr()
-async function handler_petattr() {
-    const attr = await query_attr("Select pet highlight attribute",
-                                  game.iflags.wc2_petattr);
-    if (attr !== -1) {
-        game.iflags.wc2_petattr = attr;
-        game.iflags.wc_hilite_pet = (attr !== ATR_NONE);
-        /* C's go.opt_initial stays set after the config file is read, until
-           the first parseoptions() call in the game */
-        if (game.opt_initial === false)
-            game.opt_need_redraw = true;
-    }
-    return optn_ok;
-}
-
-// C ref: options.c handler_sortloot()
-async function handler_sortloot() {
-    const current = game.flags.sortloot;
-    game.flags.sortloot = await handler_choice(
-        "Select loot sorting type:", current,
-        sortltype.map(name => [name[0], name[0], 0, name, name[0] === current]));
-    return optn_ok;
-}
-
-// C ref: options.c handler_whatis_coord()
-async function handler_whatis_coord() {
-    const gpc = game.iflags.getpos_coords || GPCOORDS_NONE;
-    const verbose = game.flags.verbose;
-    const choices = [
-        [GPCOORDS_COMPASS, "compass ('east' or '3s' or '2n,4w')"],
-        [GPCOORDS_COMFULL, "full compass ('east' or '3south' or '2north,4west')"],
-        [GPCOORDS_MAP, "map <x,y>"],
-        [GPCOORDS_SCREEN, "screen [row,column]"],
-        [GPCOORDS_NONE, "none (no coordinates displayed)"],
-    ];
-    game.iflags.getpos_coords = await handler_choice(
-        "Select coordinate display when auto-describing a map position:", gpc,
-        [...choices.map(([c, text]) => [c, c, 0, text, c === gpc]),
-         "",
-         `map: upper-left: <1,0>, lower-right: <${COLNO - 1},${ROWNO - 1}>${
-             verbose ? "; column 0 unused, off left edge" : ""}`,
-         `screen: upper-left: [02,01], lower-right: [${ROWNO + 1},${COLNO - 1}]${
-             verbose ? "; column 80 is not used" : ""}`,
-         ""]);
-    return optn_ok;
-}
-
-// C ref: options.c handler_whatis_filter()
-async function handler_whatis_filter() {
-    const gfilt = game.iflags.getloc_filter || GFILTER_NONE;
-    const choices = [
-        [GFILTER_NONE, 'n', "no filtering"], [GFILTER_VIEW, 'v', "in view only"],
-        [GFILTER_AREA, 'a', "in same area"],
-    ];
-    game.iflags.getloc_filter = await handler_choice(
-        "Select location filtering when going for next/previous map position:",
-        gfilt + 1,
-        choices.map(([f, ch, text]) => [f + 1, ch, 0, text, f === gfilt])) - 1;
-    return optn_ok;
-}
-
-// C ref: options.c handler_versinfo()
-async function handler_versinfo() {
-    const vi = game.flags.versinfo;
-    const { n, selected } = await handler_menu(
-        "Select version information flags:", PICK_ANY,
-        [[VI_NUMBER, 'n', "version number"], [VI_NAME, 'g', "game name"],
-         [VI_BRANCH, 'b', "(not available)"]].map(
-            ([bit, ch, text]) => [bit, ch, `${bit}`, text, (vi & bit) !== 0]));
-    if (n > 0)
-        game.flags.versinfo = selected.reduce((bits, pick) => bits | pick.item, 0);
-    /* optfn_versinfo() do_handler */
-    await pline(`'versinfo' ${(game.flags.versinfo === vi) ? "not changed, still"
-                              : "changed to"} ${game.flags.versinfo}.`);
-    return optn_ok;
-}
-
-// C ref: options.c optfn_sortvanquished() do_handler
-async function handler_sortvanquished(o) {
-    const prev_sortmode = game.flags.vanq_sortmode || 0;
-
-    await set_vanq_order(true); /* insight.c */
-    await pline(`'${o.name}' ${((game.flags.vanq_sortmode || 0) === prev_sortmode)
-        ? "not changed, still" : "changed to"} "${opt_get_val(o, get_val)}".`);
     return optn_ok;
 }
 
@@ -2408,36 +2196,6 @@ async function handler_autopickup_exception() {
 }
 
 
-// C ref: options.c handler_menu_colors()
-async function handler_menu_colors() {
-    for (;;) {
-        const colorings = game.menu_colorings || [];
-        const action = await handle_add_list_remove("menucolor", colorings.length);
-
-        if (action === 'x')
-            return optn_ok;
-        if (action === 'a') {
-            const mcbuf = await tty_getlin("What new menucolor pattern?");
-            let color, attr;
-            if (mcbuf[0] === '\x1b')
-                return optn_ok;
-            if (mcbuf && test_regex_pattern(mcbuf, "MENUCOLORS regex")
-                && (color = await query_color(null, NO_COLOR)) !== -1
-                && (attr = await query_attr(null, ATR_NONE)) !== -1)
-                add_menu_coloring_parsed(mcbuf, color, attr);
-            continue;
-        }
-        const { cancelled, picked } = await list_or_remove(
-            action, "menu colors",
-            colorings.map(mc => `"${mc.origstr}"=${
-                clr2colorname(mc.color).replaceAll(" ", "-")}${
-                (mc.attr !== ATR_NONE) ? `&${attr2attrname(mc.attr)}` : ""}`));
-        game.menu_colorings = colorings.filter((mc, i) => !picked.has(i));
-        if (cancelled)
-            return optn_ok;
-    }
-}
-
 /* C ref: options.c msgtype_names[], the ones with a description */
 const msgtype_names = [
     ["show", MSGTYP_NORMAL, "Show message normally"],
@@ -2445,38 +2203,6 @@ const msgtype_names = [
     ["stop", MSGTYP_STOP, "Prompt for more after the message"],
     ["norep", MSGTYP_NOREP, "Do not repeat the message"],
 ];
-
-// C ref: options.c handler_msgtype()
-async function handler_msgtype() {
-    for (;;) {
-        const types = game.plinemsg_types || [];
-        const action = await handle_add_list_remove("message type", types.length);
-
-        if (action === 'x')
-            return true;
-        if (action === 'a') {
-            const pattern = await tty_getlin("What new message pattern?");
-            if (pattern[0] === '\x1b')
-                return true;
-            if (pattern && test_regex_pattern(pattern, "MSGTYPE regex")) {
-                /* query_msgtype() */
-                const msgtype = await handler_choice(
-                    "How to show the message", 0,
-                    msgtype_names.map(([, typ, descr]) => [typ + 1, 0, 0, descr])) - 1;
-                if (msgtype !== -1) /* msgtype_add() */
-                    game.plinemsg_types = [{ msgtype, pattern }, ...types];
-            }
-            continue;
-        }
-        const { cancelled, picked } = await list_or_remove(
-            action, "message types",
-            types.map(mt => `${msgtype_names.find(([, typ]) => typ === mt.msgtype)[0]
-                .padEnd(5)} "${mt.pattern}"`));
-        game.plinemsg_types = types.filter((mt, i) => !picked.has(i));
-        if (cancelled)
-            return optn_ok;
-    }
-}
 
 // C ref: options.c (*allopt[k].optfn)(allopt[k].idx, do_handler, ...) --
 // the handlers of the compound options
@@ -2487,44 +2213,44 @@ async function optfn_do_handler(o) {
     case "optfn_disclose":
         return await handler_disclose();
     case "optfn_menu_headings":
-        return await handler_menu_headings();
+        throw new Error('optfn_do_handler(): the menu_headings handler not ported yet');
     case "optfn_menu_objsyms":
-        return await handler_menu_objsyms();
+        throw new Error('optfn_do_handler(): the menu_objsyms handler not ported yet');
     case "optfn_menustyle":
-        return await handler_menustyle();
+        throw new Error('optfn_do_handler(): the menustyle handler not ported yet');
     case "optfn_msg_window":
-        return await handler_msg_window(o);
+        throw new Error('optfn_do_handler(): the msg_window handler not ported yet');
     case "optfn_number_pad":
         return await handler_number_pad();
     case "optfn_paranoid_confirmation":
-        return await handler_paranoid_confirmation();
+        throw new Error('optfn_do_handler(): the paranoid_confirmation handler not ported yet');
     case "optfn_perminv_mode":
         return await handler_perminv_mode();
     case "optfn_petattr":
-        return await handler_petattr();
+        throw new Error('optfn_do_handler(): the petattr handler not ported yet');
     case "optfn_pickup_burden":
-        return await handler_pickup_burden();
+        throw new Error('optfn_do_handler(): the pickup_burden handler not ported yet');
     case "optfn_pickup_types":
         return await handler_pickup_types();
     case "optfn_roguesymset":
     case "optfn_symset":
         return await handler_symset(o.optfn === "optfn_roguesymset");
     case "optfn_runmode":
-        return await handler_runmode();
+        throw new Error('optfn_do_handler(): the runmode handler not ported yet');
     case "optfn_sortdiscoveries":
         /* return handler_sortdiscoveries(); */
         await choose_disco_sort(0); /* o_init.c */
         return optn_ok;
     case "optfn_sortloot":
-        return await handler_sortloot();
+        throw new Error('optfn_do_handler(): the sortloot handler not ported yet');
     case "optfn_sortvanquished":
-        return await handler_sortvanquished(o);
+        throw new Error('optfn_do_handler(): the sortvanquished handler not ported yet');
     case "optfn_versinfo":
-        return await handler_versinfo();
+        throw new Error('optfn_do_handler(): the versinfo handler not ported yet');
     case "optfn_whatis_coord":
-        return await handler_whatis_coord();
+        throw new Error('optfn_do_handler(): the whatis_coord handler not ported yet');
     case "optfn_whatis_filter":
-        return await handler_whatis_filter();
+        throw new Error('optfn_do_handler(): the whatis_filter handler not ported yet');
     case "optfn_o_autocomplete":
         await handler_change_autocompletions(); /* cmd.c */
         return optn_ok;
@@ -2534,9 +2260,9 @@ async function optfn_do_handler(o) {
         await handler_rebind_keys(); /* cmd.c */
         return optn_ok;
     case "optfn_o_menu_colors":
-        return await handler_menu_colors();
+        throw new Error('optfn_do_handler(): the menu colors handler not ported yet');
     case "optfn_o_message_types":
-        return await handler_msgtype();
+        throw new Error('optfn_do_handler(): the message types handler not ported yet');
     case "optfn_o_status_cond":
         if (await cond_menu()) /* in botl.c */
             game.opt_need_redraw = true;

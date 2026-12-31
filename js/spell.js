@@ -71,8 +71,8 @@ import { zapyourself, weffects } from './zap.js';
 import { seffects } from './read.js';
 import { jump } from './apply.js';
 import { BLINDED, CONFUSION, TIMEOUT, POISON_RES, ANTIMAGIC, SLEEP_RES,
-    HEAD, EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, DISP_END, DISP_BEAM, u_at, ZAP_POS, DOOR, D_ISOPEN, Is_waterlevel,
-    NO_MINVENT, LL_CONDUCT, ACH_NOVL,
+    HEAD, EXPL_FROSTY, EXPL_FIERY, isok, IS_STWALL, ZAP_POS, DOOR, D_ISOPEN, Is_waterlevel, NO_MINVENT, LL_CONDUCT,
+    ACH_NOVL,
          SICK, SLIMED, ERODE_CORRODE, EF_GREASE, EF_VERBOSE, KILLED_BY_AN,
          NO_KILLER_PREFIX, FACE, EYE, A_WIS, A_INT, A_STR, MAX_SPELL_STUDY,
          UNKNOWN_SPELL, ECMD_TIME } from './const.js';
@@ -102,7 +102,7 @@ import { BClairvoyant } from './youprop.js';
 import { do_vicinity_map } from './detect.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { spell_damage_bonus, unturn_dead } from './zap.js';
-import { tmp_at, canspotmon, livelog_printf, cmap_to_glyph } from './display.js';
+import { canspotmon, livelog_printf } from './display.js';
 import { delobj } from './invent.js';
 import { distmin, sgn, mdistu } from './hacklib.js';
 import { observe_object } from './o_init.js';
@@ -1924,22 +1924,7 @@ function can_center_spell_location(x, y) {
 
 // C ref: spell.c display_spell_target_positions()
 async function display_spell_target_positions(on_off) {
-    const dist = 10;
-
-    if (!on_off) {
-        await tmp_at(DISP_END, 0);
-        return;
-    }
-    await tmp_at(DISP_BEAM, cmap_to_glyph(87 /* S_goodpos */));
-    for (let dx = -dist; dx <= dist; dx++)
-        for (let dy = -dist; dy <= dist; dy++) {
-            const x = game.u.ux + dx, y = game.u.uy + dy;
-
-            /* hero's location is allowed but highlighting the hero's
-               spot makes map harder to read */
-            if (!u_at(x, y) && can_center_spell_location(x, y))
-                await tmp_at(x, y);
-        }
+    throw new Error('display_spell_target_positions() not ported yet');
 }
 
 // C ref: spell.c spell_aim_step()

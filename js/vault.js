@@ -25,7 +25,7 @@ import {
 import { cansee, couldsee, unblock_point, block_point,
          recalc_block_point } from './vision.js';
 import { isok, ROOM, CORR, STONE, SCORR, DOOR, HWALL, VWALL, TLCORNER,
-    SV1, SV5, TERRAIN_FALLOUT_MASK, GD_DESTROYGOLD, EGD,
+    SV1, SV5, TERRAIN_FALLOUT_MASK,
          TRCORNER, BLCORNER, BRCORNER, ROOMOFFSET, VAULT, COLNO, ROWNO,
          D_NODOOR, IS_WALL, IS_STWALL, IS_OBSTRUCTED, IS_POOL, IS_ROOM,
          ACCESSIBLE, MM_EGD, MM_NOMSG, RLOC_MSG, RLOC_ERR, RLOC_NOMSG,
@@ -61,12 +61,9 @@ import { Deaf, Strangled, Blind } from './youprop.js';
 import { u_at, VAULT_GUARD_TIME } from './const.js';
 import { noit_mhis } from './mhitu.js';
 import { m_carrying } from './mthrowu.js';
-import { mimic_obj_name } from './objnam.js';
 import { tele } from './teleport.js';
 import { mdistu } from './hacklib.js';
 import { reset_faint } from './eat.js';
-import { m_canseeu } from './monmove.js';
-import { mhe } from './mhitu.js';
 
 /* C ref: invent.c g_at() */
 export function g_at(x, y) {
@@ -284,17 +281,7 @@ export function findgd() {
             /* take out of migrating_mons and place at <0,0>;
                simplified mon_arrive(); avoid that because it would
                send mtmp into limbo if no regular map spot is available */
-            if (prev)
-                prev.nmon = mtmp.nmon;
-            else
-                game.migrating_mons = mtmp.nmon;
-            mtmp.nmon = game.fmon;
-            game.fmon = mtmp;
-            mon_track_clear(mtmp);
-            mtmp.mux = game.u.ux, mtmp.muy = game.u.uy;
-            mtmp.mx = mtmp.my = 0; /* not on map (note: mx is already 0) */
-            parkguard(mtmp);
-            return mtmp;
+            throw new Error('findgd(): a guard migrating to this level not ported yet');
         }
     }
     return null;
@@ -548,13 +535,7 @@ export async function invault() {
         const U_AP_TYPE = (u.umonnum !== u.umonster) ? (g.youmonst.m_ap_type || 0) : 0;
         if (U_AP_TYPE === M_AP_OBJECT || u.uundetected)
 {
-            if (U_AP_TYPE === M_AP_OBJECT && g.youmonst.mappearance !== GOLD_PIECE
-                && !Deaf())
-                await verbalize(`Hey!  Who left that ${mimic_obj_name(g.youmonst)} in here?`);
-            /* You're mimicking some object or you're hidden. */
-            await pline(`Puzzled, ${mhe(guard)} turns around and leaves.`);
-            await mongone_async(guard);
-            return;
+            throw new Error('invault(): hero mimicking or hiding not ported yet');
         }
         if (Strangled() || (g.youmonst.data.msound === 0 /* is_silent() */)
             || g.multi < 0) {
@@ -1283,14 +1264,4 @@ export async function gd_move(grd) {
         newsym(grd.mx, grd.my);
     await restfakecorr(grd);
     return 1;
-}
-
-// C ref: vault.c vault_gd_watching()
-/* the vault guard may witness hero eating or destroying gold */
-export function vault_gd_watching(activity) {
-    const guard = findgd();
-
-    if (guard && guard.mx && guard.mcansee && m_canseeu(guard)
-        && (activity === GD_EATGOLD || activity === GD_DESTROYGOLD))
-        EGD(guard).witness = activity;
 }

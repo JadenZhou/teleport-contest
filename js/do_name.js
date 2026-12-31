@@ -21,7 +21,7 @@ import { is_neuter, type_is_pname, humanoid, is_animal, mindless,
 import { M1_HUMANOID, M1_ANIMAL, M1_MINDLESS, G_NOGEN, LOW_PM, SPECIAL_PM,
          PM_SHOPKEEPER, PM_ALIGNED_CLERIC, PM_HIGH_CLERIC } from './monsters.js';
 import { MALE, FEMALE, NEUTRAL, NUM_MGENDERS, M_AP_MONSTER, W_SADDLE,
-    Upolyd, GETOBJ_EXCLUDE,
+    GETOBJ_EXCLUDE,
          HALLUC, HALLUC_RES, BLINDED, In_endgame, Is_astralevel,
          engulfing_u } from './const.js';
 import { mons, M2_PNAME, G_UNIQ, PM_GHOST, PM_WIZARD_OF_YENDOR,
@@ -76,7 +76,6 @@ import { untwoweapon } from './wield.js';
 import { alter_cost } from './shk.js';
 import { rename_disco } from './o_init.js';
 import { glyph_is_object, object_from_map } from './pager.js';
-import { roguename } from './extralev.js';
 import { The } from './objnam.js';
 import { cmdq_pop } from './cmdq.js';
 import { vobj_at, glyph_at, There } from './display.js';
@@ -1239,23 +1238,7 @@ async function namefloorobj() {
           : OBJ_NAME(objects[STRANGE_OBJECT]);
     const use_plural = (obj.quan > 1);
     if (Hallucination()) {
-        const name = game.urole.name;
-        const unames = [];
-
-        /* straight role name */
-        unames[0] = ((Upolyd() ? u.mfemale : game.flags.female) && name.f)
-                    ? name.f : name.m;
-        /* random rank title for hero's role */
-        unames[1] = rank_of(rn2_on_display_rng(30) + 1,
-                            game.urole.mnum, game.flags.female);
-        /* random fake monster, with increased chance */
-        unames[2] = unames[3] = bogusmon({});
-        /* traditional */
-        unames[4] = roguename();
-        /* silly */
-        unames[5] = "Wibbly Wobbly";
-        await pline(`${The(buf)} ${use_plural ? "decide" : "decides"} to call you "${
-            unames[rn2_on_display_rng(unames.length)]}."`);
+        throw new Error('namefloorobj(): naming an object while hallucinating not ported yet');
     } else if (call_ok(obj) === GETOBJ_EXCLUDE) {
         await pline(`${use_plural ? "Those" : "That"} ${buf} can't be assigned a type name.`);
     } else if (!obj.dknown) {

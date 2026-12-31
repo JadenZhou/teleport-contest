@@ -80,7 +80,6 @@ import { unpaid_cost } from './shk.js';
 import { currency } from './insight.js';
 import { lose_guardian_angel } from './minion.js';
 import { dismount_steed } from './steed.js';
-import { beg } from './sounds.js';
 import { y_monnam, noit_or_your_mon_nam } from './do_name.js';
 import { stop_occupation } from './allmain.js';
 import { stale_egg } from './eat.js';
@@ -700,7 +699,7 @@ async function dog_hunger(mtmp, edog) {
             if (cansee(mtmp.mx, mtmp.my))
                 await pline_mon(mtmp, `${Monnam(mtmp)} is confused from hunger.`);
             else if (couldsee(mtmp.mx, mtmp.my))
-                await beg(mtmp);
+                throw new Error('dog_hunger(): beg() not ported yet');
             else
                 await You_feel_dm(`worried about ${y_monnam(mtmp)}.`);
             await stop_occupation();

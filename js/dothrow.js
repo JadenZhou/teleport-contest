@@ -10,7 +10,7 @@ import { use_pole, could_pole_mon, use_whip, snuff_candle } from './apply.js';
 import { end_burn } from './timeout.js';
 import { get_obj_location, inside_shop } from './shk.js';
 import { shop_keeper, costly_spot, stolen_value, subfrombill, is_unpaid,
-    make_angry_shk, shkcatch,
+    shkcatch,
          contained_gold, donate_gold } from './shk.js';
 import { in_rooms } from './hack.js';
 import { SHOPBASE, Has_contents } from './const.js';
@@ -37,7 +37,6 @@ import { getdir } from './cmd.js';
 import { doquiver_core } from './wield.js';
 import { ECMD_OK, ECMD_TIME, ECMD_CANCEL, W_WEP, W_SWAPWEP, Race_if } from './const.js';
 import { BULLWHIP, BOOMERANG, AKLYS, WAN_PROBING, WAN_OPENING, WAN_LOCKING,
-    GEMSTONE,
          WAN_STRIKING, is_pick, is_spear, is_blade, is_sword, greatest_erosion,
          is_axe, is_weptool, matching_launcher, is_missile, is_wet_towel,
          is_ammo, is_pole, ammo_and_launcher } from './objects.js';
@@ -55,7 +54,7 @@ import { t_at, VIBRATING_SQUARE, WEB, losehp, Maybe_Half_Phys } from './trap.js'
 import { x_monnam, ARTICLE_A, SUPPRESS_SADDLE, AUGMENT_IT } from './do_name.js';
 import { BOULDER } from './objects.js';
 import { isok, IS_DOOR, IS_OBSTRUCTED, D_ISOPEN, IRONBARS, PASSES_WALLS,
-    has_oname, RLOC_MSG, TEST_MOVE, WT_TOOMUCH_DIAGONAL,
+    TEST_MOVE, WT_TOOMUCH_DIAGONAL,
          LEVITATION, FLYING, MAGIC_PORTAL, FIRE_TRAP, STRAT_WAITMASK } from './const.js';
 import { rn2, rnd, rn2_on_display_rng } from './rng.js';
 import { CONFUSION, STUNNED, FUMBLING, BLINDED, HALLUC, HALLUC_RES, STONE_RES, DEAF,
@@ -253,7 +252,6 @@ import { INVIS_BEAM, FLASHED_LIGHT } from './const.js';
 import { DISP_BEAM } from './display.js';
 import { flash_hits_mon } from './uhitm.js';
 import { perceives } from './mondata.js';
-import { tele_restrict, rloc } from './teleport.js';
 import { test_move, inv_weight, weight_cap } from './hack.js';
 import { check_caitiff } from './uhitm.js';
 import { sting_done } from './artifact.js';
@@ -1898,26 +1896,7 @@ export async function breakobj(
                 await check_shop_obj(obj, x, y, true);
         } else if (!obj.no_charge && costly_spot_br(x, y)) {
             /* it is assumed that the obj is a floor-object */
-            const o_shop = in_rooms(x, y, SHOPBASE).charCodeAt(0) || 0,
-                  shkp = shop_keeper(o_shop);
-
-            if (shkp) {
-                const eshkp = shkp.mextra.eshk;
-
-                /* base shk actions on her peacefulness at start of
-                   this turn, so that "simultaneous" multiple breakage
-                   isn't drastically worse than single breakage */
-                if (game.hero_seq !== eshkp.break_seq)
-                    eshkp.seq_peaceful = shkp.mpeaceful;
-                if ((await stolen_value(obj, x, y, !!eshkp.seq_peaceful, false)) > 0
-                    && (o_shop !== ((u.ushops || '').charCodeAt(0) || 0)
-                        || !inside_shop(u.ux, u.uy))
-                    && game.hero_seq !== eshkp.break_seq)
-                    await make_angry_shk(shkp, x, y);
-                /* make_angry_shk() is only called on the first instance
-                   of breakage during any particular hero move */
-                eshkp.break_seq = game.hero_seq;
-            }
+            throw new Error('breakobj(): breaking a floor object not ported yet');
         }
     }
     if (!fracture)
@@ -3057,39 +3036,5 @@ export async function mhurtle(mon, dx, dy, range) {
 
 // C ref: dothrow.c gem_accept() -- a unicorn catches a gem thrown to it
 async function gem_accept(mon, obj) {
-    const u = game.u;
-    const is_buddy = Math.sign(mon.data.maligntyp) === Math.sign(u.ualign.type);
-    const is_gem = objects[obj.otyp].oc_material === GEMSTONE;
-    let buf = Monnam_dt(mon), ret = 0;
-    const known = obj.dknown && objects[obj.otyp].oc_name_known,
-          guessed = has_oname(obj) || objects[obj.otyp].oc_uname;
-
-    mon.mpeaceful = 1;
-    mon.mavenge = 0;
-
-    if (is_gem) {
-        if (is_buddy) {
-            buf += " gratefully";
-            change_luck(known ? 5 : guessed ? 2 : 1);
-        } else {
-            buf += " hesitatingly";
-            change_luck(known ? rn2(7) - 3 : rn2(3) - 1);
-        }
-    } else if (!known && !guessed) {
-        buf += " graciously"; /* value completely unknown to @ */
-    }
-    if (is_gem || (!known && !guessed)) {
-        buf += " accepts your gift.";
-        if (u.ushops || obj.unpaid)
-            await check_shop_obj(obj, mon.mx, mon.my, true);
-        mpickobj(mon, obj); /* may merge and free obj */
-        ret = 1;
-    } else {
-        buf += " is not interested in your junk.";
-    }
-    if (!Blind())
-        await pline(buf);
-    if (!await tele_restrict(mon))
-        await rloc(mon, RLOC_MSG);
-    return ret;
+    throw new Error('gem_accept() not ported yet');
 }

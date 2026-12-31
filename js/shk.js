@@ -25,14 +25,13 @@ import { tty_yn_function } from './wintty.js';
 import { body_part, record_achievement } from './insight.js';
 import { poly_gender } from './polyself.js';
 import { is_demon, type_is_pname, resist_conflict,
-    haseyes,
          nolimbs } from './mondata.js';
 import { search_special } from './sounds.js';
 import { mons, PM_GRID_BUG, PM_ROGUE, MS_ANIMAL, M1_HUMANOID, S_DOG,
          S_FELINE, S_RODENT, S_YETI } from './monsters.js';
 import { PICK_AXE, DWARVISH_MATTOCK } from './objects.js';
 import { pline, You, Your, pline_The, canseemon, canspotmon, sensemon,
-    map_invisible, nh_delay_output, menu_glyphinfo, obj_to_glyph,
+    menu_glyphinfo, obj_to_glyph,
          verbalize, You_hear } from './display.js';
 import { dist2, s_suffix } from './hacklib.js';
 import { in_rooms, check_special_room } from './hack.js';
@@ -99,7 +98,7 @@ import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
          tty_select_menu, tty_destroy_nhwindow } from './wintty.js';
 import { add_menu_heading } from './invent.js';
 import { PICK_ANY, MENU_FULL, MENU_TRADITIONAL, NHW_MENU,
-    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, MIGR_APPROX_XY, A_WIS, ARM,
+    GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, A_WIS,
          MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE } from './const.js';
 import { ATR_NONE, NO_COLOR } from './terminal.js';
 import { M1_NOLIMBS } from './monsters.js';
@@ -124,7 +123,7 @@ import { noit_mhis, noit_mhe, noit_mhim } from './mhitu.js';
 import { D_BROKEN as D_BROKEN_SK, D_CLOSED as D_CLOSED_SK,
          IS_WALL as IS_WALL_SK, ZAP_POS } from './const.js';
 import { BOULDER as BOULDER_SK, ROCK as ROCK_SK, LAND_MINE as LAND_MINE_SK,
-    is_pick, AMULET_CLASS, RING_CLASS,
+    AMULET_CLASS, RING_CLASS,
          BEARTRAP as BEARTRAP_SK } from './objects.js';
 import { LANDMINE as LANDMINE_SK, BEAR_TRAP as BEAR_TRAP_SK, HOLE as HOLE_SK,
          PIT as PIT_SK, SPIKED_PIT as SPIKED_PIT_SK } from './const.js';
@@ -164,17 +163,14 @@ import { livelog_printf } from './display.js';
 import { sgn } from './hacklib.js';
 import { choose_stairs } from './wizard.js';
 import * as O from './objects.js';
-import { migrate_to_level } from './dog.js';
 import { upstart } from './hacklib.js';
 import { sting_done } from './artifact.js';
 import { rn2_on_display_rng } from './rng.js';
 import { in_town } from './hack.js';
-import { ledger_no } from './dungeon.js';
-import { xprname, getobj } from './invent.js';
+import { getobj } from './invent.js';
 import { exercise } from './attrib.js';
 import { doname } from './objnam.js';
 import { Doname2 } from './pickup.js';
-import { mdrop_special_objs } from './steal.js';
 
 // ── small helpers (C ref: youprop.h / monst.h / shk.c macros) ──
 
@@ -2165,30 +2161,7 @@ export async function make_happy_shk(shkp, silentkops) {
     if (!Role_if(PM_ROGUE))
         adjalign(Math.sign(game.u.ualign.type));
     if (!inhishop(shkp)) {
-        const shk_nam = shkname(shkp);
-        let vanished = canseemon(shkp);
-
-        if (on_level(eshkp.shoplevel, game.u.uz)) {
-            await home_shk(shkp, false);
-            if (canspotmon(shkp)) {
-                await pline(`${Shknam(shkp)} returns to ${noit_mhis(shkp)} shop.`);
-                vanished = false; /* don't give 'Shk disappears' message */
-            }
-        } else {
-            /* if sensed, does disappear regardless whether seen */
-            if (sensemon(shkp))
-                vanished = true;
-            /* can't act as porter for the Amulet, even if shk
-               happens to be going farther down rather than up */
-            mdrop_special_objs(shkp);
-            /* arrive near shop's door */
-            await migrate_to_level(shkp, ledger_no(eshkp.shoplevel),
-                                   MIGR_APPROX_XY, eshkp.shd);
-            /* dismiss kops on that level when shk arrives */
-            eshkp.dismiss_kops = true;
-        }
-        if (vanished)
-            await pline(`Satisfied, ${shk_nam} suddenly disappears!`);
+        throw new Error('make_happy_shk(): home_shk()/migrate_to_level() of an absent shopkeeper not ported yet');
     } else if (wasmad)
         await pline(`${Shknam(shkp)} calms down.`);
 
@@ -3077,39 +3050,7 @@ export function doinvbill(mode) /* 0: deliver count 1: paged */ {
 
 // C ref: shk.c doinvbill() with a non-zero mode
 async function show_used_up_bill(eshkp) {
-    const datawin = tty_create_nhwindow(NHW_MENU), iflags = game.iflags;
-    let totused = 0;
-
-    tty_putstr(datawin, 0, "Unpaid articles already used up:");
-    tty_putstr(datawin, 0, "");
-    for (let i = 0; i < eshkp.billct; i++) {
-        const bp = eshkp.bill_p[i], obj = bp_to_obj(bp);
-
-        if (bp.useup || bp.bquan > obj.quan) {
-            const uquan = bp.useup ? bp.bquan : bp.bquan - obj.quan,
-                  thisused = bp.price * uquan;
-
-            totused += thisused;
-            iflags.suppress_price = (iflags.suppress_price || 0) + 1; /* suppress "(unpaid)" suffix */
-            /* Why 'x'?  To match `I x', more or less. */
-            const line = xprname(obj, null, 'x', false, thisused, uquan);
-            iflags.suppress_price--;
-            tty_putstr(datawin, 0, line);
-        }
-    }
-    if (eshkp.debit) {
-        /* additional shop debt which has no itemization available */
-        if (totused)
-            tty_putstr(datawin, 0, "");
-        totused += eshkp.debit;
-        tty_putstr(datawin, 0, xprname(null, "usage charges and/or other fees",
-                                       '$', false, eshkp.debit, 0));
-    }
-    tty_putstr(datawin, 0, "");
-    tty_putstr(datawin, 0, xprname(null, "Total:", '*', false, totused, 0));
-    await tty_display_nhwindow(datawin, false);
-    await tty_destroy_nhwindow(datawin);
-    return 0;
+    throw new Error('show_used_up_bill() not ported yet');
 }
 
 // C ref: shk.c bp_to_obj()
@@ -4807,34 +4748,7 @@ export function subfrombill(obj, shkp) {
 // C ref: shk.c shkcatch()
 /* called in dokick.c when we kick an object that might be in a store */
 export async function shkcatch(obj, x, y) {
-    const u = game.u;
-    const shkp = shop_keeper(inside_shop(x, y));
-
-    if (!shkp || !inhishop(shkp))
-        return null;
-
-    if (!helpless(shkp)
-        && ((u.ushops || '')[0] !== String.fromCharCode(shkp.mextra.eshk.shoproom)
-            || !inside_shop(u.ux, u.uy))
-        && dist2(shkp.mx, shkp.my, x, y) < 3
-        /* if it is the shk's pos, you hit and anger him */
-        && (shkp.mx !== x || shkp.my !== y)) {
-        if (await mnearto(shkp, x, y, true, RLOC_NOMSG) === 2
-            && !Deaf() && !muteshk(shkp))
-            await verbalize("Out of my way, scum!");
-        if (cansee(x, y)) {
-            await pline(`${Shknam(shkp)} nimbly${
-                (x === shkp.mx && y === shkp.my) ? "" : " reaches over and"} catches ${
-                the(xname(obj))}.`);
-            if (!canspotmon(shkp))
-                map_invisible(x, y);
-            await nh_delay_output();
-        }
-        subfrombill(obj, shkp);
-        mpickobj(shkp, obj);
-        return shkp;
-    }
-    return null;
+    throw new Error('shkcatch() not ported yet');
 }
 
 // C ref: shk.c corpsenm_price_adj()
@@ -5127,44 +5041,7 @@ export async function use_unpaid_trapobj(otmp, x, y) {
 /* charge for using an unpaid item; altusage: some items have "alternate"
    use with different cost */
 function cost_per_charge(shkp, otmp, altusage) {
-    let tmp = get_cost(otmp, shkp);
-    const { otyp } = otmp, part = (n) => Math.trunc(tmp / n);
-
-    /* The idea is to make the exhaustive use of an unpaid item
-     * more expensive than buying it outright.
-     */
-    if (otyp === O.MAGIC_LAMP) { /* 1 */
-        /* normal use (ie, as light source) of a magic lamp never
-           degrades its value, but not charging anything would make
-           identification too easy; charge an amount comparable to
-           what is charged for an ordinary lamp */
-        tmp = !altusage ? objects[O.OIL_LAMP].oc_cost
-                        : tmp + part(3); /* djinni is being released */
-    } else if (otyp === O.MAGIC_MARKER) { /* 70 - 100 */
-        /* No way to determine in advance how many charges will be
-         * wasted.  So, arbitrarily, one half of the price per use.
-         */
-        tmp = part(2);
-    } else if (otyp === O.BAG_OF_TRICKS /* 1 - 20 */ || otyp === O.HORN_OF_PLENTY) {
-        /* altusage: emptying of all the contents at once */
-        if (!altusage)
-            tmp = part(5);
-    } else if (otyp === O.CRYSTAL_BALL /* 1 - 5 */
-               || otyp === O.OIL_LAMP  /* 1 - 10 */
-               || otyp === O.BRASS_LANTERN
-               || (otyp >= O.MAGIC_FLUTE && otyp <= O.DRUM_OF_EARTHQUAKE) /* 5 - 9 */
-               || otmp.oclass === O.WAND_CLASS) { /* 3 - 11 */
-        if (otmp.spe > 1)
-            tmp = part(4);
-    } else if (otmp.oclass === O.SPBOOK_CLASS) {
-        tmp -= part(5);
-    } else if (otyp === O.CAN_OF_GREASE || otyp === O.TINNING_KIT
-               || otyp === O.EXPENSIVE_CAMERA) {
-        tmp = part(10);
-    } else if (otyp === O.POT_OIL) {
-        tmp = part(5);
-    }
-    return tmp;
+    throw new Error('cost_per_charge() not ported yet');
 }
 
 // C ref: shk.c check_unpaid_usage()
@@ -5216,38 +5093,13 @@ export async function check_unpaid_usage(otmp, altusage) {
 // C ref: shk.c remote_burglary()
 /* used when picking up shop goods from outside the shop (grappling hook) */
 export async function remote_burglary(x, y) {
-    const shkp = shop_keeper(in_rooms(x, y, SHOPBASE).charCodeAt(0) || 0);
-    if (!shkp || !inhishop(shkp))
-        return; /* shk died, teleported, changed levels... */
-
-    const eshkp = shkp.mextra.eshk;
-    if (!eshkp.billct && !eshkp.debit) /* bill is settled */
-        return;
-
-    if (await rob_shop(shkp)) {
-        /*[might want to set 2nd arg based on distance from shop doorway]*/
-        await call_kops(shkp, false);
-    }
+    throw new Error('remote_burglary() not ported yet');
 }
 
 // C ref: shk.c pick_pick()
 /* called when hero takes a pick-axe out of a container inside a shop */
 export async function pick_pick(obj) {
-    if (obj.unpaid || !is_pick(obj))
-        return;
-    const shkp = shop_keeper((game.u.ushops || '').charCodeAt(0) || 0);
-    if (shkp && inhishop(shkp)) {
-        /* if you bring a sack of N picks into a shop to sell,
-           don't repeat this N times when they're taken out */
-        if (game.moves !== game.pickmovetime) {
-            if (!Deaf() && !muteshk(shkp))
-                await verbalize(`You sneaky ${cad(false)}!  Get out of here with that pick!`);
-            else
-                await pline(`${Shknam(shkp)} ${haseyes(shkp.data) ? "glares at"
-                             : "is dismayed because of"} your pick!`);
-        }
-        game.pickmovetime = game.moves;
-    }
+    throw new Error('pick_pick() not ported yet');
 }
 
 /* C ref: shk.c Izchak_speaks[] */
@@ -5283,17 +5135,7 @@ export async function shk_chat(shkp) {
         await pline(`${says_or("mentions")} how much ${noit_mhe(shkp)} dislikes ${
                     eshk.robbed ? "non-paying" : "rude"} customers.`);
     } else if (eshk.following) {
-        if (eshk.customer !== game.plname) {
-            if (speaks)
-                await verbalize(`${Hello(shkp)} ${game.plname}!  I was looking for ${
-                                eshk.customer}.`);
-            eshk.following = 0;
-        } else {
-            if (speaks)
-                await verbalize(`${Hello(shkp)} ${game.plname}!  Didn't you forget to pay?`);
-            else
-                await pline(`${Shknam(shkp)} taps you on the ${body_part(ARM)}.`);
-        }
+        throw new Error('shk_chat(): talking to a shopkeeper who follows you not ported yet');
     } else if (eshk.billct) {
         const total = addupbill(shkp) + eshk.debit;
 

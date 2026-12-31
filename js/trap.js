@@ -34,9 +34,9 @@ import { poisoned } from './attrib.js';
 import { A_CON, UNCHANGING } from './const.js';
 import { TELEPORT, POISON_RES, COLD_RES, SHOCK_RES, DISINT_RES, TELEPORT_CONTROL,
     TT_WEB, TT_LAVA, IS_DOOR, SHOP_HOLE_COST, DB_UNDER, DB_ICE, DB_FLOOR, MELT_ICE_AWAY, MAXULEV, A_WIS,
-    WT_TOOMUCH_DIAGONAL, P_RIDING, P_BASIC, NOWEBMSG, DISMOUNT_FELL, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY,
-    GETOBJ_PROMPT, FINGER, Is_waterlevel, ER_DESTROYED, CONTAINED_TOO, BURIED_TOO, DIR_180, COST_DECHNT,
-    has_mgivenname, ARTICLE_NONE, ARTICLE_THE, SUPPRESS_SADDLE, D_NODOOR, D_ISOPEN, D_BROKEN, D_TRAPPED,
+    WT_TOOMUCH_DIAGONAL, P_RIDING, P_BASIC, GETOBJ_EXCLUDE, GETOBJ_SUGGEST, GETOBJ_DOWNPLAY, GETOBJ_PROMPT, FINGER,
+    Is_waterlevel, ER_DESTROYED, CONTAINED_TOO, BURIED_TOO, COST_DECHNT, has_mgivenname, ARTICLE_NONE, ARTICLE_THE,
+    SUPPRESS_SADDLE, D_NODOOR, D_ISOPEN, D_BROKEN, D_TRAPPED,
          STEALTH, FAST, INTRINSIC } from './const.js';
 import { PM_WIZARD, PM_ELF, PM_VALKYRIE } from './monsters.js';
 import { rn2, rnl } from './rng.js';
@@ -55,14 +55,14 @@ import { mons, S_UNICORN, M2_JEWELS, S_VORTEX, M1_AMORPHOUS, M1_UNSOLID,
          M1_MINDLESS, M1_METALLIVORE, MZ_HUGE, PM_PIT_FIEND,
        } from './monsters.js';
 import { is_flyer, is_floater, defended, resists_sleep, resists_fire,
-    bigmonst, digests, strongmonst,
+    bigmonst, digests,
          resists_magm, mon_knows_traps, mon_learns_traps, mons_see_trap,
          likes_gems, mindless, hides_under, amorphous, unsolid, is_whirly,
          metallivorous, breathless, acidic, extra_nasty, unique_corpstat,
          is_clinger, resists_ston, is_unicorn, flaming, webmaker, attacktype,
          throws_rocks, nohands, likes_lava } from './mondata.js';
 import { STATUE, BOULDER, objects, ARROW, DART, ROCK, CORPSE, TOWEL, GEMSTONE,
-    Is_box, is_blade, u_wield_art, BEARTRAP, LAND_MINE, POT_OIL,
+    Is_box, is_blade, u_wield_art, LAND_MINE, POT_OIL,
          MINERAL, RING_CLASS, IRON, stone_missile, Is_container,
          bimanual as bimanual_tr, bimanual, is_corrodeable,
          is_crackable } from './objects.js';
@@ -403,14 +403,13 @@ import { add_damage, the_your, shopdig, inside_shop, make_angry_shk, o_on } from
 import { spot_stop_timers } from './timeout.js';
 import { set_levltyp } from './mkmaze.js';
 import { ACURR } from './attrib.js';
-import { abuse_dog } from './dog.js';
 import { unpunish } from './read.js';
 import { getobj, useup, prinv, delete_contents, objchain_items } from './invent.js';
-import { bare_artifactname, simpleonames } from './iactions.js';
+import { simpleonames } from './iactions.js';
 import { makeknown } from './o_init.js';
 import { Confusion } from './youprop.js';
 import { wet_a_towel, dry_a_towel, P_SKILL } from './weapon.js';
-import { bad_rock, DEADMONSTER, killed } from './mon.js';
+import { bad_rock } from './mon.js';
 import { setnotworn } from './worn.js';
 import { vision_recalc, unblock_point } from './vision.js';
 import { x_monnam, hcolor } from './do_name.js';
@@ -796,12 +795,7 @@ export async function float_down(
 
         float_vs_flight();
         if (trapped && u.utrap) /* u.utrap => paranoia */
-            await You(`are no longer trying to float up from the ${
-                (u.utraptype === TT_BEARTRAP) ? "trap's jaws"
-                : (u.utraptype === TT_WEB) ? "web"
-                : (u.utraptype === TT_BURIEDBALL) ? "chain"
-                : (u.utraptype === TT_LAVA) ? "lava"
-                : "ground"}.`); /* TT_INFLOOR */
+            throw new Error('float_down(): no longer trying to float up not ported yet');
         await encumber_msg(); /* carrying capacity might have changed */
         return 0;
     }
@@ -876,19 +870,7 @@ export async function float_down(
         } else if (!u.uinwater && !no_msg) {
             if (!(emask & W_SADDLE)) {
                 if (game.level.flags.sokoban_rules && trap) { /* Sokoban */
-                    /* Justification elsewhere for Sokoban traps is based
-                     * on air currents.  This is consistent with that.
-                     * The unexpected additional force of the air currents
-                     * once levitation ceases knocks you off your feet.
-                     */
-                    if (Hallucination())
-                        await pline("Bummer!  You've crashed.");
-                    else
-                        await You("fall over.");
-                    await losehp(rnd(2), "dangerous winds", KILLED_BY);
-                    if (u.usteed)
-                        await dismount_steed(DISMOUNT_FELL);
-                    await selftouch("As you fall, you");
+                    throw new Error('float_down(): Sokoban air currents not ported yet');
                 } else if (u.usteed && (is_floater(u.usteed.data)
                                         || is_flyer(u.usteed.data))) {
                     await You("settle more firmly in the saddle.");
@@ -1540,15 +1522,7 @@ export async function trap_ice_effects(x, y, ice_is_melting) {
 
 // C ref: trap.c clear_conjoined_pits()
 function clear_conjoined_pits(trap) {
-    for (let diridx = 0; diridx < N_DIRS; ++diridx)
-        if (trap.conjoined & (1 << diridx)) {
-            const x = trap.tx + xdir[diridx], y = trap.ty + ydir[diridx];
-            const t = isok(x, y) ? t_at(x, y) : null;
-
-            if (t && is_pit(t.ttyp))
-                t.conjoined &= ~(1 << DIR_180(diridx));
-            trap.conjoined &= ~(1 << diridx);
-        }
+    throw new Error('clear_conjoined_pits() not ported yet');
 }
 
 // C ref: trap.c deltrap()
@@ -3485,21 +3459,7 @@ async function trapeffect_web(mtmp, trap, trflags) {
              */
             if (u.usteed && webmsgok) {
                 /* mtmp location might not be up to date */
-                u.usteed.mx = u.ux;
-                u.usteed.my = u.uy;
-
-                /* mintrap currently does not return Trap_Killed_Mon
-                   (mon died) for webs */
-                if (await mintrap(u.usteed, trflags) !== Trap_Effect_Finished) {
-                    u.usteed.mtrapped = 0;
-                    if (strongmonst(u.usteed.data))
-                        str = 17;
-                } else {
-                    await reset_utrap(false);
-                    return Trap_Effect_Finished;
-                }
-
-                webmsgok = false; /* mintrap printed the messages */
+                throw new Error('trapeffect_web(): steed caught in web (mintrap()) not ported yet'); /* mintrap printed the messages */
             }
             if (str <= 3)
                 tim = rn1(6, 6);
@@ -5909,33 +5869,7 @@ async function try_disarm(ttmp, force_failure) {
     }
     await pline("Whoops...");
     if (mtmp) { /* must be a trap that holds monsters */
-        if (ttype === BEAR_TRAP) {
-            if (mtmp.mtame)
-                await abuse_dog(mtmp);
-            mtmp.mhp -= rnd(4);
-            if (DEADMONSTER(mtmp))
-                await killed(mtmp);
-        } else if (ttype === WEB) {
-            let ttmp2 = t_at(u.ux, u.uy);
-
-            if (!webmaker(ptr)
-                /* don't always try to spread the web */
-                && !rn2(3)
-                /* is there already a trap at hero's spot?
-                   if so, don't clobber it with spreading web */
-                && (ttmp2 ? (ttmp2.ttyp === WEB)
-                          /* make a new web to trap hero in */
-                          : (ttmp2 = maketrap(u.ux, u.uy, WEB)))) {
-                await pline_The("web sticks to you.  You're caught too!");
-                await dotrap(ttmp2, NOWEBMSG);
-                if (u.usteed && u.utrap) {
-                    /* you, not steed, are trapped */
-                    await dismount_steed(DISMOUNT_FELL);
-                }
-            }
-            if (mtmp.mtrapped)
-                await pline(`${Monnam(mtmp)} remains entangled.`);
-        }
+        throw new Error('try_disarm(): a trap that holds a monster not ported yet');
     } else if (under_u) {
         /* [don't need the iflags.failing_untrap hack here] */
         await dotrap(ttmp, FAILEDUNTRAP);
@@ -5949,40 +5883,7 @@ async function try_disarm(ttmp, force_failure) {
 /* Help a monster out of a bear trap or web, or if no monster is
    present, disarm a bear trap or destroy a web.  Helge Hafting */
 async function disarm_holdingtrap(ttmp) {
-    const u = game.u;
-    const which = the_your[ttmp.madeby_u ? 1 : 0];
-    const fails = await try_disarm(ttmp, false);
-    let mtmp;
-
-    if (fails < 2)
-        return fails;
-
-    /* untrap the monster, if any.
-       There's no need for a cockatrice test, only the trap is touched */
-    if ((mtmp = m_at(ttmp.tx, ttmp.ty))) {
-        mtmp.mtrapped = 0;
-        await You(`extract ${mon_nam_tr(mtmp)} from ${which} ${
-            (ttmp.ttyp === BEAR_TRAP) ? "bear trap" : "web"}.`);
-        await reward_untrap(ttmp, mtmp);
-    } else if (ttmp.ttyp === BEAR_TRAP) {
-        await You(`disarm ${which} bear trap.`);
-        await cnv_trap_obj(BEARTRAP, 1, ttmp, false);
-    } else {
-        const wep = wielded_blade();
-
-        if (wep && wep.oartifact
-            && (u_wield_art(ART_STING) || attacks(AD_FIRE, wep)))
-            await pline(`${bare_artifactname(game.uwep)} ${
-                u_wield_art(ART_STING) ? "cuts" : "burns"} through ${
-                which} web!`);
-        else if (wep)
-            await You(`cut through ${which} web.`);
-        else
-            await You(`succeed in removing ${which} web.`);
-        deltrap(ttmp);
-    }
-    newsym(u.ux + u.dx, u.uy + u.dy);
-    return 1;
+    throw new Error('disarm_holdingtrap() not ported yet');
 }
 
 // C ref: trap.c disarm_landmine()

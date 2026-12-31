@@ -11,11 +11,11 @@
 import { ggetobj as ggetobj_dw } from './invent.js';
 import { x_monnam, hcolor } from './do_name.js';
 import { ARTICLE_YOUR, SUPPRESS_SADDLE, SUPPRESS_HALLUCINATION, NECK,
-    ECMD_FAIL, A_NEUTRAL, A_CHAOTIC, A_LAWFUL, A_CG_HELM_ON, A_CURRENT, A_CG_HELM_OFF, CXN_ARTICLE, A_ORIGINAL,
-    ALL_FINISHED, W_WEP as W_WEP_DW, WORN_SHIELD as WORN_SHIELD_DW, WORN_GLOVES as WORN_GLOVES_DW,
-    LEFT_RING as LEFT_RING_DW, RIGHT_RING as RIGHT_RING_DW, WORN_CLOAK as WORN_CLOAK_DW,
-    WORN_HELMET as WORN_HELMET_DW, WORN_AMUL as WORN_AMUL_DW, WORN_ARMOR as WORN_ARMOR_DW,
-    WORN_SHIRT as WORN_SHIRT_DW, WORN_BOOTS as WORN_BOOTS_DW, W_SWAPWEP as W_SWAPWEP_DW, W_QUIVER as W_QUIVER_DW,
+    ECMD_FAIL, A_NEUTRAL, A_CHAOTIC, A_LAWFUL, A_CG_HELM_ON, A_CURRENT, A_CG_HELM_OFF, ALL_FINISHED,
+    W_WEP as W_WEP_DW, WORN_SHIELD as WORN_SHIELD_DW, WORN_GLOVES as WORN_GLOVES_DW, LEFT_RING as LEFT_RING_DW,
+    RIGHT_RING as RIGHT_RING_DW, WORN_CLOAK as WORN_CLOAK_DW, WORN_HELMET as WORN_HELMET_DW,
+    WORN_AMUL as WORN_AMUL_DW, WORN_ARMOR as WORN_ARMOR_DW, WORN_SHIRT as WORN_SHIRT_DW, WORN_BOOTS as WORN_BOOTS_DW,
+    W_SWAPWEP as W_SWAPWEP_DW, W_QUIVER as W_QUIVER_DW,
          Is_waterlevel, Is_airlevel } from './const.js';
 import { curse } from './mkobj.js';
 import { Hallucination, Underwater, Swimming, Breathless } from './youprop.js';
@@ -76,7 +76,7 @@ import { WARN_OF_MON } from './const.js';
 import { addinv_core2 } from './invent.js';
 import { You_cant } from './display.js';
 import { doname, cloak_simple_name, suit_simple_name, helm_simple_name,
-    yname, corpse_xname, obj_pmname,
+    yname, obj_pmname,
          gloves_simple_name, boots_simple_name, shield_simple_name,
          shirt_simple_name } from './objnam.js';
 import { the, thesimpleoname, ansimpleoname } from './iactions.js';
@@ -155,15 +155,12 @@ import { LEFT_HANDED, RIGHT_HANDED } from './const.js';
 import { float_up as float_up_dw } from './trap.js';
 import { gulp_blnd_check } from './mhitu.js';
 import { rescham, restartcham } from './mon.js';
-import { killer_xname } from './mthrowu.js';
 import { paranoid_ynq } from './cmd.js';
 import { shk_your } from './shk.js';
 import { cmdq_pop } from './cmdq.js';
 import { useup } from './invent.js';
 import { uchangealign } from './attrib.js';
-import { instapetrify } from './trap.js';
 import { poly_gender, change_sex, livelog_newform } from './polyself.js';
-import { simpleonames } from './iactions.js';
 import { Sting_effects, sting_done } from './artifact.js';
 
 /* C ref: decl.c c_armor ... c_that_ */
@@ -1333,19 +1330,7 @@ export async function wielding_corpse(obj,       /* uwep, potentially a wielded 
         return;
 
     if (touch_petrifies(mons[obj.corpsenm]) && !Stone_resistance()) {
-        await You(`${(how && is_gloves(how)) ? "now wield" : "are wielding"} ${
-            corpse_xname(obj, null, CXN_ARTICLE)} in your bare ${makeplural(body_part(HAND))}.`);
-        /* "removing" ought to be "taking off" but that makes the
-           tombstone text more likely to be truncated */
-        const hbuf = how ? `${voluntary ? "removing" : "losing"} ${
-            is_gloves(how) ? gloves_simple_name(how)
-                : simpleonames(how).replace("set of ", "")}`
-            : "resistance timing out";
-        await instapetrify(`${hbuf} while wielding ${killer_xname(obj)}`);
-        /* life-saved or got poly'd into a stone golem; can't continue
-           wielding cockatrice corpse unless have now become resistant */
-        if (!Stone_resistance())
-            await remove_worn_item(obj, false);
+        throw new Error('wielding_corpse(): petrification (instapetrify()) not ported yet');
     }
 }
 
@@ -1609,14 +1594,7 @@ async function accessory_or_armor_on(obj) {
         if (obj.otyp === O.HELM_OF_OPPOSITE_ALIGNMENT
             && qstart_level && qstart_level.dnum === u.uz.dnum) /* in quest */
 {
-            if (u.ualignbase[A_CURRENT] === u.ualignbase[A_ORIGINAL])
-                await You("narrowly avoid losing all chance at your goal.");
-            else /* converted */
-                await You("are suddenly overcome with shame and change your mind.");
-            u.ublessed = 0; /* lose your god's protection */
-            await makeknown(obj.otyp);
-            g.disp_botl = true; /* for AC after zeroing u.ublessed */
-            return ECMD_TIME;
+            throw new Error('accessory_or_armor_on(): helm of opposite alignment in the quest not ported yet');
         }
     } else {
         /*

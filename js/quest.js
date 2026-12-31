@@ -36,11 +36,9 @@ import { setmangry, monnear } from './mon.js';
 import { Hallucination } from './youprop.js';
 import { angry_guards } from './mon.js';
 import { deltrap } from './trap.js';
-import { AMULET_OF_YENDOR, FAKE_AMULET_OF_YENDOR } from './objects.js';
+import { AMULET_OF_YENDOR } from './objects.js';
 import { the } from './iactions.js';
-import { xname } from './objnam.js';
 import { remdun_mapseen } from './dungeon.js';
-import { Deaf } from './youprop.js';
 
 // C ref: you.h MIN_QUEST_ALIGN, MIN_QUEST_LEVEL
 const MIN_QUEST_ALIGN = 20; /* at least "fervent" */
@@ -260,19 +258,10 @@ export async function finish_quest(obj) /* quest artifact or thrown unique
     let otmp;
 
     if (obj && !is_quest_artifact(obj)) {
-        /* tossed an invocation item (or [fake] AoY) at the quest leader */
-        if (Deaf())
-            return; /* optional (unlike quest completion) so skip if deaf */
-        /* do ID first so that the message identifying the item will refer to
-           it by name (and so justify the ID we already gave...) */
-        fully_identify_obj(obj);
-        if (obj.otyp === AMULET_OF_YENDOR)
-            await qt_pager("hasamulet");
-        else if (obj.otyp === FAKE_AMULET_OF_YENDOR)
-            await verbalize("Sorry to say, this is a mere imitation of the true Amulet of Yendor.");
-        else
-            await verbalize(`Ah, I see you've found ${the(xname(obj))}.`);
-        return;
+        /* tossed an invocation item (or [fake] AoY) at the quest leader:
+           fully_identify_obj(), the "hasamulet" / imitation / "Ah, I see
+           you've found" responses */
+        throw new Error('finish_quest(): tossed invocation item not ported yet');
     }
 
     if (u.uhave.amulet) {

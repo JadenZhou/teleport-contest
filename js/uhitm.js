@@ -36,7 +36,7 @@ import * as M from './monsters.js';
 import { mons, AT_CLAW, AT_KICK, AT_BUTT, AT_WEAP, AT_HUGS, AT_ENGL, AT_TUCH,
          AD_PHYS, AD_ELEC, AD_STCK } from './monsters.js';
 import { M_ATTK_HIT, SHOCK_RES, M_SEEN_ELEC, A_STR, INVIS, W_ARMG, HALF_PHDAM,
-    W_SADDLE, NEED_WEAPON, FUMBLING, P_TWO_WEAPON_COMBAT, P_ISRESTRICTED, P_UNSKILLED, DISMOUNT_KNOCKED,
+    W_SADDLE, DISMOUNT_KNOCKED,
          NON_PM, LOW_PM } from './const.js';
 import { objects, CORPSE, GAUNTLETS_OF_POWER, SILVER, IRON, METAL, is_blade,
     MON_EXPLODE,
@@ -84,7 +84,7 @@ import { WEAPON_CLASS, TOOL_CLASS, ARMOR_CLASS, GEM_CLASS, POTION_CLASS,
          CLOVE_OF_GARLIC, LOADSTONE, GOLD_DRAGON_SCALE_MAIL,
          GOLD_DRAGON_SCALES } from './objects.js';
 import { abon, dbon, hitval, weapon_hit_bonus, weapon_dam_bonus, use_skill,
-    dry_a_towel, setmnotwielded,
+    dry_a_towel,
          uwep_skill_type, special_dmgval, weapon_type,
          P_SKILL } from './weapon.js';
 import { find_mac } from './worn.js';
@@ -310,7 +310,6 @@ import { dismount_steed } from './steed.js';
 import { sting_done } from './artifact.js';
 import { Yname2 } from './objnam.js';
 import { uwepgone, set_twoweap } from './wield.js';
-import { m_useupall } from './mthrowu.js';
 import { ext_attack } from './ext_events.js';
 
 const invlet_basic = 52; /* C ref: invent.c */
@@ -3890,16 +3889,7 @@ async function hmon_hitmon_weapon_melee(hmd, mon, obj) /* obj is not NULL */ {
          * the obj_resists chance is increased so the shatter
          * chance is decreased; if less rusty, then vice versa.
          */
-        setmnotwielded(mon, monwep);
-        mon.weapon_check = NEED_WEAPON;
-        await pline(`${canseemon(mon) ? Yobjnam2(monwep, "shatter")
-            : `${s_suffix(Monnam(mon))} weapon${plur(monwep.quan)} ${
-                otense(monwep, "shatter")}`} from the force of your blow!`);
-        m_useupall(mon, monwep);
-        /* If someone just shattered MY weapon, I'd flee! */
-        if (rn2(4))
-            await monflee(mon, d(2, 3), true, true);
-        hmd.hittxt = true;
+        throw new Error("hmon_hitmon_weapon_melee(): shattering the defender's weapon not ported yet");
     }
 
     if (obj.oartifact) {
@@ -3933,10 +3923,7 @@ async function hmon_hitmon_weapon_melee(hmd, mon, obj) /* obj is not NULL */ {
         hmd.lightobj = true;
     if (u.usteed && !hmd.thrown && hmd.dmg > 0
         && weapon_type(obj) === P_LANCE && mon !== u.ustuck) {
-        hmd.jousting = joust(mon, obj);
-        /* exercise skill even for minimal damage hits */
-        if (hmd.jousting)
-            hmd.train_weapon_skill = true;
+        throw new Error('hmon_hitmon_weapon_melee(): joust() not ported yet');
     }
     if (hmd.thrown === HMON_THROWN
         && (is_ammo(obj) || is_missile(obj))) {
@@ -6212,37 +6199,4 @@ async function hmon_hitmon_jousting(hmd, mon, obj) {
     if (await mhurtle_to_doom(mon, hmd.dmg, hmd))
         hmd.already_killed = true;
     hmd.hittxt = true;
-}
-
-// C ref: uhitm.c joust()
-/* used when hitting a monster with a lance while mounted;
-   1: joust hit; 0: ordinary hit; -1: joust but break lance */
-function joust(mon, obj) {
-    const u = game.u, P = u.uprops;
-
-    if (P[FUMBLING].intrinsic || P[FUMBLING].extrinsic || P[STUNNED].intrinsic)
-        return 0;
-    /* sanity check; lance must be wielded in order to joust */
-    if (obj !== game.uwep && (obj !== game.uswapwep || !u.twoweap))
-        return 0;
-    /* can't joust while trapped--not enough room to maneuver */
-    if (u.utrap)
-        return 0;
-
-    /* if using two weapons, use worse of lance and two-weapon skills */
-    let skill_rating = P_SKILL(weapon_type(obj)); /* lance skill */
-    if (u.twoweap && P_SKILL(P_TWO_WEAPON_COMBAT) < skill_rating)
-        skill_rating = P_SKILL(P_TWO_WEAPON_COMBAT);
-    if (skill_rating === P_ISRESTRICTED)
-        skill_rating = P_UNSKILLED; /* 0=>1 */
-
-    /* odds to joust are expert:80%, skilled:60%, basic:40%, unskilled:20% */
-    const joust_dieroll = rn2(5);
-    if (joust_dieroll < skill_rating) {
-        if (joust_dieroll === 0 && rnl(50) === (50 - 1) && !unsolid(mon.data)
-            && !obj_resists(obj, 0, 100))
-            return -1; /* hit that breaks lance */
-        return 1;      /* successful joust */
-    }
-    return 0; /* no joust bonus; revert to ordinary attack */
 }

@@ -52,8 +52,8 @@ import { fall_asleep } from './timeout.js';
 import { monstseesu, monstunseesu } from './uhitm.js';
 import { bhit } from './dothrow.js';
 import { GETOBJ_SUGGEST, GETOBJ_EXCLUDE, GETOBJ_NOFLAGS, ECMD_OK,
-    is_magical_trap, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN, HEAD, FACE, FOOT, TRAPDOOR,
-    HOLE, NO_TRAP_FLAGS, CXN_NORMAL, PLNMSG_OBJ_GLOWS, CXN_NO_PFX, W_SWAPWEP, W_QUIVER,
+    is_magical_trap, EXPL_MAGICAL, ENGRAVE, Is_waterlevel, Is_qstart, DRAWBRIDGE_DOWN, HEAD, FACE, FOOT, CXN_NORMAL,
+    PLNMSG_OBJ_GLOWS, CXN_NO_PFX, W_SWAPWEP, W_QUIVER,
          ECMD_CANCEL, ECMD_TIME, WAND_BACKFIRE_CHANCE, WAND_WREST_CHANCE,
          A_STR, A_WIS, KILLED_BY_AN, SLEEP_RES, M_SEEN_SLEEP,
          ZAPPED_WAND } from './const.js';
@@ -187,7 +187,7 @@ import { resists_magm as resists_magm_zp, defended as defended_zp,
          is_demon as is_demon_zp, is_vampshifter as is_vampshifter_zp,
          is_undead as is_undead_zp, haseyes as haseyes_zp } from './mondata.js';
 import { burnarmor as burnarmor_zp, ignite_items as ignite_items_zp,
-    undestroyable_trap, deltrap, openholdingtrap, openfallingtrap, closeholdingtrap, dotrap,
+    undestroyable_trap, deltrap, openholdingtrap, openfallingtrap,
          acid_damage as acid_damage_zp,
          sleep_monst as sleep_monst_zp } from './trap.js';
 import { healmon as healmon_zp, mlifesaver as mlifesaver_zp, xkilled,
@@ -448,7 +448,7 @@ import { display_cinventory, set_cknown_lknown, display_binventory, stackobj, me
 import { polymon } from './polyself.js';
 import { nonliving, hideunder } from './makemon.js';
 import { is_ice } from './dig.js';
-import { del_engr, random_engraving, make_engr_at, rloc_engr, SURFACE_AT } from './engrave.js';
+import { SURFACE_AT } from './engrave.js';
 import { surface, wearmask_to_obj } from './iactions.js';
 import { hard_helmet, set_wear } from './do_wear.js';
 import { remove_worn_item } from './steal.js';
@@ -2297,38 +2297,7 @@ async function maybe_explode_trap(ttmp, otmp) {
 // C ref: zap.c zap_map(), the engraving under a downward zap; none of these
 // effects identifies the wand
 async function zap_engraving(e, obj) {
-    const { u } = game;
-    switch (obj.otyp) {
-    case WAN_POLYMORPH:
-    case SPE_POLYMORPH: {
-        const pristine = {};
-        del_engr(e);
-        const etxt = random_engraving(pristine);
-        make_engr_at(u.ux, u.uy, etxt, pristine.s, game.moves, 0);
-        break;
-    }
-    case WAN_CANCELLATION:
-    case SPE_CANCELLATION:
-    case WAN_MAKE_INVISIBLE:
-        del_engr(e);
-        break;
-    case WAN_TELEPORTATION:
-    case SPE_TELEPORT_AWAY:
-        rloc_engr(e);
-        break;
-    case SPE_STONE_TO_FLESH:
-        if (e.engr_type === ENGRAVE) {
-            /* only affects things in stone */
-            await pline_The(Hallucination() ? "floor runs like butter!"
-                                            : "edges on the floor get smoother.");
-            wipe_engr_at(u.ux, u.uy, d(2, 4), true);
-        }
-        break;
-    case WAN_STRIKING:
-    case SPE_FORCE_BOLT:
-        wipe_engr_at(u.ux, u.uy, d(2, 4), true);
-        break;
-    }
+    throw new Error('zap_engraving() not ported yet');
 }
 
 // C ref: zap.c zap_map() -- occurs before hitting monsters or objects and
@@ -3059,7 +3028,7 @@ async function zap_updown(obj) {
             stackobj(rock);
             newsym(x, y);
         } else if (down && ttmp) {
-            await zap_trap_below(ttmp, striking, disclose);
+            throw new Error('zap_updown(): zap_trap_below() not ported yet');
         }
         break;
     }
@@ -3093,38 +3062,6 @@ async function zap_updown(obj) {
         }
     }
     return disclose.v;
-}
-
-// zap_updown(): striking or locking zapped down at a trap
-async function zap_trap_below(ttmp, striking, disclose) {
-    const { ux: x, uy: y } = game.u;
-    if (!striking && await closeholdingtrap(game.youmonst, disclose)) {
-        /* now stuck in web or bear trap */
-    } else if (striking && ttmp.ttyp === TRAPDOOR) {
-        /* striking transforms trapdoor into hole */
-        if (ttmp.tseen) {
-            await pline("The trapdoor beneath you shatters.");
-            disclose.v = true;
-        } else
-            await pline(Blind() ? "Something beneath you shatters."
-                                : "There's a trapdoor beneath you; it shatters.");
-        ttmp.ttyp = HOLE;
-        ttmp.tseen = 1;
-        newsym(x, y);
-        /* might fall down hole */
-        await dotrap(ttmp, NO_TRAP_FLAGS);
-    } else if (!striking && ttmp.ttyp === HOLE) {
-        /* locking transforms hole into trapdoor */
-        ttmp.ttyp = TRAPDOOR;
-        if (Blind() || !ttmp.tseen) {
-            await pline(`Some ${is_ice(x, y) ? "frost" : "dust"} swirls beneath you.`);
-        } else {
-            newsym(x, y);
-            await pline("A trapdoor appears beneath you.");
-            disclose.v = true;
-        }
-        /* hadn't fallen down hole; won't fall now */
-    }
 }
 
 // C ref: zap.c weffects() -- called for various wand and spell effects

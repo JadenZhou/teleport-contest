@@ -903,25 +903,3 @@ export async function rename_disco() {
     }
     await tty_destroy_nhwindow(tmpwin);
 }
-
-// C ref: o_init.c undiscover_object()
-/* if a class name has been cleared, we may need to purge it from disco[] */
-export function undiscover_object(oindx) {
-    if (!objects[oindx].oc_name_known && !objects[oindx].oc_encountered) {
-        const list = disco(), first = game.bases[objects[oindx].oc_class];
-        const at = list.indexOf(oindx, first);
-
-        /* find the object; shift those behind it forward one slot */
-        let last = at;
-        while (last + 1 < NUM_OBJECTS && list[last + 1]
-               && objects[last + 1].oc_class === objects[oindx].oc_class)
-            last++;
-        if (at >= 0) {
-            list.copyWithin(at, at + 1, last + 1);
-            list[last] = 0; /* clear last slot */
-        }
-
-        if (objects[oindx].oc_class === GEM_CLASS)
-            gem_learned(oindx); /* ok, it's actually been unlearned */
-    }
-}

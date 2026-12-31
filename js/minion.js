@@ -61,7 +61,6 @@ import { SILVER_SABER, SHIELD_OF_REFLECTION, AMULET_OF_REFLECTION } from './obje
 import { Conflict } from './youprop.js';
 import { Hear_again } from './eat.js';
 import { enexto } from './teleport.js';
-import { mongone_async } from './mon.js';
 import { says } from './shk.js';
 
 /* used to pick among the four basic elementals without worrying whether
@@ -473,25 +472,7 @@ export function monster_census(spotted) /* seen|sensed vs all */
 // C ref: minion.c lose_guardian_angel()
 /* guardian angel has been affected by conflict so is abandoning hero */
 export async function lose_guardian_angel(mon) { /* null: not created yet */
-    const u = game.u;
-
-    if (mon) {
-        if (canspotmon(mon)) {
-            if (!Deaf()) {
-                await pline(`${Monnam(mon)} rebukes you, saying:`);
-                await verbalize("Since you desire conflict, have some more!");
-            } else {
-                await pline(`${Monnam(mon)} vanishes!`);
-            }
-        }
-        await mongone_async(mon);
-    }
-    /* create 2 to 4 hostile angels to replace the lost guardian */
-    for (let i = rn1(3, 2); i > 0; --i) {
-        const mm = { x: u.ux, y: u.uy };
-        if (enexto(mm, mm.x, mm.y, mons[PM_ANGEL]))
-            mk_roamer(mons[PM_ANGEL], u.ualign.type, mm.x, mm.y, false);
-    }
+    throw new Error('lose_guardian_angel() not ported yet');
 }
 
 // C ref: minion.c gain_guardian_angel()

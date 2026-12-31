@@ -4,8 +4,8 @@
 import { game } from './gstate.js';
 import { NO_COLOR, ATR_NONE, ATR_BOLD, ATR_UNDERLINE, ATR_INVERSE } from './terminal.js';
 import { fuzzymatch, strcmpi, strncmpi } from './hacklib.js';
-import { attr2attrname, clr2colorname, match_str2attr, match_str2clr, ATR_DIM, ATR_ITALIC,
-    ATR_BLINK, CLR_MAX } from './coloratt.js';
+import { attr2attrname, clr2colorname, match_str2attr, match_str2clr, ATR_DIM, ATR_ITALIC, ATR_BLINK,
+    CLR_MAX } from './coloratt.js';
 import { config_error_add } from './cfgfiles.js';
 import { STAT_CONDITIONS } from './display.js';
 import { condtests } from './botl.js';
@@ -36,12 +36,12 @@ const field_aliases = {
     dgn: "dungeon-level", xp: "experience", exp: "experience", flags: "condition",
 };
 /* C ref: botl.c condition_aliases[] -- as indices into conditions[] */
-const all_conditions = condtests.map((_, i) => i);
-const condition_aliases = [
-    ["strangled", [21]], ["all", all_conditions],
+const all_conditions = () => condtests.map((_, i) => i);
+const condition_aliases = () => [
+    ["strangled", [21]], ["all", all_conditions()],
     ["major_troubles", [7, 9, 13, 18, 20, 21, 24]], ["minor_troubles", [1, 3, 4, 10, 15, 23, 22]],
     ["movement", [14, 6, 16]],
-    ["opt_in", all_conditions.filter(i => condtests[i].opt)],
+    ["opt_in", all_conditions().filter(i => condtests[i].opt)],
 ];
 
 const same_name = (a, b) => fuzzymatch(a, b, " -_", true);
@@ -209,10 +209,10 @@ function find_conditions(str) {
     const found = new Set();
 
     for (const word of split_list(str, 16) ?? []) {
-        let match = all_conditions.filter(i => word && same_name(STAT_CONDITIONS[i][1][0], word));
+        let match = all_conditions().filter(i => word && same_name(STAT_CONDITIONS[i][1][0], word));
         if (!match.length && word) {
-            const aliases = condition_aliases.filter(([alias]) => same_name(alias, word));
-            match = (aliases.length ? aliases : condition_aliases.filter(
+            const aliases = condition_aliases().filter(([alias]) => same_name(alias, word));
+            match = (aliases.length ? aliases : condition_aliases().filter(
                 ([alias]) => !strncmpi(word, alias, word.length))).flatMap(([, list]) => list);
         }
         if (!match.length) {
@@ -448,13 +448,13 @@ export function status_hilite_lines() {
         }
     }
     /* conditions that look the same share a line */
-    for (const i of all_conditions) {
+    for (const i of all_conditions()) {
         const look = game.status_hilites?.condition?.[i];
         if (look && (look.color !== NO_COLOR || look.attr.length))
             same_look.set(look_name(look), [...(same_look.get(look_name(look)) ?? []), i]);
     }
     for (const [look, list] of same_look) {
-        const alias = condition_aliases.slice(1).find(
+        const alias = condition_aliases().slice(1).find(
             ([, members]) => members.length === list.length && members.every(i => list.includes(i)));
         const names = alias ? alias[0] : list.map(i => STAT_CONDITIONS[i][1][0]).join('+');
         lines.push(["condition", `condition/${names}/${look}`]);

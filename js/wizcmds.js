@@ -12,10 +12,10 @@ import { LL_CONDUCT, LL_WISH, LL_ARTIFACT } from './const.js';
 import { pline } from './display.js';
 import { tty_getlin } from './wintty.js';
 import { MAXULEV, IRONBARS, ICE, Is_airlevel, Is_waterlevel, ONAME_WISH,
-    NHW_TEXT, COLNO, ROWNO, u_at, DIED, next2u, SUPPRESS_IT, SUPPRESS_HALLUCINATION, has_mgivenname, SUPPRESS_SADDLE,
-    ARTICLE_YOUR, ARTICLE_THE, ARTICLE_A, XKILL_NOMSG, ECMD_CANCEL, ARM, LOW_PM, G_GONE, G_EXTINCT, G_GENOD, NEUTRAL,
-    Is_stronghold, Is_botlevel, MM_NOMSG, MIGR_RANDOM, IS_WALL, SDOOR, WM_MASK, CORR, IS_ROOM, IS_DOOR, STONE,
-    In_endgame, COLD_RES, LS_OBJECT, LS_MONSTER, MON_OFFMAP, ACH_MINE_PRIZE, ACH_SOKO_PRIZE, PICK_ONE, isok,
+    NHW_TEXT, COLNO, ROWNO, u_at, next2u, SUPPRESS_IT, SUPPRESS_HALLUCINATION, has_mgivenname, SUPPRESS_SADDLE,
+    ARTICLE_YOUR, ARTICLE_THE, ARTICLE_A, XKILL_NOMSG, ECMD_CANCEL, LOW_PM, G_GONE, G_EXTINCT, G_GENOD, NEUTRAL,
+    Is_stronghold, Is_botlevel, MM_NOMSG, MIGR_RANDOM, IS_WALL, SDOOR, WM_MASK, CORR, IS_ROOM, IS_DOOR, COLD_RES,
+    LS_OBJECT, LS_MONSTER, MON_OFFMAP, ACH_MINE_PRIZE, ACH_SOKO_PRIZE, PICK_ONE, isok,
          ONAME_KNOW_ARTI } from './const.js';
 import { rn1 } from './rng.js';
 import { readobjnam_async, doname, The, aobjnam } from './objnam.js';
@@ -33,7 +33,7 @@ import { prinv } from './invent.js';
 import * as O from './objects.js';
 import { create_particular } from './read.js';
 import { losexp, pluslvl } from './exper.js';
-import { near_capacity, inv_cnt, notice_mon_off, notice_mon_on } from './hack.js';
+import { near_capacity, inv_cnt } from './hack.js';
 import { encumber_msg } from './pickup.js';
 import { MOD_ENCUMBER, Upolyd } from './const.js';
 import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ANY, TIMEOUT,
@@ -44,7 +44,7 @@ import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ANY, TIMEOUT,
 import { NO_COLOR, ATR_NONE } from './terminal.js';
 import { rn2 } from './rng.js';
 import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
-    tty_putstr, tty_display_nhwindow, tty_yn_function,
+    tty_putstr, tty_display_nhwindow,
          tty_select_menu, tty_destroy_nhwindow, add_menu_str } from './wintty.js';
 import { property_by_index } from './timeout.js';
 import { make_blinded, make_deaf, make_hallucinated, make_sick, make_slimed,
@@ -64,9 +64,9 @@ import { setuqwep } from './wield.js';
 import { Fumbling } from './youprop.js';
 import { u_safe_from_fatal_corpse, st_all } from './pickup.js';
 import { rescham } from './mon.js';
+import { notice_mon_off, notice_mon_on, check_special_room } from './hack.js';
 import { level_key } from './ext_events.js';
 import { rumor_check_rows } from './rumors.js';
-import { flip_level_rnd, flip_level } from './sp_lev.js';
 import { setpaid } from './shk.js';
 import { ballrelease, unplacebc, placebc } from './ball.js';
 import { maybe_reset_pick } from './lock.js';
@@ -78,30 +78,23 @@ import { vision_reset } from './vision.js';
 import { initrack } from './track.js';
 import { deliver_splev_message } from './questpgr.js';
 import { getpos } from './getpos.js';
-import { mon_nam, x_monnam } from './do_name.js';
-import { PM_SAMURAI, AD_PHYS, NUMMONS, mons, G_UNIQ, PM_GRID_BUG } from './monsters.js';
-import { done } from './end.js';
+import { x_monnam } from './do_name.js';
+import { AD_PHYS, NUMMONS, mons, G_UNIQ, PM_GRID_BUG } from './monsters.js';
 import { m_at, nonliving, makemon, rndmonst } from './makemon.js';
 import { upstart, plur } from './hacklib.js';
 import { olfaction, mstrength, monsndx } from './mondata.js';
-import { body_part, remove_achievement } from './insight.js';
-import { glyph_is_monster } from './pager.js';
+import { remove_achievement } from './insight.js';
 import { migrate_to_level, keepdogs, losedogs } from './dog.js';
-import { Invocation_lev, mklev } from './mklev.js';
-import { unmap_invisible, There, canspotmon, You, glyph_at, map_invisible, glyph_is_invisible, cls,
+import { mklev } from './mklev.js';
+import { unmap_invisible, There, canspotmon, You, glyph_at, glyph_is_invisible, cls,
     flush_screen } from './display.js';
 import { u_on_rndspot, u_collide_m } from './do.js';
-import { mhurtle, hurtle } from './dothrow.js';
 import { Warn_of_mon } from './youprop.js';
-import { check_special_room } from './hack.js';
 import { propertynames, mon_is_local } from './timeout.js';
-import { paranoid_query, getdir } from './cmd.js';
-import { on_level, get_level, depth, ledger_no, Is_special, On_W_tower_level, In_W_tower,
-    rm_mapseen } from './dungeon.js';
-import { xkilled, monkilled, dmonsfree, usmellmon, DEADMONSTER, mongone_async,
-    kill_genocided_monsters } from './mon.js';
+import { on_level, get_level, depth, ledger_no, Is_special, In_W_tower, rm_mapseen } from './dungeon.js';
+import { xkilled, monkilled, dmonsfree, DEADMONSTER, mongone_async, kill_genocided_monsters } from './mon.js';
 import { level_objects_at } from './mkobj.js';
-import { bury_objs, may_dig } from './dig.js';
+import { bury_objs } from './dig.js';
 
 // C ref: wizcmds.c wiz_level_change() -- #levelchange
 export async function wiz_level_change() {
@@ -720,22 +713,7 @@ export async function wiz_kill() {
 
         let mtmp = null;
         if (u_at(cc.x, cc.y)) {
-            if (u.usteed) {
-                const c = await tty_yn_function(`Kill ${mon_nam(u.usteed)}?`, "ynq", 'q');
-                if (c === 'q')
-                    break;
-                if (c === 'y')
-                    mtmp = u.usteed;
-            }
-            if (!mtmp) {
-                if (await paranoid_query(true, `${game.urole.mnum === PM_SAMURAI
-                    ? "Perform seppuku" : "Commit suicide"}?`)) {
-                    game.killer = { ...game.killer, name: `${uhis()} own player`,
-                                    format: KILLED_BY };
-                    await done(DIED);
-                }
-                break;
-            }
+            throw new Error('wiz_kill(): choosing yourself not ported yet');
         } else if (u.uswallow) {
             mtmp = next2u(cc.x, cc.y) ? u.ustuck : null;
         } else {
@@ -815,12 +793,7 @@ export async function wiz_smell() {
         const glyph = glyph_at(cc.x, cc.y);
         /* Is it a monster? */
         if (mptr) {
-            if (is_you)
-                await You(`surreptitiously sniff under your ${body_part(ARM)}.`);
-            if (!await usmellmon(mptr))
-                await pline(`${is_you ? "You seem" : "That monster seems"} to not give off any smell.`);
-            if (!glyph_is_monster(glyph))
-                map_invisible(cc.x, cc.y);
+            throw new Error('wiz_smell(): smelling a monster not ported yet');
         } else {
             await You("don't smell any monster there.");
             if (glyph_is_invisible(glyph))
@@ -913,17 +886,7 @@ export async function wiz_show_vision() {
 export async function wiz_show_seenv() {
     /* Each seenv description takes up 2 characters, so center
        the seenv display around the hero. */
-    let startx = Math.max(1, game.u.ux - (COLNO >> 2));
-    const stopx = Math.min(startx + (COLNO >> 1), COLNO);
-    /* can't have a line exactly 80 chars long */
-    if (stopx - startx === COLNO >> 1)
-        startx++;
-
-    await show_rows(map_rows((x, y) => {
-        const v = (game.level.at(x, y).seenv || 0) & 0xff;
-        return u_at(x, y) ? '@@' : v ? v.toString(16).padStart(2, '0') : '  ';
-    }, startx, stopx).map(row => row.trimEnd()), true);
-    return 0; /* ECMD_OK */
+    throw new Error('wiz_show_seenv() not ported yet'); /* ECMD_OK */
 }
 
 // C ref: wizcmds.c wiz_show_wmodes() -- #wmode
@@ -941,58 +904,6 @@ export async function wiz_show_wmodes() {
 /* int-to-char conversion of terrain types */
 const levltyp_char = (typ) => (typ < 10) ? String(typ)
     : String.fromCharCode(typ < 36 ? 97 + typ - 10 : 65 + typ - 36);
-
-// C ref: wizcmds.c wiz_map_levltyp()
-/* the #terrain command's internal levl[][].typ codes */
-export async function wiz_map_levltyp() {
-    const { uz } = game.u, slev = Is_special(uz), topo = game.dungeon_topology;
-    const f = game.level.flags;
-    /* map row 0, levl[][0], is drawn on the second line of tty screen */
-    const rows = ["", ...map_rows((x, y) => {
-        const { typ } = game.level.at(x, y);
-        return (typ === STONE && !may_dig(x, y)) ? '*' : levltyp_char(typ);
-    }).map((row, y) => row + (game.level.at(0, y).typ !== STONE || may_dig(0, y) ? '!' : ''))];
-
-    let dsc = `D:${uz.dnum},L:${uz.dlevel}`;
-    if (slev) {
-        dsc += ` "${slev.proto}"`;
-        for (const [flag, name] of [['maze_like', 'mazelike'], ['hellish', 'hellish'],
-                                    ['town', 'town'], ['rogue_like', 'roguelike']])
-            if (slev.flags[flag])
-                dsc += ` ${name}`;
-    }
-    /* level features */
-    if (f.nfountains)
-        dsc += ` {:${f.nfountains}`;
-    if (f.nsinks)
-        dsc += ` {:${f.nsinks}`;
-    for (const [on, name] of [
-        [f.has_vault, 'vault'], [f.has_shop, 'shop'], [f.has_temple, 'temple'],
-        [f.has_court, 'throne'], [f.has_zoo, 'zoo'], [f.has_morgue, 'morgue'],
-        [f.has_barracks, 'barracks'], [f.has_beehive, 'hive'], [f.has_swamp, 'swamp'],
-        /* level flags */
-        [f.noteleport, 'noTport'], [f.hardfloor, 'noDig'], [f.nommap, 'noMMap'],
-        [!f.hero_memory, 'noMem'], [f.shortsighted, 'shortsight'],
-        [f.graveyard, 'graveyard'], [f.is_maze_lev, 'maze'],
-        [f.is_cavernous_lev, 'cave'], [f.arboreal, 'tree'],
-        [f.sokoban_rules, 'sokoban-rules'],
-        [Invocation_lev(uz), 'invoke'], [On_W_tower_level(uz), 'tower'],
-    ])
-        if (on)
-            dsc += ` ${name}`;
-    /* append a branch identifier for completeness' sake */
-    dsc += uz.dnum === 0 ? ' dungeon'
-        : uz.dnum === topo.d_mines_dnum ? ' mines'
-        : uz.dnum === topo.d_sokoban_dnum ? ' sokoban'
-        : uz.dnum === topo.d_quest_dnum ? ' quest'
-        : on_level(uz, topo.d_knox_level) ? ' ludios'
-        : uz.dnum === 1 ? ' gehennom'
-        : uz.dnum === topo.d_tower_dnum ? ' vlad'
-        : In_endgame(uz) ? ' endgame'
-        : ` ${(game.dungeons[uz.dnum].dname || 'unknown').replace(/^the /i, '')}`;
-    rows.push(dsc.slice(0, COLNO - 1)); /* limit the line length to map width */
-    await show_rows(rows, true);
-}
 
 // C ref: wizcmds.c levltyp[]
 const levltyp = [
@@ -1128,73 +1039,18 @@ export async function wiz_mon_diff() {
 
 // C ref: wizcmds.c wiz_objprobs() -- #wizobjprobs
 export async function wiz_objprobs() {
-    const probsum = [], rows = [];
-    let oclass = null;
-
-    for (let otyp = O.FIRST_OBJECT; otyp < O.NUM_OBJECTS; otyp++) {
-        const o = O.objects[otyp];
-        probsum[o.oc_class] = (probsum[o.oc_class] || 0) + (o.oc_prob || 0);
-    }
-    for (let otyp = O.FIRST_OBJECT; otyp < O.NUM_OBJECTS; otyp++) {
-        const o = O.objects[otyp], prob = o.oc_prob || 0;
-        /* placeholders for extra descriptions aren't generatable objects */
-        if (!O.OBJ_NAME(o))
-            continue;
-        if (oclass !== null && o.oc_class !== oclass)
-            rows.push("");
-        oclass = o.oc_class;
-        const pct = probsum[oclass] ? (prob * 100 / probsum[oclass]).toFixed(2) : "nan";
-        rows.push(`${String(prob).padStart(4)} / ${String(probsum[oclass]).padStart(4)
-            } (${pct.padStart(6)}%): ${O.OBJ_NAME(o)}`);
-    }
-    await show_rows(rows, false);
-    return 0; /* ECMD_OK */
+    throw new Error('wiz_objprobs() not ported yet'); /* ECMD_OK */
 }
 
 // C ref: wizcmds.c wiz_telekinesis()
 /* #wiztelekinesis - send a monster or yourself flying */
 export async function wiz_telekinesis() {
-    const u = game.u;
-    const cc = { x: u.ux, y: u.uy };
-
-    await pline("Pick a monster to hurtle.");
-    do {
-        if (await getpos(cc, true, "a monster") < 0 || cc.x < 1)
-            return ECMD_CANCEL;
-
-        const mtmp = m_at(cc.x, cc.y);
-        if ((mtmp && canspotmon(mtmp)) || u_at(cc.x, cc.y)) {
-            if (!await getdir("which direction?"))
-                return ECMD_CANCEL;
-
-            if (mtmp) {
-                await mhurtle(mtmp, u.dx, u.dy, 6);
-                if (!DEADMONSTER(mtmp) && canspotmon(mtmp))
-                    cc.x = mtmp.mx, cc.y = mtmp.my;
-            } else {
-                await hurtle(u.dx, u.dy, 6, false);
-                cc.x = u.ux, cc.y = u.uy;
-            }
-        }
-    } while (!u.utotype);
-    return 0; /* ECMD_OK */
+    throw new Error('wiz_telekinesis() not ported yet'); /* ECMD_OK */
 }
 
 // C ref: wizcmds.c wiz_flip_level() -- #wizfliplevel: transpose the level
 export async function wiz_flip_level() {
-    const c = await tty_yn_function(
-        "Flip 0=randomly, 1=vertically, 2=horizontally, 3=both:", "0123", '\0');
-
-    if (c && "0123".includes(c)) {
-        if (c === '0')
-            flip_level_rnd(3, true);
-        else
-            flip_level(+c, true);
-        await docrt();
-    } else {
-        await pline("Never mind.");
-    }
-    return 0; /* ECMD_OK */
+    throw new Error('wiz_flip_level() not ported yet'); /* ECMD_OK */
 }
 
 // C ref: cmd.c makemap_unmakemon()

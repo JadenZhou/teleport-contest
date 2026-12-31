@@ -17,9 +17,10 @@
 // (glyph_at()): hero, seen monster, seen object, seen trap, or the
 // background (back_to_glyph()).
 
-import { SYM_OFF_X, chosen_symbol, SYM_OFF_M, SYM_OFF_O } from './symbols.js';
+import { SYM_OFF_X } from './symbols.js';
 import { db_under_typ, glyph_is_warning,
-         glyph_is_invisible, dec_symset } from './display.js';
+    dec_symset,
+         glyph_is_invisible } from './display.js';
 import { def_r_oc_syms } from './display.js';
 import { game } from './gstate.js';
 import { obj_stop_timers } from './timeout.js';
@@ -29,10 +30,10 @@ import { tty_create_nhwindow, tty_start_menu, tty_add_menu, tty_end_menu,
          tty_yn_function } from './wintty.js';
 import { tty_putstr, tty_display_nhwindow } from './wintty.js';
 import { NHW_TEXT, MENU_SELECT_ALL, MENU_SELECT_PAGE, MENU_INVERT_ALL,
-    is_hole, ROCKTRAP, HOLE, PIT, ECMD_CANCEL, IS_DOOR, D_NODOOR,
+    is_hole, ROCKTRAP, HOLE, PIT, ECMD_CANCEL, IS_DOOR, D_NODOOR, SYM_OFF_P,
          MENU_INVERT_PAGE, MENU_UNSELECT_ALL, MENU_UNSELECT_PAGE,
          MENU_NEXT_PAGE, MENU_PREVIOUS_PAGE, MENU_FIRST_PAGE, MENU_LAST_PAGE,
-         MENU_SEARCH, SYM_OFF_P } from './const.js';
+         MENU_SEARCH } from './const.js';
 import { getpos, dxdy_to_dist_descr } from './getpos.js';
 import { NHW_MENU, MENU_BEHAVE_STANDARD, MENU_ITEMFLAGS_NONE, PICK_ONE,
          ECMD_OK } from './const.js';
@@ -126,6 +127,7 @@ import { M1_CONCEAL as M1_CONCEAL_PG, M1_HIDE as M1_HIDE_PG,
          S_EEL as S_EEL_PG } from './monsters.js';
 import { S_poisoncloud as S_poisoncloud_pg } from './region.js';
 import { option_help as option_help_pg } from './options.js';
+import { chosen_symbol, SYM_OFF_M, SYM_OFF_O } from './symbols.js';
 import { rn2 } from './rng.js';
 import { is_drawbridge_wall } from './dbridge.js';
 import { getdir, doextlist } from './cmd.js';

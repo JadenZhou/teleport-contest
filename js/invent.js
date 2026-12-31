@@ -28,8 +28,8 @@ import { visible_region_at, reg_damg } from './region.js';
 import { is_pool, is_lava } from './makemon.js';
 import { engr_at, read_engr_at } from './engrave.js';
 import { IS_DOOR, IS_FOUNTAIN, IS_THRONE, IS_SINK, IS_ALTAR, IS_GRAVE,
-    PLNMSG_ONE_ITEM_HERE, BY_NEXTHERE, ismnum, CORPSTAT_MALE, CORPSTAT_FEMALE, COST_NOCONTENTS, GC_ECHOFIRST,
-    GC_CONDHIST, SORTLOOT_LOOT, SORTLOOT_PACK,
+    PLNMSG_ONE_ITEM_HERE, ismnum, CORPSTAT_MALE, CORPSTAT_FEMALE, COST_NOCONTENTS, GC_ECHOFIRST, GC_CONDHIST,
+    SORTLOOT_LOOT, SORTLOOT_PACK,
          D_NODOOR, D_ISOPEN, D_BROKEN, ICE, DRAWBRIDGE_DOWN, DBWALL, TREE,
          IRONBARS, ECMD_OK } from './const.js';
 import * as O from './objects.js';
@@ -160,14 +160,12 @@ import { killer_xname } from './mthrowu.js';
 import { instapetrify } from './trap.js';
 import { poly_when_stoned } from './mondata.js';
 import { CXN_PFX_THE, CXN_ARTICLE as CXN_ARTICLE_IV } from './const.js';
-import { hliquid } from './potion.js';
 import { is_drawbridge_wall } from './dbridge.js';
 import { is_ice } from './dig.js';
 import { readchar } from './cmd.js';
 import { cmdq_pop, cmdq_remember } from './cmdq.js';
 import { is_pool_or_lava } from './hack.js';
 import { impossible_async } from './display.js';
-import { is_plural, pair_of } from './wield.js';
 import { doname_with_cgender, doname_with_price_and_cgender, xname, distant_name } from './objnam.js';
 import { simpleonames } from './iactions.js';
 import { defer_async } from './artifact.js';
@@ -2290,17 +2288,7 @@ async function dounpaid(
        one can be buried if it started that way and a pit was dug at its
        spot then filled by a boulder */
     if (xtracount > 0) {
-        const floorverb = (xtracount > 1) ? "are" : "is",
-              where = !buriedcount ? "on the floor"
-                      : !floorcount ? "under the floor" : "on or under the floor";
-        if (!count) {
-            await You(`aren't carrying any unpaid items but there ${floorverb} ${
-                xtracount} ${where}.`);
-        } else {
-            await tty_putstr(win, 0, "");
-            await tty_putstr(win, 0, `(There ${floorverb} ${xtracount} more unpaid object${
-                (xtracount > 1) ? "s" : ""} ${where}.)`);
-        }
+        throw new Error('dounpaid(): unpaid objects in containers not ported yet');
     }
     if (count > 0)
         await tty_display_nhwindow(win, false);
@@ -3962,18 +3950,7 @@ export async function display_binventory(x, y, as_if_seen) {
     /* if hero is underwater, player should use the normal look_here command
        instead of probing */
     if (is_pool_or_lava(x, y) && !Underwater() && pile.length) {
-        const [obj] = pile, liquid = hliquid(is_pool(x, y) ? "water" : "lava");
-        n2 = pile.length;
-        if (n2 === 1) {
-            const plural = is_plural(obj);
-            await There(`${plural ? "are" : "is"} ${doname(obj)} under the ${liquid} here.`);
-            /* "pair of boots" is singular but "beneath it" sounds strange */
-            underwhat = plural || pair_of(obj) ? "under them" : "beneath it";
-        } else {
-            await query_objlist(`Things that are under the ${liquid} here:`, pile, BY_NEXTHERE,
-                                [], PICK_NONE, () => true);
-            underwhat = "beneath them";
-        }
+        throw new Error('display_binventory(): objects under water or lava not ported yet');
     }
     const buried = (game.level.buriedobjlist || []).filter(o => o.ox === x && o.oy === y);
     if (as_if_seen)
